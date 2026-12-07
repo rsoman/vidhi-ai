@@ -155,9 +155,30 @@ def test_owner_login_comes_from_the_named_variable(
     example_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("HARNESS_OWNER", "the-owner")
+    monkeypatch.delenv("VIDHI_AGENT_SLUG", raising=False)
     assert step.trusted_accounts(load_project(example_repo)) == frozenset(
-        {BOT, "github-actions[bot]", "the-owner"}
+        {"github-actions[bot]", "the-owner"}
     )
+
+
+def test_the_agent_app_login_comes_from_its_slug_not_a_fixed_name(
+    example_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each project installs its own agent App under any name (owner review of PR 6)."""
+    monkeypatch.setenv("HARNESS_OWNER", "the-owner")
+    monkeypatch.setenv("VIDHI_AGENT_SLUG", "acme-team")
+    trusted = step.trusted_accounts(load_project(example_repo))
+    assert trusted == frozenset({"acme-team[bot]", "github-actions[bot]", "the-owner"})
+    assert "claude[bot]" not in trusted
+
+
+@pytest.mark.parametrize("slug", ["acme team", "acme[bot]", "Acme", "-acme"])
+def test_an_agent_slug_github_could_not_have_issued_is_refused(
+    example_repo: Path, monkeypatch: pytest.MonkeyPatch, slug: str
+) -> None:
+    monkeypatch.setenv("VIDHI_AGENT_SLUG", slug)
+    with pytest.raises(ValueError, match="VIDHI_AGENT_SLUG"):
+        step.trusted_accounts(load_project(example_repo))
 
 
 def test_test_guard_cli_with_a_freeze_point(

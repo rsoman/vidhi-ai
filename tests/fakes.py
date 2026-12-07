@@ -4,7 +4,8 @@ from dataclasses import dataclass, field
 
 from vidhi.github import Comment, PullRequest
 
-BOT = "claude[bot]"
+# Any agent App works; the name is the project's choice (owner review of PR 6).
+BOT = "acme-team[bot]"
 
 
 @dataclass

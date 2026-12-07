@@ -89,3 +89,12 @@ Feature: Every team run leaves a run record
     And "the-owner" commented "/fix"
     When the owner runs "harness-step fix 7"
     Then the newest run record has round "3"
+
+  @AC21
+  Scenario: An agent's /fix does not grant another round
+    Given Claude finishes the run with 12 turns in 90 seconds using two models
+    And PR 7 already has 2 run records for step "fix"
+    And "acme-team[bot]" commented "/fix"
+    When the owner runs "harness-step fix 7"
+    Then the command fails
+    And Claude did not run
