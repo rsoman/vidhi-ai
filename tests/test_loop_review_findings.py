@@ -16,12 +16,14 @@ from vidhi.project import ProjectConfigError, Runner, load_project
 
 
 def _commit(repo: Path, message: str) -> str:
+    """Commit every change in repo with this message and return the new commit id."""
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", message)
     return git(repo, "rev-parse", "HEAD")
 
 
 def _finding(**changes: Any) -> dict[str, Any]:
+    """A valid finding as JSON data, with the given fields changed, for one edge case at a time."""
     data: dict[str, Any] = {
         "id": "R1",
         "step": "review",
@@ -39,6 +41,11 @@ def _finding(**changes: Any) -> dict[str, Any]:
 
 
 def _settings(repo: Path, extra: str) -> None:
+    """Replace everything from [caps] onwards in the project settings with extra.
+
+    The fixture's settings end with [caps] and [[runners]], so this swaps both for the case under
+    test while keeping the required tables above them.
+    """
     settings = repo / ".harness" / "project.toml"
     text = settings.read_text(encoding="utf-8")
     settings.write_text(text.split("[caps]")[0] + extra, encoding="utf-8")
@@ -201,3 +208,60 @@ def test_n1_reverted_line_in_a_quoted_path_names_that_file(git_repo: Path) -> No
     stop = find_reverts(git_repo, [first, second])
     assert stop is not None
     assert '(q\\"x.py: fix = 1)' in stop
+
+
+# Re-review R1: folders on the way must not be created through a symlink either.
+@pytest.mark.AC20
+def test_b1_no_folder_is_created_through_a_symlink_in_the_parent_commit(
+    git_repo: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    outside = tmp_path_factory.mktemp("outside")
+    (git_repo / "pkg").mkdir()
+    (git_repo / "pkg" / "link").symlink_to(outside, target_is_directory=True)
+    _commit(git_repo, "Implement AC1")
+    (git_repo / "pkg" / "link").unlink()
+    (git_repo / "pkg" / "link" / "new" / "deep").mkdir(parents=True)
+    (git_repo / "pkg" / "link" / "new" / "deep" / "t.py").write_text("assert True\n", "utf-8")
+    fix = _commit(git_repo, "Fix Q1")
+    result = check_regression(
+        git_repo, load_project(git_repo), fix_sha=fix, test_path="pkg/link/new/deep/t.py"
+    )
+    assert not result.passed
+    assert "outside" in result.message
+    assert not (outside / "new").exists()
+
+
+# Re-review R2: a test that is a symlink in the fix commit proves nothing.
+@pytest.mark.AC20
+def test_symlinked_test_file_in_the_fix_commit_is_refused(git_repo: Path) -> None:
+    (git_repo / "pkg").mkdir()
+    (git_repo / "pkg" / "ok.py").write_text("assert True\n", encoding="utf-8")
+    _commit(git_repo, "Implement AC1")
+    (git_repo / "pkg" / "t.py").symlink_to("ok.py")
+    fix = _commit(git_repo, "Fix Q1")
+    result = check_regression(git_repo, load_project(git_repo), fix_sha=fix, test_path="pkg/t.py")
+    assert not result.passed
+    assert "regular file" in result.message
+
+
+# Re-review R4: find_reverts resolves the commits it is given before handing them to git.
+@pytest.mark.AC21
+def test_find_reverts_refuses_an_option_looking_commit(git_repo: Path, tmp_path: Path) -> None:
+    written = tmp_path / "pwn"
+    with pytest.raises(ValueError, match="not a commit"):
+        find_reverts(git_repo, ["HEAD", f"--output={written}"])
+    assert not list(tmp_path.glob("pwn*"))
+
+
+# Re-review R5: the result must not depend on the person's git settings.
+@pytest.mark.AC21
+def test_find_reverts_ignores_a_diff_noprefix_setting(git_repo: Path) -> None:
+    git(git_repo, "config", "diff.noprefix", "true")
+    (git_repo / "a.py").write_text("x = 1\n", encoding="utf-8")
+    (git_repo / "b.py").write_text("fix = 1\n", encoding="utf-8")
+    _commit(git_repo, "Implement AC1")
+    (git_repo / "a.py").write_text("x = 1\nfix = 1\n", encoding="utf-8")
+    first = _commit(git_repo, "Fix R1")
+    (git_repo / "b.py").write_text("y = 1\n", encoding="utf-8")
+    second = _commit(git_repo, "Fix R2")
+    assert find_reverts(git_repo, [first, second]) is None
