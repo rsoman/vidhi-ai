@@ -34,10 +34,10 @@ One repository, released under one tag `vX.Y.Z`, holds four parts:
 |---|---|---|---|
 | Claude Code plugin: agents, skills (`/vidhi:<step>`), hooks | `agents/`, `skills/`, `hooks/`, `.claude-plugin/` | marketplace `vidhi` pinned in the project's `.claude/settings.json` | planned |
 | Python CLI: `harness-hook`, `harness-test-guard`, `harness-rules` | `src/vidhi/` | `uvx --from` the plugin folder locally; the pinned checkout in Actions | built (port PR 2); not yet wired into a plugin |
-| Python CLI, still to port: `harness-step`, `harness-ledger`, `harness-metrics`, `harness-walkthrough-check`, `harness-doctor` | `src/vidhi/` | as above | planned |
+| Python CLI, still to port: `harness-step`, `harness-ledger`, `harness-metrics`, `harness-walkthrough-check`, `harness-doctor`, `harness-secret-scan` | `src/vidhi/` | as above | planned |
 | Reusable workflows: `review`, `walkthrough`, `test-guard`, `step`, `metrics` | `.github/workflows/` | `uses: rsoman/vidhi-ai/.github/workflows/<x>.yml@vX.Y.Z` from thin callers | planned |
 | Rule resolution (`vidhi.rules`) | `src/vidhi/rules.py` | `harness-rules show <role>` | built (port PR 2) |
-| Generic rule files: core, per role, per language or framework | `rules/` | resolved with the project's `.harness/rules/` | planned (port PR 7) |
+| Generic rule files: core, per role, per stack entry (language or framework) | `rules/` | resolved with the project's `.harness/rules/` | planned (port PR 7) |
 
 The repository root is both the marketplace and the plugin, so one checkout at one tag holds
 everything (ADR 0001 section 1).
@@ -45,7 +45,7 @@ everything (ADR 0001 section 1).
 ## What stays in each project
 
 `.claude/settings.json` (marketplace pin, `enabledPlugins`), `.harness/project.toml` (paths, roles,
-owner-only areas, caps, languages, `vidhi_version`), `.harness/rules/`, workflow callers, issue
+owner-only areas, extra secret files, caps, `[rules] stack`, `vidhi_version`), `.harness/rules/`, workflow callers, issue
 forms, secrets (`CLAUDE_CODE_OAUTH_TOKEN`, `VIDHI_AGENT_KEY`), variables (`HARNESS_OWNER` as the
 approver list, `VIDHI_AGENT_APP_ID`), and all data: ledger and run records on PRs, metrics file.
 The harness never reads one project's data from another (spec 001 AC16).
@@ -58,7 +58,11 @@ The harness never reads one project's data from another (spec 001 AC16).
 | Agents | the project's agent GitHub App (`vidhi-agent[bot]`) | push branches, open PRs, comment | approve, merge, push to the default branch, write `.github/workflows/` |
 | Workflows | `GITHUB_TOKEN` or the App token | run checks, post status | pass a gate |
 
-Defences, in layers: the guard hook (role write areas, the floor, no merge or approve), the App's
+Secrets never reach an agent: the guard blocks reading secret files, and `harness-step` gives the
+run only the App token and the Claude token, never the App's key. A CI scan and masking of
+everything the harness posts catch what slips through (spec 001 AC25 to AC28).
+
+Defences, in layers: the guard hook (role write areas, the floor, secret reads, no merge or approve), the App's
 missing Workflows permission, the branch ruleset (PR only, 1 approval, checks green, owner on the
 bypass list), and the owner's review. Each layer assumes the one before it can be bypassed.
 

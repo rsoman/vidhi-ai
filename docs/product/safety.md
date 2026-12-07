@@ -32,6 +32,10 @@ list) instead.
 | SAFE-9 | Each team member can change only its own area. No team member can change the harness, its settings or the project rules. When in doubt the harness blocks. | [spec 002 AC29](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
 | SAFE-10 | (v1.1) The pipeline starts when the owner labels an issue ready, runs one feature at a time, and can be switched off with one setting. | [spec 002 AC30](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
 | SAFE-11 | No team member can approve or merge a pull request; only the owner merges. | [spec 002 AC24](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
+| SAFE-12 | No team member can read, print or copy a secret file: environment files, private keys, SSH keys, the computer's GitHub sign-in, or any other file the project names as secret. The harness blocks it and says why. | [spec 001 AC25](../../specs/001-adopt-the-harness.md#acceptance-criteria) | planned |
+| SAFE-13 | A team run gets only the access its step needs: the team's own short-lived GitHub access and the Claude token, never the key that creates that access nor the owner's own sign-ins. | [spec 001 AC26](../../specs/001-adopt-the-harness.md#acceptance-criteria) | planned |
+| SAFE-14 | A pull request that adds a value that looks like a secret fails a check that names the file and line without repeating the value. | [spec 001 AC27](../../specs/001-adopt-the-harness.md#acceptance-criteria) | planned |
+| SAFE-15 | Anything the harness posts (comments, findings, run records) has values that look like secrets masked. | [spec 001 AC28](../../specs/001-adopt-the-harness.md#acceptance-criteria) | planned |
 
 ## History
 
