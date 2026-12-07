@@ -14,12 +14,14 @@ from typing import Any, TextIO
 from vidhi.guard import decide
 from vidhi.project import ProjectConfigError, load_project
 
+# Claude Code hook exit codes: 0 lets the call through, 2 blocks it (1 would not block).
+ALLOW = 0
 BLOCK = 2
 
 
 def run_hook(stdin: TextIO, stderr: TextIO, *, role: str | None, project_dir: Path) -> int:
     if role is None:
-        return 0
+        return ALLOW
     try:
         payload: Any = json.load(stdin)
         tool_name = payload["tool_name"]
@@ -36,7 +38,7 @@ def run_hook(stdin: TextIO, stderr: TextIO, *, role: str | None, project_dir: Pa
         return BLOCK
     decision = decide(role, tool_name, tool_input, project)  # pyright: ignore[reportUnknownArgumentType]
     if decision.allowed:
-        return 0
+        return ALLOW
     stderr.write(f"Harness guard ({role}): {decision.reason}\n")
     return BLOCK
 
