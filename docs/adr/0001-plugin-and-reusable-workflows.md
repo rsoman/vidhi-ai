@@ -180,7 +180,8 @@ write = ["backend/", "frontend/", "docs/plans/", "docs/system/"]
 
 - **Floor.** The harness always forbids `.harness/`, `.claude/`, `.github/`, `CLAUDE.md` and
   `.env*`, whatever `forbidden` says. A project can only add to it (spec 001 AC12). Without the
-  floor, a project that left `.claude/` out would let a role switch the guard off.
+  floor, a project that left `.claude/` out would let a role switch the guard off. Confirmed by
+  the owner on 2026-12-07.
 - **Labels** (`ai:needs-human`, `ai:stuck`, `owner:human`, `feature`, `bug`, `ready`) stay fixed
   by the harness. Making them configurable waits for a project that needs it.
 - **Approvers.** The owner's login stays in a repository variable, not in the file (owner, Q9).
@@ -270,9 +271,16 @@ Agent runs post as a GitHub App, never as the owner.
   the team posts, the reviewer included, shows as `vidhi-agent[bot]`.
 - Consequence for owner decision 3: a project needs the `vidhi-agent` install, not the Claude
   GitHub App, because no workflow uses `claude-code-action` any more. The Claude App becomes
-  optional. Pushes made with an App token do start other workflows, unlike `GITHUB_TOKEN`.
+  optional (owner, 2026-12-07). Claude itself is unchanged: `harness-step` runs Claude Code on the
+  owner's subscription token; the App is only the GitHub identity that posts and pushes. Pushes
+  made with an App token do start other workflows, unlike `GITHUB_TOKEN`.
 - A gate counts only if a listed approver posted it. The footer check from v1 stays as a second
   line of defence.
+- No agent approves or merges. The guard blocks `gh pr merge` and `gh pr review --approve` (and
+  the matching `gh api` calls, as best effort) in every role, from port PR 2. Each project also
+  sets a ruleset on its default branch: changes only through a PR, 1 approving review, required
+  checks green, and only the owner on the bypass list. Whether GitHub counts an App's approval
+  toward required reviews is not verified; with the guard and the ruleset it does not matter.
 - Why not a machine account: the owner's account was blocked after several PRs were opened at
   once. I infer GitHub's anti-abuse checks on a new account, on top of the documented content
   limits; GitHub gives no reason. Apps are GitHub's intended identity for automation. Their
