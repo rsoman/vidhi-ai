@@ -21,6 +21,6 @@ the harness lives here (ADR 0001). Where the two disagree, ADR 0001 wins.
 | PR numbers such as #59 to #65, #12 | vaikhari-ai PRs, unless a document says otherwise |
 | Milestones M0, M1, M2 | Vaikhari's milestones; the harness MVP is v0.1.0 by 13 Dec 2026 |
 
-Walkthroughs: no walkthrough files are committed in vaikhari-ai; the v1 PRs carry theirs as PR
-comments. If you keep v1 walkthroughs in your local learning folder, they can be added to
-`docs/walkthroughs/` here. New walkthroughs for ports go there, one per PR.
+Walkthroughs stay local, in the owner's learning folder (spec 002 AC23), and as PR comments. They
+are not committed here (owner, 2026-12-07). ADR 0001's layout lists a `docs/walkthroughs/` folder;
+that folder is not used.
