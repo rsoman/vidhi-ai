@@ -170,6 +170,11 @@ skips wrappers (`env`, `command`, `sudo`, `VAR=x`), drops global flags (`gh -R`,
 they stand, accepts approve-flag clusters (`-ab`, `--approve=true`), and reads inline code
 (`bash -c`, `python -c`) as text.
 
+The harness's own commands may name protected paths only when they are the program that runs
+(`uv run harness-x`, `uvx --from <plugin> harness-x`, `harness-x`), not when `harness-` is just one
+of the words. A segment with an interpreter anywhere in it (`uv run python -c`, `node -p`) is
+searched as text for protected names.
+
 Paths are matched case-sensitively, from the repository root: `CLAUDE.md` and `.env*` in the floor
 protect only the root files, not `backend/CLAUDE.md`. A project lists subfolder copies in its own
 `forbidden` list if it wants them protected.

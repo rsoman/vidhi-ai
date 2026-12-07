@@ -436,11 +436,11 @@ def _protected_word(words: list[str], segment: str, cwd: Path, project: Project)
     for target in REDIRECT.findall(segment):
         if _is_protected(target.strip("'\""), cwd, project):
             return target
-    program = Path(words[0]).name
-    if program in INTERPRETERS and any(flag in words for flag in ("-c", "-e")):
-        script = " ".join(words[1:])
-        return next((name for name in _protected_names(project) if _mentions(script, name)), None)
-    if program in READ_ONLY or _is_harness_command(words):
+    if _is_harness_command(words):
+        return None
+    if any(Path(word).name in INTERPRETERS for word in words):
+        return next((name for name in _protected_names(project) if _mentions(segment, name)), None)
+    if Path(words[0]).name in READ_ONLY:
         return None
     return next((word for word in words[1:] if _is_protected(word, cwd, project)), None)
 
@@ -460,8 +460,34 @@ def _mentions(script: str, name: str) -> bool:
 
 
 def _is_harness_command(words: list[str]) -> bool:
-    """`uv run harness-ledger ...` and friends: agents call these; they check their own input."""
-    return words[0] == "uv" and any(word.startswith("harness-") for word in words)
+    """`uv run harness-ledger ...`, `uvx --from <plugin> harness-rules ...` or `harness-x ...`:
+    agents call these and they check their own input. The harness command must be the program
+    that runs, not any word: `uv run rm -rf .harness harness-x` is not one."""
+    program = _program_after(words, {"uv": ("run",), "uvx": ()})
+    return program is not None and program.startswith("harness-")
+
+
+def _program_after(words: list[str], launchers: dict[str, tuple[str, ...]]) -> str | None:
+    """The program a launcher runs: `uv run [--flags] <program>`, `uvx --from X <program>`."""
+    name = Path(words[0]).name
+    if name not in launchers:
+        return name
+    rest = words[1:]
+    subcommand = launchers[name]
+    if subcommand:
+        if rest[:1] != list(subcommand):
+            return None
+        rest = rest[1:]
+    index = 0
+    while index < len(rest) and rest[index].startswith("-"):
+        has_value = "=" not in rest[index] and rest[index] in {
+            "--from",
+            "--with",
+            "--project",
+            "-p",
+        }
+        index += 2 if has_value else 1
+    return rest[index] if index < len(rest) else None
 
 
 def _relative(target: Path, root: Path) -> str | None:
