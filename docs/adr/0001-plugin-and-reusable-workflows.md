@@ -184,11 +184,14 @@ write = ["backend/", "frontend/", "docs/plans/", "docs/system/"]
   floor, a project that left `.claude/` out would let a role switch the guard off. Confirmed by
   the owner on 2026-12-07.
 - **Secrets** (spec 001 AC25 to AC28, owner review of PR 3, 2026-12-07). Reading is guarded too,
-  not only writing. The harness's own secret list is `.env*`, `*.pem`, `*.key`, `id_rsa*`,
-  `id_ed25519*`, `.ssh/`, and the GitHub CLI's config folder (`~/.config/gh/`, on Windows
-  `%APPDATA%\GitHub CLI\`); `[paths] secrets` adds to it and cannot remove from it. For a role,
-  the guard blocks the Read, Grep and Glob tools and any shell command that names a secret path,
-  read-only commands included. `harness-step` starts Claude with a minimal environment: the App
+  not only writing. The harness's own secret list is `.env`, `.env.*`, `*.env`, `.envrc`, `*.pem`,
+  `*.key`, SSH key names, `.git-credentials`, `.netrc`, `.ssh/`, and the GitHub CLI's config folder
+  (`~/.config/gh/`, on Windows `%APPDATA%\GitHub CLI\`), matched without regard to case; env
+  templates (`.env.example`) stay readable. `[paths] secrets` adds to the list and cannot remove
+  from it. For a role, the guard blocks the Read and Grep tools and any shell command that names a
+  secret path, read-only commands and inline code included. Glob only lists names, so it is not
+  checked. A broad search over a folder can still open a secret inside it; the next three layers
+  are the backstop. `harness-step` starts Claude with a minimal environment: the App
   token as `GH_TOKEN`, the Claude token, `HARNESS_ROLE`, and the basics (`PATH`, `HOME`, temp and
   locale), never `VIDHI_AGENT_KEY` or `VIDHI_AGENT_KEY_FILE`. A Python check,
   `harness-secret-scan`, fails a PR whose added lines match private-key blocks or known token
