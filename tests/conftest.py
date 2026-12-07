@@ -68,4 +68,7 @@ def git_repo(tmp_path: Path) -> Path:
 def pytest_configure(config: pytest.Config) -> None:
     """Register the @ACn tags from feature files, so each test is traceable to its spec AC."""
     for number in range(1, 200):
-        config.addinivalue_line("markers", f"AC{number}: spec acceptance criterion {number}")
+        config.addinivalue_line("markers", f"AC{number}: spec 002 acceptance criterion {number}")
+        config.addinivalue_line(
+            "markers", f"spec001_AC{number}: spec 001 acceptance criterion {number}"
+        )
