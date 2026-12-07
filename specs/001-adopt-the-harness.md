@@ -38,8 +38,9 @@ features are how we find out whether it works.
    project's settings and the workflows that call the harness. No harness code is copied. The
    next session in that project has the team's commands.
 2. **Tune the rules.** The owner reads the generic rules, then replaces one with the project's own
-   version, adds project points to another, or adds rules for a language the harness does not
-   cover. Before running anything, the owner can see exactly which rules each team member will
+   version, adds project points to another, or adds rules for a language or framework the harness
+   does not cover. The project lists the languages and frameworks it uses (its stack), and only
+   their rules load. Before running anything, the owner can see exactly which rules each team member will
    follow.
 3. **Run the team.** The owner runs a step or the whole pipeline, by hand first and later from
    GitHub, as spec 002 describes. Everything the team posts shows up under the team's own
@@ -87,7 +88,9 @@ raised on decision 4 in that thread, which the owner confirms or refuses at this
 - **AC5** The harness ships generic rules for each role, for writing, for testing and review, and
   for Python and for TypeScript with React. (brief, Q11)
 - **AC6** A project can replace a generic rule with its own, add project points to a generic rule,
-  or add a rule for a language the harness does not cover. (brief, decision 2, Q10, Q11)
+  or add a rule for a language or framework the harness does not cover. Only the rules for the
+  languages and frameworks the project lists (its stack) apply. (brief, decision 2, Q10, Q11;
+  stack, owner review of PR 3, 2026-12-07)
 - **AC7** A project that both replaces and adds to the same rule is stopped with a message naming
   the rule, rather than the harness guessing which wins. (Q10)
 - **AC8** The owner can list the exact rules a team member will follow in that project, with where
@@ -143,9 +146,25 @@ raised on decision 4 in that thread, which the owner confirms or refuses at this
 - **AC24** Numbering of specs, decision records, plans and walkthroughs starts again at 1 in the
   harness repository. (Q4)
 
+### Secrets
+
+Added in the owner's review of PR 3 (2026-12-07).
+
+- **AC25** No team member can read, print or copy a secret file: environment files, private keys,
+  SSH keys, the computer's GitHub sign-in, or any other file the project names as secret. The
+  harness blocks it and says why.
+- **AC26** A team run gets only the access its step needs: the team's own short-lived GitHub access
+  and the Claude token. It never gets the key that creates that access, nor the owner's own
+  sign-ins.
+- **AC27** A pull request that adds a value that looks like a secret, such as a private key or an
+  access token, fails a check that names the file and line without repeating the value.
+- **AC28** Anything the harness posts (comments, findings, run records) has values that look like
+  secrets masked.
+
 ## Decisions
 
 - ADR 0001: delivery as a Claude Code plugin plus GitHub reusable workflows, pinned by one tag.
 - Owner brief of 2026-12-07 (decisions 1 to 8) and answers to Q1 to Q14 in the vidhi-ai design
   thread.
+- Owner review of PR 3, 2026-12-07: AC25 to AC28 (secrets) approved; rule lists named by stack.
 - Carried over: Vaikhari spec 014 (becomes spec 002) and ADR 0006 (becomes ADR 0002).

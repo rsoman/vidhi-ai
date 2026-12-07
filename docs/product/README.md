@@ -1,0 +1,27 @@
+# vidhi-ai: what it does today
+
+The current description of the harness as a product, per capability, in plain language. Specs and
+plans are the changes that produce it; this folder is the result. Each criterion keeps a stable id
+(`ADOPT-1`) and names the spec AC it came from. When a spec changes a criterion, the page is updated
+in the same PR and the old wording moves to the page's History.
+
+**Status today (2026-12-07):** designed, not yet built. Every criterion is `planned` until the PR
+that delivers it merges; then it becomes `built`. Target: v0.1.0 by 13 Dec 2026 (spec 001).
+
+| Capability | What it covers |
+|---|---|
+| [Adopting and upgrading](adoption.md) | A project uses the harness without copying it, pins a version, and upgrades in one PR. |
+| [Rules](rules.md) | Generic rules for each role, language and framework, which a project can replace or extend. |
+| [Safety and control](safety.md) | What the team may and may not touch, who passes gates, and how the owner stays in control. |
+| [Project isolation](isolation.md) | Each project keeps its own secrets, identity and data. |
+| [Requirements and specs](intake-and-spec.md) | Turning a rough idea into an issue, and an issue into approved acceptance criteria. |
+| [Design](design.md) | Screens drawn and approved before building, for specs that change screens. |
+| [Build, test first](build.md) | Plan, failing tests reviewed against the ACs, then code. |
+| [Review, QA and findings](review-and-findings.md) | Independent review and QA, and a bounded loop for settling findings. |
+| [Walkthrough and merge](merge.md) | Every change explained before the owner merges. |
+| [Bugs](bugs.md) | Bugs tied to the AC they break, reproduced by a failing test, then fixed. |
+| [Metrics](metrics.md) | Every run measured, and a weekly file to improve the team. |
+| [Knowledge base](knowledge-base.md) | A project's product and system described as they are today, kept current by every PR. |
+
+Spec 001 AC20 to AC24 cover moving Vaikhari over and how this repository itself is run. They are
+delivery commitments, not capabilities of the harness, so they stay in spec 001 only.
