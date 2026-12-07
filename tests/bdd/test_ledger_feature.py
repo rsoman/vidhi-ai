@@ -1,4 +1,4 @@
-"""Step definitions for features/ledger.feature (spec 014 AC22)."""
+"""Step definitions for features/ledger.feature (spec 002 AC22)."""
 
 from dataclasses import dataclass, field
 

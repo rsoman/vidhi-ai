@@ -7,7 +7,7 @@ protected paths, role areas and turn caps) comes from this file in that project'
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 SETTINGS_FILE = Path(".harness") / "project.toml"
 
@@ -18,6 +18,19 @@ FLOOR = (".harness/", ".claude/", ".github/", "CLAUDE.md", ".env*")
 
 class ProjectConfigError(Exception):
     """The project's settings are missing or invalid."""
+
+
+@dataclass(frozen=True)
+class Runner:
+    """How to run one test file whose path starts with prefix (plan check C69).
+
+    command runs in cwd (relative to the repository root); `{path}` in it is replaced by the test
+    file's path relative to cwd. Used to prove a bug fix: the new test must fail before the fix.
+    """
+
+    prefix: str
+    cwd: str
+    command: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -41,6 +54,7 @@ class Project:
     caps: dict[str, int]
     stack: tuple[str, ...] = ()
     secrets: tuple[str, ...] = ()
+    runners: tuple[Runner, ...] = ()
 
 
 def load_project(root: Path) -> Project:
@@ -59,9 +73,6 @@ def load_project(root: Path) -> Project:
     rules = data.get("rules", {})
     if not isinstance(rules, dict):
         raise ProjectConfigError("[rules] must be a table.")
-    caps = data.get("caps", {})
-    if not isinstance(caps, dict):
-        raise ProjectConfigError("[caps] must be a table of step = number.")
 
     return Project(
         root=root,
@@ -75,7 +86,8 @@ def load_project(root: Path) -> Project:
         role_writes={name: _texts(_table(roles, name), "write") for name in roles},
         stack=_texts(rules, "stack"),  # pyright: ignore[reportUnknownArgumentType]
         secrets=_texts(paths, "secrets"),
-        caps={str(step): int(turns) for step, turns in caps.items()},  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
+        caps=_caps(data.get("caps", {})),
+        runners=_runners(data.get("runners", [])),
     )
 
 
@@ -117,3 +129,38 @@ def _texts(table: dict[str, Any], key: str) -> tuple[str, ...]:
 def _with_floor(forbidden: tuple[str, ...]) -> tuple[str, ...]:
     """The floor first, then the project's own entries, without repeats."""
     return FLOOR + tuple(entry for entry in forbidden if entry not in FLOOR)
+
+
+def _runners(value: object) -> tuple[Runner, ...]:
+    """The [[runners]] entries as Runner objects, or ProjectConfigError naming what is wrong.
+
+    Optional: a project without runners gets an empty tuple, and the bug-fix regression check then
+    reports that it has no way to run the test instead of passing it.
+    """
+    if not isinstance(value, list):
+        raise ProjectConfigError("[[runners]] must be a list of tables.")
+    runners: list[Runner] = []
+    for item in cast(list[object], value):
+        if not isinstance(item, dict):
+            raise ProjectConfigError("Each [[runners]] entry must be a table.")
+        table = cast(dict[str, Any], item)
+        runners.append(
+            Runner(_text(table, "prefix"), _text(table, "cwd"), _texts(table, "command"))
+        )
+    return tuple(runners)
+
+
+def _caps(value: object) -> dict[str, int]:
+    """Turn caps per step ([caps] step = number), or ProjectConfigError naming the bad step.
+
+    Checked one by one so that `implement = "60"` fails with a clear message instead of being
+    converted silently, which the earlier int() call did.
+    """
+    if not isinstance(value, dict):
+        raise ProjectConfigError("[caps] must be a table of step = number.")
+    caps: dict[str, int] = {}
+    for step, turns in cast(dict[str, object], value).items():
+        if not isinstance(turns, int):
+            raise ProjectConfigError(f"[caps] {step} must be a whole number.")
+        caps[step] = turns
+    return caps

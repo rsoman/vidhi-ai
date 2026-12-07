@@ -6,7 +6,7 @@ plan changes the design, the PR updates this page. Where this page and a plan di
 is wrong and the PR that caused it must fix it. The parts and how a project consumes them are in
 [architecture.md](architecture.md).
 
-Status: partly built (guard, rule resolution and settings, port PR 2). Every section moves to `built` in the port PR that delivers it (ADR 0001
+Status: partly built (guard, rule resolution and settings, port PR 2; ledger, evidence check and loop stops, port PR 3). Every section moves to `built` in the port PR that delivers it (ADR 0001
 section 9).
 
 ## Pipeline
@@ -225,4 +225,37 @@ the plugin version; that comes with `vidhi_version` and `harness-doctor`.
 
 `vidhi.project.load_project` reads `.harness/project.toml` (v1 schema plus optional
 `[rules] stack` and `[paths] secrets`) and puts the floor ahead of the project's `forbidden` list.
+Port PR 3 adds `[[runners]]` (`prefix`, `cwd`, `command` with `{path}`: how to run one test file,
+for the bug-fix regression check) and checks every `[caps]` value is a whole number instead of
+converting it.
 `vidhi_version` and the approver list arrive with `harness-doctor` and the gates port.
+
+## Finding ledger (built, port PR 3)
+
+`vidhi.ledger`. A `Finding` (id `R1`/`T1`/`Q1`, step, round, blocking, confidence, rule, file and
+lines, evidence, bug, security, repro, status, reply, note) is validated field by field on the way
+in, from agents or from the PR comment. A `Ledger` is an immutable tuple of findings; `add` refuses
+a duplicate id, `move` allows only the status moves in `MOVES` (`open` to `accepted`, `deferred` or
+`disputed`; `disputed` to `upheld` or `dismissed`; `accepted` and `upheld` to `resolved`), refuses
+deferring a blocking finding, and resolves a bug only after the regression check. The ledger lives
+as one JSON block in one PR comment per project (`<!-- harness-ledger v1 project=<id> -->`);
+`save_ledger` edits that comment in place through a `CommentStore` (GitHub in real use, a fake in
+tests). The `harness-ledger` command that agents call arrives with `harness-step` in port 4.
+
+## Evidence check (built, port PR 3)
+
+`vidhi.evidence.admit(finding, round_number, changed)` returns the finding as it will be posted. A
+blocking finding is downgraded to non-blocking, with a note saying why, when it cites no rule, AC
+or ADR; has low confidence; claims a bug without a repro; or, from round 2, sits on lines the fixes
+did not change and is neither a proven bug nor a security problem.
+
+## Loop stops (built, port PR 3)
+
+`vidhi.loopstop`:
+
+- `check_regression` proves a bug fix: the new test, copied into a temporary git worktree of the
+  commit before the fix, must fail there and pass on the fix. The command comes from the project's
+  `[[runners]]`, never from an agent. The person's own checkout is never touched.
+- `find_reverts` stops the loop when the latest fix removes lines an earlier fix in the PR added.
+- `matches_resolved` names a resolved finding with the same rule and file and overlapping lines,
+  so a problem coming back is caught instead of argued again.

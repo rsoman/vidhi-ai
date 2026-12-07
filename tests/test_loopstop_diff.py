@@ -1,9 +1,9 @@
-"""Unit test: lines that look like diff headers are still counted (spec 014 AC21, C70)."""
+"""Unit test: lines that look like diff headers are still counted (spec 002 AC21, C70)."""
 
 from pathlib import Path
 
-from vidhi.loopstop import find_reverts
 from tests.conftest import git
+from vidhi.loopstop import find_reverts
 
 
 def _commit(repo: Path, message: str) -> str:

@@ -1,14 +1,14 @@
-"""Step definitions for features/loop_stop.feature (spec 014 AC20, AC21)."""
+"""Step definitions for features/loop_stop.feature (spec 002 AC20, AC21)."""
 
 from pathlib import Path
 
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
+from tests.conftest import git
 from vidhi.ledger import Finding, Ledger, LedgerError
 from vidhi.loopstop import CheckResult, check_regression, find_reverts, matches_resolved
 from vidhi.project import load_project
-from tests.conftest import git
 
 scenarios("loop_stop.feature")
 

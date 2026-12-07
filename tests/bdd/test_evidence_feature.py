@@ -1,4 +1,4 @@
-"""Step definitions for features/evidence.feature (spec 014 AC16, AC19)."""
+"""Step definitions for features/evidence.feature (spec 002 AC16, AC19)."""
 
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
