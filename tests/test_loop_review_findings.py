@@ -186,3 +186,18 @@ def test_n3_fix_sha_that_looks_like_an_option_is_refused(git_repo: Path, tmp_pat
 def test_n4_impossible_line_ranges_are_refused(changes: dict[str, Any]) -> None:
     with pytest.raises(LedgerError, match="line"):
         Finding.from_dict(_finding(**changes))
+
+
+@pytest.mark.AC21
+def test_n1_reverted_line_in_a_quoted_path_names_that_file(git_repo: Path) -> None:
+    (git_repo / "other.py").write_text("y = 1\n", encoding="utf-8")
+    target = git_repo / 'q"x.py'
+    target.write_text("x = 1\n", encoding="utf-8")
+    _commit(git_repo, "Implement AC1")
+    target.write_text("x = 1\nfix = 1\n", encoding="utf-8")
+    first = _commit(git_repo, "Fix R1")
+    target.write_text("x = 1\n", encoding="utf-8")
+    second = _commit(git_repo, "Fix R2")
+    stop = find_reverts(git_repo, [first, second])
+    assert stop is not None
+    assert '(q\\"x.py: fix = 1)' in stop
