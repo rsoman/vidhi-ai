@@ -20,15 +20,13 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | SAFE-3 | A gate passes only on a comment from a person the project names as an approver. Agent runs post under the team's own identity, so nothing they post can count as an approval. | [spec 001 AC13](../../specs/001-adopt-the-harness.md#acceptance-criteria) | planned |
 | SAFE-4 | When the project names no approver, no gate passes and the harness says what to set. | [spec 001 AC14](../../specs/001-adopt-the-harness.md#acceptance-criteria) | planned |
 | SAFE-5 | A project can name more than one approver without any change to the harness. | [spec 001 AC15](../../specs/001-adopt-the-harness.md#acceptance-criteria) | planned |
-| SAFE-6 | Only the owner can pass a gate or merge: gate commands from anyone else are ignored, and no team member can merge. | [spec 002 AC24](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
 | SAFE-7 | The owner can run any single step, or run all steps up to the next gate, which says what the owner needs to do. Closed PRs and refused issues run nothing. | [spec 002 AC27](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
 | SAFE-8 | A command naming an unknown finding changes nothing and replies with the open ones. | [spec 002 AC28](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
 | SAFE-9 | Each team member can change only its own area. No team member can change the harness, its settings or the project rules. When in doubt the harness blocks. | [spec 002 AC29](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
 | SAFE-10 | (v1.1) The pipeline starts when the owner labels an issue ready, runs one feature at a time, and can be switched off with one setting. | [spec 002 AC30](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
 
-Note: SAFE-6 (only the owner passes a gate) is refined by SAFE-3 and SAFE-5 (any approver the
-project names, possibly several). Pending the owner's decision on whether SAFE-6 moves to History.
-
 ## History
 
-None yet.
+| Id | Former wording | Source | Replaced by | When |
+|---|---|---|---|---|
+| SAFE-6 | Only the owner can pass a gate or merge: gate commands from anyone else are ignored, and no team member can merge. | [spec 002 AC24](../../specs/002-harness-v1.md#acceptance-criteria) | SAFE-3, SAFE-5 (approvers the project names, possibly several) | owner, 2026-12-07 |
