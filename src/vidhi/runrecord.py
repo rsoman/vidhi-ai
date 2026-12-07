@@ -1,7 +1,8 @@
 """Run records (plan "Run records and token usage", spec 002 AC31).
 
 One marker per step run, posted by harness-step (or the workflow), never by an agent:
-<!-- harness-run v1 project=<id> role=<role> step=<step> round=<n> harness=<hash> head=<sha>
+<!-- harness-run v1 project=<id> role=<role> step=<step> round=<n> harness=<hash>
+     vidhi=<version> rules=<rules hash> head=<sha>
      turns=<n> duration_s=<n> in=<n> out=<n> cache_read=<n> cache_write=<n> est_usd=<x>
      outcome=ok|stuck|error [freeze=<sha>] -->
 Tokens come from the result message's modelUsage, which also counts subagents.
@@ -9,14 +10,18 @@ Tokens come from the result message's modelUsage, which also counts subagents.
 
 import hashlib
 from dataclasses import dataclass
+from importlib.metadata import version
+from pathlib import Path
 from typing import Any, cast
 
 from vidhi.github import Comment
 from vidhi.markers import Marker, read_markers
 from vidhi.project import Project
+from vidhi.rules import resolve_rules, rules_hash
 
-# Files whose content defines "which harness version ran" (plan: harness hash).
-HASHED = (".claude/agents", ".claude/skills", ".claude/settings.json", ".harness/project.toml")
+# Project files that also change how a step runs. The agents and skills are the plugin's own and
+# are covered by the vidhi version (ADR 0001 section 4).
+HASHED = (".claude/settings.json", ".harness/project.toml")
 
 
 @dataclass(frozen=True)
@@ -80,6 +85,7 @@ def format_record(
     usage: Usage,
     outcome: str,
     freeze: str | None = None,
+    rules: str = "none",
 ) -> str:
     """The run record comment: a one-line summary for people, then the machine-readable marker.
 
@@ -91,6 +97,8 @@ def format_record(
         f"step={step}",
         f"round={round_number}",
         f"harness={harness}",
+        f"vidhi={vidhi_version()}",
+        f"rules={rules}",
         f"head={head or 'none'}",
         f"turns={usage.turns}",
         f"duration_s={usage.duration_s}",
@@ -118,15 +126,41 @@ def read_run_records(
     return records
 
 
-def harness_hash(project: Project, *, step: str) -> str:
-    """Short hash of the agent, skill and settings files, plus the model and the step's cap."""
+def vidhi_version() -> str:
+    """The installed vidhi package version, recorded with every run (spec 001 AC10)."""
+    return version("vidhi")
+
+
+def step_rules_hash(project: Project, *, role: str, generic_dir: Path | None) -> str:
+    """The rules hash for a role in this project, as `harness-rules show <role>` prints it, or
+    "none" when the generic rules folder is not known (only in tests; harness-step refuses).
+    """
+    if generic_dir is None:
+        return "none"
+    return rules_hash(resolve_rules(generic_dir, project.root, project.stack, role))
+
+
+def harness_hash(project: Project, *, step: str, generic_dir: Path | None) -> str:
+    """Short hash of everything that decides how a step runs (spec 001 AC10, spec 002 AC31).
+
+    Why: metrics compare runs only under the same harness, so any change that could change an
+    agent's behaviour must change this value.
+
+    How: hash the vidhi version (which fixes the plugin's agents, skills and generic rules), the
+    resolved rules for the step's role (so a project's rule override counts), the project's own
+    settings files, and the model and turn cap of the step.
+    """
+    # Imported here because vidhi.step imports this module (a cycle at import time).
+    from vidhi.step import STEP_ROLES
+
     digest = hashlib.sha256()
+    digest.update(vidhi_version().encode())
+    role = STEP_ROLES.get(step, "")
+    digest.update(step_rules_hash(project, role=role, generic_dir=generic_dir).encode())
     for name in HASHED:
         path = project.root / name
-        files = sorted(p for p in path.rglob("*") if p.is_file()) if path.is_dir() else [path]
-        for file in files:
-            if file.is_file():
-                digest.update(file.relative_to(project.root).as_posix().encode())
-                digest.update(file.read_bytes())
+        if path.is_file():
+            digest.update(name.encode())
+            digest.update(path.read_bytes())
     digest.update(f"{project.model}:{project.caps.get(step, 0)}".encode())
     return digest.hexdigest()[:12]

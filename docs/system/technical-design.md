@@ -165,6 +165,10 @@ when the whole run succeeds.
   records, and `/allow-test-change` counts only from the owner.
 - The guard blocks any command that mentions `HARNESS_ROLE`, so an agent cannot drop its role.
 - Commands are namespaced: `harness-step` runs `claude -p "/vidhi:<step> <pr>"`.
+- Harness version (spec 001 AC10): the record carries `vidhi=<version>` and `rules=<hash>` (the
+  same hash `harness-rules show <role>` prints for the step's role), and `harness=<hash>` over the
+  version, that rules hash, `.claude/settings.json`, `.harness/project.toml`, the model and the
+  step's cap. `harness-step` refuses to start (exit 2) when it cannot find the generic rules.
 - Minimal environment (spec 001 AC26, AC30): Claude gets only `PATH`, `HOME`, `USERPROFILE`,
   `SYSTEMROOT`, `TMP`, `TEMP`, `TMPDIR`, `LANG`, `LC_ALL` (those present), `GITHUB_TOKEN` passed on
   as `GH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, and `HARNESS_ROLE` set from the step. Never the agent

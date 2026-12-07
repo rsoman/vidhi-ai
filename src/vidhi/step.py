@@ -18,7 +18,15 @@ from typing import Any, cast
 from vidhi.github import GitHub, GitHubClient, GitHubError
 from vidhi.ledger import Ledger
 from vidhi.project import Project, ProjectConfigError, load_project
-from vidhi.runrecord import Usage, format_record, harness_hash, outcome_of, read_run_records
+from vidhi.rules import generic_dir as find_generic_dir
+from vidhi.runrecord import (
+    Usage,
+    format_record,
+    harness_hash,
+    outcome_of,
+    read_run_records,
+    step_rules_hash,
+)
 
 Claude = Callable[[list[str], dict[str, str]], str]
 
@@ -58,6 +66,7 @@ def run_step(
     github: GitHub,
     claude: Claude,
     trusted: frozenset[str],
+    generic_dir: Path | None = None,
 ) -> int:
     """Run one step with its role and post its run record; returns the exit code.
 
@@ -116,7 +125,8 @@ def run_step(
         role=role,
         step=step,
         round_number=round_number,
-        harness=harness_hash(project, step=step),
+        harness=harness_hash(project, step=step, generic_dir=generic_dir),
+        rules=step_rules_hash(project, role=role, generic_dir=generic_dir),
         head=head,
         usage=Usage.from_result(result),
         outcome=outcome_of(result),
@@ -200,6 +210,14 @@ def main() -> None:
     if len(sys.argv) != 3 or not sys.argv[2].isdigit():
         print("Usage: harness-step <step> <pr>", file=sys.stderr)
         sys.exit(2)
+    rules_dir = find_generic_dir()
+    if rules_dir is None:
+        # Without them the agent would run without its rules and the record could not name them.
+        print(
+            "Cannot find the generic rules: set CLAUDE_PLUGIN_ROOT or VIDHI_RULES_DIR.",
+            file=sys.stderr,
+        )
+        sys.exit(2)
     try:
         project = load_project(Path.cwd())
         github = client_for(project)
@@ -210,6 +228,7 @@ def main() -> None:
             github=github,
             claude=_run_claude,
             trusted=trusted_accounts(project),
+            generic_dir=rules_dir,
         )
     except (ProjectConfigError, GitHubError) as error:
         print(error, file=sys.stderr)
