@@ -1,0 +1,55 @@
+"""Machine-readable markers in PR comments (plan "Run records", "Review", "QA").
+
+Format: <!-- harness-<kind> v1 project=<id> key=value ... -->
+A marker is used only if it belongs to the given project and every field its kind requires is
+present and well formed. Anything else is ignored, never guessed (AC35, C91).
+"""
+
+import re
+from dataclasses import dataclass
+
+MARKER = re.compile(r"<!--\s*harness-([a-z-]+)\s+v1\s+([^>]*?)\s*-->")
+PAIR = re.compile(r"([a-z_]+)=(\S+)")
+
+# Required fields and their types, per marker kind.
+SCHEMAS: dict[str, dict[str, type]] = {
+    "review": {"blocking": int, "nonblocking": int},
+    "qa": {"blocking": int, "nonblocking": int},
+    "test-review": {"blocking": int, "nonblocking": int},
+    "walkthrough": {"head": str},
+}
+
+
+@dataclass(frozen=True)
+class Marker:
+    kind: str
+    project: str
+    fields: dict[str, int | float | str]
+
+
+def read_markers(text: str, *, kind: str, project: str) -> list[Marker]:
+    """Every valid marker of this kind and project in the text, in order."""
+    found: list[Marker] = []
+    for match in MARKER.finditer(text):
+        if match.group(1) != kind:
+            continue
+        pairs = dict(PAIR.findall(match.group(2)))
+        if pairs.pop("project", None) != project:
+            continue
+        fields = _typed(pairs, SCHEMAS.get(kind, {}))
+        if fields is not None:
+            found.append(Marker(kind=kind, project=project, fields=fields))
+    return found
+
+
+def _typed(pairs: dict[str, str], schema: dict[str, type]) -> dict[str, int | float | str] | None:
+    fields: dict[str, int | float | str] = dict(pairs)
+    for name, kind in schema.items():
+        raw = pairs.get(name)
+        if raw is None:
+            return None
+        if kind is int:
+            if not raw.isdigit():
+                return None
+            fields[name] = int(raw)
+    return fields

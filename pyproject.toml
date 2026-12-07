@@ -1,0 +1,50 @@
+[project]
+name = "vidhi"
+version = "0.1.0"
+description = "AI delivery harness: guardrails, finding ledger, run records and metrics (spec 002, ADR 0001)."
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+harness-hook = "vidhi.hook:main"
+harness-test-guard = "vidhi.testguard:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-bdd>=9.0.1",
+    "pytest-cov>=6.0",
+    "ruff>=0.8",
+    "pyright>=1.1.390",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/vidhi"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests use plain assert (S101) and call git in temp repositories (S603, S607).
+"tests/**" = ["S101", "S603", "S607"]
+
+[tool.pyright]
+include = ["src", "tests"]
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+strict = ["src"]
+venvPath = "."
+venv = ".venv"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+bdd_features_base_dir = "tests/features"

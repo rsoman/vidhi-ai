@@ -1,0 +1,88 @@
+"""Project settings, read from .harness/project.toml (plan "Project data").
+
+The harness code names no project. Everything that belongs to one project (its id, repository,
+protected paths, role areas and turn caps) comes from this file in that project's repository.
+"""
+
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+SETTINGS_FILE = Path(".harness") / "project.toml"
+
+
+class ProjectConfigError(Exception):
+    """The project's settings are missing or invalid."""
+
+
+@dataclass(frozen=True)
+class Project:
+    root: Path
+    id: str
+    repository: str
+    owner_variable: str
+    model: str
+    forbidden: tuple[str, ...]
+    owner_only: tuple[str, ...]
+    tests: tuple[str, ...]
+    role_writes: dict[str, tuple[str, ...]]
+    caps: dict[str, int]
+
+
+def load_project(root: Path) -> Project:
+    """Read the project settings under root. Raises ProjectConfigError with a clear message."""
+    path = root / SETTINGS_FILE
+    if not path.is_file():
+        raise ProjectConfigError(f"No {SETTINGS_FILE.as_posix()} found in {root}.")
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError) as error:
+        raise ProjectConfigError(f"Cannot read {SETTINGS_FILE.as_posix()}: {error}") from error
+
+    project = _table(data, "project")
+    paths = _table(data, "paths")
+    roles = _table(data, "roles")
+    caps = data.get("caps", {})
+    if not isinstance(caps, dict):
+        raise ProjectConfigError("[caps] must be a table of step = number.")
+
+    return Project(
+        root=root,
+        id=_text(project, "id"),
+        repository=_text(project, "repository"),
+        owner_variable=_text(project, "owner_variable"),
+        model=_text(project, "model"),
+        forbidden=_texts(paths, "forbidden"),
+        owner_only=_texts(paths, "owner_only"),
+        tests=_texts(paths, "tests"),
+        role_writes={name: _texts(_table(roles, name), "write") for name in roles},
+        caps={str(step): int(turns) for step, turns in caps.items()},  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
+    )
+
+
+def _table(data: dict[str, Any], key: str) -> dict[str, Any]:
+    value = data.get(key)
+    if not isinstance(value, dict):
+        raise ProjectConfigError(f"[{key}] is missing from {SETTINGS_FILE.as_posix()}.")
+    return value  # pyright: ignore[reportUnknownVariableType]
+
+
+def _text(table: dict[str, Any], key: str) -> str:
+    value = table.get(key)
+    if not isinstance(value, str) or not value:
+        raise ProjectConfigError(f"{key} must be a non-empty string in {SETTINGS_FILE.as_posix()}.")
+    return value
+
+
+def _texts(table: dict[str, Any], key: str) -> tuple[str, ...]:
+    value: object = table.get(key, [])
+    items: list[str] = []
+    if isinstance(value, list):
+        for item in value:  # pyright: ignore[reportUnknownVariableType]
+            if not isinstance(item, str):
+                break
+            items.append(item)
+        else:
+            return tuple(items)
+    raise ProjectConfigError(f"{key} must be a list of strings in {SETTINGS_FILE.as_posix()}.")

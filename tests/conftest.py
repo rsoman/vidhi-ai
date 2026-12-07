@@ -1,0 +1,71 @@
+"""Shared fixtures: an example project, so tests never depend on the real project's settings."""
+
+import subprocess
+from pathlib import Path
+
+import pytest
+
+EXAMPLE_SETTINGS = """
+[project]
+id = "example"
+repository = "acme/example"
+owner_variable = "HARNESS_OWNER"
+model = "sonnet"
+
+[paths]
+forbidden = ["harness/", ".harness/", ".github/", ".claude/", "CLAUDE.md", "docs/adr/",
+             "docs/product/generated/", "docs/system/generated/", ".env*"]
+owner_only = ["backend/src/app/llm/"]
+tests = ["backend/tests/", "frontend/src/*.test.ts"]
+
+[roles.product-owner]
+write = ["specs/", "docs/product/"]
+
+[roles.engineer]
+write = ["backend/", "frontend/", "docs/plans/", "docs/system/"]
+
+[roles.lead-engineer]
+write = []
+
+[roles.qa]
+write = []
+
+[caps]
+implement = 60
+"""
+
+
+def write_settings(root: Path) -> None:
+    (root / ".harness").mkdir(parents=True, exist_ok=True)
+    (root / ".harness" / "project.toml").write_text(EXAMPLE_SETTINGS, encoding="utf-8")
+
+
+@pytest.fixture
+def example_repo(tmp_path: Path) -> Path:
+    """A folder with the example project settings (not a git repository)."""
+    write_settings(tmp_path)
+    return tmp_path
+
+
+def git(root: Path, *args: str) -> str:
+    result = subprocess.run(
+        ["git", "-C", str(root), *args], check=True, capture_output=True, text=True
+    )
+    return result.stdout.strip()
+
+
+@pytest.fixture
+def git_repo(tmp_path: Path) -> Path:
+    """An empty git repository with a fixed identity, so commits work in CI."""
+    git(tmp_path, "init", "-q", "-b", "main")
+    git(tmp_path, "config", "user.email", "test@example.invalid")
+    git(tmp_path, "config", "user.name", "Test")
+    git(tmp_path, "config", "commit.gpgsign", "false")
+    write_settings(tmp_path)
+    return tmp_path
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Register the @ACn tags from feature files, so each test is traceable to its spec AC."""
+    for number in range(1, 200):
+        config.addinivalue_line("markers", f"AC{number}: spec acceptance criterion {number}")
