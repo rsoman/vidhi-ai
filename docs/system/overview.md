@@ -57,7 +57,19 @@ In order: no role allows everything; read-only tools pass; unknown roles are blo
 must be inside the role's areas and outside the floor, the project's `forbidden` and `owner_only`
 lists; shell commands are checked best effort for writes into protected paths, command
 substitution is always blocked, and `gh pr merge`, `gh pr review --approve`, merge or approve
-calls through `gh api`, and `git push` to `main` or `master` are blocked for every role.
+calls through `gh api` (REST or GraphQL `mergePullRequest`/`enablePullRequestAutoMerge`), `git
+push` to `main` or `master`, and every `gh auth` command are blocked for every role. The merge check
+skips wrappers (`env`, `command`, `sudo`, `VAR=x`), drops global flags (`gh -R`, `git -C`) wherever
+they stand, accepts approve-flag clusters (`-ab`, `--approve=true`), and reads inline code
+(`bash -c`, `python -c`) as text.
+
+Paths are matched case-sensitively, from the repository root: `CLAUDE.md` and `.env*` in the floor
+protect only the root files, not `backend/CLAUDE.md`. A project lists subfolder copies in its own
+`forbidden` list if it wants them protected.
+
+Known gaps (the branch ruleset and the owner's review are the backstop): a bare `git push` while on
+`main`, `gh api --input <file>` with a merge body, and merge calls made with `curl` or a script file
+are not caught.
 
 ## Rule resolution (built, port PR 2)
 
@@ -66,7 +78,10 @@ Generic rules in the plugin's `rules/`: `core/*.md` for every role, `roles/<role
 `.harness/rules/` uses the same names: `<name>.md` replaces, `<name>.extra.md` is appended, both
 is an error naming the rule, a language with no rule anywhere is an error. Output is sorted by
 name, each rule headed `## <name> (<source>)`, followed by `rules-hash: <12 hex>`. The generic
-folder comes from `VIDHI_RULES_DIR`, else `$CLAUDE_PLUGIN_ROOT/rules`.
+folder comes from `VIDHI_RULES_DIR`, else `$CLAUDE_PLUGIN_ROOT/rules`; a missing folder is an
+error, never an empty rule set. `harness-rules show` rejects a role the project does not define.
+Languages come out in name order, not the order the project lists them. Headings do not yet carry
+the plugin version; that comes with `vidhi_version` and `harness-doctor`.
 
 ## Settings (built, port PR 2)
 

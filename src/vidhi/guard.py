@@ -56,6 +56,22 @@ SUBSTITUTION = re.compile(r"\$\(|`")
 # Merge and approve through the API: PUT .../pulls/N/merge, or a review with event=APPROVE.
 API_MERGE = re.compile(r"pulls/\d+/merge\b")
 API_APPROVE = re.compile(r"\bevent=APPROVE\b", re.IGNORECASE)
+# GraphQL mutations that merge, or turn on auto-merge.
+GRAPHQL_MERGE = re.compile(r"\b(mergePullRequest|enablePullRequestAutoMerge)\b")
+# Any of these anywhere in inline code (python -c, node -e...) counts as a merge or approve.
+INLINE_MERGE = re.compile(
+    r"\bpr\s+merge\b|--approve\b|pulls/\d+/merge\b|event=APPROVE\b"
+    r"|\bmergePullRequest\b|\benablePullRequestAutoMerge\b|\bauth\s+token\b",
+    re.IGNORECASE,
+)
+# Wrappers that run the command after them: `env gh ...`, `command gh ...`.
+WRAPPERS = {"env", "command", "exec", "nohup", "time", "xargs", "sudo"}
+WRAPPER_VALUE_FLAGS = {"-u", "--unset", "-C", "--chdir"}
+ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+# Global options that take a value and may come before the subcommand.
+GH_VALUE_FLAGS = {"-R", "--repo"}
+GIT_VALUE_FLAGS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
+OWNER_ONLY_GATE = "Only the owner approves or merges; no role may do it."
 DEFAULT_BRANCHES = {"main", "master"}
 # Redirects: >, >>, 2>, >&, >|, &>, &>>. The & and | inside them are not separators (SEGMENT).
 REDIRECT = re.compile(r"(?:^|[^<0-9&>])(?:&>>?|\d*>>?[&|]?)\s*('[^']*'|\"[^\"]*\"|[^\s;&|]+)")
@@ -135,26 +151,112 @@ def _check_command(role: str, command: str, project: Project) -> Decision:
         if words[0] == "cd" and len(words) > 1:
             cwd = (cwd / words[1]).resolve()
             continue
-        if _merges_or_approves(words):
-            return Decision(False, "Only the owner approves or merges; no role may do it.")
+        gate = _owner_gate(words)
+        if gate:
+            return Decision(False, gate)
         hit = _protected_word(words, segment, cwd, project)
         if hit:
             return Decision(False, f"Command may write a protected path: {hit}")
     return ALLOW
 
 
-def _merges_or_approves(words: list[str]) -> bool:
+def _owner_gate(words: list[str]) -> str | None:
+    """Why the words approve, merge or touch the token; None when they do not (spec 002 AC24).
+
+    Wrappers (env, command, VAR=x) are skipped and global flags (gh -R, git -C) are dropped
+    wherever they stand. Inline code (bash -c, python -c) is checked as text.
+    """
+    words = _unwrap(words)
+    if not words:
+        return None
     program = Path(words[0]).name
-    if program == "gh" and words[1:3] == ["pr", "merge"]:
-        return True
-    if program == "gh" and words[1:3] == ["pr", "review"]:
-        return any(word in ("--approve", "-a") for word in words[3:])
-    if program == "gh" and words[1:2] == ["api"]:
-        joined = " ".join(words[2:])
-        return bool(API_MERGE.search(joined) or API_APPROVE.search(joined))
-    if program == "git" and words[1:2] == ["push"]:
-        return any(_targets_default_branch(word) for word in words[2:])
-    return False
+    if program in INTERPRETERS and any(flag in words for flag in ("-c", "-e")):
+        script = " ".join(words[1:])
+        if INLINE_MERGE.search(script):
+            return OWNER_ONLY_GATE
+        if program in {"bash", "sh", "zsh"}:
+            return _shell_gate(words)
+        return None
+    if program == "gh":
+        return _gh_gate(_drop_flags(words[1:], GH_VALUE_FLAGS))
+    if program == "git":
+        rest = _drop_leading_flags(words[1:], GIT_VALUE_FLAGS)
+        if rest[:1] == ["push"] and any(_targets_default_branch(word) for word in rest[1:]):
+            return OWNER_ONLY_GATE
+    return None
+
+
+def _shell_gate(words: list[str]) -> str | None:
+    """`bash -c '<script>'`: check each command of the script the same way."""
+    flag = words.index("-c") if "-c" in words else words.index("-e")
+    for segment in SEGMENT.split(" ".join(words[flag + 1 :])):
+        try:
+            inner = shlex.split(segment)
+        except ValueError:
+            return "Cannot parse the inline script; blocked to be safe."
+        gate = _owner_gate(inner) if inner else None
+        if gate:
+            return gate
+    return None
+
+
+def _gh_gate(rest: list[str]) -> str | None:
+    if rest[:1] == ["auth"]:
+        return "gh auth is the owner's: it can show or change the token. No role may run it."
+    if rest[:2] == ["pr", "merge"]:
+        return OWNER_ONLY_GATE
+    if rest[:2] == ["pr", "review"] and any(_is_approve_flag(word) for word in rest[2:]):
+        return OWNER_ONLY_GATE
+    if rest[:1] == ["api"]:
+        joined = " ".join(rest[1:])
+        if API_MERGE.search(joined) or API_APPROVE.search(joined) or GRAPHQL_MERGE.search(joined):
+            return OWNER_ONLY_GATE
+    return None
+
+
+def _is_approve_flag(word: str) -> bool:
+    """--approve, --approve=true, -a, or a short-flag cluster with a in it (-ab)."""
+    if word.startswith("--"):
+        return word == "--approve" or word.startswith("--approve=")
+    return word.startswith("-") and "a" in word[1:]
+
+
+def _unwrap(words: list[str]) -> list[str]:
+    """Skip `env`, `command`, `VAR=x` and their options to reach the real program."""
+    index = 0
+    wrapped = False
+    while index < len(words):
+        word = words[index]
+        if Path(word).name in WRAPPERS:
+            wrapped = True
+        elif not (ASSIGNMENT.match(word) or (wrapped and word.startswith("-"))):
+            break
+        index += 2 if wrapped and word in WRAPPER_VALUE_FLAGS else 1
+    return words[index:]
+
+
+def _drop_flags(words: list[str], value_flags: set[str]) -> list[str]:
+    """Remove value flags (`-R x`, `--repo=x`) anywhere in the words."""
+    kept: list[str] = []
+    skip = False
+    for word in words:
+        if skip:
+            skip = False
+        elif word in value_flags:
+            skip = True
+        elif any(word.startswith(f"{flag}=") for flag in value_flags if flag.startswith("--")):
+            continue
+        else:
+            kept.append(word)
+    return kept
+
+
+def _drop_leading_flags(words: list[str], value_flags: set[str]) -> list[str]:
+    """Remove the global options before git's subcommand (`git -C . push`)."""
+    index = 0
+    while index < len(words) and words[index].startswith("-"):
+        index += 2 if words[index] in value_flags else 1
+    return words[index:]
 
 
 def _targets_default_branch(refspec: str) -> bool:

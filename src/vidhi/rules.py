@@ -33,7 +33,13 @@ class Rule:
 def resolve_rules(
     generic_dir: Path, project_root: Path, languages: tuple[str, ...], role: str
 ) -> list[Rule]:
-    """The rules a role follows in this project, sorted by name."""
+    """The rules a role follows in this project, sorted by name.
+
+    Core rules come first, then languages/<lang>.md, then roles/<role>.md: plain name order, so
+    languages are listed alphabetically, not in the order the project names them.
+    """
+    if not generic_dir.is_dir():
+        raise RulesError(f"The generic rules folder {generic_dir} does not exist.")
     project_dir = project_root / PROJECT_RULES
     names = set(_names(generic_dir, "core")) | set(_names(project_dir, "core"))
     names |= {f"roles/{role}.md"} & (
@@ -108,6 +114,9 @@ def run_cli(
         return 1
     try:
         project = load_project(project_root)
+        if argv[1] not in project.role_writes:
+            known = ", ".join(sorted(project.role_writes))
+            raise RulesError(f"Unknown role '{argv[1]}'. Roles in this project: {known}.")
         rules = resolve_rules(generic_dir, project_root, project.languages, argv[1])
     except (ProjectConfigError, RulesError) as error:
         err.write(f"{error}\n")
