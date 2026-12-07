@@ -137,8 +137,10 @@ workflows. Only an approver can start a step or pass a gate.
 ## Run records and metrics
 
 Every step run through `harness-step` or a workflow leaves one run record comment on the PR or
-issue: role, step, round, rules hash, turns, duration, tokens (from Claude Code's result message)
-and an estimated cost used only as a common unit. Interactive sessions leave none.
+issue: role, step, round, rules hash, turns, duration, tokens (from Claude Code's result message),
+an estimated cost used only as a common unit, the provider, models, command, prompt and times,
+and a pointer to the run's masked transcript, which stays off GitHub. Interactive sessions leave
+none.
 
 `harness-metrics` reads every PR through the GitHub API and writes `.harness/metrics/prs.csv` in
 the project, one row per PR: lead time, review and QA results, findings judged valid or invalid,
@@ -157,6 +159,22 @@ when the whole run succeeds.
   run records, stops a fix loop past 2 rounds unless the owner posted `/fix` (label `ai:stuck`),
   runs `claude -p` with `HARNESS_ROLE`, the model and the cap, and posts the run record. A clean
   test review with no open blocking `T` finding records the freeze point.
+- Eval data (spec 002 AC43, AC44): `harness-step` runs Claude with `--output-format stream-json
+  --verbose`, so its output is every message of the run, one JSON object per line; the last
+  `result` message gives the outcome and tokens. The record adds `provider` (`anthropic`,
+  `bedrock` or `vertex`, read from the environment the run really got), `models` (the
+  `modelUsage` keys, sorted), `command` and `prompt` (percent-encoded, because a marker field
+  holds no spaces), `started` and `ended` (UTC, to the second) and `transcript`.
+- `vidhi.transcript`: the whole output is masked (secret formats plus the run's own tokens by
+  value) and saved as `<project>-pr<N>-<step>-r<round>-<started>.jsonl` in `VIDHI_TRANSCRIPTS_DIR`,
+  or `~/.vidhi/transcripts` when unset, outside every repository. The record says
+  `transcript=local:<file>`, or `transcript=missing` when the file could not be written (the
+  record is still posted, and the error goes to stderr). A transcript is never posted on GitHub.
+  Known limits: nothing deletes old transcripts, so "at least 90 days" holds until the person
+  deletes them; a run in Actions keeps its transcript only once the step workflow uploads the
+  folder as an artifact with 90-day retention (planned with the workflows port). The
+  `CLAUDE_CODE_USE_BEDROCK` and `CLAUDE_CODE_USE_VERTEX` choices pass into the run so the record
+  is right, but their cloud credentials do not, so such a run cannot sign in yet (issue #8).
 - `vidhi.ledgercli` (`harness-ledger show|add|move <pr>`): the only way agents change the ledger.
   `add` takes the round from run records, stops on a repeated resolved finding and runs the
   evidence check; `move` to `upheld`/`dismissed` needs no role and a token that signs in as the
