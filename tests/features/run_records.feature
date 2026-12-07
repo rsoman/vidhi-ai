@@ -55,11 +55,23 @@ Feature: Every team run leaves a run record
     Then the command fails
     And Claude did not run
 
-  @AC31
-  Scenario: The harness version changes when an agent file changes
+  @AC31 @spec001_AC10
+  Scenario: The harness version changes when a rule the step uses changes
     Given the harness version of the example project
-    When an agent file changes
+    When a project rule changes
     Then the harness version is different
+
+  @AC31 @spec001_AC10
+  Scenario: The harness version changes with the vidhi version
+    Given the harness version of the example project
+    When vidhi is upgraded
+    Then the harness version is different
+
+  @AC31 @spec001_AC10
+  Scenario: The run record names the vidhi version and the rules it used
+    Given Claude finishes the run with 12 turns in 90 seconds using two models
+    When the owner runs "harness-step review 7" with the generic rules
+    Then the run record has the vidhi version and the rules hash of role "lead-engineer"
 
   @AC21
   Scenario: C37 A third fix round without the owner's /fix stops the loop

@@ -87,3 +87,20 @@ def test_run_step_hands_claude_the_minimal_environment(
     (env,) = seen
     assert "VIDHI_AGENT_KEY" not in env
     assert env["HARNESS_ROLE"] == "lead-engineer"
+
+
+@pytest.mark.spec001_AC10
+def test_harness_step_refuses_to_run_without_the_generic_rules(
+    git_repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from vidhi import step
+
+    monkeypatch.chdir(git_repo)
+    monkeypatch.delenv("VIDHI_RULES_DIR", raising=False)
+    monkeypatch.delenv("CLAUDE_PLUGIN_ROOT", raising=False)
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    monkeypatch.setattr("sys.argv", ["harness-step", "review", "7"])
+    with pytest.raises(SystemExit) as stop:
+        step.main()
+    assert stop.value.code == 2
+    assert "generic rules" in capsys.readouterr().err

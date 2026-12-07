@@ -10,7 +10,8 @@ from tests.fakes import BOT, FakeGitHub
 from vidhi.ledger import Finding, Ledger, save_ledger
 from vidhi.markers import Marker
 from vidhi.project import Project, load_project
-from vidhi.runrecord import harness_hash, read_run_records
+from vidhi.rules import resolve_rules, rules_hash
+from vidhi.runrecord import harness_hash, read_run_records, vidhi_version
 from vidhi.step import run_step
 
 scenarios("run_records.feature")
@@ -241,21 +242,69 @@ def claude_did_not_run(claude: FakeClaude) -> None:
     assert claude.calls == []
 
 
+@pytest.fixture
+def generic_rules(tmp_path: Path) -> Path:
+    """A small generic rules folder: one core rule and one role rule."""
+    rules = tmp_path / "generic-rules"
+    (rules / "core").mkdir(parents=True)
+    (rules / "roles").mkdir()
+    (rules / "core" / "writing.md").write_text("Plain words.\n", encoding="utf-8")
+    (rules / "roles" / "lead-engineer.md").write_text("Review against ACs.\n", encoding="utf-8")
+    return rules
+
+
 @given("the harness version of the example project")
-def first_hash(state: dict[str, object]) -> None:
+def first_hash(state: dict[str, object], generic_rules: Path) -> None:
     project = _project(state)
-    agents = project.root / ".claude" / "agents"
-    agents.mkdir(parents=True)
-    (agents / "engineer.md").write_text("Build test first.\n", encoding="utf-8")
-    state["hash"] = harness_hash(project, step="implement")
+    rules = project.root / ".harness" / "rules" / "core"
+    rules.mkdir(parents=True)
+    (rules / "tests.md").write_text("Test first.\n", encoding="utf-8")
+    state["hash"] = harness_hash(project, step="implement", generic_dir=generic_rules)
 
 
-@when("an agent file changes")
-def agent_changes(state: dict[str, object]) -> None:
-    path = _project(state).root / ".claude" / "agents" / "engineer.md"
-    path.write_text("Build test first. Keep functions short.\n", encoding="utf-8")
+@when("a project rule changes")
+def rule_changes(state: dict[str, object]) -> None:
+    path = _project(state).root / ".harness" / "rules" / "core" / "tests.md"
+    path.write_text("Test first. Keep functions short.\n", encoding="utf-8")
+
+
+@when("vidhi is upgraded")
+def vidhi_upgraded(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("vidhi.runrecord.vidhi_version", lambda: "9.9.9")
 
 
 @then("the harness version is different")
-def hash_differs(state: dict[str, object]) -> None:
-    assert harness_hash(_project(state), step="implement") != state["hash"]
+def hash_differs(state: dict[str, object], generic_rules: Path) -> None:
+    now = harness_hash(_project(state), step="implement", generic_dir=generic_rules)
+    assert now != state["hash"]
+
+
+@when(parsers.parse('the owner runs "harness-step {step} {pr:d}" with the generic rules'))
+def owner_runs_with_rules(
+    github: FakeGitHub,
+    claude: FakeClaude,
+    state: dict[str, object],
+    generic_rules: Path,
+    step: str,
+    pr: int,
+) -> None:
+    state["exit"] = run_step(
+        step,
+        pr,
+        project=_project(state),
+        github=github,
+        claude=claude,
+        trusted=TRUSTED,
+        generic_dir=generic_rules,
+    )
+
+
+@then(parsers.parse('the run record has the vidhi version and the rules hash of role "{role}"'))
+def record_names_version_and_rules(
+    github: FakeGitHub, state: dict[str, object], generic_rules: Path, role: str
+) -> None:
+    project = _project(state)
+    expected = rules_hash(resolve_rules(generic_rules, project.root, project.stack, role))
+    (record,) = _records(github)
+    assert record.fields["vidhi"] == vidhi_version()
+    assert record.fields["rules"] == expected
