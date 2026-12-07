@@ -66,8 +66,9 @@ Confirmed by the owner on 2026-12-07 unless marked.
 
 ## Acceptance criteria
 
-Sources: owner brief and answers of 2026-12-07 (Q1 to Q14) in the vidhi-ai design thread, Vaikhari
-spec 014 and ADR 0006.
+Sources: the owner's brief and answers of 2026-12-07 (decisions 1 to 8, Q1 to Q14), quoted in the
+description of the PR that adds this spec; Vaikhari spec 014 and ADR 0006. "Floor" marks a risk
+raised on decision 4 in that thread, which the owner confirms or refuses at this AC gate.
 
 ### Adopt and pin
 
@@ -102,7 +103,7 @@ spec 014 and ADR 0006.
   decision 4)
 - **AC12** The harness always protects its own settings, the project's harness settings and the
   project's workflows from the team, whatever the project's settings say. A project can add
-  protected areas but cannot remove these. (Q-risk on decision 4)
+  protected areas but cannot remove these. (Floor, decision 4)
 - **AC13** A gate passes only on a comment from a person the project names as an approver. Agent
   runs post under the team's own identity, so nothing they post can count as an approval. (Q5)
 - **AC14** When the project names no approver, no gate passes and the harness says what to set.

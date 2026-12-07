@@ -114,7 +114,7 @@ vidhi-ai/
 ```
 
 CLI entry points keep their v1 names (`harness-step`, `harness-hook`, `harness-ledger`,
-`harness-metrics`, `harness-walkthrough-check`) and add `harness-rules` and `harness-doctor`.
+`harness-metrics`, `harness-walkthrough-check`, `harness-test-guard`) and add `harness-rules` and `harness-doctor`.
 The package is renamed from `harness` to `vidhi` so that it cannot collide with a project folder
 called `harness/`.
 
@@ -124,9 +124,17 @@ called `harness/`.
   every reference to a rule file goes through `harness-rules show <role>` (see 4) instead of a
   Vaikhari path.
 - `harness-step` runs `claude -p "/vidhi:<step> <target>"` with `HARNESS_ROLE` set, as v1 does.
-- The guard is a plugin `PreToolUse` hook in exec form (no shell), so it runs the same on Windows
-  without Git Bash: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-hook`. As in v1, it lets every call
-  through when `HARNESS_ROLE` is unset, and exits 2 on any error when it is set.
+- The guard is a plugin `PreToolUse` hook in exec form, `command` plus `args`, so no shell is
+  involved and it runs the same on Windows without Git Bash
+  ([hooks, exec form and shell form](https://code.claude.com/docs/en/hooks)):
+
+  ```json
+  { "type": "command", "command": "uvx",
+    "args": ["--from", "${CLAUDE_PLUGIN_ROOT}", "harness-hook"] }
+  ```
+
+  As in v1, it lets every call through when `HARNESS_ROLE` is unset, and exits 2 on any error when
+  it is set. So every agent run, local or in Actions, must set `HARNESS_ROLE` (see 5).
 - A `SessionStart` hook prints the always-on rules (writing register, no em dashes, no emojis)
   as context, only when `HARNESS_ROLE` is set (spec 001 AC9).
 - Measured on 2026-12-07 (uv 0.11.32, Linux, a one-file test package): the first
@@ -151,11 +159,11 @@ The v1 file (PR #60) stays, with three additions. Everything is TOML, read with 
 id = "vaikhari"
 repository = "rsoman/language-tutor-bot"
 vidhi_version = "0.1.0"              # new: must match the plugin ref and workflow refs (doctor)
-approvers_variable = "HARNESS_OWNER" # renamed from owner_variable; value is a comma-separated list
+owner_variable = "HARNESS_OWNER"     # as in v1; the variable's value is now a comma-separated list
 model = "sonnet"
 
 [paths]
-forbidden = ["harness/", "docs/conventions/", "docs/adr/", ".githooks/"]  # added to the floor
+forbidden = ["docs/conventions/", "docs/adr/", ".githooks/"]  # added to the floor
 owner_only = ["backend/src/tutor/llm/", "..."]
 tests = ["backend/tests/", "frontend/e2e/", "frontend/src/*.test.ts"]
 
@@ -213,17 +221,32 @@ called workflow can only keep or reduce them.
 
 | Workflow | Inputs | Secrets | Caller trigger in v1 |
 |---|---|---|---|
-| `review.yml` | `pr`, `max_turns` | `CLAUDE_CODE_OAUTH_TOKEN` | PR opened, ready, `re-review` label |
+| `review.yml` | `pr`, `max_turns`, `agent_app_id` | `CLAUDE_CODE_OAUTH_TOKEN`, `VIDHI_AGENT_KEY` | PR opened, ready, `re-review` label |
 | `walkthrough.yml` | `pr`, `approvers` | none (`GITHUB_TOKEN`) | PR events, issue comments |
 | `test-guard.yml` | `pr` | none | PR synchronize |
-| `step.yml` (v1.1) | `step`, `target`, `approvers` | `CLAUDE_CODE_OAUTH_TOKEN`, `VIDHI_AGENT_KEY` | issue labelled `ready`, gate comments |
+| `step.yml` (v1.1) | `step`, `target`, `approvers`, `agent_app_id` | `CLAUDE_CODE_OAUTH_TOKEN`, `VIDHI_AGENT_KEY` | issue labelled `ready`, gate comments |
 | `metrics.yml` | `since` | none | weekly schedule |
 
 Inside each one: check out the caller (default), then check out `rsoman/vidhi-ai` at the
-workflow's own version into `.vidhi/`. The version is a literal that the release script stamps
-into every workflow file, because no context gives it. The CLI runs from that checkout, and Claude
-gets the plugin through `claude_args: --plugin-dir .vidhi`. A test in vidhi-ai's CI fails if any
-stamped version differs from `plugin.json` and `pyproject.toml`.
+workflow's own version into `${{ runner.temp }}/vidhi`, outside the caller's workspace. The guard
+already refuses every write outside the repository, so agents cannot change the harness they run
+under; a checkout inside the workspace would have needed its own floor entry. The version is a
+literal that the release script stamps into every workflow file, because no context gives it. A
+test in vidhi-ai's CI fails if any stamped version differs from `plugin.json` and `pyproject.toml`.
+
+Every job that runs Claude goes through `harness-step` and never calls Claude directly:
+
+- `harness-step` sets `HARNESS_ROLE`, the turn cap and the model, and writes the run record
+  (spec 001 AC10), in Actions exactly as on the owner's machine. It runs
+  `claude -p ... --plugin-dir <vidhi checkout>`, with the Claude Code CLI installed from npm in the
+  job (Node is already in the stack).
+- The job sets `HARNESS_ROLE` in its environment and its first step fails if it is empty, before
+  Claude starts (carried over from Vaikhari plan 014 C56).
+- `review.yml` runs the independent reviewer as role `reviewer` (writes nothing), through
+  `harness-step review`. The v1 `review.yml` called `claude-code-action` directly; that ends.
+- The project's committed settings also enable `vidhi@vidhi` from the marketplace. A fresh runner
+  has not installed it, so I expect only the `--plugin-dir` copy to load. (inferred from the
+  install docs; the first Actions run checks that the guard fires once per call, not twice)
 
 `project-template/` holds the caller files a project copies: `.claude/settings.json`,
 `.harness/project.toml`, `.github/workflows/vidhi-*.yml` and the issue forms.
@@ -236,24 +259,33 @@ Agent runs post as a GitHub App, never as the owner.
   read and write (Metadata read is added by GitHub), no Workflows permission, and no webhook. It is
   installed on each project. Without the Workflows permission the App cannot push changes to
   `.github/workflows/`, which backs up the guard's floor in GitHub itself. Each project stores the App's private key as
-  the secret `VIDHI_AGENT_KEY` (spec 001 AC16), and the owner's machine keeps a copy outside any
-  repository.
-- `harness-step` mints a one-hour installation token and passes it to the agent as `GH_TOKEN`.
-  Everything the team posts shows as `vidhi-agent[bot]`. In Actions, `step.yml` does the same with
-  `actions/create-github-app-token` and passes the token to `claude-code-action` as `github_token`.
+  the secret `VIDHI_AGENT_KEY` and its App ID as the variable `VIDHI_AGENT_APP_ID`, which callers
+  pass as the `agent_app_id` input (spec 001 AC16). The owner's machine keeps the key outside any
+  repository, and `.harness/project.toml` does not name its path: the CLI reads it from the
+  environment variable `VIDHI_AGENT_KEY_FILE`.
+- `harness-step` signs a JWT with the key, looks up the project's installation with
+  `GET /repos/{owner}/{repo}/installation`, mints a one-hour installation token, and passes it to
+  the agent as `GH_TOKEN`. In Actions the job mints the token with
+  `actions/create-github-app-token` (App ID plus key) and hands it to `harness-step`. Everything
+  the team posts, the reviewer included, shows as `vidhi-agent[bot]`.
+- Consequence for owner decision 3: a project needs the `vidhi-agent` install, not the Claude
+  GitHub App, because no workflow uses `claude-code-action` any more. The Claude App becomes
+  optional. Pushes made with an App token do start other workflows, unlike `GITHUB_TOKEN`.
 - A gate counts only if a listed approver posted it. The footer check from v1 stays as a second
   line of defence.
 - Why not a machine account: the owner's account was blocked after several PRs were opened at
   once. I infer GitHub's anti-abuse checks on a new account, on top of the documented content
   limits; GitHub gives no reason. Apps are GitHub's intended identity for automation. Their
   rate limits are separate and higher, and they need no second email or seat. The harness also
-  runs one feature at a time (spec 002 AC30) and backs off on HTTP 403 or 429 with `Retry-After`.
+  runs one feature at a time (Vaikhari spec 014 AC30) and backs off on HTTP 403 or 429 with `Retry-After`.
 - Remaining gap: an agent on the owner's machine could still run `gh auth token` and use the
   owner's login. The guard blocks `gh auth` and access to the keyring files, as best effort, and
   the reviewer flags any comment from the owner's login during an agent run.
-- New-tech note: minting the token locally needs an RS256 JWT, which the Python standard library
-  cannot sign. That adds `PyJWT[crypto]`, a new library. It is Python, but it still needs the
-  owner's OK under the new-tech gate.
+- Open gate, not decided by this record: minting the token locally needs an RS256 JWT, which the
+  Python standard library cannot sign. That needs `PyJWT[crypto]`, a new library. Merging this
+  record does not approve it. The owner decides before port PR 6; if yes, that PR adds its own ADR
+  and a style section, as the new-tech rule requires. If no, local runs keep posting with the
+  owner's login and the footer check until another way is found, and only Actions uses the App.
 
 ### 7. Versioning and release
 
@@ -326,7 +358,7 @@ the coding.
   not optional. Plugin rules need the CLI to resolve them, which is one more moving part than
   `CLAUDE.md` imports. Skills become `/vidhi:<step>`, so muscle memory and docs change.
 - One version per computer until a second marketplace name is needed.
-- The GitHub App adds one setup step per project (install, store the key) and one library.
+- The GitHub App adds one setup step per project (install, store the key and App ID), and possibly one library (section 6).
 - Every Actions run downloads the vidhi-ai checkout and resolves the CLI, adding a few seconds.
   (inferred, measure in the first run)
 - Revisit when: a second project adopts the harness (configurable labels, per-gate approvers,
