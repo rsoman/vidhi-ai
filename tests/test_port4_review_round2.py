@@ -175,3 +175,26 @@ def test_n_the_owner_variable_and_agent_slug_reach_the_run(tmp_path: Path) -> No
 def test_n_a_settings_file_cannot_pass_a_sign_in_through(tmp_path: Path, name: str) -> None:
     with pytest.raises(ValueError, match="sign-in"):
         minimal_env({name: "owner-secret"}, role="engineer", gh_config=tmp_path, keep=(name,))
+
+
+# Round 3: appending to a sign-in variable and pointing git at another SSH command are blocked.
+@pytest.mark.spec001_AC26
+@pytest.mark.parametrize(
+    "command",
+    [
+        "GH_CONFIG_DIR+=x gh pr list",
+        "GIT_SSH_COMMAND='ssh -i k' git push",
+        "git -c core.sshCommand=x push",
+    ],
+)
+def test_r3_more_ways_to_change_the_sign_in_are_blocked(example_repo: Path, command: str) -> None:
+    decision = decide("engineer", "Bash", {"command": command}, load_project(example_repo))
+    assert not decision.allowed
+
+
+# Round 3: only a variable named as an owner login may be kept, never one that holds a sign-in.
+@pytest.mark.spec001_AC26
+@pytest.mark.parametrize("name", ["APPDATA", "SSH_AUTH_SOCK", "GITHUB_PAT"])
+def test_r3_only_an_owner_name_may_be_kept(tmp_path: Path, name: str) -> None:
+    with pytest.raises(ValueError, match="sign-in"):
+        minimal_env({name: "x"}, role="engineer", gh_config=tmp_path, keep=(name,))
