@@ -10,6 +10,13 @@
 > 002, ADR 0006 to 0002). Vaikhari paths and names below describe the first project, not the harness.
 > How they map under ADR 0001 is in `docs/harness-v1-mapping.md`.
 
+> **Changed in vidhi-ai (owner review, 2026-12-07).** Hand-writing the AI core was Vaikhari's own
+> learning goal, not a property of the harness. For the harness the default is that the team writes
+> all the code and people review and decide at the gates. Owner-only areas are a per-project setting
+> (`owner_only` in `.harness/project.toml`, spec 001 AC11), empty unless the project names some.
+> Vaikhari names its AI core there. Read "the owner hand-writes" below as "in projects that set
+> owner-only areas".
+
 ## Context
 
 Claude now builds the project's plumbing (frontend, CRUD, infra glue, test scaffolding) while the
@@ -56,8 +63,9 @@ skills as slash commands, `PreToolUse` hooks), GitHub Actions and small Python s
 - Hard limits (which role may write where, owner-only paths, tests frozen after the red commit) are
   enforced by hooks and CI, not only by prompts.
 - Every step is a command the owner can run by hand; automation calls the same commands.
-- The same flow applies to the owner's hand-written work: he approves ACs, Claude writes scenarios
-  and tests, he writes the code.
+- In a project that sets owner-only areas, the same flow applies to the owner's hand-written work:
+  the owner approves ACs, Claude writes scenarios and tests, the owner writes the code. A project
+  with no owner-only areas has no hand-written work; the team writes all code.
 
 ## Consequences
 

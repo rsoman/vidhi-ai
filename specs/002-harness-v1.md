@@ -30,8 +30,9 @@ did: the owner reads ACs, designs, disputes and walkthroughs, not every line.
 
 - The one-off backfill of old PRs and the metrics dashboard (another thread).
 - Rule files for spec writing and QA (a docs PR after v1). The spec and plan templates are updated here.
-- Owner-only work: prompts, LLM output models, retrieval, graders, tutor guardrails. The team
-  refuses it.
+- Work in the project's owner-only areas. The team refuses it. A project names none by default, so
+  the team writes all the code; Vaikhari names its AI core (prompts, LLM output models, retrieval,
+  graders, tutor guardrails) as a learning goal. (Owner review, 2026-12-07.)
 - Metrics in a database (M2). A separate harness repository (later).
 - A published documentation website. The knowledge base is read on GitHub for now; a site is new
   tech and needs its own decision record.

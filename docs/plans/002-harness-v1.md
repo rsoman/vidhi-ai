@@ -8,6 +8,9 @@ Decisions are in ADR 0002.
 > `harness-v1-agents`) unchanged in substance; only the numbering changed (spec 014 to 002, plan 014 to
 > 002, ADR 0006 to 0002). Vaikhari paths and names below describe the first project, not the harness.
 > How they map under ADR 0001 is in `docs/harness-v1-mapping.md`.
+>
+> This plan is a change record. The current design lives in the knowledge base:
+> `docs/system/architecture.md` and `docs/system/technical-design.md` (owner review, 2026-12-07).
 
 ## Facts this design depends on
 
@@ -34,13 +37,27 @@ Checked on 2026-12-05 unless marked otherwise.
 
 ## The pipeline
 
+```mermaid
+flowchart TD
+  issue[Issue] -->|"/spec"| spec[Spec PR]
+  spec -->|"GATE 1: /approve-spec"| screens{Changes screens?}
+  screens -->|no| tests["/tests"]
+  screens -->|yes| design["/design"]
+  design -->|"owner comments, /design revises"| design
+  design -->|"GATE 1b: /approve-design"| tests
+  tests --> rt["/review-tests"] --> tri1["/triage"]
+  tri1 -->|"fix tests, max 2 rounds"| rt
+  tri1 --> impl["/implement"] --> rev["/review"] --> qa["/qa"] --> tri2["/triage"]
+  tri2 -->|"accepted findings"| fix["/fix"]
+  fix -->|"review and QA again, max 2 rounds"| rev
+  tri2 -->|"disputes"| gate["GATE: /uphold or /dismiss"]
+  tri2 -->|"clean"| wt["/walkthrough (hard gate)"]
+  wt -->|"GATE 2"| merge[Owner merges]
 ```
-issue ──/spec──> spec PR ──GATE 1: /approve-spec──> /tests ──> /review-tests ──> /triage ──> /implement
-                                                                                   (fix tests, max 2 rounds)
-/implement ──> /review ──> /qa ──> /triage ──┬── accepted findings ──> /fix ──> /review, /qa again (max 2 rounds)
-                                             ├── disputes ──GATE: /uphold or /dismiss
-                                             └── clean ──> /walkthrough (hard gate) ──GATE 2: owner merges
-```
+
+The design step runs only for specs that change screens (section "Design" below); `/design` revises
+on the owner's comments until `/approve-design`. Diagram corrected in vidhi-ai (owner review,
+2026-12-07): the Vaikhari original left this branch out.
 
 Two reviews by the lead engineer: one of the scenarios and tests against the ACs, before any code
 (cheap to fix a misread AC there), and one of the code at the end.
