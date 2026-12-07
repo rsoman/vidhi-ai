@@ -267,11 +267,13 @@ did not change and is neither a proven bug nor a security problem.
 - `check_regression` proves a bug fix: the new test, copied into a temporary git worktree of the
   commit before the fix, must fail there and pass on the fix. The command comes from the project's
   `[[runners]]`, never from an agent. The person's own checkout is never touched. The fix commit
-  is resolved first (`--end-of-options`), so an option-looking value is refused; the test is
-  written only when its folder resolves inside the worktree, so a symlink in the old commit cannot
-  redirect it; a runner folder that does not hold the test gives a clear result.
+  is resolved first (`--end-of-options`), so an option-looking value is refused; the test must
+  be a regular file in the fix commit, and nothing is created, written or run when a folder or
+  file on its path is a symlink in either checkout, so a link cannot redirect the proof; a runner
+  folder that does not hold the test gives a clear result.
 - `find_reverts` stops the loop when the latest fix removes lines an earlier fix in the PR added.
-  File names come from the `---`/`+++` header lines. Known limits: it compares trimmed line text,
+  Commits are resolved first, as above. The diff is asked for in a fixed format whatever the
+  person's git settings, and file names come from the `---`/`+++` header lines. Known limits: it compares trimmed line text,
   so a moved line counts as removed and re-added; blank lines are ignored; and paths that git
   quotes (special characters) are named in git's escaped form, which is still consistent
   between commits.

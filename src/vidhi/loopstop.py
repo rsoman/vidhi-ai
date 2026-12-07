@@ -36,11 +36,13 @@ def check_regression(repo: Path, project: Project, *, fix_sha: str, test_path: s
     1. refuse a test path outside the repository, and find the project's runner for its folder;
     2. turn the agent's fix_sha into a full commit id first, so a value such as "--output=x" is
        refused instead of reaching git as an option;
-    3. read the test as it is in the fix commit, and check the fix has a parent commit;
+    3. read the test as it is in the fix commit, check it is a regular file there (a symlink would
+       let the "after" run use some other, passing file), and check the fix has a parent commit;
     4. check out the parent in a temporary git worktree, add the new test there, and run it: it must
-       fail. The test is written only if its folder resolves inside the worktree, so a symlink in
-       the old commit cannot redirect the write elsewhere on disk;
-    5. check out the fix commit in another worktree and run the test: it must pass.
+       fail. Nothing is created or written if any folder on the way is a symlink in the old commit,
+       so such a link cannot redirect the write elsewhere on disk;
+    5. check out the fix commit in another worktree, make the same symlink check, and run the
+       test: it must pass.
 
     Worktrees are separate folders, so the person's own checkout is never touched, and both are
     removed even when a run fails.
@@ -52,12 +54,9 @@ def check_regression(repo: Path, project: Project, *, fix_sha: str, test_path: s
     if runner is None:
         return CheckResult(False, f"No test runner in the project settings for {test_path}")
     try:
-        # --end-of-options: whatever the agent sent is read as a revision, never as an option.
-        fix_sha = _git(
-            repo, "rev-parse", "--verify", "-q", "--end-of-options", f"{fix_sha}^{{commit}}"
-        ).strip()
-    except subprocess.CalledProcessError:
-        return CheckResult(False, f"{fix_sha} is not a commit in this repository")
+        fix_sha = _commit_id(repo, fix_sha)
+    except ValueError as error:
+        return CheckResult(False, str(error))
     try:
         test_source = _git(repo, "show", f"{fix_sha}:{test_path}")
         _git(repo, "rev-parse", "--verify", "-q", f"{fix_sha}^")
@@ -65,20 +64,25 @@ def check_regression(repo: Path, project: Project, *, fix_sha: str, test_path: s
         return CheckResult(
             False, f"{test_path} is not in the fix commit {fix_sha}, or that commit has no parent"
         )
+    # ls-tree prints "<mode> <type> <id>\t<path>"; 100644 and 100755 are regular files, 120000 is
+    # a symlink.
+    mode = _git(repo, "ls-tree", fix_sha, "--", test_path).split(" ", 1)[0]
+    if mode not in ("100644", "100755"):
+        return CheckResult(False, f"{test_path} must be a regular file in the fix commit")
     with tempfile.TemporaryDirectory() as folder:
         before = Path(folder) / "before"
         _git(repo, "worktree", "add", "--detach", "-q", str(before), f"{fix_sha}^")
         try:
             target = before / test_path
-            target.parent.mkdir(parents=True, exist_ok=True)
-            # A folder on the way may be a symlink from the old commit: resolve and check it, and
-            # never write through a symlinked file either (review B1).
-            if target.is_symlink() or not target.parent.resolve().is_relative_to(before.resolve()):
+            # Checked before mkdir: even creating a folder through a symlink would write outside
+            # the worktree (review B1).
+            if not _no_symlink_on_the_way(before, test_path):
                 return CheckResult(
                     False, f"{test_path} leads outside the repository in the commit before the fix"
                 )
+            target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(test_source, encoding="utf-8")
-            if not _runs_in(runner, before, test_path):
+            if not _runs_in(runner, test_path):
                 return CheckResult(
                     False,
                     f"Runner folder {runner.cwd} does not hold {test_path}; check [[runners]] "
@@ -94,6 +98,10 @@ def check_regression(repo: Path, project: Project, *, fix_sha: str, test_path: s
         after = Path(folder) / "after"
         _git(repo, "worktree", "add", "--detach", "-q", str(after), fix_sha)
         try:
+            if not _no_symlink_on_the_way(after, test_path):
+                return CheckResult(
+                    False, f"{test_path} leads outside the repository in the fix commit"
+                )
             if not _run(runner, after, test_path):
                 return CheckResult(False, f"{test_path} still fails after the fix")
         finally:
@@ -110,7 +118,24 @@ def _under(test_path: str, prefix: str) -> bool:
     return Path(test_path).parts[: len(prefix_parts)] == prefix_parts
 
 
-def _runs_in(runner: Runner, checkout: Path, test_path: str) -> bool:
+def _no_symlink_on_the_way(checkout: Path, test_path: str) -> bool:
+    """Whether no folder or file on test_path inside checkout is a symlink.
+
+    Why: the checkouts come from commits an agent wrote, and a symlink there could point the test
+    write, or the test run, at any place on disk.
+
+    How: walk the path one part at a time from the checkout folder; parts that do not exist yet
+    are fine (they will be created as real folders), an existing symlink is not.
+    """
+    current = checkout
+    for part in Path(test_path).parts:
+        current = current / part
+        if current.is_symlink():
+            return False
+    return True
+
+
+def _runs_in(runner: Runner, test_path: str) -> bool:
     """Whether the test file sits inside the runner's working folder, so _run can name it relative
     to that folder. A settings mistake then gives a clear result instead of a ValueError.
     """
@@ -127,9 +152,18 @@ def _run(runner: Runner, checkout: Path, test_path: str) -> bool:
 
 
 def find_reverts(repo: Path, fix_shas: list[str]) -> str | None:
-    """Name the lines the latest fix removed that an earlier fix in the PR had added."""
+    """Name the lines the latest fix removed that an earlier fix in the PR had added (C70, AC21).
+
+    Why: when fix 3 undoes fix 1, the review loop is going round in circles; it stops and asks the
+    owner instead of spending more turns.
+
+    How: collect the (file, line) pairs every earlier fix added, take the pairs the latest fix
+    removed, and report the overlap. Each commit is resolved first, so a value such as
+    "--output=x" raises ValueError instead of reaching git as an option.
+    """
     if len(fix_shas) < 2:
         return None
+    fix_shas = [_commit_id(repo, sha) for sha in fix_shas]
     added_before: set[tuple[str, str]] = set()
     for sha in fix_shas[:-1]:
         added, _ = _changed_lines(repo, sha)
@@ -143,8 +177,28 @@ def find_reverts(repo: Path, fix_shas: list[str]) -> str | None:
 
 
 def _changed_lines(repo: Path, sha: str) -> tuple[set[tuple[str, str]], set[tuple[str, str]]]:
-    """(added, removed) as (file, stripped line) pairs for one commit, ignoring blank lines."""
-    diff = _git(repo, "diff", "--unified=0", "--no-renames", f"{sha}^", sha)
+    """(added, removed) as (file, stripped line) pairs for one commit, ignoring blank lines.
+
+    Why stripped: a fix that only re-indents a line still counts as the same line.
+
+    How: ask git for the commit's diff with no context lines, in a fixed format whatever the
+    person's git settings (a/ and b/ name prefixes, no colour, no external diff tools). Then read
+    it line by line: the "---"/"+++" header lines name the file, "@@" starts a hunk, and inside a
+    hunk "+" lines were added and "-" lines removed.
+    """
+    diff = _git(
+        repo,
+        "diff",
+        "--unified=0",
+        "--no-renames",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        f"{sha}^",
+        sha,
+    )
     added: set[tuple[str, str]] = set()
     removed: set[tuple[str, str]] = set()
     current = ""
@@ -191,6 +245,20 @@ def _overlap(first: Finding, second: Finding) -> bool:
     first_end = first.line_end or first.line_start
     second_end = second.line_end or second.line_start
     return first.line_start <= second_end and second.line_start <= first_end
+
+
+def _commit_id(repo: Path, sha: str) -> str:
+    """The full id of the commit sha names, or ValueError if it names none.
+
+    Why: shas come from agents. --end-of-options makes git read the value as a revision, never as
+    an option such as --output, and ^{commit} refuses anything that is not a commit.
+    """
+    try:
+        return _git(
+            repo, "rev-parse", "--verify", "-q", "--end-of-options", f"{sha}^{{commit}}"
+        ).strip()
+    except subprocess.CalledProcessError as error:
+        raise ValueError(f"{sha} is not a commit in this repository") from error
 
 
 def _git(repo: Path, *args: str) -> str:
