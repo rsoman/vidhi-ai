@@ -1,0 +1,261 @@
+"""Step definitions for features/run_records.feature (spec 002 AC12, AC31)."""
+
+import json
+from pathlib import Path
+
+import pytest
+from pytest_bdd import given, parsers, scenarios, then, when
+
+from vidhi.ledger import Finding, Ledger, save_ledger
+from vidhi.markers import Marker
+from vidhi.project import Project, load_project
+from vidhi.runrecord import harness_hash, read_run_records
+from vidhi.step import run_step
+from tests.fakes import BOT, FakeGitHub
+
+scenarios("run_records.feature")
+
+TRUSTED = frozenset({BOT, "the-owner"})
+
+
+class FakeClaude:
+    """Stands in for `claude -p ... --output-format json`."""
+
+    def __init__(self) -> None:
+        self.output = ""
+        self.calls: list[tuple[list[str], dict[str, str]]] = []
+
+    def __call__(self, command: list[str], env: dict[str, str]) -> str:
+        self.calls.append((command, env))
+        return self.output
+
+
+@pytest.fixture
+def claude() -> FakeClaude:
+    return FakeClaude()
+
+
+@pytest.fixture
+def state() -> dict[str, object]:
+    return {}
+
+
+@given(
+    parsers.parse('the example project on PR {pr:d} with head "{head}"'),
+    target_fixture="github",
+)
+def example_pr(example_repo: Path, pr: int, head: str, state: dict[str, object]) -> FakeGitHub:
+    state["project"] = load_project(example_repo)
+    return FakeGitHub(head_sha=head)
+
+
+def _project(state: dict[str, object]) -> Project:
+    project = state["project"]
+    assert isinstance(project, Project)
+    return project
+
+
+def _result(subtype: str) -> str:
+    return json.dumps(
+        {
+            "type": "result",
+            "subtype": subtype,
+            "num_turns": 12,
+            "duration_ms": 90_000,
+            "total_cost_usd": 0.042,
+            "modelUsage": {
+                "claude-sonnet-x": {
+                    "inputTokens": 1000,
+                    "outputTokens": 200,
+                    "cacheReadInputTokens": 8000,
+                    "cacheCreationInputTokens": 500,
+                    "costUSD": 0.04,
+                },
+                "claude-haiku-x": {
+                    "inputTokens": 500,
+                    "outputTokens": 100,
+                    "cacheReadInputTokens": 1000,
+                    "cacheCreationInputTokens": 200,
+                    "costUSD": 0.002,
+                },
+            },
+        }
+    )
+
+
+@given("Claude finishes the run with 12 turns in 90 seconds using two models")
+def claude_success(claude: FakeClaude) -> None:
+    claude.output = _result("success")
+
+
+@given("Claude ends the run without a result message")
+def claude_no_result(claude: FakeClaude) -> None:
+    claude.output = "Error: something went wrong before the run started"
+
+
+@given("Claude stops the run at its turn cap")
+def claude_max_turns(claude: FakeClaude) -> None:
+    claude.output = _result("error_max_turns")
+
+
+@given(parsers.parse('PR {pr:d} already has a run record for step "{step}"'))
+def existing_record(github: FakeGitHub, state: dict[str, object], step: str) -> None:
+    github.post_as(
+        BOT,
+        f"<!-- harness-run v1 project=example role=lead-engineer step={step} round=1 "
+        "harness=h1 head=abc0000 turns=3 duration_s=10 in=1 out=1 cache_read=0 cache_write=0 "
+        "est_usd=0.0010 outcome=ok -->",
+    )
+
+
+@given(parsers.parse('PR {pr:d} already has {count:d} run records for step "{step}"'))
+def existing_records(github: FakeGitHub, count: int, step: str) -> None:
+    for number in range(1, count + 1):
+        github.post_as(
+            BOT,
+            f"<!-- harness-run v1 project=example role=engineer step={step} round={number} "
+            "harness=h1 head=abc0000 turns=3 duration_s=10 in=1 out=1 cache_read=0 "
+            "cache_write=0 est_usd=0.0010 outcome=ok -->",
+        )
+
+
+@given(parsers.parse('"{author}" commented "{text}"'))
+def commented(github: FakeGitHub, author: str, text: str) -> None:
+    github.post_as(author, text)
+
+
+@then(parsers.parse('PR {pr:d} is labelled "{label}"'))
+def labelled(github: FakeGitHub, label: str) -> None:
+    assert label in github.labels
+
+
+def _test_finding(blocking: bool) -> Finding:
+    return Finding(
+        id="T1",
+        step="review-tests",
+        round=1,
+        blocking=blocking,
+        confidence="high",
+        rule="AC3",
+        file=None,
+        line_start=None,
+        line_end=None,
+        evidence="AC3 has no scenario",
+    )
+
+
+@given("the ledger has no open blocking test finding")
+def no_blocking_t(github: FakeGitHub) -> None:
+    save_ledger(github, pr=7, ledger=Ledger().add(_test_finding(False)), project="example")
+
+
+@given(parsers.parse('the ledger has an open blocking test finding "{finding_id}"'))
+def blocking_t(github: FakeGitHub, finding_id: str) -> None:
+    save_ledger(github, pr=7, ledger=Ledger().add(_test_finding(True)), project="example")
+
+
+@when(parsers.parse('the owner runs "harness-step {step} {pr:d}"'))
+def owner_runs(
+    github: FakeGitHub, claude: FakeClaude, state: dict[str, object], step: str, pr: int
+) -> None:
+    state["exit"] = run_step(
+        step, pr, project=_project(state), github=github, claude=claude, trusted=TRUSTED
+    )
+
+
+def _records(github: FakeGitHub) -> list[Marker]:
+    return read_run_records(github.comments(7), project="example", trusted=TRUSTED)
+
+
+@then(parsers.parse('Claude ran "{prompt}" with role "{role}"'))
+def claude_ran(claude: FakeClaude, prompt: str, role: str) -> None:
+    ((command, env),) = claude.calls
+    assert prompt in command
+    assert env["HARNESS_ROLE"] == role
+
+
+@then(parsers.parse("PR {pr:d} has {count:d} run record"))
+@then(parsers.parse("PR {pr:d} has {count:d} run records"))
+def run_record_count(github: FakeGitHub, count: int) -> None:
+    assert len(_records(github)) == count
+
+
+@then(
+    parsers.parse(
+        'the run record has role "{role}", step "{step}", round "{number}" and outcome "{outcome}"'
+    )
+)
+def record_fields(github: FakeGitHub, role: str, step: str, number: str, outcome: str) -> None:
+    fields = _records(github)[-1].fields
+    assert (fields["role"], fields["step"], fields["round"], fields["outcome"]) == (
+        role,
+        step,
+        int(number),
+        outcome,
+    )
+
+
+@then(
+    parsers.parse(
+        'the run record counts input "{tin}", output "{tout}", cache read "{cread}" and cache '
+        'write "{cwrite}"'
+    )
+)
+def record_tokens(github: FakeGitHub, tin: str, tout: str, cread: str, cwrite: str) -> None:
+    fields = _records(github)[-1].fields
+    assert (fields["in"], fields["out"], fields["cache_read"], fields["cache_write"]) == (
+        int(tin),
+        int(tout),
+        int(cread),
+        int(cwrite),
+    )
+
+
+@then(parsers.parse('the run record has est_usd "{value}"'))
+def record_cost(github: FakeGitHub, value: str) -> None:
+    assert _records(github)[-1].fields["est_usd"] == value
+
+
+@then(parsers.parse('the newest run record has round "{number}"'))
+def newest_round(github: FakeGitHub, number: str) -> None:
+    assert _records(github)[-1].fields["round"] == int(number)
+
+
+@then(parsers.parse('the run record has freeze "{sha}"'))
+def has_freeze(github: FakeGitHub, sha: str) -> None:
+    assert _records(github)[-1].fields.get("freeze") == sha
+
+
+@then("the run record has no freeze point")
+def no_freeze(github: FakeGitHub) -> None:
+    assert "freeze" not in _records(github)[-1].fields
+
+
+@then("the command fails")
+def command_fails(state: dict[str, object]) -> None:
+    assert state["exit"] != 0
+
+
+@then("Claude did not run")
+def claude_did_not_run(claude: FakeClaude) -> None:
+    assert claude.calls == []
+
+
+@given("the harness version of the example project")
+def first_hash(state: dict[str, object]) -> None:
+    project = _project(state)
+    agents = project.root / ".claude" / "agents"
+    agents.mkdir(parents=True)
+    (agents / "engineer.md").write_text("Build test first.\n", encoding="utf-8")
+    state["hash"] = harness_hash(project, step="implement")
+
+
+@when("an agent file changes")
+def agent_changes(state: dict[str, object]) -> None:
+    path = _project(state).root / ".claude" / "agents" / "engineer.md"
+    path.write_text("Build test first. Keep functions short.\n", encoding="utf-8")
+
+
+@then("the harness version is different")
+def hash_differs(state: dict[str, object]) -> None:
+    assert harness_hash(_project(state), step="implement") != state["hash"]

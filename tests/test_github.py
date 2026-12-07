@@ -1,0 +1,70 @@
+"""Unit tests for the GitHub client, with a mocked transport (no network)."""
+
+import httpx
+import pytest
+
+from vidhi.github import GitHubClient, GitHubError
+
+
+def client_with(handler: httpx.MockTransport) -> GitHubClient:
+    return GitHubClient(token="t", repository="acme/example", transport=handler)
+
+
+def test_comments_are_read_across_pages() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        page = int(request.url.params["page"])
+        count = 100 if page == 1 else 30
+        start = (page - 1) * 100
+        items = [
+            {"id": start + i, "body": f"c{start + i}", "user": {"login": "someone"}}
+            for i in range(count)
+        ]
+        return httpx.Response(200, json=items)
+
+    comments = client_with(httpx.MockTransport(handler)).comments(7)
+    assert len(comments) == 130
+    assert comments[0].author == "someone"
+
+
+def test_refused_token_is_reported() -> None:
+    transport = httpx.MockTransport(lambda request: httpx.Response(401, json={}))
+    with pytest.raises(GitHubError, match="refused the token"):
+        client_with(transport).comments(7)
+
+
+def test_rate_limit_says_when_it_resets() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            403, headers={"x-ratelimit-remaining": "0", "x-ratelimit-reset": "1765000000"}
+        )
+
+    with pytest.raises(GitHubError, match="resets at 2025-12-06"):
+        client_with(httpx.MockTransport(handler)).comments(7)
+
+
+def test_too_many_requests_is_a_rate_limit() -> None:
+    transport = httpx.MockTransport(lambda request: httpx.Response(429))
+    with pytest.raises(GitHubError, match="rate limit"):
+        client_with(transport).comments(7)
+
+
+def test_labels_are_added() -> None:
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.content.decode())
+        return httpx.Response(200, json=[])
+
+    client_with(httpx.MockTransport(handler)).add_labels(7, ["ai:stuck"])
+    assert '"ai:stuck"' in seen[0]
+
+
+def test_a_network_failure_becomes_a_github_error() -> None:
+    """Callers handle one error type: a dropped connection must not leak httpx's own exception."""
+
+    def fail(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("no route", request=request)
+
+    client = GitHubClient(token="t", repository="o/r", transport=httpx.MockTransport(fail))
+    with pytest.raises(GitHubError, match="reach GitHub"):
+        client.pull_request(1)

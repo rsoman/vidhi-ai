@@ -324,6 +324,10 @@ Agent runs post as a GitHub App, never as the owner.
   cannot sign, so the CLI uses `PyJWT[crypto]`. The owner approved it on 2026-12-07. Port PR 6
   adds its style section (pinned in `uv.lock`, imported only in the token module), as the
   new-tech rule requires.
+- New library: the GitHub REST client (`harness-step`, `harness-ledger`, the test guard in CI)
+  uses `httpx`, as in vaikhari-ai PR 62, so its tests carry over unchanged with httpx's mock
+  transport. The owner approved it on 2026-12-07 (port PR 4). Vaikhari's backend uses `httpx2`;
+  the two are separate packages and vidhi-ai does not depend on Vaikhari, so they need not match.
 - Naming: `VIDHI_AGENT_KEY` is always the key's contents (a GitHub secret); `VIDHI_AGENT_KEY_FILE`
   is always a path on the owner's machine. The CLI never guesses which one it was given.
 

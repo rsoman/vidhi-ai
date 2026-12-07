@@ -98,6 +98,9 @@ Feature: Each team member changes only its own area
       | python -c 'open(".harness/project.toml", "w").write("x")'  |
       | bash -c 'rm -rf harness'                                    |
       | cd harness && echo x > hook.py                              |
+      | HARNESS_ROLE= uv run harness-ledger move 7 R1 dismissed     |
+      | env -u HARNESS_ROLE uv run harness-ledger show 7            |
+      | unset HARNESS_ROLE; uv run harness-ledger show 7            |
 
   @AC29
   Scenario: A shell command that only reads a forbidden path is allowed

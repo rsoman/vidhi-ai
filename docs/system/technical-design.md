@@ -279,3 +279,18 @@ did not change and is neither a proven bug nor a security problem.
   between commits.
 - `matches_resolved` names a resolved finding with the same rule and file and overlapping lines,
   so a problem coming back is caught instead of argued again.
+
+## Third-party libraries
+
+Each library outside the standard library is approved by the owner and recorded in ADR 0001.
+These rules say how it is used.
+
+### httpx (port PR 4)
+
+- Imported only in `vidhi.github`, the one GitHub REST client. Everything else calls that client.
+- One `httpx.Client` per command run, with an explicit timeout, the GitHub API version header, and
+  the token in the `Authorization` header only. Never in a URL, a log line or an error message.
+- Tests never reach the network: they pass an `httpx.MockTransport` to the client.
+- Errors become one `GitHubError` with a plain message at the client boundary (401, rate limit with
+  its reset time, other refusals, network failures);
+  callers never see httpx exception types.

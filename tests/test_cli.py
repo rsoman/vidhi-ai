@@ -1,0 +1,174 @@
+"""Unit tests for the command-line entry points and their helpers (no network)."""
+
+import io
+import json
+from pathlib import Path
+
+import pytest
+
+from vidhi import ledgercli, step, testguard
+from vidhi.ledger import Finding, Ledger, save_ledger
+from vidhi.ledgercli import add_findings, changed_since, load_ledger, move_finding
+from vidhi.project import load_project
+from tests.conftest import git
+from tests.fakes import BOT, FakeGitHub
+
+
+def _bug(finding_id: str = "Q1") -> Finding:
+    return Finding(
+        id=finding_id,
+        step="qa",
+        round=1,
+        blocking=True,
+        confidence="high",
+        rule="AC3",
+        file="pkg/app.py",
+        line_start=1,
+        line_end=1,
+        evidence="wrong value",
+        bug=True,
+        repro="import app; app.VALUE",
+    )
+
+
+def _commit(repo: Path, message: str) -> str:
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", message)
+    return git(repo, "rev-parse", "HEAD")
+
+
+def test_resolving_a_bug_needs_fix_and_test(example_repo: Path) -> None:
+    github = FakeGitHub()
+    save_ledger(github, pr=7, ledger=Ledger().add(_bug()).move("Q1", "accepted"), project="example")
+    code = move_finding(
+        github, load_project(example_repo), pr=7, finding_id="Q1", status="resolved", reply=""
+    )
+    assert code == 1
+    assert load_ledger(github, load_project(example_repo), 7).get("Q1").status == "accepted"
+
+
+def test_resolving_a_bug_runs_the_regression_check(git_repo: Path) -> None:
+    (git_repo / "pkg").mkdir()
+    (git_repo / "pkg" / "app.py").write_text("VALUE = 1\n", encoding="utf-8")
+    _commit(git_repo, "Implement AC1")
+    (git_repo / "pkg" / "app.py").write_text("VALUE = 2\n", encoding="utf-8")
+    (git_repo / "pkg" / "check_value.py").write_text(
+        "from app import VALUE\nassert VALUE == 2\n", encoding="utf-8"
+    )
+    fix = _commit(git_repo, "Fix Q1")
+    github = FakeGitHub()
+    project = load_project(git_repo)
+    save_ledger(github, pr=7, ledger=Ledger().add(_bug()).move("Q1", "accepted"), project="example")
+    code = move_finding(
+        github,
+        project,
+        pr=7,
+        finding_id="Q1",
+        status="resolved",
+        reply="fixed",
+        repo=git_repo,
+        fix_sha=fix,
+        test_path="pkg/check_value.py",
+    )
+    assert code == 0
+    assert load_ledger(github, project, 7).get("Q1").status == "resolved"
+
+
+def test_bad_findings_json_changes_nothing(example_repo: Path) -> None:
+    github = FakeGitHub()
+    code = add_findings(
+        github,
+        load_project(example_repo),
+        pr=7,
+        findings_json="{not json",
+        trusted=frozenset(),
+        changed={},
+    )
+    assert code == 1
+    assert github.stored == []
+
+
+def test_changed_lines_are_read_from_the_diff(git_repo: Path) -> None:
+    (git_repo / "app.py").write_text("a\nb\nc\nd\n", encoding="utf-8")
+    base = _commit(git_repo, "Implement AC1")
+    (git_repo / "app.py").write_text("a\nB\nC\nd\ne\n", encoding="utf-8")
+    _commit(git_repo, "Fix R1")
+    assert changed_since(git_repo, base) == {"app.py": [(2, 3), (5, 5)]}
+    assert changed_since(git_repo, None) == {}
+
+
+def test_ledger_show_prints_the_findings(
+    example_repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    github = FakeGitHub()
+    save_ledger(github, pr=7, ledger=Ledger().add(_bug()), project="example")
+    monkeypatch.chdir(example_repo)
+    monkeypatch.setattr(step, "client_for", lambda project: github)
+    monkeypatch.setattr("sys.argv", ["harness-ledger", "show", "7"])
+    with pytest.raises(SystemExit) as exit_info:
+        ledgercli.main()
+    assert exit_info.value.code == 0
+    assert json.loads(capsys.readouterr().out)[0]["id"] == "Q1"
+
+
+def test_ledger_add_reads_findings_from_stdin(
+    example_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    github = FakeGitHub()
+    finding = {
+        "id": "R1",
+        "step": "review",
+        "round": 1,
+        "blocking": True,
+        "confidence": "high",
+        "rule": "AC3",
+        "file": None,
+        "line_start": None,
+        "line_end": None,
+        "evidence": "x",
+    }
+    monkeypatch.chdir(example_repo)
+    monkeypatch.setattr(step, "client_for", lambda project: github)
+    monkeypatch.setattr("sys.argv", ["harness-ledger", "add", "7"])
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps([finding])))
+    with pytest.raises(SystemExit) as exit_info:
+        ledgercli.main()
+    assert exit_info.value.code == 0
+    assert load_ledger(github, load_project(example_repo), 7).get("R1").blocking
+
+
+def test_step_needs_a_token(example_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    with pytest.raises(SystemExit) as exit_info:
+        step.client_for(load_project(example_repo))
+    assert exit_info.value.code == 2
+
+
+def test_step_usage_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("sys.argv", ["harness-step", "review"])
+    with pytest.raises(SystemExit) as exit_info:
+        step.main()
+    assert exit_info.value.code == 2
+
+
+def test_owner_login_comes_from_the_named_variable(
+    example_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HARNESS_OWNER", "the-owner")
+    assert step.trusted_accounts(load_project(example_repo)) == frozenset(
+        {BOT, "github-actions[bot]", "the-owner"}
+    )
+
+
+def test_test_guard_cli_with_a_freeze_point(
+    git_repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (git_repo / "backend" / "tests").mkdir(parents=True)
+    (git_repo / "backend" / "tests" / "test_a.py").write_text("x = 1\n", encoding="utf-8")
+    freeze = _commit(git_repo, "Red: a")
+    monkeypatch.chdir(git_repo)
+    monkeypatch.setattr("sys.argv", ["harness-test-guard", "--freeze", freeze])
+    with pytest.raises(SystemExit) as exit_info:
+        testguard.main()
+    assert exit_info.value.code == 0
+    assert "No frozen test changed" in capsys.readouterr().out

@@ -3,7 +3,9 @@ name = "vidhi"
 version = "0.1.0"
 description = "AI delivery harness: guardrails, finding ledger, run records and metrics (spec 002, ADR 0001)."
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "httpx>=0.28",
+]
 
 [project.scripts]
 harness-hook = "vidhi.hook:main"
