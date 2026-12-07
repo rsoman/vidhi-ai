@@ -11,6 +11,13 @@ The project owner, who approves at the gates and merges; later, other approvers 
 - **Run the team.** The owner runs a step or the whole pipeline, by hand first and later from GitHub, as spec 002 describes. Everything the team posts shows up under the team's own identity, never the owner's. ([spec 001 journey 3](../../specs/001-adopt-the-harness.md#journeys))
 - **Approve.** The owner passes a gate with a short comment. Only people named as approvers for that project can pass one. ([spec 001 journey 4](../../specs/001-adopt-the-harness.md#journeys))
 
+A project run by one person works the same way. That person is the only approver: they pass gates
+with their own comments and merge. The team's pull requests come from the team's own identity, not
+from that person, so GitHub lets them approve and merge their own project's work. Pull requests the
+person opens by hand are their own, and GitHub never lets an author approve their own pull request,
+so the project's branch rule lets that person merge without a second approval (owner on the bypass
+list) instead.
+
 ## Current criteria
 
 | Id | Criterion | Source | Status |

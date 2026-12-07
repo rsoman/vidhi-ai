@@ -6,5 +6,8 @@ what is there now. Each PR that changes code, workflows or the plugin updates th
 **Status today (2026-12-07):** designed in ADR 0001, nothing built yet. Each section says `planned`
 or `built`.
 
-- [overview.md](overview.md): parts, how a project consumes them, how a step runs
+- [architecture.md](architecture.md): context, parts, what stays in a project, identity and trust
+  boundaries, how a step runs, versions
+- [technical-design.md](technical-design.md): the pipeline, steps and roles, TDD and the freeze,
+  findings loop, gates, labels, guardrails, run records and metrics, knowledge base, automation
 - [decisions.md](decisions.md): the ADRs in force

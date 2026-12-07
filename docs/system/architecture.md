@@ -1,0 +1,89 @@
+# Architecture
+
+How vidhi-ai is put together today, and how a project uses it. Engineer voice. The reasons are in
+ADR 0001 (packaging) and ADR 0002 (the team); this page is the current state. How the parts behave
+step by step is in [technical-design.md](technical-design.md).
+
+Status: planned (ADR 0001). Each section moves to `built` in the PR that delivers it.
+
+## Context
+
+```mermaid
+flowchart LR
+  owner[Owner and approvers] -->|issues, gate comments, merge| gh[GitHub: the project repository]
+  owner -->|runs steps by hand| cc[Claude Code with the vidhi plugin]
+  cc -->|posts, pushes as the agent App| gh
+  gh -->|events, v1.1| wf[Project workflow callers]
+  wf -->|uses @vX.Y.Z| rw[vidhi-ai reusable workflows]
+  rw -->|harness-step| cc
+  cc -->|model calls| claude[Claude, on the owner's subscription]
+```
+
+- People: the owner (and, later, other approvers the project names) write issues, pass gates and
+  merge. Everything else is done by the team of role agents.
+- Claude Code is the runtime for every agent, local or in Actions; the model runs on the project
+  owner's Claude subscription token. No other agent framework.
+- GitHub is the only shared state: issues, PRs, comments, labels and commits. Agents hand off
+  through these, never by talking to each other.
+
+## Parts
+
+One repository, released under one tag `vX.Y.Z`, holds four parts:
+
+| Part | Where | Delivered to a project by | Status |
+|---|---|---|---|
+| Claude Code plugin: agents, skills (`/vidhi:<step>`), hooks | `agents/`, `skills/`, `hooks/`, `.claude-plugin/` | marketplace `vidhi` pinned in the project's `.claude/settings.json` | planned |
+| Python CLI: `harness-step`, `harness-hook`, `harness-ledger`, `harness-metrics`, `harness-walkthrough-check`, `harness-test-guard`, `harness-rules`, `harness-doctor` | `src/vidhi/` | `uvx --from` the plugin folder locally; the pinned checkout in Actions | planned |
+| Reusable workflows: `review`, `walkthrough`, `test-guard`, `step`, `metrics` | `.github/workflows/` | `uses: rsoman/vidhi-ai/.github/workflows/<x>.yml@vX.Y.Z` from thin callers | planned |
+| Generic rules: core, per role, per language or framework | `rules/` | resolved with the project's `.harness/rules/` by `harness-rules` | planned |
+
+The repository root is both the marketplace and the plugin, so one checkout at one tag holds
+everything (ADR 0001 section 1).
+
+## What stays in each project
+
+`.claude/settings.json` (marketplace pin, `enabledPlugins`), `.harness/project.toml` (paths, roles,
+owner-only areas, caps, languages, `vidhi_version`), `.harness/rules/`, workflow callers, issue
+forms, secrets (`CLAUDE_CODE_OAUTH_TOKEN`, `VIDHI_AGENT_KEY`), variables (`HARNESS_OWNER` as the
+approver list, `VIDHI_AGENT_APP_ID`), and all data: ledger and run records on PRs, metrics file.
+The harness never reads one project's data from another (spec 001 AC16).
+
+## Identity and trust boundaries
+
+| Actor | Identity on GitHub | Can | Cannot |
+|---|---|---|---|
+| Owner, approvers | their own login | pass gates, merge, change settings | (bypass only for the owner, by ruleset) |
+| Agents | the project's agent GitHub App (`vidhi-agent[bot]`) | push branches, open PRs, comment | approve, merge, push to the default branch, write `.github/workflows/` |
+| Workflows | `GITHUB_TOKEN` or the App token | run checks, post status | pass a gate |
+
+Defences, in layers: the guard hook (role write areas, the floor, no merge or approve), the App's
+missing Workflows permission, the branch ruleset (PR only, 1 approval, checks green, owner on the
+bypass list), and the owner's review. Each layer assumes the one before it can be bypassed.
+
+## How one step runs
+
+```mermaid
+flowchart LR
+  owner[Owner or workflow] -->|harness-step spec 12| step[harness-step]
+  step -->|reads| cfg[.harness/project.toml]
+  step -->|mints token, local runs| app[Agent GitHub App on the project]
+  step -->|claude -p /vidhi:spec, HARNESS_ROLE, caps| cc[Claude Code with vidhi plugin]
+  cc -->|every tool call| guard[harness-hook guard]
+  cc -->|loads rules| rules[harness-rules show role]
+  cc -->|posts and pushes as App| gh[GitHub issue or PR]
+  step -->|run record| gh
+```
+
+In Actions the job mints the App token with `actions/create-github-app-token` and passes it to
+`harness-step` (ADR 0001 section 6).
+
+The guard lets everything through when `HARNESS_ROLE` is unset (the owner's own sessions) and
+blocks, failing closed, anything outside the role's areas, anything in the floor (`.harness/`,
+`.claude/`, `.github/`, `CLAUDE.md`, `.env*`) or the project's `forbidden` list, merges and
+approvals.
+
+## Versions in a project
+
+Three places name the version and `harness-doctor` checks they match: the marketplace `ref` in
+`.claude/settings.json`, every `@vX.Y.Z` in workflow callers, and `vidhi_version` in
+`.harness/project.toml`.
