@@ -46,3 +46,20 @@ def test_unknown_role_fails(tmp_path: Path) -> None:
     code = run_cli(["show", "enginer"], out, err, generic_dir=generic, project_root=project)
     assert code == 1
     assert "enginer" in err.getvalue()
+
+
+def test_stack_from_project_settings_selects_stack_rules(tmp_path: Path) -> None:
+    """[rules] stack in .harness/project.toml decides which stack rules load (spec 001 AC6)."""
+    generic, project = _setup(tmp_path)
+    (generic / "stack").mkdir()
+    (generic / "stack" / "react.md").write_text("React rules.\n", encoding="utf-8")
+    (generic / "stack" / "angular.md").write_text("Angular rules.\n", encoding="utf-8")
+    settings = project / ".harness" / "project.toml"
+    settings.write_text(
+        settings.read_text(encoding="utf-8") + '\n[rules]\nstack = ["react"]\n', encoding="utf-8"
+    )
+    out, err = StringIO(), StringIO()
+    code = run_cli(["show", "engineer"], out, err, generic_dir=generic, project_root=project)
+    assert code == 0, err.getvalue()
+    assert "## stack/react.md (generic)" in out.getvalue()
+    assert "angular" not in out.getvalue()

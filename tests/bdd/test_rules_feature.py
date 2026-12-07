@@ -15,7 +15,7 @@ def setup(tmp_path: Path) -> dict[str, object]:
     generic = tmp_path / "plugin" / "rules"
     project = tmp_path / "project"
     (project / ".harness" / "rules").mkdir(parents=True)
-    return {"generic": generic, "project": project, "languages": ()}
+    return {"generic": generic, "project": project, "stack": ()}
 
 
 def _quoted(text: str) -> list[str]:
@@ -32,9 +32,9 @@ def generic_rules(setup: dict[str, object], names: str) -> None:
         path.write_text(f"Generic {name}\n", encoding="utf-8")
 
 
-@given(parsers.parse('the project names the languages "{languages}"'))
-def project_languages(setup: dict[str, object], languages: str) -> None:
-    setup["languages"] = tuple(item.strip() for item in languages.split(","))
+@given(parsers.parse('the project names the stack "{stack}"'))
+def project_stack(setup: dict[str, object], stack: str) -> None:
+    setup["stack"] = tuple(item.strip() for item in stack.split(","))
 
 
 @given(parsers.parse('the project rule "{name}" says "{text}"'))
@@ -47,9 +47,9 @@ def project_rule(setup: dict[str, object], name: str, text: str) -> None:
 
 
 def _resolve(setup: dict[str, object], role: str) -> list[Rule]:
-    generic, project, languages = setup["generic"], setup["project"], setup["languages"]
-    assert isinstance(generic, Path) and isinstance(project, Path) and isinstance(languages, tuple)
-    return resolve_rules(generic, project, languages, role)  # pyright: ignore[reportUnknownArgumentType]
+    generic, project, stack = setup["generic"], setup["project"], setup["stack"]
+    assert isinstance(generic, Path) and isinstance(project, Path) and isinstance(stack, tuple)
+    return resolve_rules(generic, project, stack, role)  # pyright: ignore[reportUnknownArgumentType]
 
 
 @when(parsers.parse('the rules for "{role}" are resolved'))

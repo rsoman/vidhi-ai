@@ -17,6 +17,7 @@ forbidden = ["harness/", ".harness/", ".github/", ".claude/", "CLAUDE.md", "docs
              "docs/product/generated/", "docs/system/generated/", ".env*"]
 owner_only = ["backend/src/app/llm/"]
 tests = ["backend/tests/", "frontend/src/*.test.ts"]
+secrets = ["config/credentials.json"]
 
 [roles.product-owner]
 write = ["specs/", "docs/product/"]
