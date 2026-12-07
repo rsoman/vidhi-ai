@@ -33,7 +33,7 @@ from vidhi.runrecord import (
     step_rules_hash,
 )
 from vidhi.secretscan import mask
-from vidhi.transcript import PROVIDER_VARIABLES, provider_of, save_transcript, transcripts_folder
+from vidhi.transcript import provider_of, save_transcript, transcripts_folder
 
 Claude = Callable[[list[str], dict[str, str]], str]
 
@@ -168,22 +168,25 @@ def run_step(
         started = _utc_now()
         output = claude(command, env)
         ended = _utc_now()
+    known = tuple(env[name] for name in ("GH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN") if name in env)
+    # The file name says which run it is; no ":" in the time, which Windows does not allow.
+    name = f"{project.id}-pr{pr}-{step}-r{round_number}-{started.replace(':', '')}.jsonl"
+    # Saved before the result is read, so a run that crashed still leaves its transcript.
+    transcript = save_transcript(transcripts_folder(), name, output, known=known)
     result = _result(output)
     if result is None:
         print("Claude produced no result message; no run record posted.", file=sys.stderr)
         return 1
 
-    known = tuple(env[name] for name in ("GH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN") if name in env)
-    # The file name says which run it is; no ":" in the time, which Windows does not allow.
-    name = f"{project.id}-pr{pr}-{step}-r{round_number}-{started.replace(':', '')}.jsonl"
+    models = tuple(cast(dict[str, Any], result.get("modelUsage") or {}))
     details = RunDetails(
-        provider=provider_of(env),
-        models=tuple(cast(dict[str, Any], result.get("modelUsage") or {})),
+        provider=provider_of(models),
+        models=models,
         command=tuple(command),
         prompt=prompt,
         started=started,
         ended=ended,
-        transcript=save_transcript(transcripts_folder(), name, output, known=known),
+        transcript=transcript,
     )
     freeze = None
     if step in FREEZE_STEPS and outcome_of(result) == "ok":
@@ -264,9 +267,7 @@ def minimal_env(
        through GIT_CONFIG_COUNT (an empty credential.helper resets the list), so neither gh's
        stored sign-in nor a credential helper is used. HOME is kept, so git can still use SSH
        keys and a .netrc file in it (a known limit, see docs/system/technical-design.md);
-    5. copy the agent App's slug, the provider selection variables (CLAUDE_CODE_USE_BEDROCK,
-       CLAUDE_CODE_USE_VERTEX; not the cloud credentials, so such a run cannot sign in yet, see
-       issue #8), and the names in keep (the variable that holds the owner's
+    5. copy the agent App's slug and the names in keep (the variable that holds the owner's
        login), so harness-ledger inside the run knows whose comments to trust; a keep name that
        is not an owner name (KEEPABLE) raises ValueError instead of being copied;
     6. set HARNESS_ROLE from the step, overwriting any value left in the person's environment
@@ -284,10 +285,7 @@ def minimal_env(
     for name in keep:
         if not KEEPABLE.fullmatch(name):
             raise ValueError(f"{name} may hold a sign-in; a team run only inherits *_OWNER names.")
-    # The provider choice (not its credentials) also goes through, so the record names the
-    # provider the run really used (spec 002 AC43).
-    providers = tuple(variable for variable, _ in PROVIDER_VARIABLES)
-    for name in (AGENT_SLUG_VARIABLE, *providers, *keep):
+    for name in (AGENT_SLUG_VARIABLE, *keep):
         if name in source:
             env[name] = source[name]
     env["HARNESS_ROLE"] = role

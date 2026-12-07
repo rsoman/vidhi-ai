@@ -10,6 +10,7 @@ Tokens come from the result message's modelUsage, which also counts subagents.
 
 import hashlib
 import re
+import shlex
 from dataclasses import dataclass
 from importlib.metadata import version
 from pathlib import Path
@@ -84,8 +85,13 @@ class RunDetails:
     """What a run ran with and when, for comparing runs across models and providers (spec 002
     AC43), and where its transcript is (AC44).
 
-    command and prompt are the exact words; format_record percent-encodes them, because a marker
-    field cannot hold spaces. started and ended are UTC times such as 2026-12-07T13:20:00Z.
+    models, command and prompt are percent-encoded in the marker: command and prompt hold spaces,
+    and models come from Claude's output, so a crafted model name must not be able to add a field
+    (such as freeze=) or end the comment early. command keeps its word boundaries (shlex.join),
+    so the exact words can be read back with shlex.split. transcript is encoded too (keeping
+    ":"), since its file name holds the project id. The other values are made by the harness from
+    plain characters and are written as they are. started and ended are UTC times
+    such as 2026-12-07T13:20:00Z.
     transcript is the pointer save_transcript returned ("local:<file>" or "missing").
     """
 
@@ -100,16 +106,17 @@ class RunDetails:
     def fields(self) -> list[str]:
         """The marker fields, in a fixed order. No models (a run that never reached one) is
         written as "none", so the field is always there."""
+        # safe="" encodes every space, "<", ">", "=" and "/", so each value stays one field and
+        # cannot end the HTML comment early.
         return [
             f"provider={self.provider}",
-            f"models={','.join(sorted(self.models)) or 'none'}",
-            # safe="" encodes every space, "/" and ">", so the value is one field and cannot
-            # end the HTML comment early.
-            f"command={quote(' '.join(self.command), safe='')}",
+            f"models={quote(','.join(sorted(self.models)), safe='') or 'none'}",
+            f"command={quote(shlex.join(self.command), safe='')}",
             f"prompt={quote(self.prompt, safe='')}",
             f"started={self.started}",
             f"ended={self.ended}",
-            f"transcript={self.transcript}",
+            # The file name holds the project id from the settings; ":" stays readable.
+            f"transcript={quote(self.transcript, safe=':')}",
         ]
 
 

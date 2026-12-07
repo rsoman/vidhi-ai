@@ -161,20 +161,31 @@ when the whole run succeeds.
   test review with no open blocking `T` finding records the freeze point.
 - Eval data (spec 002 AC43, AC44): `harness-step` runs Claude with `--output-format stream-json
   --verbose`, so its output is every message of the run, one JSON object per line; the last
-  `result` message gives the outcome and tokens. The record adds `provider` (`anthropic`,
-  `bedrock` or `vertex`, read from the environment the run really got), `models` (the
-  `modelUsage` keys, sorted), `command` and `prompt` (percent-encoded, because a marker field
-  holds no spaces), `started` and `ended` (UTC, to the second) and `transcript`.
+  `result` message gives the outcome and tokens. The record adds `provider`, `models` (the
+  `modelUsage` keys, sorted), `command` (the exact words, `shlex.join`) and `prompt`, `started`
+  and `ended` (UTC, to the second) and `transcript`. `models`, `command`, `prompt` and
+  `transcript` are percent-encoded, so a model name from Claude's output cannot add a field such
+  as `freeze=` or end the comment early.
+- The provider is read from the model ids the run used, because the harness cannot see every
+  place it can be chosen (environment, Claude Code settings files, a gateway): `bedrock` for ids
+  holding `anthropic.claude` or Bedrock ARNs, `vertex` for `claude-...@version`, `anthropic`
+  for plain `claude-...`, and `unknown` for anything else or a mix. The shapes are inferred from
+  published examples, not from a specification. The harness passes no provider choice or cloud
+  credentials into a run (Bedrock wiring waits for issue #8), but Claude Code settings in the
+  person's home folder could still choose one, with credentials in `~/.aws` or gcloud's folder
+  (the same `HOME` limit as SSH keys, above).
 - `vidhi.transcript`: the whole output is masked (secret formats plus the run's own tokens by
-  value) and saved as `<project>-pr<N>-<step>-r<round>-<started>.jsonl` in `VIDHI_TRANSCRIPTS_DIR`,
-  or `~/.vidhi/transcripts` when unset, outside every repository. The record says
-  `transcript=local:<file>`, or `transcript=missing` when the file could not be written (the
-  record is still posted, and the error goes to stderr). A transcript is never posted on GitHub.
-  Known limits: nothing deletes old transcripts, so "at least 90 days" holds until the person
-  deletes them; a run in Actions keeps its transcript only once the step workflow uploads the
-  folder as an artifact with 90-day retention (planned with the workflows port). The
-  `CLAUDE_CODE_USE_BEDROCK` and `CLAUDE_CODE_USE_VERTEX` choices pass into the run so the record
-  is right, but their cloud credentials do not, so such a run cannot sign in yet (issue #8).
+  value) and saved, before the result is read so a crashed run keeps it too, as
+  `<project>-pr<N>-<step>-r<round>-<started>.jsonl` in `VIDHI_TRANSCRIPTS_DIR`, or
+  `~/.vidhi/transcripts` when unset, outside every repository. The folder is created 0700 and the
+  file 0600 (on Windows the profile's permissions apply). A name that is not a plain file name is
+  refused. The record says `transcript=local:<file>`, or `transcript=missing` when the file could
+  not be written (the record is still posted, and the error goes to stderr). A transcript is
+  never posted on GitHub. Known limits: nothing deletes old transcripts, so "at least 90 days"
+  holds until the person deletes them, and the pointer names the file, not the machine; a run
+  in Actions keeps its transcript only once the step workflow uploads the folder as an artifact
+  with 90-day retention (planned with the workflows port); masking is line-blind, so a private
+  key block with no end line masks the rest of the transcript.
 - `vidhi.ledgercli` (`harness-ledger show|add|move <pr>`): the only way agents change the ledger.
   `add` takes the round from run records, stops on a repeated resolved finding and runs the
   evidence check; `move` to `upheld`/`dismissed` needs no role and a token that signs in as the
