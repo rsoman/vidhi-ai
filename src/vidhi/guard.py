@@ -1,0 +1,576 @@
+"""Decides whether a role may make a tool call (plan "Guardrails", spec 002 AC29).
+
+Rules, in order:
+1. No role (the owner's own session): everything is allowed.
+2. Tools that only read are always allowed.
+3. An unknown role may not write at all.
+4. File writes must stay inside the role's areas, never in a forbidden or owner-only path.
+   Outside the repository only the system temp folder is allowed (QA's scratch scripts).
+5. Shell commands are checked, best effort, for writes into forbidden paths. CI's test guard
+   and the owner's review are the backstop.
+6. No role approves or merges a pull request, or pushes to the default branch (spec 002 AC24,
+   ADR 0001 section 6). The branch ruleset is the backstop.
+7. No role reads, prints or copies a secret file (spec 001 AC25, ADR 0001 section 3): the read
+   tools and every shell command are checked, read-only commands included. This check runs
+   before rule 2, so reading tools are not always allowed for a role.
+"""
+
+import os
+import re
+import shlex
+import tempfile
+from dataclasses import dataclass
+from fnmatch import fnmatchcase
+from pathlib import Path
+from typing import Any
+
+from vidhi.paths import matches
+from vidhi.project import Project
+
+FILE_WRITE_TOOLS = {
+    "Write": "file_path",
+    "Edit": "file_path",
+    "MultiEdit": "file_path",
+    "NotebookEdit": "notebook_path",
+}
+# Commands that only read: they may name protected paths but not redirect into them.
+READ_ONLY = {
+    "cat",
+    "head",
+    "tail",
+    "less",
+    "more",
+    "grep",
+    "rg",
+    "ls",
+    "wc",
+    "diff",
+    "file",
+    "stat",
+    "tree",
+    "echo",
+    "printf",
+    "pwd",
+}
+# Programs that run inline code given with -c or -e.
+INTERPRETERS = {"python", "python3", "bash", "sh", "zsh", "node", "perl", "ruby"}
+# Command separators: && || ; | & and newlines, except the & and | inside >&, >| and &>.
+SEGMENT = re.compile(r"&&|\|\||;|(?<![>&])\||(?<!>)&(?!>)|\n")
+# Command substitution runs a hidden command anywhere in a line: always blocked.
+SUBSTITUTION = re.compile(r"\$\(|`")
+# Merge and approve through the API: PUT .../pulls/N/merge, or a review with event=APPROVE.
+API_MERGE = re.compile(r"pulls/\d+/merge\b")
+API_APPROVE = re.compile(r"\bevent=APPROVE\b", re.IGNORECASE)
+# GraphQL mutations that merge, or turn on auto-merge.
+GRAPHQL_MERGE = re.compile(r"\b(mergePullRequest|enablePullRequestAutoMerge)\b")
+# Any of these anywhere in inline code (python -c, node -e...) counts as a merge or approve.
+INLINE_MERGE = re.compile(
+    r"\bpr\s+merge\b|--approve\b|pulls/\d+/merge\b|event=APPROVE\b"
+    r"|\bmergePullRequest\b|\benablePullRequestAutoMerge\b|\bauth\s+token\b",
+    re.IGNORECASE,
+)
+# Wrappers that run the command after them: `env gh ...`, `command gh ...`.
+WRAPPERS = {"env", "command", "exec", "nohup", "time", "xargs", "sudo"}
+WRAPPER_VALUE_FLAGS = {"-u", "--unset", "-C", "--chdir"}
+ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+# Global options that take a value and may come before the subcommand.
+GH_VALUE_FLAGS = {"-R", "--repo"}
+GIT_VALUE_FLAGS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
+OWNER_ONLY_GATE = "Only the owner approves or merges; no role may do it."
+DEFAULT_BRANCHES = {"main", "master"}
+# Redirects: >, >>, 2>, >&, >|, &>, &>>. The & and | inside them are not separators (SEGMENT).
+REDIRECT = re.compile(r"(?:^|[^<0-9&>])(?:&>>?|\d*>>?[&|]?)\s*('[^']*'|\"[^\"]*\"|[^\s;&|]+)")
+
+
+# Secret files, by file name, anywhere (spec 001 AC25). A project adds its own in [paths] secrets.
+# Matched without regard to case: Windows and macOS file systems ignore it.
+SECRET_NAMES = (
+    ".env",
+    ".env.*",
+    "*.env",
+    ".envrc",
+    "*.pem",
+    "*.key",
+    "id_rsa*",
+    "id_ed25519*",
+    "id_ecdsa*",
+    "id_dsa*",
+    ".git-credentials",
+    ".netrc",
+)
+# Env templates hold no values; projects commit them for others to copy.
+ENV_TEMPLATES = {".env.example", ".env.sample", ".env.template"}
+# Secret folders: SSH keys, and the GitHub CLI's sign-in (Linux and macOS, then Windows).
+SECRET_FOLDERS = (".ssh/", ".config/gh/", "github cli/")
+# Sample names a glob is tried against, to tell whether it would pick a secret file.
+SECRET_SAMPLES = (
+    ".env",
+    ".env.local",
+    ".envrc",
+    "server.pem",
+    "server.key",
+    "id_rsa",
+    "id_ed25519",
+)
+# Ordinary names: a glob that also picks these is a broad search, not aimed at secrets, and falls
+# under the known recursive-search gap (docs/system/technical-design.md).
+ORDINARY_SAMPLES = ("app.py", "index.ts", "readme.md", "data.json")
+# Secret names inside code (python -c, node -p, heredocs): checked as text. A dotted name such as
+# server.key counts only after a quote, a slash or a space, so d.key in code does not.
+SECRET_TEXT = re.compile(
+    r"(?<![\w-])\.env(?!\.(?:example|sample|template)\b)(?![\w-])"
+    r"|['\"/\s][\w.-]+\.(?:pem|key|env)\b"
+    r"|\bid_(?:rsa|ed25519|ecdsa|dsa)\b|\.ssh\b|\.config/gh\b|\.git-credentials\b|\.netrc\b"
+    r"|\.envrc\b",
+    re.IGNORECASE,
+)
+# Programs that may name a secret file without opening it.
+NAME_ONLY = {"ls", "echo", "printf", "test", "[", "stat", "basename", "dirname"}
+# Searchers whose first plain argument is a pattern, not a file.
+SEARCHERS = {"grep", "egrep", "fgrep", "rg"}
+# Tools that read files, and the inputs that name what they read. Glob only lists names.
+READ_TOOLS = {"Read": ("file_path",), "NotebookRead": ("notebook_path",), "Grep": ("path",)}
+SECRET_REASON = "No role may read a secret file: {hit}"  # noqa: S105 (a message, not a password)
+
+
+@dataclass(frozen=True)
+class Decision:
+    """The guard's answer to one tool call.
+
+    reason is shown to the agent when the call is blocked, so it must say which rule stopped it and
+    what was named; an agent that knows why it was stopped can choose another way instead of
+    retrying.
+    """
+
+    allowed: bool
+    reason: str = ""
+
+
+ALLOW = Decision(allowed=True)
+
+
+def decide(
+    role: str | None, tool_name: str, tool_input: dict[str, Any], project: Project
+) -> Decision:
+    """Allow or block one tool call for a role. The single entry point the hook calls.
+
+    Why this order: a person's own session (no role) is never limited (spec 001 AC29); the secret
+    check comes first because it must also stop tools that only read, which every later step would
+    allow (AC25); then file writes and shell commands get their own checks (spec 002 AC29). Any
+    other tool, such as Read on an ordinary file or a web fetch, is allowed: it cannot change the
+    repository.
+    """
+    if role is None:
+        return ALLOW
+    hit = _secret_tool_input(tool_name, tool_input, project)
+    if hit:
+        return Decision(False, SECRET_REASON.format(hit=hit))
+    if tool_name in FILE_WRITE_TOOLS:
+        target = tool_input.get(FILE_WRITE_TOOLS[tool_name])
+        if not isinstance(target, str) or not target:
+            return Decision(False, f"{tool_name} call has no file path.")
+        return _check_write(role, Path(target), project)
+    if tool_name == "Bash":
+        command = tool_input.get("command")
+        if not isinstance(command, str):
+            return Decision(False, "Bash call has no command.")
+        return _check_command(role, command, project)
+    return ALLOW
+
+
+def _check_write(role: str, target: Path, project: Project) -> Decision:
+    """Allow a file write only inside the role's own areas (spec 002 AC29, spec 001 AC12).
+
+    How, in order, each step naming what stopped the write:
+    1. an unknown role writes nothing (fail closed on a typo in the settings);
+    2. outside the repository, only the system temp folder (QA's throwaway probe scripts);
+    3. never the floor or the project's forbidden list, whatever the role's areas say;
+    4. never the owner-only areas;
+    5. otherwise only the role's own areas from [roles.<role>] write.
+
+    Paths are resolved first (`..`, symlinks): `backend/../.harness/x` is seen as `.harness/x`.
+    """
+    if role not in project.role_writes:
+        return Decision(False, f"Unknown role '{role}': writes are blocked.")
+    relative = _relative(target, project.root)
+    if relative is None:
+        if _inside(target, Path(tempfile.gettempdir())):
+            return ALLOW
+        return Decision(False, f"{role} may not write outside the repository: {target}")
+    forbidden = matches(relative, project.forbidden)
+    if forbidden:
+        return Decision(False, f"No role may write {forbidden} (harness, settings or rules).")
+    owner_only = matches(relative, project.owner_only)
+    if owner_only:
+        return Decision(False, f"{owner_only} is owner-only work; {role} may not write it.")
+    if matches(relative, project.role_writes[role]) is None:
+        areas = ", ".join(project.role_writes[role]) or "nothing tracked"
+        return Decision(False, f"{role} may write only: {areas}. Blocked: {relative}")
+    return ALLOW
+
+
+def _check_command(role: str, command: str, project: Project) -> Decision:
+    """Best-effort shell check; when in doubt it blocks (AC29).
+
+    Each segment (split on ;, &&, ||, |, & and newlines) is checked from the folder the earlier
+    `cd`s lead to:
+    - interpreters with inline code (python -c, bash -c, node -e...) are blocked if the code
+      names a protected path at all;
+    - command substitution, $(...) or backticks, is always blocked;
+    - read-only commands (cat, grep, ls...) and the harness's own commands may name
+      protected paths, but may not redirect output into them;
+    - any other command is blocked if any of its words points into a protected path.
+    """
+    if role not in project.role_writes:
+        return Decision(False, f"Unknown role '{role}': commands are blocked.")
+    if SUBSTITUTION.search(command):
+        return Decision(False, "Command substitution ($(...) or backticks) is blocked.")
+    if "<<" in command:
+        found = _secret_text(command, project)
+        if found:
+            return Decision(False, SECRET_REASON.format(hit=found))
+    cwd = project.root
+    for segment in SEGMENT.split(command):
+        try:
+            words = shlex.split(segment)
+        except ValueError:
+            return Decision(False, "Cannot parse the command; blocked to be safe.")
+        if not words:
+            continue
+        if words[0] == "cd" and len(words) > 1:
+            cwd = (cwd / words[1]).resolve()
+            continue
+        gate = _owner_gate(words)
+        if gate:
+            return Decision(False, gate)
+        secret = _secret_word(words, segment, cwd, project)
+        if secret:
+            return Decision(False, SECRET_REASON.format(hit=secret))
+        hit = _protected_word(words, segment, cwd, project)
+        if hit:
+            return Decision(False, f"Command may write a protected path: {hit}")
+    return ALLOW
+
+
+def _owner_gate(words: list[str]) -> str | None:
+    """Why the words approve, merge or touch the token; None when they do not (spec 002 AC24).
+
+    Wrappers (env, command, VAR=x) are skipped and global flags (gh -R, git -C) are dropped
+    wherever they stand. Inline code (bash -c, python -c) is checked as text.
+    """
+    words = _unwrap(words)
+    if not words:
+        return None
+    program = Path(words[0]).name
+    if program in INTERPRETERS and any(flag in words for flag in ("-c", "-e")):
+        script = " ".join(words[1:])
+        if INLINE_MERGE.search(script):
+            return OWNER_ONLY_GATE
+        if program in {"bash", "sh", "zsh"}:
+            return _shell_gate(words)
+        return None
+    if program == "gh":
+        return _gh_gate(_drop_flags(words[1:], GH_VALUE_FLAGS))
+    if program == "git":
+        rest = _drop_leading_flags(words[1:], GIT_VALUE_FLAGS)
+        if rest[:1] == ["push"] and any(_targets_default_branch(word) for word in rest[1:]):
+            return OWNER_ONLY_GATE
+    return None
+
+
+def _shell_gate(words: list[str]) -> str | None:
+    """`bash -c '<script>'`: check each command of the script the same way."""
+    flag = words.index("-c") if "-c" in words else words.index("-e")
+    for segment in SEGMENT.split(" ".join(words[flag + 1 :])):
+        try:
+            inner = shlex.split(segment)
+        except ValueError:
+            return "Cannot parse the inline script; blocked to be safe."
+        gate = _owner_gate(inner) if inner else None
+        if gate:
+            return gate
+    return None
+
+
+def _gh_gate(rest: list[str]) -> str | None:
+    """Why a gh command (global flags already removed) is owner-only, or None.
+
+    `gh auth` is blocked whole because `gh auth token` prints the owner's token, which would let an
+    agent act as the owner. Merges and approvals are blocked through both the porcelain (`pr merge`,
+    `pr review --approve`) and the raw API (`api .../pulls/N/merge`, `event=APPROVE`, GraphQL).
+    """
+    if rest[:1] == ["auth"]:
+        return "gh auth is the owner's: it can show or change the token. No role may run it."
+    if rest[:2] == ["pr", "merge"]:
+        return OWNER_ONLY_GATE
+    if rest[:2] == ["pr", "review"] and any(_is_approve_flag(word) for word in rest[2:]):
+        return OWNER_ONLY_GATE
+    if rest[:1] == ["api"]:
+        joined = " ".join(rest[1:])
+        if API_MERGE.search(joined) or API_APPROVE.search(joined) or GRAPHQL_MERGE.search(joined):
+            return OWNER_ONLY_GATE
+    return None
+
+
+def _is_approve_flag(word: str) -> bool:
+    """--approve, --approve=true, -a, or a short-flag cluster with a in it (-ab)."""
+    if word.startswith("--"):
+        return word == "--approve" or word.startswith("--approve=")
+    return word.startswith("-") and "a" in word[1:]
+
+
+def _unwrap(words: list[str]) -> list[str]:
+    """Skip `env`, `command`, `VAR=x` and their options to reach the real program."""
+    index = 0
+    wrapped = False
+    while index < len(words):
+        word = words[index]
+        if Path(word).name in WRAPPERS:
+            wrapped = True
+        elif not (ASSIGNMENT.match(word) or (wrapped and word.startswith("-"))):
+            break
+        index += 2 if wrapped and word in WRAPPER_VALUE_FLAGS else 1
+    return words[index:]
+
+
+def _drop_flags(words: list[str], value_flags: set[str]) -> list[str]:
+    """Remove value flags (`-R x`, `--repo=x`) anywhere in the words."""
+    kept: list[str] = []
+    skip = False
+    for word in words:
+        if skip:
+            skip = False
+        elif word in value_flags:
+            skip = True
+        elif any(word.startswith(f"{flag}=") for flag in value_flags if flag.startswith("--")):
+            continue
+        else:
+            kept.append(word)
+    return kept
+
+
+def _drop_leading_flags(words: list[str], value_flags: set[str]) -> list[str]:
+    """Remove the global options before git's subcommand (`git -C . push`)."""
+    index = 0
+    while index < len(words) and words[index].startswith("-"):
+        index += 2 if words[index] in value_flags else 1
+    return words[index:]
+
+
+def _secret_tool_input(tool_name: str, tool_input: dict[str, Any], project: Project) -> str | None:
+    """The secret a read tool would open: a path it names, or a Grep glob that would pick one."""
+    for key in READ_TOOLS.get(tool_name, ()):
+        value = tool_input.get(key)
+        if isinstance(value, str) and value and _is_secret(value, project.root, project):
+            return value
+    pattern = tool_input.get("glob") if tool_name == "Grep" else None
+    if isinstance(pattern, str) and _glob_picks_secret(pattern):
+        return pattern
+    return None
+
+
+def _secret_word(words: list[str], segment: str, cwd: Path, project: Project) -> str | None:
+    """A shell word naming a secret file: `.env`, `<.env`, `@.env`, `--file=.env`, `~/.ssh/x`,
+    `.env*`. When any word is an interpreter (`uv run python -c`, `node -p`), the code is
+    searched as text instead."""
+    if any(Path(word).name in INTERPRETERS for word in words):
+        return _secret_text(segment, project)
+    words = _unwrap(words)
+    if not words or Path(words[0]).name in NAME_ONLY:
+        return None
+    for word in _file_arguments(words):
+        candidate = word.lstrip("<@").split("=", 1)[-1]
+        if not candidate:
+            continue
+        if any(char in candidate for char in "*?["):
+            if _glob_picks_secret(candidate):
+                return word
+        elif _is_secret(candidate, cwd, project):
+            return word
+    return None
+
+
+def _file_arguments(words: list[str]) -> list[str]:
+    """The words that may be files. For grep and rg the first plain argument is the pattern
+    (unless -e gives it); -f names a pattern file, which is read, so it stays."""
+    if Path(words[0]).name not in SEARCHERS:
+        return words[1:]
+    files: list[str] = []
+    pattern_given = False
+    skip_next = False
+    for index, word in enumerate(words[1:], start=1):
+        if skip_next:
+            skip_next = False
+        elif word in ("-e", "--regexp"):
+            pattern_given = True
+            skip_next = True
+        elif word.startswith("-"):
+            if word in ("-f", "--file") and index + 1 < len(words):
+                files.append(words[index + 1])
+                skip_next = True
+        elif not pattern_given:
+            pattern_given = True
+        else:
+            files.append(word)
+    return files
+
+
+def _secret_text(text: str, project: Project) -> str | None:
+    """The first secret name found in a piece of code or a heredoc, or None.
+
+    Used where words cannot be trusted to be paths (inline code, heredoc bodies), so the text is
+    searched with SECRET_TEXT and for the project's own secret paths.
+    """
+    found = SECRET_TEXT.search(text)
+    if found:
+        return found.group(0).strip("'\" /")
+    return next((name for name in project.secrets if name in text), None)
+
+
+def _is_secret(text: str, cwd: Path, project: Project) -> bool:
+    """Whether a path names a secret file (spec 001 AC25).
+
+    How: backslashes become slashes and `~` is expanded, so Windows paths and `~/.ssh/id_rsa` are
+    seen; relative paths are taken from the folder earlier `cd`s led to. Names and folders are
+    compared in lower case because Windows and macOS file systems ignore case, so `.ENV` opens
+    `.env`. Env templates such as `.env.example` hold no values and stay readable.
+    """
+    text = text.replace("\\", "/")
+    path = Path(os.path.expanduser(text))
+    if not path.is_absolute():
+        path = cwd / path
+    name = path.name.lower()
+    if name in ENV_TEMPLATES:
+        return False
+    if any(fnmatchcase(name, pattern) for pattern in SECRET_NAMES):
+        return True
+    posix = path.as_posix().lower() + ("/" if text.endswith("/") else "")
+    if any(
+        f"/{folder}" in posix or posix.endswith(f"/{folder.rstrip('/')}")
+        for folder in SECRET_FOLDERS
+    ):
+        return True
+    relative = _relative(path, project.root)
+    secrets = tuple(secret.lower() for secret in project.secrets)
+    return relative is not None and matches(relative.lower(), secrets) is not None
+
+
+def _glob_picks_secret(pattern: str) -> bool:
+    """Whether a glob aimed at secrets, such as `.env*` or `*.pem`, would pick a sample secret
+    name. A pattern picks a dotfile only if it starts with a dot itself, as in the shell. A broad
+    glob (`*`, `*.*`) is not aimed at secrets and is left to the known gap."""
+    lowered = pattern.replace("\\", "/").lower()
+    if any(folder.rstrip("/") in lowered for folder in SECRET_FOLDERS):
+        return True
+    last = lowered.rsplit("/", 1)[-1]
+    if any(fnmatchcase(sample, last) for sample in ORDINARY_SAMPLES):
+        return False
+    return any(
+        fnmatchcase(sample, last) and (last.startswith(".") or not sample.startswith("."))
+        for sample in SECRET_SAMPLES
+    )
+
+
+def _targets_default_branch(refspec: str) -> bool:
+    """Whether a push refspec lands on main or master.
+
+    `HEAD:main`, `+main` (force) and `refs/heads/main` all count: the target is the part after the
+    last colon, with the force marker and the refs/heads/ prefix removed.
+    """
+    target = refspec.rsplit(":", 1)[-1].removeprefix("+").removeprefix("refs/heads/")
+    return target in DEFAULT_BRANCHES
+
+
+def _protected_word(words: list[str], segment: str, cwd: Path, project: Project) -> str | None:
+    """The first word or redirect that could write a protected path, or None.
+
+    How: redirect targets (`> file`) are always checked; the harness's own commands may name
+    protected paths because they validate their input; code given to an interpreter is searched as
+    text, since its words are not paths; read-only commands may name protected paths; any other
+    command is blocked if any word resolves into one. That last rule catches rm, cp, mv, sed -i, tee
+    and friends without keeping a list of writing commands, at the cost of some false positives (by
+    design: block when in doubt).
+    """
+    for target in REDIRECT.findall(segment):
+        if _is_protected(target.strip("'\""), cwd, project):
+            return target
+    if _is_harness_command(words):
+        return None
+    if any(Path(word).name in INTERPRETERS for word in words):
+        return next((name for name in _protected_names(project) if _mentions(segment, name)), None)
+    if Path(words[0]).name in READ_ONLY:
+        return None
+    return next((word for word in words[1:] if _is_protected(word, cwd, project)), None)
+
+
+def _is_protected(word: str, cwd: Path, project: Project) -> bool:
+    """Whether a word, taken as a path from cwd, falls in the forbidden list (floor included)."""
+    relative = _relative(Path(word) if word.startswith("/") else cwd / word, project.root)
+    return relative is not None and matches(relative, project.forbidden) is not None
+
+
+def _protected_names(project: Project) -> list[str]:
+    """Literal stems of the forbidden patterns: 'harness/' -> 'harness', '.env*' -> '.env'."""
+    return [pattern.split("*")[0].rstrip("/") for pattern in project.forbidden]
+
+
+def _mentions(script: str, name: str) -> bool:
+    """Whether code mentions a protected name as a whole word.
+
+    The lookarounds stop partial matches: `harness` does not match `harness_check.py` or
+    `.harnessrc`.
+    """
+    return re.search(rf"(?<![\w.-]){re.escape(name)}(?![\w-])", script) is not None
+
+
+def _is_harness_command(words: list[str]) -> bool:
+    """`uv run harness-ledger ...`, `uvx --from <plugin> harness-rules ...` or `harness-x ...`:
+    agents call these and they check their own input. The harness command must be the program
+    that runs, not any word: `uv run rm -rf .harness harness-x` is not one."""
+    program = _program_after(words, {"uv": ("run",), "uvx": ()})
+    return program is not None and program.startswith("harness-")
+
+
+def _program_after(words: list[str], launchers: dict[str, tuple[str, ...]]) -> str | None:
+    """The program a launcher runs: `uv run [--flags] <program>`, `uvx --from X <program>`."""
+    name = Path(words[0]).name
+    if name not in launchers:
+        return name
+    rest = words[1:]
+    subcommand = launchers[name]
+    if subcommand:
+        if rest[:1] != list(subcommand):
+            return None
+        rest = rest[1:]
+    index = 0
+    while index < len(rest) and rest[index].startswith("-"):
+        has_value = "=" not in rest[index] and rest[index] in {
+            "--from",
+            "--with",
+            "--project",
+            "-p",
+        }
+        index += 2 if has_value else 1
+    return rest[index] if index < len(rest) else None
+
+
+def _relative(target: Path, root: Path) -> str | None:
+    """The repository-relative POSIX path of target, or None if it is outside the repository.
+
+    resolve() follows `..` and symlinks first, so a path cannot escape a check by a detour.
+    relative_to() raises ValueError for a path outside root; that is the expected "no" answer here.
+    """
+    resolved = (root / target).resolve() if not target.is_absolute() else target.resolve()
+    try:
+        return resolved.relative_to(root.resolve()).as_posix()
+    except ValueError:
+        return None
+
+
+def _inside(target: Path, folder: Path) -> bool:
+    """Whether target is inside folder, after resolving both (used for the temp folder)."""
+    try:
+        target.resolve().relative_to(folder.resolve())
+    except ValueError:
+        return False
+    return True

@@ -4,7 +4,7 @@ How vidhi-ai is put together today, and how a project uses it. Engineer voice. T
 ADR 0001 (packaging) and ADR 0002 (the team); this page is the current state. How the parts behave
 step by step is in [technical-design.md](technical-design.md).
 
-Status: planned (ADR 0001). Each section moves to `built` in the PR that delivers it.
+Status: partly built. Each section moves to `built` in the PR that delivers it.
 
 ## Context
 
@@ -33,9 +33,11 @@ One repository, released under one tag `vX.Y.Z`, holds four parts:
 | Part | Where | Delivered to a project by | Status |
 |---|---|---|---|
 | Claude Code plugin: agents, skills (`/vidhi:<step>`), hooks | `agents/`, `skills/`, `hooks/`, `.claude-plugin/` | marketplace `vidhi` pinned in the project's `.claude/settings.json` | planned |
-| Python CLI: `harness-step`, `harness-hook`, `harness-ledger`, `harness-metrics`, `harness-walkthrough-check`, `harness-test-guard`, `harness-rules`, `harness-doctor`, `harness-secret-scan` | `src/vidhi/` | `uvx --from` the plugin folder locally; the pinned checkout in Actions | planned |
+| Python CLI: `harness-hook`, `harness-test-guard`, `harness-rules` | `src/vidhi/` | `uvx --from` the plugin folder locally; the pinned checkout in Actions | built (port PR 2); not yet wired into a plugin |
+| Python CLI, still to port: `harness-step`, `harness-ledger`, `harness-metrics`, `harness-walkthrough-check`, `harness-doctor`, `harness-secret-scan` | `src/vidhi/` | as above | planned |
 | Reusable workflows: `review`, `walkthrough`, `test-guard`, `step`, `metrics` | `.github/workflows/` | `uses: rsoman/vidhi-ai/.github/workflows/<x>.yml@vX.Y.Z` from thin callers | planned |
-| Generic rules: core, per role, per stack entry (language or framework) | `rules/` | resolved with the project's `.harness/rules/` by `harness-rules` | planned |
+| Rule resolution (`vidhi.rules`) | `src/vidhi/rules.py` | `harness-rules show <role>` | built (port PR 2) |
+| Generic rule files: core, per role, per stack entry (language or framework) | `rules/` | resolved with the project's `.harness/rules/` | planned (port PR 7) |
 
 The repository root is both the marketplace and the plugin, so one checkout at one tag holds
 everything (ADR 0001 section 1).

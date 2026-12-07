@@ -1,0 +1,119 @@
+"""Project settings, read from .harness/project.toml (plan "Project data").
+
+The harness code names no project. Everything that belongs to one project (its id, repository,
+protected paths, role areas and turn caps) comes from this file in that project's repository.
+"""
+
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+SETTINGS_FILE = Path(".harness") / "project.toml"
+
+# Always forbidden to every role, whatever the project's list says (spec 001 AC12, ADR 0001
+# section 3). Without it, a project that leaves .claude/ out would let a role switch the guard off.
+FLOOR = (".harness/", ".claude/", ".github/", "CLAUDE.md", ".env*")
+
+
+class ProjectConfigError(Exception):
+    """The project's settings are missing or invalid."""
+
+
+@dataclass(frozen=True)
+class Project:
+    """A project's settings, validated, as the rest of the harness uses them.
+
+    Frozen, so no check can loosen the settings it was given. forbidden already has the floor in
+    front. stack names the language and framework rules to load; secrets adds files the guard never
+    reads.
+    """
+
+    root: Path
+    id: str
+    repository: str
+    owner_variable: str
+    model: str
+    forbidden: tuple[str, ...]
+    owner_only: tuple[str, ...]
+    tests: tuple[str, ...]
+    role_writes: dict[str, tuple[str, ...]]
+    caps: dict[str, int]
+    stack: tuple[str, ...] = ()
+    secrets: tuple[str, ...] = ()
+
+
+def load_project(root: Path) -> Project:
+    """Read the project settings under root. Raises ProjectConfigError with a clear message."""
+    path = root / SETTINGS_FILE
+    if not path.is_file():
+        raise ProjectConfigError(f"No {SETTINGS_FILE.as_posix()} found in {root}.")
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError) as error:
+        raise ProjectConfigError(f"Cannot read {SETTINGS_FILE.as_posix()}: {error}") from error
+
+    project = _table(data, "project")
+    paths = _table(data, "paths")
+    roles = _table(data, "roles")
+    rules = data.get("rules", {})
+    if not isinstance(rules, dict):
+        raise ProjectConfigError("[rules] must be a table.")
+    caps = data.get("caps", {})
+    if not isinstance(caps, dict):
+        raise ProjectConfigError("[caps] must be a table of step = number.")
+
+    return Project(
+        root=root,
+        id=_text(project, "id"),
+        repository=_text(project, "repository"),
+        owner_variable=_text(project, "owner_variable"),
+        model=_text(project, "model"),
+        forbidden=_with_floor(_texts(paths, "forbidden")),
+        owner_only=_texts(paths, "owner_only"),
+        tests=_texts(paths, "tests"),
+        role_writes={name: _texts(_table(roles, name), "write") for name in roles},
+        stack=_texts(rules, "stack"),  # pyright: ignore[reportUnknownArgumentType]
+        secrets=_texts(paths, "secrets"),
+        caps={str(step): int(turns) for step, turns in caps.items()},  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
+    )
+
+
+def _table(data: dict[str, Any], key: str) -> dict[str, Any]:
+    """A required [table] from the settings, or ProjectConfigError naming it."""
+    value = data.get(key)
+    if not isinstance(value, dict):
+        raise ProjectConfigError(f"[{key}] is missing from {SETTINGS_FILE.as_posix()}.")
+    return value  # pyright: ignore[reportUnknownVariableType]
+
+
+def _text(table: dict[str, Any], key: str) -> str:
+    """A required non-empty string value, or ProjectConfigError naming the key."""
+    value = table.get(key)
+    if not isinstance(value, str) or not value:
+        raise ProjectConfigError(f"{key} must be a non-empty string in {SETTINGS_FILE.as_posix()}.")
+    return value
+
+
+def _texts(table: dict[str, Any], key: str) -> tuple[str, ...]:
+    """An optional list of strings (empty if absent), or ProjectConfigError naming the key.
+
+    How: the loop collects items and breaks on the first non-string; the for-else returns only when
+    the loop ended without a break. A value that is not a list skips the loop and falls through to
+    the error too.
+    """
+    value: object = table.get(key, [])
+    items: list[str] = []
+    if isinstance(value, list):
+        for item in value:  # pyright: ignore[reportUnknownVariableType]
+            if not isinstance(item, str):
+                break
+            items.append(item)
+        else:
+            return tuple(items)
+    raise ProjectConfigError(f"{key} must be a list of strings in {SETTINGS_FILE.as_posix()}.")
+
+
+def _with_floor(forbidden: tuple[str, ...]) -> tuple[str, ...]:
+    """The floor first, then the project's own entries, without repeats."""
+    return FLOOR + tuple(entry for entry in forbidden if entry not in FLOOR)

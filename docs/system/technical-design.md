@@ -6,7 +6,7 @@ plan changes the design, the PR updates this page. Where this page and a plan di
 is wrong and the PR that caused it must fix it. The parts and how a project consumes them are in
 [architecture.md](architecture.md).
 
-Status: planned. Every section moves to `built` in the port PR that delivers it (ADR 0001
+Status: partly built (guard, rule resolution and settings, port PR 2). Every section moves to `built` in the port PR that delivers it (ADR 0001
 section 9).
 
 ## Pipeline
@@ -159,3 +159,70 @@ The `step` reusable workflow maps events to the same commands: label `ready` on 
 implement through triage, as separate jobs; `/fix`, `/uphold`, `/dismiss` run a fix round. One
 pipeline run at a time per project, queued not cancelled. Each job has a turn cap and a 30-minute
 timeout.
+
+## Guard (built, port PR 2)
+
+`vidhi.guard.decide(role, tool, input, project)`; `harness-hook` wraps it and exits 0 or 2, never 1.
+In order: no role allows everything; read-only tools pass; unknown roles are blocked; file writes
+must be inside the role's areas and outside the floor, the project's `forbidden` and `owner_only`
+lists; shell commands are checked best effort for writes into protected paths, command
+substitution is always blocked, and `gh pr merge`, `gh pr review --approve`, merge or approve
+calls through `gh api` (REST or GraphQL `mergePullRequest`/`enablePullRequestAutoMerge`), `git
+push` to `main` or `master`, and every `gh auth` command are blocked for every role. The merge check
+skips wrappers (`env`, `command`, `sudo`, `VAR=x`), drops global flags (`gh -R`, `git -C`) wherever
+they stand, accepts approve-flag clusters (`-ab`, `--approve=true`), and reads inline code
+(`bash -c`, `python -c`) as text.
+
+The harness's own commands may name protected paths only when they are the program that runs
+(`uv run harness-x`, `uvx --from <plugin> harness-x`, `harness-x`), not when `harness-` is just one
+of the words. A segment with an interpreter anywhere in it (`uv run python -c`, `node -p`) is
+searched as text for protected names.
+
+Paths are matched case-sensitively, from the repository root: `CLAUDE.md` and `.env*` in the floor
+protect only the root files, not `backend/CLAUDE.md`. A project lists subfolder copies in its own
+`forbidden` list if it wants them protected.
+
+Known gaps (the branch ruleset and the owner's review are the backstop): a bare `git push` while on
+`main`, `gh api --input <file>` with a merge body, and merge calls made with `curl` or a script file
+are not caught.
+
+Secret reads (spec 001 AC25), checked before anything else for a role:
+
+- Tools: the paths given to Read, NotebookRead and Grep, and Grep's `glob`. Glob only lists names
+  and is not checked.
+- Shell: every word that may be a file, read-only commands included, after unwrapping `<.env`,
+  `@.env`, `--file=.env` and `~`. Words with `*?[` are tried against sample secret names. `ls`,
+  `echo`, `printf`, `test` and `stat` may name a secret; grep's and rg's pattern argument is not a
+  file, but `-f` is.
+- Code: a segment with an interpreter anywhere in it (`uv run python -c`, `env python3`,
+  `node -p`), and any command with a heredoc (`<<`, `<<<`), is searched as text for secret names;
+  a dotted name such as `server.key` counts only after a quote, slash or space.
+- Secret means a file named `.env`, `.env.*`, `*.env`, `.envrc`, `*.pem`, `*.key`, `id_rsa*`,
+  `id_ed25519*`, `id_ecdsa*`, `id_dsa*`, `.git-credentials` or `.netrc`, anything under `.ssh/`,
+  `.config/gh/` or `GitHub CLI/`, or a path in the project's `[paths] secrets`. Case is ignored and
+  backslashes count as slashes, for Windows and macOS. `.env.example`, `.env.sample` and
+  `.env.template` are readable.
+
+Known gaps, kept on purpose and pinned by a test where possible: a broad search (`grep -r KEY .`,
+Grep with only a folder path, globs like `*` or `*.*`) can still open a secret inside the folder;
+the minimal environment, the CI secret scan and masking (port 4) are the backstop. Commands are
+split on `;` and newlines before quotes are read, so `python -c "a; b"` is blocked as unparseable,
+and heredoc body lines are checked like commands.
+
+## Rule resolution (built, port PR 2)
+
+Generic rules in the plugin's `rules/`: `core/*.md` for every role, `roles/<role>.md` for one role,
+`stack/<name>.md` for each language or framework in the project's `[rules] stack`. The project's
+`.harness/rules/` uses the same names: `<name>.md` replaces, `<name>.extra.md` is appended, both
+is an error naming the rule, a stack entry with no rule anywhere is an error. Output is sorted by
+name, each rule headed `## <name> (<source>)`, followed by `rules-hash: <12 hex>`. The generic
+folder comes from `VIDHI_RULES_DIR`, else `$CLAUDE_PLUGIN_ROOT/rules`; a missing folder is an
+error, never an empty rule set. `harness-rules show` rejects a role the project does not define.
+Stack rules come out in name order (after `roles/`), not the order the project lists them. Headings do not yet carry
+the plugin version; that comes with `vidhi_version` and `harness-doctor`.
+
+## Settings (built, port PR 2)
+
+`vidhi.project.load_project` reads `.harness/project.toml` (v1 schema plus optional
+`[rules] stack` and `[paths] secrets`) and puts the floor ahead of the project's `forbidden` list.
+`vidhi_version` and the approver list arrive with `harness-doctor` and the gates port.
