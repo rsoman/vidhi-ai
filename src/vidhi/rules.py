@@ -1,9 +1,9 @@
 """Rule resolution and `harness-rules show <role>` (spec 001 AC5 to AC8, AC10; ADR 0001 sec. 4).
 
 Generic rules live in the plugin's rules/ folder: core/*.md for every role, roles/<role>.md for one
-role, languages/<lang>.md for each language the project names. A project's .harness/rules/ uses the
-same names: <name>.md replaces the generic rule, <name>.extra.md is added after it. Both at once is
-an error, never a guess.
+role, stack/<name>.md for each language or framework the project names in [rules] stack. A
+project's .harness/rules/ uses the same names: <name>.md replaces the generic rule, <name>.extra.md
+is added after it. Both at once is an error, never a guess.
 """
 
 import hashlib
@@ -31,12 +31,12 @@ class Rule:
 
 
 def resolve_rules(
-    generic_dir: Path, project_root: Path, languages: tuple[str, ...], role: str
+    generic_dir: Path, project_root: Path, stack: tuple[str, ...], role: str
 ) -> list[Rule]:
     """The rules a role follows in this project, sorted by name.
 
-    Core rules come first, then languages/<lang>.md, then roles/<role>.md: plain name order, so
-    languages are listed alphabetically, not in the order the project names them.
+    Core rules come first, then roles/<role>.md, then stack/<name>.md: plain name order, so
+    stack rules are listed alphabetically, not in the order the project names them.
     """
     if not generic_dir.is_dir():
         raise RulesError(f"The generic rules folder {generic_dir} does not exist.")
@@ -45,7 +45,7 @@ def resolve_rules(
     names |= {f"roles/{role}.md"} & (
         set(_names(generic_dir, "roles")) | set(_names(project_dir, "roles"))
     )
-    names |= {f"languages/{language}.md" for language in languages}
+    names |= {f"stack/{name}.md" for name in stack}
     return [_resolve_one(name, generic_dir, project_dir) for name in sorted(names)]
 
 
@@ -117,7 +117,7 @@ def run_cli(
         if argv[1] not in project.role_writes:
             known = ", ".join(sorted(project.role_writes))
             raise RulesError(f"Unknown role '{argv[1]}'. Roles in this project: {known}.")
-        rules = resolve_rules(generic_dir, project_root, project.languages, argv[1])
+        rules = resolve_rules(generic_dir, project_root, project.stack, argv[1])
     except (ProjectConfigError, RulesError) as error:
         err.write(f"{error}\n")
         return 1

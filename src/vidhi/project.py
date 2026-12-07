@@ -32,7 +32,8 @@ class Project:
     tests: tuple[str, ...]
     role_writes: dict[str, tuple[str, ...]]
     caps: dict[str, int]
-    languages: tuple[str, ...] = ()
+    stack: tuple[str, ...] = ()
+    secrets: tuple[str, ...] = ()
 
 
 def load_project(root: Path) -> Project:
@@ -65,7 +66,8 @@ def load_project(root: Path) -> Project:
         owner_only=_texts(paths, "owner_only"),
         tests=_texts(paths, "tests"),
         role_writes={name: _texts(_table(roles, name), "write") for name in roles},
-        languages=_texts(rules, "languages"),  # pyright: ignore[reportUnknownArgumentType]
+        stack=_texts(rules, "stack"),  # pyright: ignore[reportUnknownArgumentType]
+        secrets=_texts(paths, "secrets"),
         caps={str(step): int(turns) for step, turns in caps.items()},  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
     )
 

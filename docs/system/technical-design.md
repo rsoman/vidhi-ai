@@ -178,20 +178,30 @@ Known gaps (the branch ruleset and the owner's review are the backstop): a bare 
 `main`, `gh api --input <file>` with a merge body, and merge calls made with `curl` or a script file
 are not caught.
 
+Secret reads (spec 001 AC25), checked before anything else for a role: the Read, NotebookRead and
+Grep tools' paths, Grep's `glob` and Glob's `pattern` (tried against sample secret names), and
+every shell word, read-only commands included (`<.env`, `@.env`, `--file=.env` and `~` are
+unwrapped). Secret means a file named `.env`, `.env.*`, `*.pem`, `*.key`, `id_rsa*`,
+`id_ed25519*`, `id_ecdsa*`, `id_dsa*`, anything under `.ssh/`, `.config/gh/` or `GitHub CLI/`, or a
+path in the project's `[paths] secrets`. `.env.example`, `.env.sample` and `.env.template` are
+readable. Inline code (`python -c`) is searched as text for the same names. Known gaps: a
+recursive search over a whole folder (`grep -r KEY .`, Grep with no path) can still open a secret
+inside it; the minimal environment, the CI secret scan and masking (port 4) are the backstop.
+
 ## Rule resolution (built, port PR 2)
 
 Generic rules in the plugin's `rules/`: `core/*.md` for every role, `roles/<role>.md` for one role,
-`languages/<lang>.md` for each language in the project's `[rules] languages`. The project's
+`stack/<name>.md` for each language or framework in the project's `[rules] stack`. The project's
 `.harness/rules/` uses the same names: `<name>.md` replaces, `<name>.extra.md` is appended, both
-is an error naming the rule, a language with no rule anywhere is an error. Output is sorted by
+is an error naming the rule, a stack entry with no rule anywhere is an error. Output is sorted by
 name, each rule headed `## <name> (<source>)`, followed by `rules-hash: <12 hex>`. The generic
 folder comes from `VIDHI_RULES_DIR`, else `$CLAUDE_PLUGIN_ROOT/rules`; a missing folder is an
 error, never an empty rule set. `harness-rules show` rejects a role the project does not define.
-Languages come out in name order, not the order the project lists them. Headings do not yet carry
+Stack rules come out in name order (after `roles/`), not the order the project lists them. Headings do not yet carry
 the plugin version; that comes with `vidhi_version` and `harness-doctor`.
 
 ## Settings (built, port PR 2)
 
 `vidhi.project.load_project` reads `.harness/project.toml` (v1 schema plus optional
-`[rules] languages`) and puts the floor ahead of the project's `forbidden` list.
+`[rules] stack` and `[paths] secrets`) and puts the floor ahead of the project's `forbidden` list.
 `vidhi_version` and the approver list arrive with `harness-doctor` and the gates port.
