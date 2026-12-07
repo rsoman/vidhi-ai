@@ -149,7 +149,9 @@ when the whole run succeeds.
 
 - `vidhi.runrecord`: `format_record` writes the `<!-- harness-run v1 ... -->` marker (role, step,
   round, harness hash, head, turns, seconds, tokens, estimated cost, outcome, optional `freeze`);
-  `read_run_records` reads them back only from trusted accounts. `Usage.from_result` sums tokens
+  `read_run_records` reads them back only from trusted accounts, and only from a comment that is
+  nothing but a run record, so a marker quoted inside the ledger or any other text never counts.
+  `Usage.from_result` sums tokens
   over every model in Claude Code's `modelUsage`, so subagents count.
 - `vidhi.step` (`harness-step <step> <pr>`): picks the step's role, counts the round from trusted
   run records, stops a fix loop past 2 rounds unless the owner posted `/fix` (label `ai:stuck`),
@@ -157,25 +159,44 @@ when the whole run succeeds.
   test review with no open blocking `T` finding records the freeze point.
 - `vidhi.ledgercli` (`harness-ledger show|add|move <pr>`): the only way agents change the ledger.
   `add` takes the round from run records, stops on a repeated resolved finding and runs the
-  evidence check; `move` refuses `upheld`/`dismissed` when a role is set and runs the regression
-  check before resolving a bug.
+  evidence check; `move` to `upheld`/`dismissed` needs no role and a token that signs in as the
+  owner (`GET /user`), and `move` runs the regression check before resolving a bug.
+- `vidhi.gitdiff`: the one way the harness reads diffs (loop stops, changed lines, secret scan).
+  Commits are resolved first (`--end-of-options`), the format is fixed whatever the person's git
+  settings (prefixes, colour, external tools, `core.quotePath=false`), quoted names are decoded,
+  and file headers are read only before a file's first hunk, so a content line such as `+++`
+  is never mistaken for one. Non-UTF-8 bytes are replaced, not fatal.
 - `vidhi.github`: the one REST client (see "Third-party libraries").
 - `harness-test-guard --pr N --base SHA` (CI): guards only PRs labelled `owner:ai`; a protected
   path change needs the owner's `/allow-protected-change`; the freeze point comes from trusted run
-  records, and `/allow-test-change` counts only from the owner.
-- The guard blocks any command that mentions `HARNESS_ROLE`, so an agent cannot drop its role.
+  records, and only from a clean `review-tests` or `bug-check` record; `/allow-test-change` and
+  `/allow-protected-change` count only as the first word of the owner's own comment. Changes are
+  read from where the PR left its base (`base...head`).
+- The guard blocks a command that sets, unsets or clears `HARNESS_ROLE` (`HARNESS_ROLE=`, `unset`,
+  `env -u`, `env -i`), read after removing quotes and backslashes; naming it (`grep`, `echo`) is
+  fine. Best effort: the owner-only ledger moves also check the token, above.
 - Commands are namespaced: `harness-step` runs `claude -p "/vidhi:<step> <pr>"`.
 - Harness version (spec 001 AC10): the record carries `vidhi=<version>` and `rules=<hash>` (the
   same hash `harness-rules show <role>` prints for the step's role), and `harness=<hash>` over the
   version, that rules hash, `.claude/settings.json`, `.harness/project.toml`, the model and the
   step's cap. `harness-step` refuses to start (exit 2) when it cannot find the generic rules.
-- Minimal environment (spec 001 AC26, AC30): Claude gets only `PATH`, `HOME`, `USERPROFILE`,
-  `SYSTEMROOT`, `TMP`, `TEMP`, `TMPDIR`, `LANG`, `LC_ALL` (those present), `GITHUB_TOKEN` passed on
-  as `GH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, and `HARNESS_ROLE` set from the step. Never the agent
-  key, `APPDATA` (the GitHub CLI's sign-in on Windows) or any other variable.
+- Minimal environment (spec 001 AC26, AC30): Claude gets only the basics that are present (`PATH`,
+  `HOME`, `USER`, `SHELL`, temp and locale; on Windows `USERPROFILE`, `SYSTEMROOT`, `WINDIR`,
+  `COMSPEC`, `PATHEXT`), `VIDHI_AGENT_TOKEN` passed on as `GH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`,
+  and `HARNESS_ROLE` set from the step. `GH_CONFIG_DIR` points at an empty temporary folder and
+  git's credential helpers are switched off (`GIT_CONFIG_COUNT`), so stored sign-ins are out of
+  reach. Never the owner's `GITHUB_TOKEN` (the harness's own client uses it to post the record),
+  the agent key, `APPDATA` or any other variable. Until port PR 6 mints the App token locally, a
+  local team run has no GitHub token; in Actions the job sets `VIDHI_AGENT_TOKEN`. Not yet run on
+  Windows or macOS.
+- Known limit: the agent and `harness-step` post as the same App, so an agent holding its token
+  could post a comment that is a whole run record. The guard does not block `gh pr comment`. The
+  owner's review of the run records and the freeze point remains the check; port PR 6 revisits
+  this with the gates.
 - `vidhi.secretscan` (spec 001 AC27, AC28): `mask` replaces private key blocks and GitHub,
-  Anthropic, AWS and Slack token formats with `[masked]`; `GitHubClient` masks every comment it
-  posts or edits. `harness-secret-scan --base SHA [--head SHA]` reads the PR's added lines (fixed
+  Anthropic, AWS and Slack token formats (also glued to other text) and PGP key blocks with
+  `[masked]`, plus exact values the caller passes; `GitHubClient` masks every comment it posts or
+  edits, including its own token. Claude's error output is masked before it is shown. `harness-secret-scan --base SHA [--head SHA]` reads the PR's added lines (fixed
   diff format, commits resolved first) and prints `file:line` and the kind of secret, never the
   value; exit 1 when anything is found. Known limits: only these formats; a secret split across
   lines or encoded is not found.
@@ -190,9 +211,8 @@ when the whole run succeeds.
   and the project's agent App as `<slug>[bot]`, with the slug from `VIDHI_AGENT_SLUG` (set from
   `create-github-app-token`'s `app-slug` output in Actions). No App name is fixed in code, so each
   project names its App freely; a value that is not a valid slug is refused. Only the owner's own
-  `/fix` grants another fix round: a login ending in `[bot]` never counts. (Inferred: GitHub App
-  slugs are lower-case letters, digits and hyphens; checked against GitHub's slug examples, not a
-  documented grammar.)
+  `/fix` grants another fix round: a login ending in `[bot]` never counts. (Inferred, not checked
+  against a documented grammar: GitHub App slugs are lower-case letters, digits and hyphens.)
 
 ## Knowledge base
 
