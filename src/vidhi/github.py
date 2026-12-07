@@ -10,6 +10,8 @@ from typing import Any, Protocol, cast
 
 import httpx
 
+from vidhi.secretscan import mask
+
 PAGE_SIZE = 100
 
 
@@ -105,13 +107,17 @@ class GitHubClient:
         return [(comment.id, comment.body) for comment in self.comments(pr)]
 
     def create_comment(self, pr: int, body: str) -> int:
-        """Post a comment on the PR and return its id."""
-        data = self._send("POST", f"/repos/{self._repo}/issues/{pr}/comments", {"body": body})
+        """Post a comment on the PR and return its id. Secret-looking values are masked first
+        (spec 001 AC28): every post the harness makes goes through here or update_comment.
+        """
+        data = self._send("POST", f"/repos/{self._repo}/issues/{pr}/comments", {"body": mask(body)})
         return int(data["id"])
 
     def update_comment(self, comment_id: int, body: str) -> None:
-        """Replace the text of one comment (the ledger is edited in place)."""
-        self._send("PATCH", f"/repos/{self._repo}/issues/comments/{comment_id}", {"body": body})
+        """Replace the text of one comment (the ledger is edited in place), masked too."""
+        self._send(
+            "PATCH", f"/repos/{self._repo}/issues/comments/{comment_id}", {"body": mask(body)}
+        )
 
     def add_labels(self, pr: int, labels: list[str]) -> None:
         """Add labels to the PR (for example ai:stuck); GitHub keeps the existing ones."""

@@ -13,6 +13,7 @@ harness-test-guard = "vidhi.testguard:main"
 harness-rules = "vidhi.rules:main"
 harness-step = "vidhi.step:main"
 harness-ledger = "vidhi.ledgercli:main"
+harness-secret-scan = "vidhi.secretscan:main"
 
 [dependency-groups]
 dev = [

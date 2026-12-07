@@ -42,6 +42,10 @@ FREEZE_STEPS = {"review-tests", "bug-check"}
 # Steps that run on an issue, not a PR.
 ISSUE_STEPS = {"issue", "spec", "bug"}
 BOTS = frozenset({"claude[bot]", "github-actions[bot]"})
+# The only variables a team run inherits (spec 001 AC26, ADR 0001 section 2): what a program needs
+# to start on Linux, macOS and Windows (path, home, temp, locale), nothing that holds a secret.
+# APPDATA is left out on purpose: the GitHub CLI keeps the owner's sign-in there on Windows.
+BASICS = ("PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "TMP", "TEMP", "TMPDIR", "LANG", "LC_ALL")
 # After this many fix rounds the loop stops; each further round needs the owner's /fix (AC21).
 MAX_FIX_ROUNDS = 2
 
@@ -87,10 +91,19 @@ def run_step(
             print("Fix round cap reached; waiting for the owner's /fix.", file=sys.stderr)
             return 1
 
-    command = ["claude", "-p", f"/{step} {pr}", "--output-format", "json", "--model", project.model]
+    # Plugin skills are namespaced by the plugin's name (ADR 0001 section 1).
+    command = [
+        "claude",
+        "-p",
+        f"/vidhi:{step} {pr}",
+        "--output-format",
+        "json",
+        "--model",
+        project.model,
+    ]
     if step in project.caps:
         command += ["--max-turns", str(project.caps[step])]
-    result = _result(claude(command, {"HARNESS_ROLE": role}))
+    result = _result(claude(command, minimal_env(dict(os.environ), role=role)))
     if result is None:
         print("Claude produced no result message; no run record posted.", file=sys.stderr)
         return 1
@@ -138,10 +151,31 @@ def _open_blocking_tests(github: GitHub, project: Project, pr: int) -> bool:
     return False
 
 
+def minimal_env(source: dict[str, str], *, role: str) -> dict[str, str]:
+    """The whole environment a team run gets, built from source (normally os.environ).
+
+    Why: an agent can print its environment, so anything in it could leak. The run gets the basics,
+    the team's short-lived GitHub token as GH_TOKEN, the Claude token, and its role. Never the agent
+    App's key (VIDHI_AGENT_KEY, VIDHI_AGENT_KEY_FILE) nor any other variable of the owner's
+    (spec 001 AC26).
+
+    How: copy only the BASICS that exist; pass GITHUB_TOKEN on as GH_TOKEN (the gh CLI reads that
+    name); copy CLAUDE_CODE_OAUTH_TOKEN if present; set HARNESS_ROLE from the step, overwriting any
+    value left in the person's environment (spec 001 AC30).
+    """
+    env = {name: source[name] for name in BASICS if name in source}
+    if "GITHUB_TOKEN" in source:
+        env["GH_TOKEN"] = source["GITHUB_TOKEN"]
+    if "CLAUDE_CODE_OAUTH_TOKEN" in source:
+        env["CLAUDE_CODE_OAUTH_TOKEN"] = source["CLAUDE_CODE_OAUTH_TOKEN"]
+    env["HARNESS_ROLE"] = role
+    return env
+
+
 def _run_claude(command: list[str], env: dict[str, str]) -> str:
-    """Run the Claude Code command with extra environment variables and return its output."""
+    """Run the Claude Code command with exactly env (see minimal_env) and return its output."""
     completed = subprocess.run(  # noqa: S603 (fixed command, no shell)
-        command, env={**os.environ, **env}, capture_output=True, text=True, check=False
+        command, env=env, capture_output=True, text=True, check=False
     )
     return completed.stdout
 

@@ -164,6 +164,17 @@ when the whole run succeeds.
   path change needs the owner's `/allow-protected-change`; the freeze point comes from trusted run
   records, and `/allow-test-change` counts only from the owner.
 - The guard blocks any command that mentions `HARNESS_ROLE`, so an agent cannot drop its role.
+- Commands are namespaced: `harness-step` runs `claude -p "/vidhi:<step> <pr>"`.
+- Minimal environment (spec 001 AC26, AC30): Claude gets only `PATH`, `HOME`, `USERPROFILE`,
+  `SYSTEMROOT`, `TMP`, `TEMP`, `TMPDIR`, `LANG`, `LC_ALL` (those present), `GITHUB_TOKEN` passed on
+  as `GH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, and `HARNESS_ROLE` set from the step. Never the agent
+  key, `APPDATA` (the GitHub CLI's sign-in on Windows) or any other variable.
+- `vidhi.secretscan` (spec 001 AC27, AC28): `mask` replaces private key blocks and GitHub,
+  Anthropic, AWS and Slack token formats with `[masked]`; `GitHubClient` masks every comment it
+  posts or edits. `harness-secret-scan --base SHA [--head SHA]` reads the PR's added lines (fixed
+  diff format, commits resolved first) and prints `file:line` and the kind of secret, never the
+  value; exit 1 when anything is found. Known limits: only these formats; a secret split across
+  lines or encoded is not found.
 - Trusted accounts are still the v1 bot logins plus the owner; port PR 4 replaces the bot logins
   with the project's agent App, found at run time.
 
