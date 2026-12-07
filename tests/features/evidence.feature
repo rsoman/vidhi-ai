@@ -1,5 +1,5 @@
 Feature: A finding blocks only with evidence
-  Spec 014 AC19 and AC16. Plan checks C65 to C68.
+  Spec 002 AC19 and AC16. Plan checks C65 to C68.
 
   @AC19
   Scenario: C65 A blocking finding that cites no rule, AC or decision record becomes non-blocking

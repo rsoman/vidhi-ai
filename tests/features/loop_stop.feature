@@ -1,5 +1,5 @@
 Feature: The findings loop stops when it goes round in circles
-  Spec 014 AC20 and AC21. Plan checks C69 to C71.
+  Spec 002 AC20 and AC21. Plan checks C69 to C71.
 
   @AC20
   Scenario: C69 An accepted bug is resolved when its new test failed before the fix

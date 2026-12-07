@@ -1,5 +1,5 @@
 Feature: One record of all findings, changed only by the harness
-  Spec 014 AC22: all findings and their status are kept in one record on the PR that only the
+  Spec 002 AC22: all findings and their status are kept in one record on the PR that only the
   harness changes; an invalid change is refused. Plan checks C63 and C64.
 
   Background:
