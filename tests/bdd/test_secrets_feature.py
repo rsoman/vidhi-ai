@@ -28,3 +28,14 @@ def grep_glob(project: Project, role: str | None, glob: str) -> Decision:
 @when(parsers.parse('it searches with Glob pattern "{pattern}"'), target_fixture="decision")
 def glob_pattern(project: Project, role: str | None, pattern: str) -> Decision:
     return decide(role, "Glob", {"pattern": pattern}, project)
+
+
+@when(parsers.parse('it reads the absolute path "{path}"'), target_fixture="decision")
+def reads_absolute(project: Project, role: str | None, path: str) -> Decision:
+    return decide(role, "Read", {"file_path": path.replace("\\\\", "\\")}, project)
+
+
+@when(parsers.parse('it runs a python heredoc that opens "{path}"'), target_fixture="decision")
+def heredoc(project: Project, role: str | None, path: str) -> Decision:
+    command = f"python3 - <<'EOF'\nprint(open('{path}').read())\nEOF"
+    return decide(role, "Bash", {"command": command}, project)
