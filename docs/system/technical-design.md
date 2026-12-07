@@ -115,6 +115,9 @@ The guard (`harness-hook`) runs before every tool call of an agent run:
 | A role | only its areas from `[roles.<role>] write` in `.harness/project.toml`, never the floor, the project's `forbidden` list or its `owner_only` list |
 | An unknown role | nothing |
 
+A team step (`/vidhi:<step>`) refuses to run without `HARNESS_ROLE`, and `harness-step` always
+sets the role itself (spec 001 AC29, AC30; planned for the plugin port).
+
 Floor, protected in every project: `.harness/`, `.claude/`, `.github/`, `CLAUDE.md`, `.env*`.
 Shell commands are checked best effort; command substitution is always blocked. No role may
 approve, merge, push to the default branch or run `gh auth`. CI's test guard, the App's missing
