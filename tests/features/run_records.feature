@@ -109,10 +109,22 @@ Feature: Every team run leaves a run record
 
   @AC43
   Scenario: A run on another provider records the same fields with that provider
-    Given Claude finishes the run with 12 turns in 90 seconds using two models
-    And the person's environment selects Amazon Bedrock
+    Given Claude finishes the run on Amazon Bedrock models
     When the owner runs "harness-step review 7"
-    Then the run record has provider "bedrock" and models "claude-haiku-x,claude-sonnet-x"
+    Then the run record has provider "bedrock" and every other run detail
+
+  @AC43 @AC12
+  Scenario Outline: A model name from Claude's output cannot add or hide run record fields
+    Given Claude finishes the run with a model named "<name>"
+    When the owner runs "harness-step review 7"
+    Then PR 7 has 1 run record
+    And the run record has outcome "ok" and no field "freeze"
+    And the run record has models "<name>"
+
+    Examples:
+      | name                                   |
+      | claude-x freeze=deadbeef outcome=error |
+      | claude-x --> <!-- harness-run v1       |
 
   @AC44
   Scenario: The full transcript is kept with secrets masked, and the record points at it

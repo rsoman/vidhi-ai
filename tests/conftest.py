@@ -79,3 +79,15 @@ def pytest_configure(config: pytest.Config) -> None:
         config.addinivalue_line(
             "markers", f"spec001_AC{number}: spec 001 acceptance criterion {number}"
         )
+
+
+@pytest.fixture(autouse=True)
+def transcripts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The folder transcripts are saved in for this test, set the way a person would set it.
+
+    Autouse for every test, so no test writes into the real home folder (harness-step saves a
+    transcript on every run).
+    """
+    folder = tmp_path / "transcripts"
+    monkeypatch.setenv("VIDHI_TRANSCRIPTS_DIR", str(folder))
+    return folder

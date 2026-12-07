@@ -2,6 +2,7 @@
 
 import json
 import re
+import shlex
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import unquote
@@ -239,19 +240,6 @@ def no_freeze(github: FakeGitHub) -> None:
 TOKEN = "ghp" + "_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"
 
 
-@pytest.fixture(autouse=True)
-def transcripts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """The folder transcripts are saved in for this test, set the way a person would set it.
-
-    Autouse, so no scenario writes into the real home folder, and no provider variable of the
-    machine running the tests leaks into a scenario."""
-    folder = tmp_path / "transcripts"
-    monkeypatch.setenv("VIDHI_TRANSCRIPTS_DIR", str(folder))
-    monkeypatch.delenv("CLAUDE_CODE_USE_BEDROCK", raising=False)
-    monkeypatch.delenv("CLAUDE_CODE_USE_VERTEX", raising=False)
-    return folder
-
-
 @given("Claude finishes the run with a transcript that shows a token")
 def claude_with_transcript(claude: FakeClaude, transcripts: Path) -> None:
     lines = [
@@ -262,9 +250,45 @@ def claude_with_transcript(claude: FakeClaude, transcripts: Path) -> None:
     claude.output = "\n".join(lines) + "\n"
 
 
-@given("the person's environment selects Amazon Bedrock")
-def bedrock(monkeypatch: pytest.MonkeyPatch, transcripts: Path) -> None:
-    monkeypatch.setenv("CLAUDE_CODE_USE_BEDROCK", "1")
+@given("Claude finishes the run on Amazon Bedrock models")
+def claude_on_bedrock(claude: FakeClaude) -> None:
+    """A result whose models carry Bedrock's ids (an "anthropic." inference profile)."""
+    data = json.loads(_result("success"))
+    data["modelUsage"] = {
+        f"us.anthropic.{name}-v1:0": usage for name, usage in data["modelUsage"].items()
+    }
+    claude.output = json.dumps(data)
+
+
+@given(parsers.parse('Claude finishes the run with a model named "{name}"'))
+def claude_odd_model(claude: FakeClaude, name: str) -> None:
+    """A result whose only model name is the given text, as if Claude's output were crafted."""
+    data = json.loads(_result("success"))
+    data["modelUsage"] = {name: data["modelUsage"]["claude-sonnet-x"]}
+    claude.output = json.dumps(data)
+
+
+@then(parsers.parse('the run record has provider "{provider}" and every other run detail'))
+def record_all_details(github: FakeGitHub, provider: str) -> None:
+    """The provider, and each AC43/AC44 field present, whatever the provider."""
+    fields = _records(github)[-1].fields
+    assert fields["provider"] == provider
+    for name in ("models", "command", "prompt", "started", "ended", "transcript"):
+        assert name in fields, name
+
+
+@then(parsers.parse('the run record has models "{models}"'))
+def record_models(github: FakeGitHub, models: str) -> None:
+    """The models field, decoded."""
+    assert unquote(str(_records(github)[-1].fields["models"])) == models
+
+
+@then(parsers.parse('the run record has outcome "{outcome}" and no field "{name}"'))
+def record_no_field(github: FakeGitHub, outcome: str, name: str) -> None:
+    """A field a crafted value tried to add is not there, and the real outcome stands."""
+    fields = _records(github)[-1].fields
+    assert fields["outcome"] == outcome
+    assert name not in fields
 
 
 @given("the transcript folder cannot be written")
@@ -276,17 +300,18 @@ def transcripts_blocked(transcripts: Path) -> None:
 
 @then(parsers.parse('the run record has provider "{provider}" and models "{models}"'))
 def record_provider(github: FakeGitHub, provider: str, models: str) -> None:
+    """The provider and the models, decoded."""
     fields = _records(github)[-1].fields
-    assert (fields["provider"], fields["models"]) == (provider, models)
+    assert (fields["provider"], unquote(str(fields["models"]))) == (provider, models)
 
 
 @then(parsers.parse('the run record has the command Claude ran and the prompt "{prompt}"'))
 def record_command(github: FakeGitHub, claude: FakeClaude, prompt: str) -> None:
     fields = _records(github)[-1].fields
     ((command, _),) = claude.calls
-    assert unquote(str(fields["command"])).split(" ")[:2] == command[:2]
+    # The exact words, with their boundaries: the prompt holds a space.
+    assert shlex.split(unquote(str(fields["command"]))) == command
     assert unquote(str(fields["prompt"])) == prompt
-    assert prompt in unquote(str(fields["command"]))
 
 
 @then("the run record has a start and an end time in UTC, the end not before the start")
