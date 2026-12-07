@@ -144,9 +144,11 @@ def _runners(value: object) -> tuple[Runner, ...]:
         if not isinstance(item, dict):
             raise ProjectConfigError("Each [[runners]] entry must be a table.")
         table = cast(dict[str, Any], item)
-        runners.append(
-            Runner(_text(table, "prefix"), _text(table, "cwd"), _texts(table, "command"))
-        )
+        command = _texts(table, "command")
+        if not command:
+            # Without a command the regression check would have nothing to run (review B4).
+            raise ProjectConfigError("Each [[runners]] entry needs a non-empty command list.")
+        runners.append(Runner(_text(table, "prefix"), _text(table, "cwd"), command))
     return tuple(runners)
 
 
@@ -154,13 +156,14 @@ def _caps(value: object) -> dict[str, int]:
     """Turn caps per step ([caps] step = number), or ProjectConfigError naming the bad step.
 
     Checked one by one so that `implement = "60"` fails with a clear message instead of being
-    converted silently, which the earlier int() call did.
+    converted silently, which the earlier int() call did. bool is refused on its own because in
+    Python True is also an int, and a cap below 1 would stop a step before its first turn.
     """
     if not isinstance(value, dict):
         raise ProjectConfigError("[caps] must be a table of step = number.")
     caps: dict[str, int] = {}
     for step, turns in cast(dict[str, object], value).items():
-        if not isinstance(turns, int):
-            raise ProjectConfigError(f"[caps] {step} must be a whole number.")
+        if isinstance(turns, bool) or not isinstance(turns, int) or turns < 1:
+            raise ProjectConfigError(f"[caps] {step} must be a whole number from 1.")
         caps[step] = turns
     return caps

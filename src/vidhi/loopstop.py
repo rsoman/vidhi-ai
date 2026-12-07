@@ -34,10 +34,13 @@ def check_regression(repo: Path, project: Project, *, fix_sha: str, test_path: s
 
     How:
     1. refuse a test path outside the repository, and find the project's runner for its folder;
-    2. read the test as it is in the fix commit, and check the fix has a parent commit;
-    3. check out the parent in a temporary git worktree, add the new test there, and run it: it must
-       fail;
-    4. check out the fix commit in another worktree and run the test: it must pass.
+    2. turn the agent's fix_sha into a full commit id first, so a value such as "--output=x" is
+       refused instead of reaching git as an option;
+    3. read the test as it is in the fix commit, and check the fix has a parent commit;
+    4. check out the parent in a temporary git worktree, add the new test there, and run it: it must
+       fail. The test is written only if its folder resolves inside the worktree, so a symlink in
+       the old commit cannot redirect the write elsewhere on disk;
+    5. check out the fix commit in another worktree and run the test: it must pass.
 
     Worktrees are separate folders, so the person's own checkout is never touched, and both are
     removed even when a run fails.
@@ -45,9 +48,16 @@ def check_regression(repo: Path, project: Project, *, fix_sha: str, test_path: s
     parts = Path(test_path).parts
     if Path(test_path).is_absolute() or ".." in parts:
         return CheckResult(False, f"Test path must stay inside the repository: {test_path}")
-    runner = next((r for r in project.runners if test_path.startswith(r.prefix)), None)
+    runner = next((r for r in project.runners if _under(test_path, r.prefix)), None)
     if runner is None:
         return CheckResult(False, f"No test runner in the project settings for {test_path}")
+    try:
+        # --end-of-options: whatever the agent sent is read as a revision, never as an option.
+        fix_sha = _git(
+            repo, "rev-parse", "--verify", "-q", "--end-of-options", f"{fix_sha}^{{commit}}"
+        ).strip()
+    except subprocess.CalledProcessError:
+        return CheckResult(False, f"{fix_sha} is not a commit in this repository")
     try:
         test_source = _git(repo, "show", f"{fix_sha}:{test_path}")
         _git(repo, "rev-parse", "--verify", "-q", f"{fix_sha}^")
@@ -61,7 +71,19 @@ def check_regression(repo: Path, project: Project, *, fix_sha: str, test_path: s
         try:
             target = before / test_path
             target.parent.mkdir(parents=True, exist_ok=True)
+            # A folder on the way may be a symlink from the old commit: resolve and check it, and
+            # never write through a symlinked file either (review B1).
+            if target.is_symlink() or not target.parent.resolve().is_relative_to(before.resolve()):
+                return CheckResult(
+                    False, f"{test_path} leads outside the repository in the commit before the fix"
+                )
             target.write_text(test_source, encoding="utf-8")
+            if not _runs_in(runner, before, test_path):
+                return CheckResult(
+                    False,
+                    f"Runner folder {runner.cwd} does not hold {test_path}; check [[runners]] "
+                    "in the project settings",
+                )
             if _run(runner, before, test_path):
                 return CheckResult(
                     False, f"{test_path} passed before the fix, so it proves nothing"
@@ -77,6 +99,22 @@ def check_regression(repo: Path, project: Project, *, fix_sha: str, test_path: s
         finally:
             _git(repo, "worktree", "remove", "--force", str(after))
     return CheckResult(True, f"{test_path} failed before the fix and passes after it")
+
+
+def _under(test_path: str, prefix: str) -> bool:
+    """Whether test_path is inside the folder prefix, compared by whole folder names.
+
+    Why not str.startswith: prefix "pkg/" written as "pkg" would then also match "pkg_other/t.py".
+    """
+    prefix_parts = Path(prefix).parts
+    return Path(test_path).parts[: len(prefix_parts)] == prefix_parts
+
+
+def _runs_in(runner: Runner, checkout: Path, test_path: str) -> bool:
+    """Whether the test file sits inside the runner's working folder, so _run can name it relative
+    to that folder. A settings mistake then gives a clear result instead of a ValueError.
+    """
+    return _under(test_path, runner.cwd)
 
 
 def _run(runner: Runner, checkout: Path, test_path: str) -> bool:
@@ -113,9 +151,12 @@ def _changed_lines(repo: Path, sha: str) -> tuple[set[tuple[str, str]], set[tupl
     in_header = False
     for line in diff.splitlines():
         if line.startswith("diff --git "):
-            # "diff --git a/<path> b/<path>": the file name, then header lines until the first hunk.
-            current = line.split(" b/", 1)[-1]
+            # Header lines follow until the first hunk. The file name is not read from this line,
+            # because a path such as "a b/c.py" makes "a/... b/..." ambiguous (review N1).
             in_header = True
+        elif in_header and line.startswith(("--- a/", "+++ b/")):
+            # The old name (for a deleted file) then the new name; git may end it with a tab.
+            current = line[6:].rstrip("\t")
         elif line.startswith("@@"):
             in_header = False
         elif in_header:

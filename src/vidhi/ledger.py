@@ -22,7 +22,9 @@ MOVES: dict[str, frozenset[str]] = {
     "accepted": frozenset({"resolved"}),
     "upheld": frozenset({"resolved"}),
 }
-JSON_BLOCK = re.compile(r"```json\n(.*?)\n```", re.DOTALL)
+# The JSON block of a ledger comment. \r?\n because a comment saved from the GitHub web editor
+# can come back with Windows line endings.
+JSON_BLOCK = re.compile(r"```json\r?\n(.*?)\r?\n```", re.DOTALL)
 
 
 class LedgerError(Exception):
@@ -118,6 +120,27 @@ def _check_types(finding: Finding) -> None:
         raise LedgerError(f"{finding.id}: unknown status {finding.status!r}")
     if finding.round < 1:
         raise LedgerError(f"{finding.id}: round must be a whole number from 1")
+    _check_lines(finding)
+
+
+def _check_lines(finding: Finding) -> None:
+    """Refuse a line range that cannot exist (review finding N4).
+
+    Why: matches_resolved compares line ranges to spot a resolved problem coming back, so a range
+    such as 5 to 4, or an end without a start, would make that check silently wrong.
+
+    How: no lines at all is fine (a file-level finding); otherwise line_start is from 1, and
+    line_end, when given, is not before line_start. line_end alone is refused.
+    """
+    start, end = finding.line_start, finding.line_end
+    if start is None:
+        if end is not None:
+            raise LedgerError(f"{finding.id}: line_end needs a line_start")
+        return
+    if start < 1:
+        raise LedgerError(f"{finding.id}: line_start must be from 1, got {start}")
+    if end is not None and end < start:
+        raise LedgerError(f"{finding.id}: line_end {end} is before line_start {start}")
 
 
 @dataclass(frozen=True)
@@ -129,13 +152,16 @@ class Ledger:
     findings: tuple[Finding, ...] = ()
 
     def get(self, finding_id: str) -> Finding:
-        """The finding with this id, or LedgerError listing the ids that exist (so an agent or the
-        owner who mistypes an id sees the right ones, spec 002 AC28).
+        """The finding with this id, or LedgerError listing the ids still open to a move (so an
+        agent or the owner who mistypes an id sees the right ones, spec 002 AC28).
+
+        "Open" here means any status that can still move (a key of MOVES); final ones such as
+        deferred or resolved are left out of the list, because nobody can act on them.
         """
         for finding in self.findings:
             if finding.id == finding_id:
                 return finding
-        known = ", ".join(finding.id for finding in self.findings) or "none"
+        known = ", ".join(f.id for f in self.findings if f.status in MOVES) or "none"
         raise LedgerError(f"No finding {finding_id}. Open ids: {known}")
 
     def add(self, finding: Finding) -> "Ledger":
