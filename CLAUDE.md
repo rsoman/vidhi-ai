@@ -22,3 +22,8 @@ repository until the MVP (spec 001), so these rules are followed by hand.
 6. Specs in a functional, product-owner voice; technical detail in ADRs, plans and PRs.
 7. No em dashes, no emojis. LF line endings.
 8. Never commit secrets, keys or `.env`.
+9. Readable code, in every language: every function, method and class has a docstring or comment
+   that says what it does and why. A non-trivial one also says how, step by step, and tricky lines
+   get their own comment. Anyone, person or AI, must be able to understand the code without asking
+   an AI to explain it. A missing or stale explanation is a blocking review finding (owner,
+   2026-12-07).

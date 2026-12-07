@@ -20,6 +20,16 @@ BLOCK = 2
 
 
 def run_hook(stdin: TextIO, stderr: TextIO, *, role: str | None, project_dir: Path) -> int:
+    """Run the guard for one tool call and return the process exit code.
+
+    Why it takes stdin, stderr, role and folder as parameters instead of reading them itself: tests
+    can pass in-memory streams and a temp folder, with no environment variables to set or restore.
+
+    How: no role means a person's own session, so allow at once. Then read the JSON Claude Code
+    sends ({"tool_name": ..., "tool_input": {...}}), load the project's settings, and ask
+    guard.decide. Every failure on the way (bad JSON, missing settings) blocks with a reason, never
+    allows (AC29).
+    """
     if role is None:
         return ALLOW
     try:
@@ -44,6 +54,13 @@ def run_hook(stdin: TextIO, stderr: TextIO, *, role: str | None, project_dir: Pa
 
 
 def main() -> None:
+    """Console entry point `harness-hook`, called by Claude Code before every tool call.
+
+    Reads HARNESS_ROLE (an empty value counts as none) and CLAUDE_PROJECT_DIR, which Claude Code
+    sets for hooks. The broad except is deliberate: even a bug in the guard must block, not let the
+    call through, because an exception would otherwise exit with code 1, which Claude Code does not
+    treat as a block.
+    """
     role = os.environ.get("HARNESS_ROLE") or None
     project_dir = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd())
     try:

@@ -22,6 +22,13 @@ class ProjectConfigError(Exception):
 
 @dataclass(frozen=True)
 class Project:
+    """A project's settings, validated, as the rest of the harness uses them.
+
+    Frozen, so no check can loosen the settings it was given. forbidden already has the floor in
+    front. stack names the language and framework rules to load; secrets adds files the guard never
+    reads.
+    """
+
     root: Path
     id: str
     repository: str
@@ -73,6 +80,7 @@ def load_project(root: Path) -> Project:
 
 
 def _table(data: dict[str, Any], key: str) -> dict[str, Any]:
+    """A required [table] from the settings, or ProjectConfigError naming it."""
     value = data.get(key)
     if not isinstance(value, dict):
         raise ProjectConfigError(f"[{key}] is missing from {SETTINGS_FILE.as_posix()}.")
@@ -80,6 +88,7 @@ def _table(data: dict[str, Any], key: str) -> dict[str, Any]:
 
 
 def _text(table: dict[str, Any], key: str) -> str:
+    """A required non-empty string value, or ProjectConfigError naming the key."""
     value = table.get(key)
     if not isinstance(value, str) or not value:
         raise ProjectConfigError(f"{key} must be a non-empty string in {SETTINGS_FILE.as_posix()}.")
@@ -87,6 +96,12 @@ def _text(table: dict[str, Any], key: str) -> str:
 
 
 def _texts(table: dict[str, Any], key: str) -> tuple[str, ...]:
+    """An optional list of strings (empty if absent), or ProjectConfigError naming the key.
+
+    How: the loop collects items and breaks on the first non-string; the for-else returns only when
+    the loop ended without a break. A value that is not a list skips the loop and falls through to
+    the error too.
+    """
     value: object = table.get(key, [])
     items: list[str] = []
     if isinstance(value, list):

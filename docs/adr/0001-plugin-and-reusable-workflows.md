@@ -376,7 +376,7 @@ lines from scratch.
 | 4 | runs | #62 run records, `harness-step`, test guard in CI | `test-guard.yml` reusable, namespaced commands, rules hash in the record, minimal environment, masking, `harness-secret-scan` |
 | 5 | metrics | #63 weekly metrics | `metrics.yml` reusable |
 | 6 | gates | #64 gates, red check, walkthrough check | approver list, App token, `walkthrough.yml` reusable |
-| 7 | team | #65 agents, commands, issue forms | plugin manifest, `rules/` split from Vaikhari conventions, `project-template/`, `harness-doctor` |
+| 7 | team | #65 agents, commands, issue forms | plugin manifest, `rules/` split from Vaikhari conventions (with the readable-code rule, vidhi-ai `CLAUDE.md` rule 9, as a core rule for every stack), `project-template/`, `harness-doctor` |
 | 8 | release | | `CHANGELOG.md`, `release.yml`, tag `v0.1.0` |
 
 Then the Vaikhari adoption PR (section 8). After the owner reviews each port, its original is

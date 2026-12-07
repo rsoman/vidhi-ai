@@ -22,6 +22,8 @@ SCHEMAS: dict[str, dict[str, type]] = {
 
 @dataclass(frozen=True)
 class Marker:
+    """One valid marker: its kind (review, qa...), project id, and typed fields."""
+
     kind: str
     project: str
     fields: dict[str, int | float | str]
@@ -43,6 +45,11 @@ def read_markers(text: str, *, kind: str, project: str) -> list[Marker]:
 
 
 def _typed(pairs: dict[str, str], schema: dict[str, type]) -> dict[str, int | float | str] | None:
+    """The marker's fields with the schema's numbers converted, or None if any is missing or bad.
+
+    None, not an exception: a malformed marker is skipped by the caller instead of guessed at or
+    crashing the metrics run (AC35).
+    """
     fields: dict[str, int | float | str] = dict(pairs)
     for name, kind in schema.items():
         raw = pairs.get(name)

@@ -25,6 +25,8 @@ class RulesError(Exception):
 
 @dataclass(frozen=True)
 class Rule:
+    """One resolved rule: its name (core/writing.md), where it came from, and its full text."""
+
     name: str
     source: str
     text: str
@@ -50,6 +52,11 @@ def resolve_rules(
 
 
 def _names(folder: Path, sub: str) -> list[str]:
+    """The rule names in one sub-folder (core, roles or stack) of a rules folder.
+
+    An extra file counts as its base name (core/x.extra.md -> core/x.md), so a project can extend a
+    generic rule without also copying it. A missing folder simply has no names.
+    """
     base = folder / sub
     if not base.is_dir():
         return []
@@ -59,6 +66,12 @@ def _names(folder: Path, sub: str) -> list[str]:
 
 
 def _resolve_one(name: str, generic_dir: Path, project_dir: Path) -> Rule:
+    """Resolve one rule name to its text and source (spec 001 AC6, AC7).
+
+    How: a project file with the same name replaces the generic rule; a project .extra.md is
+    appended after it. Both at once, an extra with nothing to extend, or no rule anywhere are errors
+    that name the rule, because guessing which one wins would silently change what an agent follows.
+    """
     generic = generic_dir / name
     replace = project_dir / name
     extra = project_dir / (name.removesuffix(".md") + EXTRA)
@@ -81,6 +94,7 @@ def _resolve_one(name: str, generic_dir: Path, project_dir: Path) -> Rule:
 
 
 def _read(path: Path) -> str:
+    """Read a rule file as UTF-8, whatever the platform's default encoding (Windows)."""
     return path.read_text(encoding="utf-8")
 
 
@@ -106,6 +120,13 @@ USAGE = "usage: harness-rules show <role>\n"
 def run_cli(
     argv: list[str], out: TextIO, err: TextIO, *, generic_dir: Path | None, project_root: Path
 ) -> int:
+    """The `harness-rules show <role>` command, with its streams passed in so tests can capture
+    them.
+
+    Exit codes: 2 for a usage error, 1 for a missing generic folder, an unknown role, bad settings
+    or a rule conflict, 0 with the rules and their hash. An unknown role is an error, not an empty
+    set, so a typo cannot quietly give an agent only the core rules.
+    """
     if len(argv) != 2 or argv[0] != "show":
         err.write(USAGE)
         return 2
@@ -127,6 +148,9 @@ def run_cli(
 
 
 def _generic_dir() -> Path | None:
+    """Where the generic rules are: VIDHI_RULES_DIR (development and tests), else the plugin's own
+    rules/ folder from CLAUDE_PLUGIN_ROOT, else None (the caller says what to set).
+    """
     if os.environ.get("VIDHI_RULES_DIR"):
         return Path(os.environ["VIDHI_RULES_DIR"])
     if os.environ.get("CLAUDE_PLUGIN_ROOT"):
@@ -135,6 +159,9 @@ def _generic_dir() -> Path | None:
 
 
 def main() -> None:
+    """Console entry point `harness-rules`. The project is CLAUDE_PROJECT_DIR when Claude Code runs
+    it, else the current folder.
+    """
     project_root = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd())
     sys.exit(
         run_cli(

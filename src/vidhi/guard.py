@@ -135,6 +135,13 @@ SECRET_REASON = "No role may read a secret file: {hit}"  # noqa: S105 (a message
 
 @dataclass(frozen=True)
 class Decision:
+    """The guard's answer to one tool call.
+
+    reason is shown to the agent when the call is blocked, so it must say which rule stopped it and
+    what was named; an agent that knows why it was stopped can choose another way instead of
+    retrying.
+    """
+
     allowed: bool
     reason: str = ""
 
@@ -145,6 +152,14 @@ ALLOW = Decision(allowed=True)
 def decide(
     role: str | None, tool_name: str, tool_input: dict[str, Any], project: Project
 ) -> Decision:
+    """Allow or block one tool call for a role. The single entry point the hook calls.
+
+    Why this order: a person's own session (no role) is never limited (spec 001 AC29); the secret
+    check comes first because it must also stop tools that only read, which every later step would
+    allow (AC25); then file writes and shell commands get their own checks (spec 002 AC29). Any
+    other tool, such as Read on an ordinary file or a web fetch, is allowed: it cannot change the
+    repository.
+    """
     if role is None:
         return ALLOW
     hit = _secret_tool_input(tool_name, tool_input, project)
@@ -164,6 +179,17 @@ def decide(
 
 
 def _check_write(role: str, target: Path, project: Project) -> Decision:
+    """Allow a file write only inside the role's own areas (spec 002 AC29, spec 001 AC12).
+
+    How, in order, each step naming what stopped the write:
+    1. an unknown role writes nothing (fail closed on a typo in the settings);
+    2. outside the repository, only the system temp folder (QA's throwaway probe scripts);
+    3. never the floor or the project's forbidden list, whatever the role's areas say;
+    4. never the owner-only areas;
+    5. otherwise only the role's own areas from [roles.<role>] write.
+
+    Paths are resolved first (`..`, symlinks): `backend/../.harness/x` is seen as `.harness/x`.
+    """
     if role not in project.role_writes:
         return Decision(False, f"Unknown role '{role}': writes are blocked.")
     relative = _relative(target, project.root)
@@ -267,6 +293,12 @@ def _shell_gate(words: list[str]) -> str | None:
 
 
 def _gh_gate(rest: list[str]) -> str | None:
+    """Why a gh command (global flags already removed) is owner-only, or None.
+
+    `gh auth` is blocked whole because `gh auth token` prints the owner's token, which would let an
+    agent act as the owner. Merges and approvals are blocked through both the porcelain (`pr merge`,
+    `pr review --approve`) and the raw API (`api .../pulls/N/merge`, `event=APPROVE`, GraphQL).
+    """
     if rest[:1] == ["auth"]:
         return "gh auth is the owner's: it can show or change the token. No role may run it."
     if rest[:2] == ["pr", "merge"]:
@@ -384,6 +416,11 @@ def _file_arguments(words: list[str]) -> list[str]:
 
 
 def _secret_text(text: str, project: Project) -> str | None:
+    """The first secret name found in a piece of code or a heredoc, or None.
+
+    Used where words cannot be trusted to be paths (inline code, heredoc bodies), so the text is
+    searched with SECRET_TEXT and for the project's own secret paths.
+    """
     found = SECRET_TEXT.search(text)
     if found:
         return found.group(0).strip("'\" /")
@@ -391,6 +428,13 @@ def _secret_text(text: str, project: Project) -> str | None:
 
 
 def _is_secret(text: str, cwd: Path, project: Project) -> bool:
+    """Whether a path names a secret file (spec 001 AC25).
+
+    How: backslashes become slashes and `~` is expanded, so Windows paths and `~/.ssh/id_rsa` are
+    seen; relative paths are taken from the folder earlier `cd`s led to. Names and folders are
+    compared in lower case because Windows and macOS file systems ignore case, so `.ENV` opens
+    `.env`. Env templates such as `.env.example` hold no values and stay readable.
+    """
     text = text.replace("\\", "/")
     path = Path(os.path.expanduser(text))
     if not path.is_absolute():
@@ -428,11 +472,25 @@ def _glob_picks_secret(pattern: str) -> bool:
 
 
 def _targets_default_branch(refspec: str) -> bool:
+    """Whether a push refspec lands on main or master.
+
+    `HEAD:main`, `+main` (force) and `refs/heads/main` all count: the target is the part after the
+    last colon, with the force marker and the refs/heads/ prefix removed.
+    """
     target = refspec.rsplit(":", 1)[-1].removeprefix("+").removeprefix("refs/heads/")
     return target in DEFAULT_BRANCHES
 
 
 def _protected_word(words: list[str], segment: str, cwd: Path, project: Project) -> str | None:
+    """The first word or redirect that could write a protected path, or None.
+
+    How: redirect targets (`> file`) are always checked; the harness's own commands may name
+    protected paths because they validate their input; code given to an interpreter is searched as
+    text, since its words are not paths; read-only commands may name protected paths; any other
+    command is blocked if any word resolves into one. That last rule catches rm, cp, mv, sed -i, tee
+    and friends without keeping a list of writing commands, at the cost of some false positives (by
+    design: block when in doubt).
+    """
     for target in REDIRECT.findall(segment):
         if _is_protected(target.strip("'\""), cwd, project):
             return target
@@ -446,6 +504,7 @@ def _protected_word(words: list[str], segment: str, cwd: Path, project: Project)
 
 
 def _is_protected(word: str, cwd: Path, project: Project) -> bool:
+    """Whether a word, taken as a path from cwd, falls in the forbidden list (floor included)."""
     relative = _relative(Path(word) if word.startswith("/") else cwd / word, project.root)
     return relative is not None and matches(relative, project.forbidden) is not None
 
@@ -456,6 +515,11 @@ def _protected_names(project: Project) -> list[str]:
 
 
 def _mentions(script: str, name: str) -> bool:
+    """Whether code mentions a protected name as a whole word.
+
+    The lookarounds stop partial matches: `harness` does not match `harness_check.py` or
+    `.harnessrc`.
+    """
     return re.search(rf"(?<![\w.-]){re.escape(name)}(?![\w-])", script) is not None
 
 
@@ -491,6 +555,11 @@ def _program_after(words: list[str], launchers: dict[str, tuple[str, ...]]) -> s
 
 
 def _relative(target: Path, root: Path) -> str | None:
+    """The repository-relative POSIX path of target, or None if it is outside the repository.
+
+    resolve() follows `..` and symlinks first, so a path cannot escape a check by a detour.
+    relative_to() raises ValueError for a path outside root; that is the expected "no" answer here.
+    """
     resolved = (root / target).resolve() if not target.is_absolute() else target.resolve()
     try:
         return resolved.relative_to(root.resolve()).as_posix()
@@ -499,6 +568,7 @@ def _relative(target: Path, root: Path) -> str | None:
 
 
 def _inside(target: Path, folder: Path) -> bool:
+    """Whether target is inside folder, after resolving both (used for the temp folder)."""
     try:
         target.resolve().relative_to(folder.resolve())
     except ValueError:
