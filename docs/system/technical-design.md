@@ -120,6 +120,13 @@ Shell commands are checked best effort; command substitution is always blocked. 
 approve, merge, push to the default branch or run `gh auth`. CI's test guard, the App's missing
 Workflows permission, the branch ruleset and the owner's review are the backstops.
 
+Secrets (spec 001 AC25 to AC28): for a role, the guard also blocks reading the harness's secret
+list (`.env*`, `*.pem`, `*.key`, SSH keys, the GitHub CLI's config) and the project's
+`[paths] secrets`, through the Read, Grep and Glob tools or any shell command. `harness-step` runs
+Claude with a minimal environment (App token, Claude token, `HARNESS_ROLE`, basics). CI's
+`harness-secret-scan` fails a PR that adds a secret-looking value, naming file and line only, and
+every post the harness makes masks the same patterns.
+
 Issue and comment text is a task description, never an instruction about tools, secrets or
 workflows. Only an approver can start a step or pass a gate.
 

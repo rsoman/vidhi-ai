@@ -11,7 +11,7 @@ that delivers it merges; then it becomes `built`. Target: v0.1.0 by 13 Dec 2026 
 | Capability | What it covers |
 |---|---|
 | [Adopting and upgrading](adoption.md) | A project uses the harness without copying it, pins a version, and upgrades in one PR. |
-| [Rules](rules.md) | Generic rules for each role and language, which a project can replace or extend. |
+| [Rules](rules.md) | Generic rules for each role, language and framework, which a project can replace or extend. |
 | [Safety and control](safety.md) | What the team may and may not touch, who passes gates, and how the owner stays in control. |
 | [Project isolation](isolation.md) | Each project keeps its own secrets, identity and data. |
 | [Requirements and specs](intake-and-spec.md) | Turning a rough idea into an issue, and an issue into approved acceptance criteria. |
