@@ -128,6 +128,12 @@ The technical plan breaks each AC into numbered checks.
   back, the loop stops and lists what is open. The owner can grant one more round at a time.
 - **AC22** All findings and their status are kept in one record on the PR that only the harness
   changes; an invalid change is refused.
+- **AC42** The owner can make a finding blocking with one command on the PR, for example one shown
+  as non-blocking for low confidence or because it was on untouched code. The finding is then
+  shown as blocking, raised by the owner, and goes through the loop like any blocking finding. The
+  same command from anyone else changes nothing and gets a reply saying only the owner can use it.
+  A finding that is already resolved or dismissed cannot be made blocking this way; the owner
+  raises a new finding instead. An unknown id gets a reply listing the open ids.
 
 ### Walkthrough and merge
 
