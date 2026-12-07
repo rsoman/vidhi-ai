@@ -13,7 +13,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from vidhi.github import GitHub
+from vidhi.github import GitHub, GitHubError
 from vidhi.paths import matches
 from vidhi.project import Project, ProjectConfigError, load_project
 from vidhi.runrecord import read_run_records
@@ -158,7 +158,7 @@ def _implementation_commits(repo: Path, base: str, head: str) -> bool:
 def main() -> None:
     """Console entry point `harness-test-guard` for CI.
 
-    Exit codes: 0 passed, 1 frozen tests changed, 2 the project's settings are missing or invalid.
+    Exit codes: 0 passed, 1 frozen tests changed, 2 the settings are invalid or GitHub failed.
     With --pr it reads the freeze point and the owner's permission from the PR (CI); without it,
     they are given as --freeze and --allow (by hand).
     """
@@ -182,15 +182,20 @@ def main() -> None:
         if not args.base:
             parser.error("--pr needs --base")
         owner = os.environ.get(project.owner_variable, "")
-        result = check_pr(
-            root,
-            project,
-            client_for(project),
-            pr=args.pr,
-            base=args.base,
-            owner=owner,
-            trusted=trusted_accounts(project),
-        )
+        try:
+            result = check_pr(
+                root,
+                project,
+                client_for(project),
+                pr=args.pr,
+                base=args.base,
+                owner=owner,
+                trusted=trusted_accounts(project),
+            )
+        except (GitHubError, ValueError) as error:
+            # GitHub unreachable or a bad agent slug: say so plainly and fail, never pass.
+            print(error, file=sys.stderr)
+            sys.exit(2)
     else:
         result = check_tests(root, project, freeze=args.freeze, head=args.head, allowed=args.allow)
     print(result.message)

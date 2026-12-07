@@ -179,8 +179,13 @@ when the whole run succeeds.
   diff format, commits resolved first) and prints `file:line` and the kind of secret, never the
   value; exit 1 when anything is found. Known limits: only these formats; a secret split across
   lines or encoded is not found.
-- Trusted accounts are still the v1 bot logins plus the owner; port PR 4 replaces the bot logins
-  with the project's agent App, found at run time.
+- Trusted accounts: the owner (login from the variable the settings name), `github-actions[bot]`,
+  and the project's agent App as `<slug>[bot]`, with the slug from `VIDHI_AGENT_SLUG` (set from
+  `create-github-app-token`'s `app-slug` output in Actions). No App name is fixed in code, so each
+  project names its App freely; a value that is not a valid slug is refused. Only the owner's own
+  `/fix` grants another fix round: a login ending in `[bot]` never counts. (Inferred: GitHub App
+  slugs are lower-case letters, digits and hyphens; checked against GitHub's slug examples, not a
+  documented grammar.)
 
 ## Knowledge base
 

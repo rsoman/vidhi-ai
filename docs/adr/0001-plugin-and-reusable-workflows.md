@@ -299,7 +299,8 @@ Agent runs post as a GitHub App, never as the owner.
   `GET /repos/{owner}/{repo}/installation`, mints a one-hour installation token, and passes it to
   the agent as `GH_TOKEN`. In Actions the job mints the token with
   `actions/create-github-app-token` (App ID plus key) and hands it to `harness-step`. Everything
-  the team posts, the reviewer included, shows as `vidhi-agent[bot]`.
+  the team posts, the reviewer included, shows as the App's bot login (`vidhi-agent[bot]` for the
+  owner's App; any project can name its own, owner review of PR 6).
 - Consequence for owner decision 3: a project needs the `vidhi-agent` install, not the Claude
   GitHub App, because no workflow uses `claude-code-action` any more. The Claude App becomes
   optional (owner, 2026-12-07). Claude itself is unchanged: `harness-step` runs Claude Code on the

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from tests.conftest import git
-from tests.fakes import BOT, FakeGitHub
+from tests.fakes import FakeGitHub
 from vidhi import ledgercli, step, testguard
 from vidhi.ledger import Finding, Ledger, save_ledger
 from vidhi.ledgercli import add_findings, changed_since, load_ledger, move_finding

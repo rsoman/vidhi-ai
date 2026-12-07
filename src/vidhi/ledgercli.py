@@ -213,7 +213,7 @@ def main() -> None:
                 test_path=args.test,
                 role=os.environ.get("HARNESS_ROLE"),
             )
-    except (ProjectConfigError, GitHubError) as error:
+    except (ProjectConfigError, GitHubError, ValueError) as error:
         print(error, file=sys.stderr)
         code = 1
     sys.exit(code)

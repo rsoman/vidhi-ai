@@ -9,6 +9,7 @@ message. If there is no result message, nothing is posted and the command fails.
 
 import json
 import os
+import re
 import subprocess
 import sys
 from collections.abc import Callable
@@ -49,7 +50,13 @@ STEP_ROLES = {
 FREEZE_STEPS = {"review-tests", "bug-check"}
 # Steps that run on an issue, not a PR.
 ISSUE_STEPS = {"issue", "spec", "bug"}
-BOTS = frozenset({"claude[bot]", "github-actions[bot]"})
+# GitHub's own login for workflow jobs that post with GITHUB_TOKEN (for example walkthrough.yml).
+ACTIONS_BOT = "github-actions[bot]"
+# The agent App's slug, set by the workflow from create-github-app-token's app-slug output, or on
+# the owner's machine. Its bot login is "<slug>[bot]"; the App's name is each project's choice.
+AGENT_SLUG_VARIABLE = "VIDHI_AGENT_SLUG"
+# App slugs are lower-case letters, digits and hyphens, starting with a letter or digit.
+SLUG = re.compile(r"[a-z0-9][a-z0-9-]*")
 # The only variables a team run inherits (spec 001 AC26, ADR 0001 section 2): what a program needs
 # to start on Linux, macOS and Windows (path, home, temp, locale), nothing that holds a secret.
 # APPDATA is left out on purpose: the GitHub CLI keeps the owner's sign-in there on Windows.
@@ -88,7 +95,10 @@ def run_step(
     head = "" if step in ISSUE_STEPS else github.pull_request(pr).head_sha
     if step == "fix" and round_number > MAX_FIX_ROUNDS:
         owner_fixes = sum(
-            1 for c in comments if c.author in trusted - BOTS and c.body.strip() == "/fix"
+            # A person's login never ends in [bot], so only the owner's own /fix counts.
+            1
+            for c in comments
+            if c.author in trusted and not c.author.endswith("[bot]") and c.body.strip() == "/fix"
         )
         if round_number - MAX_FIX_ROUNDS > owner_fixes:
             github.add_labels(pr, ["ai:stuck"])
@@ -191,9 +201,24 @@ def _run_claude(command: list[str], env: dict[str, str]) -> str:
 
 
 def trusted_accounts(project: Project) -> frozenset[str]:
-    """Bots plus the owner, whose login is in the environment variable the settings name."""
+    """The logins whose comments the harness trusts: the owner, the project's agent App and
+    GitHub Actions.
+
+    Why: run records, freeze points and owner commands are read from PR comments, which anyone
+    with access could post; only these authors count.
+
+    How: the owner's login comes from the variable the settings name. The agent App's login is
+    "<slug>[bot]" with the slug from VIDHI_AGENT_SLUG, never a fixed name, so each project can name
+    its App freely. A slug GitHub could not have issued raises ValueError instead of being trusted.
+    """
     owner = os.environ.get(project.owner_variable, "")
-    return BOTS | frozenset([owner] if owner else [])
+    trusted = {ACTIONS_BOT, *([owner] if owner else [])}
+    slug = os.environ.get(AGENT_SLUG_VARIABLE, "")
+    if slug:
+        if not SLUG.fullmatch(slug):
+            raise ValueError(f"{AGENT_SLUG_VARIABLE} is not a GitHub App slug: {slug!r}")
+        trusted.add(f"{slug}[bot]")
+    return frozenset(trusted)
 
 
 def client_for(project: Project) -> GitHubClient:
@@ -230,7 +255,7 @@ def main() -> None:
             trusted=trusted_accounts(project),
             generic_dir=rules_dir,
         )
-    except (ProjectConfigError, GitHubError) as error:
+    except (ProjectConfigError, GitHubError, ValueError) as error:
         print(error, file=sys.stderr)
         code = 1
     sys.exit(code)
