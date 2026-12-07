@@ -8,7 +8,7 @@
 ## Context
 
 The AI delivery harness (roles, commands, gates, guardrails, ledger, metrics) was built inside
-Vaikhari (`rsoman/language-tutor-bot`) as harness v1: spec 014, ADR 0006, plan 014, and six
+Vaikhari (`rsoman/vaikhari-ai`, named `language-tutor-bot` until 2026-12-07) as harness v1: spec 014, ADR 0006, plan 014, and six
 stacked PRs, #60 to #65, none merged. The owner is moving it to `rsoman/vidhi-ai` so that any
 project can adopt it. Spec 001 says what adoption must do. This record says how.
 
@@ -157,7 +157,7 @@ The v1 file (PR #60) stays, with three additions. Everything is TOML, read with 
 ```toml
 [project]
 id = "vaikhari"
-repository = "rsoman/language-tutor-bot"
+repository = "rsoman/vaikhari-ai"
 vidhi_version = "0.1.0"              # new: must match the plugin ref and workflow refs (doctor)
 owner_variable = "HARNESS_OWNER"     # as in v1; the variable's value is now a comma-separated list
 model = "sonnet"
@@ -281,11 +281,12 @@ Agent runs post as a GitHub App, never as the owner.
 - Remaining gap: an agent on the owner's machine could still run `gh auth token` and use the
   owner's login. The guard blocks `gh auth` and access to the keyring files, as best effort, and
   the reviewer flags any comment from the owner's login during an agent run.
-- Open gate, not decided by this record: minting the token locally needs an RS256 JWT, which the
-  Python standard library cannot sign. That needs `PyJWT[crypto]`, a new library. Merging this
-  record does not approve it. The owner decides before port PR 6; if yes, that PR adds its own ADR
-  and a style section, as the new-tech rule requires. If no, local runs keep posting with the
-  owner's login and the footer check until another way is found, and only Actions uses the App.
+- New library: minting the token locally needs an RS256 JWT, which the Python standard library
+  cannot sign, so the CLI uses `PyJWT[crypto]`. The owner approved it on 2026-12-07. Port PR 6
+  adds its style section (pinned in `uv.lock`, imported only in the token module), as the
+  new-tech rule requires.
+- Naming: `VIDHI_AGENT_KEY` is always the key's contents (a GitHub secret); `VIDHI_AGENT_KEY_FILE`
+  is always a path on the owner's machine. The CLI never guesses which one it was given.
 
 ### 7. Versioning and release
 
@@ -343,8 +344,8 @@ Then the Vaikhari adoption PR (section 8). After the owner reviews each port, it
 closed with a comment linking the successor, only on the owner's say-so (spec 001 AC20).
 
 Ports 2 and 4 are near 1,800 lines each, mostly tests. They go over the 400-line guideline. The
-proposal is to accept that for ports whose logic is unchanged and to split only where new logic is
-added. The owner decides per PR.
+owner accepted that on 2026-12-07 for ports whose logic is unchanged; a port is split only where it
+adds new logic.
 
 Timeline to 13 Dec (owner, Q14): Mon PR 0 and 1, Tue 2 and 3, Wed 4 and 5, Thu 6, Fri 7 and 8,
 Sat Vaikhari adoption and the first feature run. The owner's review time is the bottleneck, not
