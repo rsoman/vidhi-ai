@@ -133,3 +133,13 @@ def hashes_differ(setup: dict[str, object]) -> None:
 def hashes_equal(setup: dict[str, object]) -> None:
     first, second = setup["hashes"]  # pyright: ignore[reportGeneralTypeIssues]
     assert first == second
+
+
+@then(parsers.parse('the rule "{name}" is not included'))
+def not_included(setup: dict[str, object], name: str) -> None:
+    assert name not in _rules(setup)
+
+
+@given("the generic rules folder does not exist")
+def no_generic(setup: dict[str, object], tmp_path: Path) -> None:
+    setup["generic"] = tmp_path / "missing"

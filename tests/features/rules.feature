@@ -70,3 +70,24 @@ Feature: Generic rules that a project can replace or extend
     Given the project names the languages "python"
     When the rules for "engineer" are resolved twice
     Then the two hashes are equal
+
+  @spec001_AC6
+  Scenario: A project extra with no generic rule to extend stops with a clear message
+    Given the project names the languages "python"
+    And the project rule "core/security.extra.md" says "Never log tokens"
+    When the rules for "engineer" are resolved
+    Then resolving fails with a message mentioning "core/security.md"
+
+  @spec001_AC6
+  Scenario: A role rule that exists only in the project is used for that role only
+    Given the project names the languages "python"
+    And the project rule "roles/designer.md" says "Designer rules"
+    When the rules for "designer" are resolved
+    Then the rule "roles/designer.md" comes from "project"
+    And the rule "roles/engineer.md" is not included
+
+  @spec001_AC8
+  Scenario: A missing generic rules folder stops instead of giving no rules
+    Given the generic rules folder does not exist
+    When the rules for "engineer" are resolved
+    Then resolving fails with a message mentioning "generic rules"

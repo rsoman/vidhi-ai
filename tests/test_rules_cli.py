@@ -38,3 +38,11 @@ def test_usage_error(tmp_path: Path) -> None:
     out, err = StringIO(), StringIO()
     assert run_cli([], out, err, generic_dir=generic, project_root=project) == 2
     assert "usage: harness-rules show <role>" in err.getvalue()
+
+
+def test_unknown_role_fails(tmp_path: Path) -> None:
+    generic, project = _setup(tmp_path)
+    out, err = StringIO(), StringIO()
+    code = run_cli(["show", "enginer"], out, err, generic_dir=generic, project_root=project)
+    assert code == 1
+    assert "enginer" in err.getvalue()

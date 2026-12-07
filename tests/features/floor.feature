@@ -23,9 +23,10 @@ Feature: The harness always protects its own settings and the project's workflow
 
   @spec001_AC12
   Scenario: The project's own protected areas still apply on top of the floor
-    Given the role "product-owner"
+    Given the role "engineer"
     When it writes "docs/adr/0009-new.md"
     Then the write is blocked
+    And the reason mentions "No role may write docs/adr/"
 
   @spec001_AC12
   Scenario: A shell command into the floor is blocked even when the project leaves it out

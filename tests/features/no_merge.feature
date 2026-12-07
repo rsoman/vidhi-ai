@@ -20,6 +20,20 @@ Feature: No team member approves or merges
       | engineer      | gh api -X PUT repos/acme/example/pulls/3/merge                 |
       | lead-engineer | gh api repos/acme/example/pulls/3/reviews -f event=APPROVE     |
       | engineer      | git push origin HEAD:main                                      |
+      | engineer      | gh -R acme/example pr merge 3                                  |
+      | engineer      | gh --repo acme/example pr merge 3                              |
+      | engineer      | gh pr -R acme/example merge 3                                  |
+      | engineer      | git -C . push origin main                                      |
+      | engineer      | env gh pr merge 3                                              |
+      | engineer      | command gh pr merge 3                                          |
+      | engineer      | GH_TOKEN=x gh pr merge 3                                       |
+      | engineer      | bash -c 'gh pr merge 3'                                        |
+      | lead-engineer | gh pr review 3 --approve=true                                  |
+      | lead-engineer | gh pr review 3 -ab ok                                          |
+      | engineer      | gh api --method PUT repos/acme/example/pulls/3/merge           |
+      | engineer      | gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }' |
+      | engineer      | gh api graphql -f query='mutation { enablePullRequestAutoMerge(input: {}) { clientMutationId } }' |
+      | engineer      | gh auth token                                                  |
 
   @AC24
   Scenario Outline: Other pull request commands are still allowed
@@ -32,6 +46,8 @@ Feature: No team member approves or merges
       | gh pr view 3                              |
       | gh pr review 3 --comment -b "Looks fine"  |
       | gh pr diff 3                              |
+      | gh pr review 3 -b "Needs a test"          |
+      | git push origin feature-branch            |
 
   @AC24
   Scenario: The owner's own session may merge
