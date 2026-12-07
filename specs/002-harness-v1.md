@@ -170,6 +170,18 @@ The technical plan breaks each AC into numbered checks.
 - **AC33** The metrics run fails with a clear message, leaving the old file in place, when GitHub
   access is missing, refused or rate limited, or a PR is marked as both AI- and hand-built.
 - **AC34** The metrics run lists kinds of finding seen on 3 or more PRs, for the monthly clean-up.
+- **AC43** Every team run also records the model provider, the models used, the exact command
+  and prompt it ran, and when it started and ended, so runs can be compared across models and
+  providers. A run on any provider records the same fields.
+- **AC44** Every team run keeps its full transcript, with values that look like secrets masked, for
+  at least 90 days, and its run record says where to find it. A transcript is never posted as a PR
+  comment. A run whose transcript cannot be saved still records the run and says the transcript is
+  missing.
+- **AC45** One command exports a project's run records and findings as JSON Lines, one line per
+  run and one per finding, including the owner's judgements (valid, invalid, made blocking,
+  upheld, dismissed), so evals and dashboards can read them without GitHub. It only reads from
+  GitHub. A PR with no records adds no lines, and a malformed record is skipped and counted, never
+  guessed.
 
 ### Projects and writing
 

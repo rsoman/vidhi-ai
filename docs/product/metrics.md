@@ -18,6 +18,9 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | MET-2 | The weekly metrics file has one row per PR: who built it, lead time, size, findings and how they were judged, disputes, fix rounds, CI first pass, escaped defects, human catches, tokens per role, per step and per AC, and rework tokens. | [spec 002 AC32](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
 | MET-3 | The metrics run fails with a clear message, leaving the old file in place, when GitHub access is missing, refused or rate limited, or a PR is marked as both AI- and hand-built. | [spec 002 AC33](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
 | MET-4 | The metrics run lists kinds of finding seen on 3 or more PRs, for the monthly clean-up. | [spec 002 AC34](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
+| MET-5 | Every team run also records the model provider, the models used, the exact command and prompt, and its start and end times; every provider records the same fields. | [spec 002 AC43](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
+| MET-6 | Every team run keeps its full transcript, secrets masked, for at least 90 days; the run record says where it is; it is never posted as a PR comment. | [spec 002 AC44](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
+| MET-7 | One read-only command exports run records and findings, with the owner's judgements, as JSON Lines for evals and dashboards. | [spec 002 AC45](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
 
 ## History
 
