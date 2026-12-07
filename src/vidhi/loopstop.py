@@ -157,6 +157,9 @@ def _changed_lines(repo: Path, sha: str) -> tuple[set[tuple[str, str]], set[tupl
         elif in_header and line.startswith(("--- a/", "+++ b/")):
             # The old name (for a deleted file) then the new name; git may end it with a tab.
             current = line[6:].rstrip("\t")
+        elif in_header and line.startswith(('--- "a/', '+++ "b/')):
+            # A name with special characters comes quoted ("a/x\ty"): keep git's escaped form.
+            current = line[7:].rstrip("\t").removesuffix('"')
         elif line.startswith("@@"):
             in_header = False
         elif in_header:

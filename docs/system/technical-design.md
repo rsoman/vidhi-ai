@@ -273,7 +273,7 @@ did not change and is neither a proven bug nor a security problem.
 - `find_reverts` stops the loop when the latest fix removes lines an earlier fix in the PR added.
   File names come from the `---`/`+++` header lines. Known limits: it compares trimmed line text,
   so a moved line counts as removed and re-added; blank lines are ignored; and paths that git
-  quotes (non-ASCII or special characters) keep git's quoted form, which is still consistent
+  quotes (special characters) are named in git's escaped form, which is still consistent
   between commits.
 - `matches_resolved` names a resolved finding with the same rule and file and overlapping lines,
   so a problem coming back is caught instead of argued again.
