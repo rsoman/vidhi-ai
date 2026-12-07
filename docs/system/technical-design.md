@@ -179,6 +179,13 @@ when the whole run succeeds.
   diff format, commits resolved first) and prints `file:line` and the kind of secret, never the
   value; exit 1 when anything is found. Known limits: only these formats; a secret split across
   lines or encoded is not found.
+- `test-guard.yml` (reusable, `workflow_call`): inputs `pr`, `approvers` (the owner's login) and
+  `agent_slug`. It checks out the project with full history and vidhi at its stamped version into
+  `$RUNNER_TEMP/vidhi`, then runs `harness-secret-scan` and `harness-test-guard --pr` from it with
+  `uvx`. Event values reach the shell only through `env`. The guard reads the owner's login from
+  `HARNESS_OWNER`, so a project must keep the default `owner_variable`. The stamped version is
+  `v0.1.0`, which exists only from the release (port PR 8); a test keeps every stamped version
+  equal to the package version.
 - Trusted accounts: the owner (login from the variable the settings name), `github-actions[bot]`,
   and the project's agent App as `<slug>[bot]`, with the slug from `VIDHI_AGENT_SLUG` (set from
   `create-github-app-token`'s `app-slug` output in Actions). No App name is fixed in code, so each

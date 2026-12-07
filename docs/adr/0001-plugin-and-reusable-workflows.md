@@ -255,7 +255,7 @@ called workflow can only keep or reduce them.
 |---|---|---|---|
 | `review.yml` | `pr`, `max_turns`, `agent_app_id` | `CLAUDE_CODE_OAUTH_TOKEN`, `VIDHI_AGENT_KEY` | PR opened, ready, `re-review` label |
 | `walkthrough.yml` | `pr`, `approvers` | none (`GITHUB_TOKEN`) | PR events, issue comments |
-| `test-guard.yml` | `pr` | none | PR synchronize |
+| `test-guard.yml` | `pr`, `approvers`, `agent_slug` (port PR 4) | none (`GITHUB_TOKEN`) | PR opened, synchronize |
 | `step.yml` (v1.1) | `step`, `target`, `approvers`, `agent_app_id` | `CLAUDE_CODE_OAUTH_TOKEN`, `VIDHI_AGENT_KEY` | issue labelled `ready`, gate comments |
 | `metrics.yml` | `since` | none | weekly schedule |
 
