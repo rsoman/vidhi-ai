@@ -6,7 +6,8 @@ plan changes the design, the PR updates this page. Where this page and a plan di
 is wrong and the PR that caused it must fix it. The parts and how a project consumes them are in
 [architecture.md](architecture.md).
 
-Status: partly built (guard, rule resolution and settings, port PR 2; ledger, evidence check and loop stops, port PR 3). Every section moves to `built` in the port PR that delivers it (ADR 0001
+Status: partly built (guard, rule resolution and settings, port PR 2; ledger, evidence check and loop stops, port PR 3; run records, `harness-step`, `harness-ledger`
+and the test guard on PRs, port PR 4, in progress). Every section moves to `built` in the port PR that delivers it (ADR 0001
 section 9).
 
 ## Pipeline
@@ -144,6 +145,99 @@ the project, one row per PR: lead time, review and QA results, findings judged v
 fix rounds, tokens per role and per step, rework tokens, escaped defects. The file is replaced only
 when the whole run succeeds.
 
+## Run records, harness-step and harness-ledger (port PR 4, in progress)
+
+- `vidhi.runrecord`: `format_record` writes the `<!-- harness-run v1 ... -->` marker (role, step,
+  round, harness hash, head, turns, seconds, tokens, estimated cost, outcome, optional `freeze`);
+  `read_run_records` reads them back only from trusted accounts, and only from a comment that is
+  nothing but a run record, so a marker quoted inside the ledger or any other text never counts.
+  `Usage.from_result` sums tokens
+  over every model in Claude Code's `modelUsage`, so subagents count.
+- `vidhi.step` (`harness-step <step> <pr>`): picks the step's role, counts the round from trusted
+  run records, stops a fix loop past 2 rounds unless the owner posted `/fix` (label `ai:stuck`),
+  runs `claude -p` with `HARNESS_ROLE`, the model and the cap, and posts the run record. A clean
+  test review with no open blocking `T` finding records the freeze point.
+- `vidhi.ledgercli` (`harness-ledger show|add|move <pr>`): the only way agents change the ledger.
+  `add` takes the round from run records, stops on a repeated resolved finding and runs the
+  evidence check; `move` to `upheld`/`dismissed` needs no role and a token that signs in as the
+  owner (`GET /user`), and `move` runs the regression check before resolving a bug.
+- `vidhi.gitdiff`: the one way the harness reads diffs (loop stops, changed lines, secret scan).
+  Commits are resolved first (`--end-of-options`), the format is fixed whatever the person's git
+  settings (prefixes, colour, external tools, `core.quotePath=false`, no context and no merging
+  of nearby hunks, `--inter-hunk-context=0`), every file is read as text (`--text`, so a `-diff`
+  attribute or a NUL byte cannot hide its lines), quoted names are decoded,
+  and file headers are read only before a file's first hunk, so a content line such as `+++`
+  is never mistaken for one. Non-UTF-8 bytes are replaced, not fatal.
+- `vidhi.github`: the one REST client (see "Third-party libraries").
+- `harness-test-guard --pr N --base SHA` (CI): guards only PRs labelled `owner:ai`; a protected
+  path change needs the owner's `/allow-protected-change`; the freeze point comes from trusted run
+  records, and only from a clean `review-tests` or `bug-check` record; `/allow-test-change` and
+  `/allow-protected-change` count only as the first word of the owner's own comment. Changes are
+  read from where the PR left its base (`base...head`). The base, head and freeze point are
+  resolved as commits first, so a freeze that is not a commit fails with a clear message; file
+  names are read with `-z`, so a quote, tab or newline in a name cannot hide a change.
+- The guard blocks a command that sets, unsets or clears `HARNESS_ROLE` (`HARNESS_ROLE=`, `unset`,
+  `env -u`, `env -i`), read after removing quotes and backslashes; naming it (`grep`, `echo`) is
+  fine. It also blocks setting, unsetting or clearing the variables that keep stored sign-ins
+  out of a run (`GH_CONFIG_DIR`, `GH_TOKEN`, `GITHUB_TOKEN`, the enterprise tokens, any
+  `GIT_CONFIG*`, `GIT_SSH`, `GIT_SSH_COMMAND`, including `+=`) and any command naming a git
+  `credential.helper` or `core.sshCommand` setting; this check runs last,
+  so a command that also merges gets the owner-only reason. Both checks are best effort: a
+  command written another way (for example a script file the agent wrote and then runs) can get
+  past them, and a command that only reads one of these names in a write-like form (for example
+  `grep "GITHUB_TOKEN=" .github`) is blocked too. The owner-only ledger moves also check that the token signs in as the owner, above,
+  which catches a run that reached the owner's sign-in anyway, but only for those moves.
+- Commands are namespaced: `harness-step` runs `claude -p "/vidhi:<step> <pr>"`.
+- Harness version (spec 001 AC10): the record carries `vidhi=<version>` and `rules=<hash>` (the
+  same hash `harness-rules show <role>` prints for the step's role), and `harness=<hash>` over the
+  version, that rules hash, `.claude/settings.json`, `.harness/project.toml`, the model and the
+  step's cap. `harness-step` refuses to start (exit 2) when it cannot find the generic rules.
+- Minimal environment (spec 001 AC26, AC30): Claude gets only the basics that are present (`PATH`,
+  `HOME`, `USER`, `SHELL`, temp and locale; on Windows `USERPROFILE`, `SYSTEMROOT`, `WINDIR`,
+  `COMSPEC`, `PATHEXT`), `VIDHI_AGENT_TOKEN` passed on as `GH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`,
+  `VIDHI_AGENT_SLUG` and the variable named by `owner_variable` (so `harness-ledger` inside the
+  run knows whom to trust; only a name ending in `OWNER` may be kept, anything else is refused), and
+  `HARNESS_ROLE` set from the step. `GH_CONFIG_DIR` points at an empty temporary folder and
+  git's credential helpers are switched off (`GIT_CONFIG_COUNT`, read after the person's config
+  files, so the empty value also clears helpers set there; inferred from git's documentation, not
+  yet tested against URL-specific helpers), so `gh` cannot use its stored sign-in and git uses no
+  credential helper. Known limit: `HOME` is kept, so git can still use SSH keys in `~/.ssh` (for
+  example `git push git@github.com:...`) and git over HTTPS can read a `~/.netrc` file; no
+  command the guard matches is needed for either. A temporary `HOME` or a fixed SSH command for
+  team runs is left for port PR 6, with the local App token. A command that undoes these settings is blocked best effort (see the guard,
+  above), so on a person's own machine this is a strong default, not a guarantee. Never the owner's `GITHUB_TOKEN` (the harness's own client uses it to post the record),
+  the agent key, `APPDATA` or any other variable. The CLI commands (`harness-step`,
+  `harness-ledger`) read `GITHUB_TOKEN`, or `GH_TOKEN` when it is unset, so `harness-ledger` works
+  inside a run with the agent's token. Until port PR 6 mints the App token locally, a
+  local team run has no GitHub token; in Actions the job sets `VIDHI_AGENT_TOKEN`. Not yet run on
+  Windows or macOS.
+- Known limit: the agent and `harness-step` post as the same App, so an agent holding its token
+  could post a comment that is a whole run record, or edit one the harness posted. The guard does not block `gh pr comment`. The
+  owner's review of the run records and the freeze point remains the check; port PR 6 revisits
+  this with the gates.
+- `vidhi.secretscan` (spec 001 AC27, AC28): `mask` replaces private key blocks and GitHub,
+  Anthropic, AWS and Slack token formats (also glued to other text) and PGP key blocks with
+  `[masked]`, plus exact values the caller passes; `GitHubClient` masks every comment it posts or
+  edits, including its own token. Claude's error output is masked before it is shown, including
+  the run's own `GH_TOKEN` and Claude token by value. `harness-secret-scan --base SHA [--head SHA]` reads the PR's added lines (fixed
+  diff format, commits resolved first) and prints `file:line` and the kind of secret, never the
+  value; exit 1 when anything is found. Every file is read as text, so a large binary file is
+  read whole. Known limits: only these formats; a secret split across lines or encoded is not
+  found.
+- `test-guard.yml` (reusable, `workflow_call`): inputs `pr`, `approvers` (the owner's login) and
+  `agent_slug`. It checks out the project with full history and vidhi at its stamped version into
+  `$RUNNER_TEMP/vidhi`, then runs `harness-secret-scan` and `harness-test-guard --pr` from it with
+  `uvx`. Event values reach the shell only through `env`. The guard reads the owner's login from
+  `HARNESS_OWNER`, so a project must keep the default `owner_variable`. The stamped version is
+  `v0.1.0`, which exists only from the release (port PR 8); a test keeps every stamped version
+  equal to the package version.
+- Trusted accounts: the owner (login from the variable the settings name), `github-actions[bot]`,
+  and the project's agent App as `<slug>[bot]`, with the slug from `VIDHI_AGENT_SLUG` (set from
+  `create-github-app-token`'s `app-slug` output in Actions). No App name is fixed in code, so each
+  project names its App freely; a value that is not a valid slug is refused. Only the owner's own
+  `/fix` grants another fix round: a login ending in `[bot]` never counts. (Inferred, not checked
+  against a documented grammar: GitHub App slugs are lower-case letters, digits and hyphens.)
+
 ## Knowledge base
 
 Each project keeps `docs/product/` (what it does, per capability, stable criterion ids) and
@@ -273,9 +367,23 @@ did not change and is neither a proven bug nor a security problem.
   folder that does not hold the test gives a clear result.
 - `find_reverts` stops the loop when the latest fix removes lines an earlier fix in the PR added.
   Commits are resolved first, as above. The diff is asked for in a fixed format whatever the
-  person's git settings, and file names come from the `---`/`+++` header lines. Known limits: it compares trimmed line text,
-  so a moved line counts as removed and re-added; blank lines are ignored; and paths that git
-  quotes (special characters) are named in git's escaped form, which is still consistent
-  between commits.
+  person's git settings (through `vidhi.gitdiff`), and file names come from the `---`/`+++`
+  header lines, with quoted names decoded. Known limits: it compares trimmed line text, so a
+  moved line counts as removed and re-added; and blank lines are ignored.
 - `matches_resolved` names a resolved finding with the same rule and file and overlapping lines,
   so a problem coming back is caught instead of argued again.
+
+## Third-party libraries
+
+Each library outside the standard library is approved by the owner and recorded in ADR 0001.
+These rules say how it is used.
+
+### httpx (port PR 4)
+
+- Imported only in `vidhi.github`, the one GitHub REST client. Everything else calls that client.
+- One `httpx.Client` per command run, with an explicit timeout, the GitHub API version header, and
+  the token in the `Authorization` header only. Never in a URL, a log line or an error message.
+- Tests never reach the network: they pass an `httpx.MockTransport` to the client.
+- Errors become one `GitHubError` with a plain message at the client boundary (401, rate limit with
+  its reset time, other refusals, network failures);
+  callers never see httpx exception types.

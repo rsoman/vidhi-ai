@@ -1,0 +1,177 @@
+"""Run records (plan "Run records and token usage", spec 002 AC31).
+
+One marker per step run, posted by harness-step (or the workflow), never by an agent:
+<!-- harness-run v1 project=<id> role=<role> step=<step> round=<n> harness=<hash>
+     vidhi=<version> rules=<rules hash> head=<sha>
+     turns=<n> duration_s=<n> in=<n> out=<n> cache_read=<n> cache_write=<n> est_usd=<x>
+     outcome=ok|stuck|error [freeze=<sha>] -->
+Tokens come from the result message's modelUsage, which also counts subagents.
+"""
+
+import hashlib
+import re
+from dataclasses import dataclass
+from importlib.metadata import version
+from pathlib import Path
+from typing import Any, cast
+
+from vidhi.github import Comment
+from vidhi.markers import Marker, read_markers
+from vidhi.project import Project
+from vidhi.rules import resolve_rules, rules_hash
+
+# Project files that also change how a step runs. The agents and skills are the plugin's own and
+# are covered by the vidhi version (ADR 0001 section 4).
+HASHED = (".claude/settings.json", ".harness/project.toml")
+# A run record comment as format_record writes it: one summary line (optional, for records written
+# by hand in tests or older versions), then the marker, nothing else.
+WHOLE_RECORD = re.compile(r"(?:Run record: [^\n]*\n)?<!-- harness-run v1 [^<>]* -->")
+
+
+@dataclass(frozen=True)
+class Usage:
+    """What one step run cost: turns, seconds, tokens by kind, and Claude's own cost estimate."""
+
+    turns: int
+    duration_s: int
+    input: int
+    output: int
+    cache_read: int
+    cache_write: int
+    est_usd: float
+
+    @staticmethod
+    def from_result(result: dict[str, Any]) -> "Usage":
+        """Read the usage from Claude Code's JSON result message.
+
+        How: tokens are summed over every model in modelUsage, which also counts subagents and the
+        small model Claude Code uses on the side; missing fields count as 0.
+        """
+        totals = {
+            "inputTokens": 0,
+            "outputTokens": 0,
+            "cacheReadInputTokens": 0,
+            "cacheCreationInputTokens": 0,
+        }
+        models = cast(dict[str, dict[str, Any]], result.get("modelUsage") or {})
+        for model in models.values():
+            for key in totals:
+                totals[key] += int(model.get(key, 0))
+        return Usage(
+            turns=int(result.get("num_turns", 0)),
+            duration_s=round(int(result.get("duration_ms", 0)) / 1000),
+            input=totals["inputTokens"],
+            output=totals["outputTokens"],
+            cache_read=totals["cacheReadInputTokens"],
+            cache_write=totals["cacheCreationInputTokens"],
+            est_usd=float(result.get("total_cost_usd") or 0.0),
+        )
+
+
+def outcome_of(result: dict[str, Any]) -> str:
+    """ok, stuck (the turn cap was reached) or error, from the result message's subtype."""
+    subtype = result.get("subtype")
+    if subtype == "success":
+        return "ok"
+    if subtype == "error_max_turns":
+        return "stuck"
+    return "error"
+
+
+def format_record(
+    project: Project,
+    *,
+    role: str,
+    step: str,
+    round_number: int,
+    harness: str,
+    head: str,
+    usage: Usage,
+    outcome: str,
+    freeze: str | None = None,
+    rules: str = "none",
+) -> str:
+    """The run record comment: a one-line summary for people, then the machine-readable marker.
+
+    freeze is added only by a clean test review; the CI test guard reads it as the freeze point.
+    """
+    parts = [
+        f"project={project.id}",
+        f"role={role}",
+        f"step={step}",
+        f"round={round_number}",
+        f"harness={harness}",
+        f"vidhi={vidhi_version()}",
+        f"rules={rules}",
+        f"head={head or 'none'}",
+        f"turns={usage.turns}",
+        f"duration_s={usage.duration_s}",
+        f"in={usage.input}",
+        f"out={usage.output}",
+        f"cache_read={usage.cache_read}",
+        f"cache_write={usage.cache_write}",
+        f"est_usd={usage.est_usd:.4f}",
+        f"outcome={outcome}",
+    ]
+    if freeze:
+        parts.append(f"freeze={freeze}")
+    summary = f"Run record: `{step}` round {round_number} by {role}, {outcome}."
+    return f"{summary}\n<!-- harness-run v1 {' '.join(parts)} -->"
+
+
+def read_run_records(
+    comments: list[Comment], *, project: str, trusted: frozenset[str]
+) -> list[Marker]:
+    """Run records in comment order, only from trusted accounts (the owner, the agent App, Actions)
+    and only as whole comments of their own.
+
+    Why whole comments: the ledger and other harness posts quote text that agents wrote, so a
+    marker inside a longer comment could be one an agent planted (for example a fake freeze point
+    in a finding's reply). A real run record is exactly what format_record writes: one summary
+    line, then the marker, nothing else.
+    """
+    records: list[Marker] = []
+    for comment in comments:
+        if comment.author in trusted and WHOLE_RECORD.fullmatch(comment.body.strip()):
+            records.extend(read_markers(comment.body, kind="run", project=project))
+    return records
+
+
+def vidhi_version() -> str:
+    """The installed vidhi package version, recorded with every run (spec 001 AC10)."""
+    return version("vidhi")
+
+
+def step_rules_hash(project: Project, *, role: str, generic_dir: Path | None) -> str:
+    """The rules hash for a role in this project, as `harness-rules show <role>` prints it, or
+    "none" when the generic rules folder is not known (only in tests; harness-step refuses).
+    """
+    if generic_dir is None:
+        return "none"
+    return rules_hash(resolve_rules(generic_dir, project.root, project.stack, role))
+
+
+def harness_hash(project: Project, *, step: str, generic_dir: Path | None) -> str:
+    """Short hash of everything that decides how a step runs (spec 001 AC10, spec 002 AC31).
+
+    Why: metrics compare runs only under the same harness, so any change that could change an
+    agent's behaviour must change this value.
+
+    How: hash the vidhi version (which fixes the plugin's agents, skills and generic rules), the
+    resolved rules for the step's role (so a project's rule override counts), the project's own
+    settings files, and the model and turn cap of the step.
+    """
+    # Imported here because vidhi.step imports this module (a cycle at import time).
+    from vidhi.step import STEP_ROLES
+
+    digest = hashlib.sha256()
+    digest.update(vidhi_version().encode())
+    role = STEP_ROLES.get(step, "")
+    digest.update(step_rules_hash(project, role=role, generic_dir=generic_dir).encode())
+    for name in HASHED:
+        path = project.root / name
+        if path.is_file():
+            digest.update(name.encode())
+            digest.update(path.read_bytes())
+    digest.update(f"{project.model}:{project.caps.get(step, 0)}".encode())
+    return digest.hexdigest()[:12]

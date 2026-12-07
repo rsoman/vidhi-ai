@@ -55,7 +55,7 @@ The harness never reads one project's data from another (spec 001 AC16).
 | Actor | Identity on GitHub | Can | Cannot |
 |---|---|---|---|
 | Owner, approvers | their own login | pass gates, merge, change settings | (bypass only for the owner, by ruleset) |
-| Agents | the project's agent GitHub App (`vidhi-agent[bot]`) | push branches, open PRs, comment | approve, merge, push to the default branch, write `.github/workflows/` |
+| Agents | the project's agent GitHub App (`<slug>[bot]`, any name; the owner's is `vidhi-agent`) | push branches, open PRs, comment | approve, merge, push to the default branch, write `.github/workflows/` |
 | Workflows | `GITHUB_TOKEN` or the App token | run checks, post status | pass a gate |
 
 Secrets never reach an agent: the guard blocks reading secret files, and `harness-step` gives the

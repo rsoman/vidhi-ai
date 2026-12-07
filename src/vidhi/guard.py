@@ -52,6 +52,31 @@ READ_ONLY = {
     "printf",
     "pwd",
 }
+# An agent that could change or drop this variable could leave its role, and with it the guard.
+ROLE_VARIABLE = "HARNESS_ROLE"
+# Ways to set, unset or clear it, matched after quotes and backslashes are removed (so
+# HARNESS_ROL''E and HARNESS_ROL\E count): an assignment, `unset`, `env -u`, and `env -i`, which
+# starts from an empty environment. Merely naming it (grep, echo $HARNESS_ROLE) is fine.
+ROLE_CHANGE = re.compile(
+    r"\bHARNESS_ROLE\s*=|\bunset\b[^;&|]*\bHARNESS_ROLE\b|(?:-u|--unset)[=\s]*HARNESS_ROLE\b"
+    r"|\benv\b(?:\s+-[^\s]*)*\s+(?:-i|--ignore-environment|-)(?:\s|$)"
+)
+# The variables that keep a team run away from the person's stored GitHub sign-in (see
+# step.minimal_env), and the git settings that name a credential helper or an SSH command.
+# Setting, unsetting or clearing any of them, matched after quotes and backslashes are removed like
+# ROLE_CHANGE, could point gh or git back at the owner's sign-in (spec 001 AC26). Reading them is
+# fine.
+SIGN_IN_NAMES = (
+    r"(?:GH_CONFIG_DIR|GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN"
+    r"|GIT_CONFIG\w*|GIT_SSH|GIT_SSH_COMMAND)"
+)
+SIGN_IN_CHANGE = re.compile(
+    rf"\b{SIGN_IN_NAMES}\s*\+?="
+    rf"|\b(?:unset|export\s+-n)\b[^;&|]*\b{SIGN_IN_NAMES}\b"
+    rf"|(?:-u|--unset)[=\s]*{SIGN_IN_NAMES}\b"
+    # git setting names are case-insensitive; variable names are not.
+    r"|(?i:\bcredential\.(?:\S*\.)?helper\b|\bcore\.sshCommand\b)"
+)
 # Programs that run inline code given with -c or -e.
 INTERPRETERS = {"python", "python3", "bash", "sh", "zsh", "node", "perl", "ruby"}
 # Command separators: && || ; | & and newlines, except the & and | inside >&, >| and &>.
@@ -219,10 +244,20 @@ def _check_command(role: str, command: str, project: Project) -> Decision:
     - command substitution, $(...) or backticks, is always blocked;
     - read-only commands (cat, grep, ls...) and the harness's own commands may name
       protected paths, but may not redirect output into them;
-    - any other command is blocked if any of its words points into a protected path.
+    - any other command is blocked if any of its words points into a protected path;
+    - no command may set, unset or clear HARNESS_ROLE (ROLE_CHANGE), so an agent cannot leave its
+      role, nor change the variables or git setting that keep the person's stored GitHub sign-in
+      out of the run (SIGN_IN_CHANGE).
+    Both are best effort, like the rest of this check: a command can still be written in a way
+    these patterns miss (for example through a script file the agent wrote). The owner-only
+    ledger moves also check that the token in use belongs to the owner (vidhi.ledgercli), which
+    catches a run that reached the owner's sign-in anyway, but only for those moves.
     """
     if role not in project.role_writes:
         return Decision(False, f"Unknown role '{role}': commands are blocked.")
+    unquoted = re.sub(r"[\\'\"]", "", command)
+    if ROLE_CHANGE.search(unquoted):
+        return Decision(False, f"Commands may not touch {ROLE_VARIABLE}: the role is fixed.")
     if SUBSTITUTION.search(command):
         return Decision(False, "Command substitution ($(...) or backticks) is blocked.")
     if "<<" in command:
@@ -249,6 +284,9 @@ def _check_command(role: str, command: str, project: Project) -> Decision:
         hit = _protected_word(words, segment, cwd, project)
         if hit:
             return Decision(False, f"Command may write a protected path: {hit}")
+    # Checked last, so a command that also merges or writes a protected path gets that reason.
+    if SIGN_IN_CHANGE.search(unquoted):
+        return Decision(False, "Commands may not change how gh and git sign in to GitHub.")
     return ALLOW
 
 

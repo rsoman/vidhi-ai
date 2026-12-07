@@ -1,0 +1,54 @@
+name: vidhi test guard
+
+# Reusable workflow (ADR 0001 section 5). A project calls it on every push to a PR. It fails the PR
+# when frozen tests changed without the owner's permission (spec 002 AC12), when an AI-built PR
+# changes protected paths (AC24), or when the PR adds a value that looks like a secret
+# (spec 001 AC27). The caller sets permissions: contents, pull-requests and issues read.
+on:
+  workflow_call:
+    inputs:
+      pr:
+        description: The pull request number.
+        type: number
+        required: true
+      approvers:
+        description: The owner's login (comma-separated logins later), usually vars.HARNESS_OWNER.
+        type: string
+        required: true
+      agent_slug:
+        description: The slug of the project's agent GitHub App; its comments are trusted.
+        type: string
+        required: false
+        default: ""
+
+jobs:
+  test-guard:
+    runs-on: ubuntu-latest
+    steps:
+      # The project, with history, so the guard can diff from the PR's base.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # vidhi itself at this workflow's own version, outside the project's workspace (ADR 0001
+      # section 5). The release script stamps the version below; it must match the tag.
+      - uses: actions/checkout@v7
+        with:
+          repository: rsoman/vidhi-ai
+          ref: v0.1.0
+          path: vidhi-harness
+      - name: Move vidhi out of the workspace
+        run: mv vidhi-harness "$RUNNER_TEMP/vidhi"
+      - uses: astral-sh/setup-uv@v7
+      - name: Secret scan
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: uvx --from "$RUNNER_TEMP/vidhi" harness-secret-scan --base "$BASE_SHA"
+      - name: Test guard
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          HARNESS_OWNER: ${{ inputs.approvers }}
+          VIDHI_AGENT_SLUG: ${{ inputs.agent_slug }}
+          PR_NUMBER: ${{ inputs.pr }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: >-
+          uvx --from "$RUNNER_TEMP/vidhi" harness-test-guard --pr "$PR_NUMBER" --base "$BASE_SHA"

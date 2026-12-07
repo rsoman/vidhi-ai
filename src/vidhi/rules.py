@@ -147,7 +147,7 @@ def run_cli(
     return 0
 
 
-def _generic_dir() -> Path | None:
+def generic_dir() -> Path | None:
     """Where the generic rules are: VIDHI_RULES_DIR (development and tests), else the plugin's own
     rules/ folder from CLAUDE_PLUGIN_ROOT, else None (the caller says what to set).
     """
@@ -168,7 +168,7 @@ def main() -> None:
             sys.argv[1:],
             sys.stdout,
             sys.stderr,
-            generic_dir=_generic_dir(),
+            generic_dir=generic_dir(),
             project_root=project_root,
         )
     )

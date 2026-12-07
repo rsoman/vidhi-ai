@@ -255,7 +255,7 @@ called workflow can only keep or reduce them.
 |---|---|---|---|
 | `review.yml` | `pr`, `max_turns`, `agent_app_id` | `CLAUDE_CODE_OAUTH_TOKEN`, `VIDHI_AGENT_KEY` | PR opened, ready, `re-review` label |
 | `walkthrough.yml` | `pr`, `approvers` | none (`GITHUB_TOKEN`) | PR events, issue comments |
-| `test-guard.yml` | `pr` | none | PR synchronize |
+| `test-guard.yml` | `pr`, `approvers`, `agent_slug` (port PR 4) | none (`GITHUB_TOKEN`) | PR opened, synchronize |
 | `step.yml` (v1.1) | `step`, `target`, `approvers`, `agent_app_id` | `CLAUDE_CODE_OAUTH_TOKEN`, `VIDHI_AGENT_KEY` | issue labelled `ready`, gate comments |
 | `metrics.yml` | `since` | none | weekly schedule |
 
@@ -299,7 +299,8 @@ Agent runs post as a GitHub App, never as the owner.
   `GET /repos/{owner}/{repo}/installation`, mints a one-hour installation token, and passes it to
   the agent as `GH_TOKEN`. In Actions the job mints the token with
   `actions/create-github-app-token` (App ID plus key) and hands it to `harness-step`. Everything
-  the team posts, the reviewer included, shows as `vidhi-agent[bot]`.
+  the team posts, the reviewer included, shows as the App's bot login (`vidhi-agent[bot]` for the
+  owner's App; any project can name its own, owner review of PR 6).
 - Consequence for owner decision 3: a project needs the `vidhi-agent` install, not the Claude
   GitHub App, because no workflow uses `claude-code-action` any more. The Claude App becomes
   optional (owner, 2026-12-07). Claude itself is unchanged: `harness-step` runs Claude Code on the
@@ -324,6 +325,10 @@ Agent runs post as a GitHub App, never as the owner.
   cannot sign, so the CLI uses `PyJWT[crypto]`. The owner approved it on 2026-12-07. Port PR 6
   adds its style section (pinned in `uv.lock`, imported only in the token module), as the
   new-tech rule requires.
+- New library: the GitHub REST client (`harness-step`, `harness-ledger`, the test guard in CI)
+  uses `httpx`, as in vaikhari-ai PR 62, so its tests carry over unchanged with httpx's mock
+  transport. The owner approved it on 2026-12-07 (port PR 4). Vaikhari's backend uses `httpx2`;
+  the two are separate packages and vidhi-ai does not depend on Vaikhari, so they need not match.
 - Naming: `VIDHI_AGENT_KEY` is always the key's contents (a GitHub secret); `VIDHI_AGENT_KEY_FILE`
   is always a path on the owner's machine. The CLI never guesses which one it was given.
 

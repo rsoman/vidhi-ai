@@ -3,12 +3,17 @@ name = "vidhi"
 version = "0.1.0"
 description = "AI delivery harness: guardrails, finding ledger, run records and metrics (spec 002, ADR 0001)."
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "httpx>=0.28",
+]
 
 [project.scripts]
 harness-hook = "vidhi.hook:main"
 harness-test-guard = "vidhi.testguard:main"
 harness-rules = "vidhi.rules:main"
+harness-step = "vidhi.step:main"
+harness-ledger = "vidhi.ledgercli:main"
+harness-secret-scan = "vidhi.secretscan:main"
 
 [dependency-groups]
 dev = [
@@ -34,8 +39,9 @@ target-version = "py312"
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "S"]
 
 [tool.ruff.lint.per-file-ignores]
-# Tests use plain assert (S101) and call git in temp repositories (S603, S607).
-"tests/**" = ["S101", "S603", "S607"]
+# Tests use plain assert (S101), call git in temp repositories (S603, S607) and pass dummy
+# tokens to clients with mocked transports (S106).
+"tests/**" = ["S101", "S106", "S603", "S607"]
 
 [tool.pyright]
 include = ["src", "tests"]
