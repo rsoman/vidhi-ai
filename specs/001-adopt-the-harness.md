@@ -161,10 +161,20 @@ Added in the owner's review of PR 3 (2026-12-07).
 - **AC28** Anything the harness posts (comments, findings, run records) has values that look like
   secrets masked.
 
+### No unguarded team step
+
+Added in the owner's review of PR 4 (2026-12-07).
+
+- **AC29** A team step started without a team role, however it was started, refuses to run and
+  says how to start it properly. A person's own session, with no team step, is not limited.
+- **AC30** The team role of a run is always set by the harness for that step, never taken from the
+  person's environment, so a leftover setting cannot widen what a team member may do.
+
 ## Decisions
 
 - ADR 0001: delivery as a Claude Code plugin plus GitHub reusable workflows, pinned by one tag.
 - Owner brief of 2026-12-07 (decisions 1 to 8) and answers to Q1 to Q14 in the vidhi-ai design
   thread.
 - Owner review of PR 3, 2026-12-07: AC25 to AC28 (secrets) approved; rule lists named by stack.
+- Owner review of PR 4, 2026-12-07: AC29 and AC30 (no unguarded team step) approved, option A.
 - Carried over: Vaikhari spec 014 (becomes spec 002) and ADR 0006 (becomes ADR 0002).

@@ -135,6 +135,15 @@ called `harness/`.
 
   As in v1, it lets every call through when `HARNESS_ROLE` is unset, and exits 2 on any error when
   it is set. So every agent run, local or in Actions, must set `HARNESS_ROLE` (see 5).
+- No unguarded team step (spec 001 AC29, AC30; owner review of PR 4, 2026-12-07). An unset role
+  means a person's own session, so a team step must never run without one. A plugin
+  `UserPromptExpansion` hook, matched on the `vidhi:` command names, blocks the expansion when
+  `HARNESS_ROLE` is unset and tells the person to use `harness-step`. Each step skill also checks
+  `HARNESS_ROLE` in its first command, so the refusal holds if the hook does not fire (whether it
+  fires under `claude -p` is to be checked in port 7). `harness-step` sets `HARNESS_ROLE` from the
+  step it runs and overwrites any value in the environment. Rejected: an explicit
+  `HARNESS_ROLE=owner` with unset meaning read-only, because the owner's shell profile would pass
+  `owner` to any step started from it, and every person would need the variable on every machine.
 - A `SessionStart` hook prints the always-on rules (writing register, no em dashes, no emojis)
   as context, only when `HARNESS_ROLE` is set (spec 001 AC9).
 - Measured on 2026-12-07 (uv 0.11.32, Linux, a one-file test package): the first

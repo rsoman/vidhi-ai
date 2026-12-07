@@ -36,6 +36,8 @@ list) instead.
 | SAFE-13 | A team run gets only the access its step needs: the team's own short-lived GitHub access and the Claude token, never the key that creates that access nor the owner's own sign-ins. | [spec 001 AC26](../../specs/001-adopt-the-harness.md#acceptance-criteria) | planned |
 | SAFE-14 | A pull request that adds a value that looks like a secret fails a check that names the file and line without repeating the value. | [spec 001 AC27](../../specs/001-adopt-the-harness.md#acceptance-criteria) | planned |
 | SAFE-15 | Anything the harness posts (comments, findings, run records) has values that look like secrets masked. | [spec 001 AC28](../../specs/001-adopt-the-harness.md#acceptance-criteria) | planned |
+| SAFE-16 | A team step started without a team role, however it was started, refuses to run and says how to start it properly. A person's own session, with no team step, is not limited. | [spec 001 AC29](../../specs/001-adopt-the-harness.md#acceptance-criteria) | planned |
+| SAFE-17 | The team role of a run is always set by the harness for that step, never taken from the person's environment. | [spec 001 AC30](../../specs/001-adopt-the-harness.md#acceptance-criteria) | planned |
 
 ## History
 
