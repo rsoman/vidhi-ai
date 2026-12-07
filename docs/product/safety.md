@@ -24,9 +24,10 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | SAFE-8 | A command naming an unknown finding changes nothing and replies with the open ones. | [spec 002 AC28](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
 | SAFE-9 | Each team member can change only its own area. No team member can change the harness, its settings or the project rules. When in doubt the harness blocks. | [spec 002 AC29](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
 | SAFE-10 | (v1.1) The pipeline starts when the owner labels an issue ready, runs one feature at a time, and can be switched off with one setting. | [spec 002 AC30](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
+| SAFE-11 | No team member can approve or merge a pull request; only the owner merges. | [spec 002 AC24](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
 
 ## History
 
 | Id | Former wording | Source | Replaced by | When |
 |---|---|---|---|---|
-| SAFE-6 | Only the owner can pass a gate or merge: gate commands from anyone else are ignored, and no team member can merge. | [spec 002 AC24](../../specs/002-harness-v1.md#acceptance-criteria) | SAFE-3, SAFE-5 (approvers the project names, possibly several) | owner, 2026-12-07 |
+| SAFE-6 | Only the owner can pass a gate or merge: gate commands from anyone else are ignored, and no team member can merge. | [spec 002 AC24](../../specs/002-harness-v1.md#acceptance-criteria) | SAFE-3, SAFE-5 (gates: approvers the project names, possibly several); SAFE-11 (merging) | owner, 2026-12-07 |
