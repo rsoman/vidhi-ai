@@ -23,7 +23,8 @@ FOLDER_VARIABLE = "VIDHI_TRANSCRIPTS_DIR"
 # "claude-..." ids. Anything else (a gateway, a custom name) is "unknown", never guessed.
 BEDROCK_MODEL = re.compile(r"^arn:aws[a-z-]*:bedrock:|(^|\.)anthropic\.claude")
 VERTEX_MODEL = re.compile(r"^claude-[^@\s]+@[\w.-]+$")
-ANTHROPIC_MODEL = re.compile(r"^claude-[\w.-]+$")
+# A bracketed suffix such as "[1m]" (a long-context variant) may follow an Anthropic id.
+ANTHROPIC_MODEL = re.compile(r"^claude-[A-Za-z0-9.-]+(\[[a-z0-9]+\])?$")
 # What the run record says when no transcript could be written.
 MISSING = "missing"
 
@@ -71,18 +72,18 @@ def save_transcript(folder: Path, name: str, text: str, *, known: tuple[str, ...
     1. refuse a name that is not a plain file name ("a/b", "..", ""), so a file can never land
        outside folder;
     2. mask the whole text (secret-looking values, plus the run's own tokens by value);
-    3. create the folder readable only by its owner (0700) and the file likewise (0600), because
-       a transcript holds everything the run saw; on Windows these modes are mostly ignored and
-       the user profile's own permissions apply;
+    3. create the folder, if new, readable only by its owner (0700) and the file likewise
+       (0600), because a transcript holds everything the run saw; on Windows these modes are
+       mostly ignored and the user profile's own permissions apply;
     4. write the file as UTF-8. Any error from the file system means MISSING.
     """
-    if not name or name in (".", "..") or Path(name).name != name or "\\" in name:
+    if not name or name in (".", "..") or Path(name).name != name or "\\" in name or "\0" in name:
         print(f"Refused transcript name {name!r}: not a plain file name.", file=sys.stderr)
         return MISSING
     masked = mask(text, known=known)
     try:
+        # A new folder is made 0700; a folder the person already chose keeps its own mode.
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-        folder.chmod(0o700)
         # os.open sets the mode as the file is created, so it is never readable by others.
         handle = os.open(folder / name, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(handle, "w", encoding="utf-8") as file:

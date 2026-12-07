@@ -175,10 +175,11 @@ when the whole run succeeds.
   person's home folder could still choose one, with credentials in `~/.aws` or gcloud's folder
   (the same `HOME` limit as SSH keys, above).
 - `vidhi.transcript`: the whole output is masked (secret formats plus the run's own tokens by
-  value) and saved, before the result is read so a crashed run keeps it too, as
+  value) and saved, before the result is read so a run with no result message keeps it too, as
   `<project>-pr<N>-<step>-r<round>-<started>.jsonl` in `VIDHI_TRANSCRIPTS_DIR`, or
-  `~/.vidhi/transcripts` when unset, outside every repository. The folder is created 0700 and the
-  file 0600 (on Windows the profile's permissions apply). A name that is not a plain file name is
+  `~/.vidhi/transcripts` when unset, outside every repository. A new folder is created 0700 (a
+  folder the person chose keeps its mode) and the file 0600 (on Windows the profile's
+  permissions apply). A name that is not a plain file name is
   refused. The record says `transcript=local:<file>`, or `transcript=missing` when the file could
   not be written (the record is still posted, and the error goes to stderr). A transcript is
   never posted on GitHub. Known limits: nothing deletes old transcripts, so "at least 90 days"
