@@ -13,22 +13,32 @@ import argparse
 import re
 import subprocess
 import sys
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-# Each pattern matches the whole secret, so mask() can replace exactly that span.
+from vidhi.gitdiff import diff_text, lines
+
+# Each pattern matches the whole secret, so mask() can replace exactly that span. Token prefixes
+# are not tied to a word boundary, because a token glued to other text (tok_ghp_..., xghp_...) is
+# still a token; their long fixed tails keep ordinary text from matching. AWS keys are short, so
+# they must not touch other letters or digits on either side.
 SECRET_VALUES: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "private key",
         re.compile(
-            r"-----BEGIN [A-Z ]*PRIVATE KEY-----(?:.*?-----END [A-Z ]*PRIVATE KEY-----|.*)",
+            r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----"
+            r"(?:.*?-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|.*)",
             re.DOTALL,
         ),
     ),
-    ("GitHub token", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})")),
-    ("Anthropic key", re.compile(r"\bsk-ant-[A-Za-z0-9_-]{20,}")),
-    ("AWS access key", re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b")),
-    ("Slack token", re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}")),
+    (
+        "GitHub token",
+        re.compile(r"(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})"),
+    ),
+    ("Anthropic key", re.compile(r"sk-ant-[A-Za-z0-9_-]{20,}")),
+    ("AWS access key", re.compile(r"(?<![A-Za-z0-9])(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Z0-9])")),
+    ("Slack token", re.compile(r"xox[abprs]-[A-Za-z0-9-]{10,}")),
 )
 MASK = "[masked]"
 
@@ -42,91 +52,42 @@ class SecretHit:
     kind: str
 
 
-def mask(text: str) -> str:
+def mask(text: str, known: Iterable[str] = ()) -> str:
     """The text with every value that looks like a secret replaced by [masked] (AC28).
 
     Why: a secret that reaches a PR comment is public to everyone who can read the PR, and the
     edit history keeps it after a fix. Masking before posting means it never gets there.
+
+    known adds exact values the caller holds (its own token), which may not match any pattern;
+    values shorter than 8 characters are skipped so that masking cannot eat ordinary words.
     """
+    for value in known:
+        if len(value) >= 8:
+            text = text.replace(value, MASK)
     for _, pattern in SECRET_VALUES:
         text = pattern.sub(MASK, text)
     return text
 
 
 def scan_added_lines(repo: Path, *, base: str, head: str) -> list[SecretHit]:
-    """Every line added between base and head that holds a secret-looking value (AC27).
+    """Every line the PR adds (from where it left base, to head) that holds a secret-looking value
+    (AC27).
 
-    How:
-    1. resolve both commits first, so a value such as "--output=x" is refused, not run;
-    2. ask git for the diff with no context lines in a fixed format (whatever the person's git
-       settings), and follow the "+++ b/<file>" and "@@ ... +<start>" lines to know the file and
-       the line number of each added line;
-    3. test each added line against the patterns, and record the file, line and kind only.
-    Removed lines are skipped: taking a secret out is the fix, not the problem.
+    How: read the diff through vidhi.gitdiff, which resolves both commits first (so a value such
+    as "--output=x" is refused) and reads any file name and any line correctly; test each added
+    line against the patterns, and keep the file, line and kind only. Removed lines are skipped:
+    taking a secret out is the fix, not the problem.
     """
-    base_id, head_id = _commit_id(repo, base), _commit_id(repo, head)
-    diff = subprocess.run(  # noqa: S603 (fixed git arguments, no shell)
-        [  # noqa: S607
-            "git",
-            "-C",
-            str(repo),
-            "diff",
-            "--unified=0",
-            "--no-renames",
-            "--src-prefix=a/",
-            "--dst-prefix=b/",
-            "--no-ext-diff",
-            "--no-textconv",
-            "--no-color",
-            base_id,
-            head_id,
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
+    diff = diff_text(repo, base, head, from_merge_base=True)
     hits: list[SecretHit] = []
-    current = ""
-    line_number = 0
-    for line in diff.splitlines():
-        if line.startswith("+++ "):
-            # "+++ b/<file>" names the new file; "+++ /dev/null" is a deletion (no added lines).
-            current = line[6:].rstrip("\t") if line.startswith("+++ b/") else ""
-        elif line.startswith("@@"):
-            # "@@ -old +start,count @@": the next added line has number start.
-            new = line.split(" ")[2].lstrip("+")
-            line_number = int(new.partition(",")[0])
-        elif line.startswith("+") and current:
-            for kind, pattern in SECRET_VALUES:
-                if pattern.search(line[1:]):
-                    hits.append(SecretHit(current, line_number, kind))
-                    break
-            line_number += 1
+    for line in lines(diff):
+        if not line.added:
+            continue
+        for kind, pattern in SECRET_VALUES:
+            if pattern.search(line.text):
+                hits.append(SecretHit(line.file, line.number, kind))
+                break
     return hits
-
-
-def _commit_id(repo: Path, revision: str) -> str:
-    """The full id of the commit revision names, or ValueError. --end-of-options keeps a value
-    that starts with "-" from being read as a git option.
-    """
-    result = subprocess.run(  # noqa: S603 (fixed git arguments, no shell)
-        [  # noqa: S607
-            "git",
-            "-C",
-            str(repo),
-            "rev-parse",
-            "--verify",
-            "-q",
-            "--end-of-options",
-            f"{revision}^{{commit}}",
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if result.returncode != 0:
-        raise ValueError(f"{revision} is not a commit in this repository")
-    return result.stdout.strip()
 
 
 def main() -> None:
@@ -141,8 +102,8 @@ def main() -> None:
     args = parser.parse_args()
     try:
         hits = scan_added_lines(Path.cwd(), base=args.base, head=args.head)
-    except ValueError as error:
-        print(error, file=sys.stderr)
+    except (ValueError, subprocess.CalledProcessError) as error:
+        print(f"Secret scan could not read the diff: {error}", file=sys.stderr)
         sys.exit(2)
     for hit in hits:
         print(f"{hit.file}:{hit.line}: looks like a {hit.kind}; remove it and rotate it")

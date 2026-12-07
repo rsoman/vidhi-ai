@@ -52,9 +52,16 @@ READ_ONLY = {
     "printf",
     "pwd",
 }
-# Programs that run inline code given with -c or -e.
 # An agent that could change or drop this variable could leave its role, and with it the guard.
 ROLE_VARIABLE = "HARNESS_ROLE"
+# Ways to set, unset or clear it, matched after quotes and backslashes are removed (so
+# HARNESS_ROL''E and HARNESS_ROL\E count): an assignment, `unset`, `env -u`, and `env -i`, which
+# starts from an empty environment. Merely naming it (grep, echo $HARNESS_ROLE) is fine.
+ROLE_CHANGE = re.compile(
+    r"\bHARNESS_ROLE\s*=|\bunset\b[^;&|]*\bHARNESS_ROLE\b|(?:-u|--unset)[=\s]*HARNESS_ROLE\b"
+    r"|\benv\b(?:\s+-[^\s]*)*\s+(?:-i|--ignore-environment|-)(?:\s|$)"
+)
+# Programs that run inline code given with -c or -e.
 INTERPRETERS = {"python", "python3", "bash", "sh", "zsh", "node", "perl", "ruby"}
 # Command separators: && || ; | & and newlines, except the & and | inside >&, >| and &>.
 SEGMENT = re.compile(r"&&|\|\||;|(?<![>&])\||(?<!>)&(?!>)|\n")
@@ -222,12 +229,13 @@ def _check_command(role: str, command: str, project: Project) -> Decision:
     - read-only commands (cat, grep, ls...) and the harness's own commands may name
       protected paths, but may not redirect output into them;
     - any other command is blocked if any of its words points into a protected path;
-    - no command may mention HARNESS_ROLE, so an agent cannot unset or change its own role (a plain
-      text check: any mention blocks, which also catches `env -u` and `VAR=` forms).
+    - no command may set, unset or clear HARNESS_ROLE (ROLE_CHANGE), so an agent cannot leave its
+      role. Best effort, like the rest of this check: the owner-only ledger moves also need the
+      owner's own GitHub sign-in, which a team run never has (vidhi.ledgercli).
     """
     if role not in project.role_writes:
         return Decision(False, f"Unknown role '{role}': commands are blocked.")
-    if ROLE_VARIABLE in command:
+    if ROLE_CHANGE.search(re.sub(r"[\\'\"]", "", command)):
         return Decision(False, f"Commands may not touch {ROLE_VARIABLE}: the role is fixed.")
     if SUBSTITUTION.search(command):
         return Decision(False, "Command substitution ($(...) or backticks) is blocked.")

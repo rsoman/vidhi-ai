@@ -13,13 +13,13 @@ finding repeats a resolved one. `move` to resolved on a bug runs the regression 
 import argparse
 import json
 import os
-import subprocess
 import sys
 from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any, cast
 
 from vidhi.evidence import admit
+from vidhi.gitdiff import diff_text, hunks
 from vidhi.github import GitHub, GitHubError
 from vidhi.ledger import Finding, Ledger, LedgerError, save_ledger
 from vidhi.loopstop import check_regression, matches_resolved
@@ -103,18 +103,19 @@ def move_finding(
     fix_sha: str | None = None,
     test_path: str | None = None,
     role: str | None = None,
+    owner: str = "",
 ) -> int:
     """Move one finding to a new status; 0 if saved, 1 if refused.
 
-    How: upheld and dismissed are refused when a role is set (only the owner decides disputes,
-    AC24); a bug is resolved only after check_regression proves the fix with its test (AC20); then
-    Ledger.move applies the allowed status moves and the result is saved.
+    How: upheld and dismissed need the owner (only the owner decides disputes, AC24; see
+    _require_owner); a bug is resolved only after check_regression proves the fix with its test
+    (AC20); then Ledger.move applies the allowed status moves and the result is saved.
     """
     ledger = load_ledger(github, project, pr)
     checked = False
     try:
-        if status in OWNER_MOVES and role:
-            raise LedgerError(f"Only the owner can move a finding to {status}, not {role}")
+        if status in OWNER_MOVES:
+            _require_owner(github, status, role=role, owner=owner)
         finding = ledger.get(finding_id)
         if status == "resolved" and finding.bug:
             if repo is None or fix_sha is None or test_path is None:
@@ -131,27 +132,37 @@ def move_finding(
     return 0
 
 
+def _require_owner(github: GitHub, status: str, *, role: str | None, owner: str) -> None:
+    """Refuse an owner-only move unless the owner makes it with the owner's own sign-in.
+
+    Why two checks: a team run has a role, so it is refused at once; and since an agent can try to
+    drop its role, the move also needs the token to belong to the owner. A team run never holds
+    the owner's token (step.minimal_env), so this check holds even without the role.
+    """
+    if role:
+        raise LedgerError(f"Only the owner can move a finding to {status}, not {role}")
+    try:
+        signed_in = github.viewer_login()
+    except GitHubError:
+        signed_in = ""
+    if not owner or signed_in != owner:
+        raise LedgerError(f"Only the owner can move a finding to {status}, signed in as themselves")
+
+
 def changed_since(repo: Path, base: str | None) -> dict[str, list[tuple[int, int]]]:
-    """Line ranges changed in each file since base (the head of the previous review)."""
+    """Line ranges changed in each file since base (the head of the previous review), as the
+    round 2 "untouched code" rule needs them (spec 002 AC16).
+
+    How: vidhi.gitdiff resolves base first (an unknown commit or an option-looking value raises
+    ValueError) and reads the diff in a fixed format; each hunk that adds lines becomes one
+    (first, last) range in its file. No base means the first review: nothing to compare.
+    """
     if not base:
         return {}
-    diff = subprocess.run(  # noqa: S603 (fixed git arguments, no shell)
-        ["git", "-C", str(repo), "diff", "--unified=0", f"{base}..HEAD"],  # noqa: S607
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
     changed: dict[str, list[tuple[int, int]]] = {}
-    current = ""
-    for line in diff.splitlines():
-        if line.startswith("+++ b/"):
-            current = line[6:]
-        elif line.startswith("@@") and current:
-            new = line.split(" ")[2].lstrip("+")
-            start, _, count = new.partition(",")
-            length = int(count) if count else 1
-            if length:
-                changed.setdefault(current, []).append((int(start), int(start) + length - 1))
+    for hunk in hunks(diff_text(repo, base, "HEAD")):
+        if hunk.count:
+            changed.setdefault(hunk.file, []).append((hunk.start, hunk.start + hunk.count - 1))
     return changed
 
 
@@ -212,6 +223,7 @@ def main() -> None:
                 fix_sha=args.fix,
                 test_path=args.test,
                 role=os.environ.get("HARNESS_ROLE"),
+                owner=os.environ.get(project.owner_variable, ""),
             )
     except (ProjectConfigError, GitHubError, ValueError) as error:
         print(error, file=sys.stderr)

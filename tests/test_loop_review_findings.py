@@ -207,7 +207,7 @@ def test_n1_reverted_line_in_a_quoted_path_names_that_file(git_repo: Path) -> No
     second = _commit(git_repo, "Fix R2")
     stop = find_reverts(git_repo, [first, second])
     assert stop is not None
-    assert '(q\\"x.py: fix = 1)' in stop
+    assert '(q"x.py: fix = 1)' in stop
 
 
 # Re-review R1: folders on the way must not be created through a symlink either.

@@ -9,6 +9,7 @@ Tokens come from the result message's modelUsage, which also counts subagents.
 """
 
 import hashlib
+import re
 from dataclasses import dataclass
 from importlib.metadata import version
 from pathlib import Path
@@ -22,6 +23,9 @@ from vidhi.rules import resolve_rules, rules_hash
 # Project files that also change how a step runs. The agents and skills are the plugin's own and
 # are covered by the vidhi version (ADR 0001 section 4).
 HASHED = (".claude/settings.json", ".harness/project.toml")
+# A run record comment as format_record writes it: one summary line (optional, for records written
+# by hand in tests or older versions), then the marker, nothing else.
+WHOLE_RECORD = re.compile(r"(?:Run record: [^\n]*\n)?<!-- harness-run v1 [^<>]* -->")
 
 
 @dataclass(frozen=True)
@@ -118,10 +122,17 @@ def format_record(
 def read_run_records(
     comments: list[Comment], *, project: str, trusted: frozenset[str]
 ) -> list[Marker]:
-    """Run records in comment order, only from trusted accounts (bots and the owner)."""
+    """Run records in comment order, only from trusted accounts (the owner, the agent App, Actions)
+    and only as whole comments of their own.
+
+    Why whole comments: the ledger and other harness posts quote text that agents wrote, so a
+    marker inside a longer comment could be one an agent planted (for example a fake freeze point
+    in a finding's reply). A real run record is exactly what format_record writes: one summary
+    line, then the marker, nothing else.
+    """
     records: list[Marker] = []
     for comment in comments:
-        if comment.author in trusted:
+        if comment.author in trusted and WHOLE_RECORD.fullmatch(comment.body.strip()):
             records.extend(read_markers(comment.body, kind="run", project=project))
     return records
 

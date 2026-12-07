@@ -14,6 +14,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from vidhi.gitdiff import commit_id, diff_text, lines
 from vidhi.ledger import Finding, Ledger
 from vidhi.project import Project, Runner
 
@@ -181,47 +182,16 @@ def _changed_lines(repo: Path, sha: str) -> tuple[set[tuple[str, str]], set[tupl
 
     Why stripped: a fix that only re-indents a line still counts as the same line.
 
-    How: ask git for the commit's diff with no context lines, in a fixed format whatever the
-    person's git settings (a/ and b/ name prefixes, no colour, no external diff tools). Then read
-    it line by line: the "---"/"+++" header lines name the file, "@@" starts a hunk, and inside a
-    hunk "+" lines were added and "-" lines removed.
+    How: vidhi.gitdiff reads the commit's diff against its parent in a fixed format, whatever the
+    person's git settings and whatever the file names; each non-blank line goes into the added or
+    the removed set.
     """
-    diff = _git(
-        repo,
-        "diff",
-        "--unified=0",
-        "--no-renames",
-        "--src-prefix=a/",
-        "--dst-prefix=b/",
-        "--no-ext-diff",
-        "--no-textconv",
-        "--no-color",
-        f"{sha}^",
-        sha,
-    )
     added: set[tuple[str, str]] = set()
     removed: set[tuple[str, str]] = set()
-    current = ""
-    in_header = False
-    for line in diff.splitlines():
-        if line.startswith("diff --git "):
-            # Header lines follow until the first hunk. The file name is not read from this line,
-            # because a path such as "a b/c.py" makes "a/... b/..." ambiguous (review N1).
-            in_header = True
-        elif in_header and line.startswith(("--- a/", "+++ b/")):
-            # The old name (for a deleted file) then the new name; git may end it with a tab.
-            current = line[6:].rstrip("\t")
-        elif in_header and line.startswith(('--- "a/', '+++ "b/')):
-            # A name with special characters comes quoted ("a/x\ty"): keep git's escaped form.
-            current = line[7:].rstrip("\t").removesuffix('"')
-        elif line.startswith("@@"):
-            in_header = False
-        elif in_header:
-            continue
-        elif line.startswith("+") and line[1:].strip():
-            added.add((current, line[1:].strip()))
-        elif line.startswith("-") and line[1:].strip():
-            removed.add((current, line[1:].strip()))
+    for line in lines(diff_text(repo, f"{sha}^", sha)):
+        text = line.text.strip()
+        if text:
+            (added if line.added else removed).add((line.file, text))
     return added, removed
 
 
@@ -248,17 +218,8 @@ def _overlap(first: Finding, second: Finding) -> bool:
 
 
 def _commit_id(repo: Path, sha: str) -> str:
-    """The full id of the commit sha names, or ValueError if it names none.
-
-    Why: shas come from agents. --end-of-options makes git read the value as a revision, never as
-    an option such as --output, and ^{commit} refuses anything that is not a commit.
-    """
-    try:
-        return _git(
-            repo, "rev-parse", "--verify", "-q", "--end-of-options", f"{sha}^{{commit}}"
-        ).strip()
-    except subprocess.CalledProcessError as error:
-        raise ValueError(f"{sha} is not a commit in this repository") from error
+    """The full id of the commit sha names, or ValueError; see vidhi.gitdiff.commit_id."""
+    return commit_id(repo, sha)
 
 
 def _git(repo: Path, *args: str) -> str:

@@ -64,6 +64,10 @@ class GitHub(Protocol):
         """The PR's head commit and labels."""
         ...
 
+    def viewer_login(self) -> str:
+        """The login the token signs in as (GET /user)."""
+        ...
+
 
 class GitHubClient:
     """The real GitHub client: REST calls with one token, for one repository.
@@ -83,6 +87,8 @@ class GitHubClient:
         from stalling a step.
         """
         self._repo = repository
+        # Kept only to mask it, should it ever appear in a comment body.
+        self._token = token
         self._http = httpx.Client(
             base_url="https://api.github.com",
             headers={
@@ -110,13 +116,19 @@ class GitHubClient:
         """Post a comment on the PR and return its id. Secret-looking values are masked first
         (spec 001 AC28): every post the harness makes goes through here or update_comment.
         """
-        data = self._send("POST", f"/repos/{self._repo}/issues/{pr}/comments", {"body": mask(body)})
+        data = self._send(
+            "POST",
+            f"/repos/{self._repo}/issues/{pr}/comments",
+            {"body": mask(body, known=(self._token,))},
+        )
         return int(data["id"])
 
     def update_comment(self, comment_id: int, body: str) -> None:
         """Replace the text of one comment (the ledger is edited in place), masked too."""
         self._send(
-            "PATCH", f"/repos/{self._repo}/issues/comments/{comment_id}", {"body": mask(body)}
+            "PATCH",
+            f"/repos/{self._repo}/issues/comments/{comment_id}",
+            {"body": mask(body, known=(self._token,))},
         )
 
     def add_labels(self, pr: int, labels: list[str]) -> None:
@@ -132,6 +144,15 @@ class GitHubClient:
             head_sha=str(data["head"]["sha"]),
             labels=tuple(str(label["name"]) for label in labels),
         )
+
+    def viewer_login(self) -> str:
+        """The login of the person the token belongs to.
+
+        Why: some ledger moves are the owner's alone, and the one thing an agent cannot fake is
+        the token it holds. An App installation token is refused by GET /user, which raises
+        GitHubError here, so it never passes as the owner.
+        """
+        return str(self._send("GET", "/user", None).get("login", ""))
 
     def _pages(self, path: str) -> list[dict[str, Any]]:
         """Read a list endpoint page by page.

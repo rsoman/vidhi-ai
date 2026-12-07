@@ -2,9 +2,10 @@
 
     uv run harness-step <step> <pr>
 
-Runs `claude -p "/<step> <pr>" --output-format json` with HARNESS_ROLE set for the step's role,
-the project's model and the step's turn cap, then posts one run record built from Claude's result
-message. If there is no result message, nothing is posted and the command fails.
+Runs `claude -p "/vidhi:<step> <pr>" --output-format json` with HARNESS_ROLE set for the step's
+role, the project's model and the step's turn cap, in a minimal environment (see minimal_env),
+then posts one run record built from Claude's result message. If there is no result message,
+nothing is posted and the command fails.
 """
 
 import json
@@ -12,6 +13,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
@@ -28,6 +30,7 @@ from vidhi.runrecord import (
     read_run_records,
     step_rules_hash,
 )
+from vidhi.secretscan import mask
 
 Claude = Callable[[list[str], dict[str, str]], str]
 
@@ -60,7 +63,27 @@ SLUG = re.compile(r"[a-z0-9][a-z0-9-]*")
 # The only variables a team run inherits (spec 001 AC26, ADR 0001 section 2): what a program needs
 # to start on Linux, macOS and Windows (path, home, temp, locale), nothing that holds a secret.
 # APPDATA is left out on purpose: the GitHub CLI keeps the owner's sign-in there on Windows.
-BASICS = ("PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "TMP", "TEMP", "TMPDIR", "LANG", "LC_ALL")
+BASICS = (
+    "PATH",
+    "HOME",
+    "USER",
+    "SHELL",
+    "TMP",
+    "TEMP",
+    "TMPDIR",
+    "LANG",
+    "LC_ALL",
+    # Windows: the user's home, and what a program needs to find and start other programs.
+    "USERPROFILE",
+    "SYSTEMROOT",
+    "WINDIR",
+    "COMSPEC",
+    "PATHEXT",
+)
+# The agent's own GitHub token: the agent App's installation token, never the owner's sign-in.
+# Actions sets it from create-github-app-token; on the owner's machine harness-step will mint it
+# from the App key (port PR 6). Until then a local team run has no GitHub token at all.
+AGENT_TOKEN_VARIABLE = "VIDHI_AGENT_TOKEN"  # noqa: S105 (a variable name, not a token)
 # After this many fix rounds the loop stops; each further round needs the owner's /fix (AC21).
 MAX_FIX_ROUNDS = 2
 
@@ -81,7 +104,8 @@ def run_step(
     1. find the step's role, and its round from the trusted run records already on the PR;
     2. for a fix past the round cap, continue only if the owner asked with /fix, one round per
        /fix; otherwise label the PR ai:stuck, say what the owner can do, and stop (AC21);
-    3. run `claude -p "/<step> <pr>"` with HARNESS_ROLE set, the project's model and the step's cap;
+    3. run `claude -p "/vidhi:<step> <pr>"` in a minimal environment with HARNESS_ROLE set, the
+       project's model and the step's cap;
     4. a clean test review with no open blocking test findings records the head as the freeze point;
     5. post the run record. No result message from Claude means nothing is posted and the run fails.
     """
@@ -122,7 +146,10 @@ def run_step(
     ]
     if step in project.caps:
         command += ["--max-turns", str(project.caps[step])]
-    result = _result(claude(command, minimal_env(dict(os.environ), role=role)))
+    # An empty folder for the GitHub CLI's config, so the agent cannot use a stored sign-in.
+    with tempfile.TemporaryDirectory(prefix="vidhi-gh-") as gh_config:
+        env = minimal_env(dict(os.environ), role=role, gh_config=Path(gh_config))
+        result = _result(claude(command, env))
     if result is None:
         print("Claude produced no result message; no run record posted.", file=sys.stderr)
         return 1
@@ -171,32 +198,53 @@ def _open_blocking_tests(github: GitHub, project: Project, pr: int) -> bool:
     return False
 
 
-def minimal_env(source: dict[str, str], *, role: str) -> dict[str, str]:
+def minimal_env(source: dict[str, str], *, role: str, gh_config: Path) -> dict[str, str]:
     """The whole environment a team run gets, built from source (normally os.environ).
 
-    Why: an agent can print its environment, so anything in it could leak. The run gets the basics,
-    the team's short-lived GitHub token as GH_TOKEN, the Claude token, and its role. Never the agent
-    App's key (VIDHI_AGENT_KEY, VIDHI_AGENT_KEY_FILE) nor any other variable of the owner's
-    (spec 001 AC26).
+    Why: an agent can print its environment, so anything in it could leak, and a stored sign-in on
+    the machine would let it act as the owner. The run gets the basics, the agent App's
+    short-lived token as GH_TOKEN, the Claude token, and its role. Never the owner's GITHUB_TOKEN,
+    the agent App's key (VIDHI_AGENT_KEY, VIDHI_AGENT_KEY_FILE) or any other variable of the
+    owner's (spec 001 AC26).
 
-    How: copy only the BASICS that exist; pass GITHUB_TOKEN on as GH_TOKEN (the gh CLI reads that
-    name); copy CLAUDE_CODE_OAUTH_TOKEN if present; set HARNESS_ROLE from the step, overwriting any
-    value left in the person's environment (spec 001 AC30).
+    How:
+    1. copy only the BASICS that exist;
+    2. pass VIDHI_AGENT_TOKEN on as GH_TOKEN (the name the gh CLI reads), and nothing else as it;
+    3. copy CLAUDE_CODE_OAUTH_TOKEN if present;
+    4. point the GitHub CLI at gh_config, an empty folder, and switch off git's credential helpers
+       through GIT_CONFIG_COUNT (an empty credential.helper resets the list), so neither can find
+       the owner's stored sign-in;
+    5. set HARNESS_ROLE from the step, overwriting any value left in the person's environment
+       (spec 001 AC30).
     """
     env = {name: source[name] for name in BASICS if name in source}
-    if "GITHUB_TOKEN" in source:
-        env["GH_TOKEN"] = source["GITHUB_TOKEN"]
+    if AGENT_TOKEN_VARIABLE in source:
+        env["GH_TOKEN"] = source[AGENT_TOKEN_VARIABLE]
     if "CLAUDE_CODE_OAUTH_TOKEN" in source:
         env["CLAUDE_CODE_OAUTH_TOKEN"] = source["CLAUDE_CODE_OAUTH_TOKEN"]
+    env["GH_CONFIG_DIR"] = str(gh_config)
+    env["GIT_CONFIG_COUNT"] = "1"
+    env["GIT_CONFIG_KEY_0"] = "credential.helper"
+    env["GIT_CONFIG_VALUE_0"] = ""
     env["HARNESS_ROLE"] = role
     return env
 
 
 def _run_claude(command: list[str], env: dict[str, str]) -> str:
-    """Run the Claude Code command with exactly env (see minimal_env) and return its output."""
-    completed = subprocess.run(  # noqa: S603 (fixed command, no shell)
-        command, env=env, capture_output=True, text=True, check=False
-    )
+    """Run the Claude Code command with exactly env (see minimal_env) and return its output.
+
+    A missing `claude` program, or a run that prints nothing, returns "" with Claude's own error
+    shown, so harness-step reports "no result message" instead of a traceback.
+    """
+    try:
+        completed = subprocess.run(  # noqa: S603 (fixed command, no shell)
+            command, env=env, capture_output=True, text=True, check=False
+        )
+    except FileNotFoundError:
+        print("Claude Code (`claude`) is not on PATH.", file=sys.stderr)
+        return ""
+    if completed.stderr:
+        print(mask(completed.stderr), file=sys.stderr)
     return completed.stdout
 
 

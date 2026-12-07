@@ -13,10 +13,11 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from vidhi.github import GitHub, GitHubError
+from vidhi.github import Comment, GitHub, GitHubError
 from vidhi.paths import matches
 from vidhi.project import Project, ProjectConfigError, load_project
 from vidhi.runrecord import read_run_records
+from vidhi.step import FREEZE_STEPS
 
 
 @dataclass(frozen=True)
@@ -118,9 +119,7 @@ def check_pr(
         return GuardResult(True, "Not an AI-built PR (no owner:ai label); not guarded.")
     comments = github.comments(pr)
     protected = _protected_changes(repo, project, base, pull.head_sha)
-    if protected and not any(
-        c.author == owner and c.body.strip().startswith("/allow-protected-change") for c in comments
-    ):
+    if protected and not _owner_said(comments, owner, "/allow-protected-change"):
         return GuardResult(
             False,
             "AI-built PR changes protected paths: "
@@ -128,10 +127,14 @@ def check_pr(
             + ". The owner can allow it with /allow-protected-change.",
         )
     records = read_run_records(comments, project=project.id, trusted=trusted)
-    freezes = [str(r.fields["freeze"]) for r in records if "freeze" in r.fields]
-    allowed = any(
-        c.author == owner and c.body.strip().startswith("/allow-test-change") for c in comments
-    )
+    # Only a clean test review (or bug check) sets a freeze point; a freeze field on any other
+    # record is ignored.
+    freezes = [
+        str(r.fields["freeze"])
+        for r in records
+        if "freeze" in r.fields and r.fields["step"] in FREEZE_STEPS and r.fields["outcome"] == "ok"
+    ]
+    allowed = _owner_said(comments, owner, "/allow-test-change")
     if not freezes:
         if not _implementation_commits(repo, base, pull.head_sha):
             return GuardResult(True, "No implementation commits yet; nothing to guard.")
@@ -139,9 +142,29 @@ def check_pr(
     return check_tests(repo, project, freeze=freezes[-1], head=pull.head_sha, allowed=allowed)
 
 
+def _owner_said(comments: list[Comment], owner: str, command: str) -> bool:
+    """Whether the owner posted this command, as the first word of a comment.
+
+    An empty owner (the variable is unset) matches nobody, not even an author with no login, and
+    "/allow-test-changes" is not "/allow-test-change".
+    """
+    return bool(owner) and any(
+        c.author == owner and c.body.split(maxsplit=1)[:1] == [command] for c in comments
+    )
+
+
 def _protected_changes(repo: Path, project: Project, base: str, head: str) -> list[str]:
     """The files the PR changes (base to head) that fall under the project's forbidden paths."""
-    changed = _git(repo, "diff", "--name-only", "--no-renames", f"{base}..{head}").splitlines()
+    # Three dots: from where the PR left base, so newer commits on base are not counted as its own.
+    changed = _git(
+        repo,
+        "-c",
+        "core.quotePath=false",
+        "diff",
+        "--name-only",
+        "--no-renames",
+        f"{base}...{head}",
+    ).splitlines()
     return [path for path in changed if matches(path, project.forbidden)]
 
 
