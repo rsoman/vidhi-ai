@@ -1,7 +1,11 @@
-"""Step definitions for features/run_records.feature (spec 002 AC12, AC31)."""
+"""Step definitions for features/run_records.feature (spec 002 AC12, AC31, AC43, AC44)."""
 
 import json
+import re
+import shlex
+from datetime import datetime
 from pathlib import Path
+from urllib.parse import unquote
 
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
@@ -20,7 +24,8 @@ TRUSTED = frozenset({BOT, "the-owner"})
 
 
 class FakeClaude:
-    """Stands in for `claude -p ... --output-format json`."""
+    """Stands in for `claude -p ... --output-format stream-json --verbose`: returns the run's
+    output, one JSON message per line, and remembers each call."""
 
     def __init__(self) -> None:
         self.output = ""
@@ -230,6 +235,124 @@ def has_freeze(github: FakeGitHub, sha: str) -> None:
 @then("the run record has no freeze point")
 def no_freeze(github: FakeGitHub) -> None:
     assert "freeze" not in _records(github)[-1].fields
+
+
+TOKEN = "ghp" + "_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"
+
+
+@given("Claude finishes the run with a transcript that shows a token")
+def claude_with_transcript(claude: FakeClaude, transcripts: Path) -> None:
+    lines = [
+        json.dumps({"type": "system", "subtype": "init", "model": "claude-sonnet-x"}),
+        json.dumps({"type": "assistant", "message": {"content": f"found token {TOKEN} in .env"}}),
+        _result("success"),
+    ]
+    claude.output = "\n".join(lines) + "\n"
+
+
+@given("Claude finishes the run on Amazon Bedrock models")
+def claude_on_bedrock(claude: FakeClaude) -> None:
+    """A result whose models carry Bedrock's ids (an "anthropic." inference profile)."""
+    data = json.loads(_result("success"))
+    data["modelUsage"] = {
+        f"us.anthropic.{name}-v1:0": usage for name, usage in data["modelUsage"].items()
+    }
+    claude.output = json.dumps(data)
+
+
+@given(parsers.parse('Claude finishes the run with a model named "{name}"'))
+def claude_odd_model(claude: FakeClaude, name: str) -> None:
+    """A result whose only model name is the given text, as if Claude's output were crafted."""
+    data = json.loads(_result("success"))
+    data["modelUsage"] = {name: data["modelUsage"]["claude-sonnet-x"]}
+    claude.output = json.dumps(data)
+
+
+@then(parsers.parse('the run record has provider "{provider}" and every other run detail'))
+def record_all_details(github: FakeGitHub, provider: str) -> None:
+    """The provider, and each AC43/AC44 field present, whatever the provider."""
+    fields = _records(github)[-1].fields
+    assert fields["provider"] == provider
+    for name in ("models", "command", "prompt", "started", "ended", "transcript"):
+        assert name in fields, name
+
+
+@then(parsers.parse('the run record has models "{models}"'))
+def record_models(github: FakeGitHub, models: str) -> None:
+    """The models field, decoded."""
+    assert unquote(str(_records(github)[-1].fields["models"])) == models
+
+
+@then(parsers.parse('the run record has outcome "{outcome}" and no field "{name}"'))
+def record_no_field(github: FakeGitHub, outcome: str, name: str) -> None:
+    """A field a crafted value tried to add is not there, and the real outcome stands."""
+    fields = _records(github)[-1].fields
+    assert fields["outcome"] == outcome
+    assert name not in fields
+
+
+@given("the transcript folder cannot be written")
+def transcripts_blocked(transcripts: Path) -> None:
+    # A file where the folder should be: no transcript can be created under it.
+    transcripts.parent.mkdir(parents=True, exist_ok=True)
+    transcripts.write_text("not a folder\n", encoding="utf-8")
+
+
+@then(parsers.parse('the run record has provider "{provider}" and models "{models}"'))
+def record_provider(github: FakeGitHub, provider: str, models: str) -> None:
+    """The provider and the models, decoded."""
+    fields = _records(github)[-1].fields
+    assert (fields["provider"], unquote(str(fields["models"]))) == (provider, models)
+
+
+@then(parsers.parse('the run record has the command Claude ran and the prompt "{prompt}"'))
+def record_command(github: FakeGitHub, claude: FakeClaude, prompt: str) -> None:
+    fields = _records(github)[-1].fields
+    ((command, _),) = claude.calls
+    # The exact words, with their boundaries: the prompt holds a space.
+    assert shlex.split(unquote(str(fields["command"]))) == command
+    assert unquote(str(fields["prompt"])) == prompt
+
+
+@then("the run record has a start and an end time in UTC, the end not before the start")
+def record_times(github: FakeGitHub) -> None:
+    fields = _records(github)[-1].fields
+    utc = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
+    assert utc.fullmatch(str(fields["started"])) and utc.fullmatch(str(fields["ended"]))
+    started = datetime.fromisoformat(str(fields["started"]))
+    ended = datetime.fromisoformat(str(fields["ended"]))
+    assert ended >= started
+
+
+def _transcript_file(github: FakeGitHub, folder: Path) -> Path:
+    """The transcript file the newest run record points at, inside the transcripts folder."""
+    pointer = str(_records(github)[-1].fields["transcript"])
+    assert pointer.startswith("local:")
+    return folder / pointer.removeprefix("local:")
+
+
+@then("the run record names a transcript file that holds every line of the run")
+def transcript_kept(github: FakeGitHub, claude: FakeClaude, transcripts: Path) -> None:
+    saved = _transcript_file(github, transcripts).read_text(encoding="utf-8").splitlines()
+    assert len(saved) == len(claude.output.splitlines())
+    assert json.loads(saved[-1])["type"] == "result"
+
+
+@then("the transcript file does not hold the token")
+def transcript_masked(github: FakeGitHub, transcripts: Path) -> None:
+    text = _transcript_file(github, transcripts).read_text(encoding="utf-8")
+    assert TOKEN not in text
+    assert "[masked]" in text
+
+
+@then(parsers.parse("no comment on PR {pr:d} holds the transcript"))
+def transcript_not_posted(github: FakeGitHub, pr: int) -> None:
+    assert not any("found token" in c.body for c in github.comments(pr))
+
+
+@then("the run record says the transcript is missing")
+def transcript_missing(github: FakeGitHub) -> None:
+    assert _records(github)[-1].fields["transcript"] == "missing"
 
 
 @then("the command fails")

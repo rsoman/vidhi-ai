@@ -10,10 +10,12 @@ Tokens come from the result message's modelUsage, which also counts subagents.
 
 import hashlib
 import re
+import shlex
 from dataclasses import dataclass
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any, cast
+from urllib.parse import quote
 
 from vidhi.github import Comment
 from vidhi.markers import Marker, read_markers
@@ -78,6 +80,46 @@ def outcome_of(result: dict[str, Any]) -> str:
     return "error"
 
 
+@dataclass(frozen=True)
+class RunDetails:
+    """What a run ran with and when, for comparing runs across models and providers (spec 002
+    AC43), and where its transcript is (AC44).
+
+    models, command and prompt are percent-encoded in the marker: command and prompt hold spaces,
+    and models come from Claude's output, so a crafted model name must not be able to add a field
+    (such as freeze=) or end the comment early. command keeps its word boundaries (shlex.join),
+    so the exact words can be read back with shlex.split. transcript is encoded too (keeping
+    ":"), since its file name holds the project id. The other values are made by the harness from
+    plain characters and are written as they are. started and ended are UTC times
+    such as 2026-12-07T13:20:00Z.
+    transcript is the pointer save_transcript returned ("local:<file>" or "missing").
+    """
+
+    provider: str
+    models: tuple[str, ...]
+    command: tuple[str, ...]
+    prompt: str
+    started: str
+    ended: str
+    transcript: str
+
+    def fields(self) -> list[str]:
+        """The marker fields, in a fixed order. No models (a run that never reached one) is
+        written as "none", so the field is always there."""
+        # safe="" encodes every space, "<", ">", "=" and "/", so each value stays one field and
+        # cannot end the HTML comment early.
+        return [
+            f"provider={self.provider}",
+            f"models={quote(','.join(sorted(self.models)), safe='') or 'none'}",
+            f"command={quote(shlex.join(self.command), safe='')}",
+            f"prompt={quote(self.prompt, safe='')}",
+            f"started={self.started}",
+            f"ended={self.ended}",
+            # The file name holds the project id from the settings; ":" stays readable.
+            f"transcript={quote(self.transcript, safe=':')}",
+        ]
+
+
 def format_record(
     project: Project,
     *,
@@ -90,10 +132,13 @@ def format_record(
     outcome: str,
     freeze: str | None = None,
     rules: str = "none",
+    details: RunDetails | None = None,
 ) -> str:
     """The run record comment: a one-line summary for people, then the machine-readable marker.
 
     freeze is added only by a clean test review; the CI test guard reads it as the freeze point.
+    details adds the provider, models, command, prompt, times and transcript pointer (AC43,
+    AC44); harness-step always passes them, and records written before them still read.
     """
     parts = [
         f"project={project.id}",
@@ -113,6 +158,8 @@ def format_record(
         f"est_usd={usage.est_usd:.4f}",
         f"outcome={outcome}",
     ]
+    if details is not None:
+        parts += details.fields()
     if freeze:
         parts.append(f"freeze={freeze}")
     summary = f"Run record: `{step}` round {round_number} by {role}, {outcome}."

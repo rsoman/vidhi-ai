@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
@@ -23,6 +24,7 @@ from vidhi.ledger import Ledger
 from vidhi.project import Project, ProjectConfigError, load_project
 from vidhi.rules import generic_dir as find_generic_dir
 from vidhi.runrecord import (
+    RunDetails,
     Usage,
     format_record,
     harness_hash,
@@ -31,6 +33,7 @@ from vidhi.runrecord import (
     step_rules_hash,
 )
 from vidhi.secretscan import mask
+from vidhi.transcript import provider_of, save_transcript, transcripts_folder
 
 Claude = Callable[[list[str], dict[str, str]], str]
 
@@ -139,12 +142,16 @@ def run_step(
             return 1
 
     # Plugin skills are namespaced by the plugin's name (ADR 0001 section 1).
+    prompt = f"/vidhi:{step} {pr}"
+    # stream-json with --verbose prints every message of the run, one JSON object per line: the
+    # transcript (AC44). The result message is still among them (see _result).
     command = [
         "claude",
         "-p",
-        f"/vidhi:{step} {pr}",
+        prompt,
         "--output-format",
-        "json",
+        "stream-json",
+        "--verbose",
         "--model",
         project.model,
     ]
@@ -158,11 +165,29 @@ def run_step(
             gh_config=Path(gh_config),
             keep=(project.owner_variable,),
         )
-        result = _result(claude(command, env))
+        started = _utc_now()
+        output = claude(command, env)
+        ended = _utc_now()
+    known = tuple(env[name] for name in ("GH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN") if name in env)
+    # The file name says which run it is; no ":" in the time, which Windows does not allow.
+    name = f"{project.id}-pr{pr}-{step}-r{round_number}-{started.replace(':', '')}.jsonl"
+    # Saved before the result is read, so a run that crashed still leaves its transcript.
+    transcript = save_transcript(transcripts_folder(), name, output, known=known)
+    result = _result(output)
     if result is None:
         print("Claude produced no result message; no run record posted.", file=sys.stderr)
         return 1
 
+    models = tuple(cast(dict[str, Any], result.get("modelUsage") or {}))
+    details = RunDetails(
+        provider=provider_of(models),
+        models=models,
+        command=tuple(command),
+        prompt=prompt,
+        started=started,
+        ended=ended,
+        transcript=transcript,
+    )
     freeze = None
     if step in FREEZE_STEPS and outcome_of(result) == "ok":
         freeze = None if _open_blocking_tests(github, project, pr) else head
@@ -177,20 +202,34 @@ def run_step(
         usage=Usage.from_result(result),
         outcome=outcome_of(result),
         freeze=freeze,
+        details=details,
     )
     github.create_comment(pr, record)
     return 0 if outcome_of(result) == "ok" else 1
 
 
 def _result(stdout: str) -> dict[str, Any] | None:
-    """Claude Code's JSON result message from its output, or None if there is none."""
-    try:
-        data: Any = json.loads(stdout)
-    except json.JSONDecodeError:
-        return None
-    if isinstance(data, dict) and cast(dict[str, Any], data).get("type") == "result":
-        return cast(dict[str, Any], data)
-    return None
+    """Claude Code's result message from its output, or None if there is none.
+
+    How: the output is one JSON message per line (stream-json). Lines that are not JSON objects
+    are skipped; the last message whose type is "result" wins, because a later turn (for example
+    after a background task) can follow an earlier result. A single JSON document, as the json
+    output format prints, is one line and reads the same way.
+    """
+    found: dict[str, Any] | None = None
+    for line in stdout.splitlines():
+        try:
+            data: Any = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(data, dict) and cast(dict[str, Any], data).get("type") == "result":
+            found = cast(dict[str, Any], data)
+    return found
+
+
+def _utc_now() -> str:
+    """The time now in UTC, to the second, as 2026-12-07T13:20:00Z."""
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _open_blocking_tests(github: GitHub, project: Project, pr: int) -> bool:

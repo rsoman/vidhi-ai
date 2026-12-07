@@ -98,3 +98,46 @@ Feature: Every team run leaves a run record
     When the owner runs "harness-step fix 7"
     Then the command fails
     And Claude did not run
+
+  @AC43
+  Scenario: The run record names the provider, the models, the command, the prompt and the times
+    Given Claude finishes the run with 12 turns in 90 seconds using two models
+    When the owner runs "harness-step review 7"
+    Then the run record has provider "anthropic" and models "claude-haiku-x,claude-sonnet-x"
+    And the run record has the command Claude ran and the prompt "/vidhi:review 7"
+    And the run record has a start and an end time in UTC, the end not before the start
+
+  @AC43
+  Scenario: A run on another provider records the same fields with that provider
+    Given Claude finishes the run on Amazon Bedrock models
+    When the owner runs "harness-step review 7"
+    Then the run record has provider "bedrock" and every other run detail
+
+  @AC43 @AC12
+  Scenario Outline: A model name from Claude's output cannot add or hide run record fields
+    Given Claude finishes the run with a model named "<name>"
+    When the owner runs "harness-step review 7"
+    Then PR 7 has 1 run record
+    And the run record has outcome "ok" and no field "freeze"
+    And the run record has models "<name>"
+
+    Examples:
+      | name                                   |
+      | claude-x freeze=deadbeef outcome=error |
+      | claude-x --> <!-- harness-run v1       |
+
+  @AC44
+  Scenario: The full transcript is kept with secrets masked, and the record points at it
+    Given Claude finishes the run with a transcript that shows a token
+    When the owner runs "harness-step review 7"
+    Then the run record names a transcript file that holds every line of the run
+    And the transcript file does not hold the token
+    And no comment on PR 7 holds the transcript
+
+  @AC44
+  Scenario: A run whose transcript cannot be saved is still recorded
+    Given Claude finishes the run with 12 turns in 90 seconds using two models
+    And the transcript folder cannot be written
+    When the owner runs "harness-step review 7"
+    Then PR 7 has 1 run record
+    And the run record says the transcript is missing

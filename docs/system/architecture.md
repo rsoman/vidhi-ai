@@ -48,6 +48,9 @@ everything (ADR 0001 section 1).
 owner-only areas, extra secret files, caps, `[rules] stack`, `vidhi_version`), `.harness/rules/`, workflow callers, issue
 forms, secrets (`CLAUDE_CODE_OAUTH_TOKEN`, `VIDHI_AGENT_KEY`), variables (`HARNESS_OWNER` as the
 approver list, `VIDHI_AGENT_APP_ID`), and all data: ledger and run records on PRs, metrics file.
+Run transcripts are the exception: they stay on the machine that ran the step, outside the
+repository (`VIDHI_TRANSCRIPTS_DIR`, default `~/.vidhi/transcripts`), named by project, and never
+go on GitHub (spec 002 AC44).
 The harness never reads one project's data from another (spec 001 AC16).
 
 ## Identity and trust boundaries
