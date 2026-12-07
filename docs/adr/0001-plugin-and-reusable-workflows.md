@@ -56,8 +56,13 @@ Checked on 2026-12-07 unless marked.
   workflows. There is no documented context that gives the called workflow its own ref.
   ([reusable workflows reference](https://docs.github.com/actions/reference/reusable-workflows-reference))
 - `secrets: inherit` is documented for callers "in the same organization or enterprise". Personal
-  accounts are not mentioned. (not verified for `rsoman`, a personal account;
+  accounts are not mentioned in the English or German docs, and no other source found settles it.
+  (unverified; this design passes secrets by name, so it does not depend on the answer;
   [reusing workflows](https://docs.github.com/en/actions/sharing-automations/reusing-workflows))
+- An installation access token expires after 1 hour and is requested with
+  `POST /app/installations/{id}/access_tokens`, authenticated by a JWT signed with the App's
+  private key.
+  ([installation tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app))
 - Content creation through the API and the web is capped at 80 requests a minute and 500 an hour,
   and GitHub may lower that without notice. GitHub App installation tokens get their own rate
   limit of at least 5,000 requests an hour.
@@ -124,10 +129,18 @@ called `harness/`.
   through when `HARNESS_ROLE` is unset, and exits 2 on any error when it is set.
 - A `SessionStart` hook prints the always-on rules (writing register, no em dashes, no emojis)
   as context, only when `HARNESS_ROLE` is set (spec 001 AC9).
-- Open risk: `uvx --from <local folder>` may rebuild on every call, which would add seconds to every
-  tool call. The first port PR measures it on Windows. Fallback: the `SessionStart` hook installs
-  the package once into `${CLAUDE_PLUGIN_DATA}/venv-X.Y.Z` and the guard calls that interpreter
-  directly.
+- Measured on 2026-12-07 (uv 0.11.32, Linux, a one-file test package): the first
+  `uvx --from <local folder>` call builds the package (0.9 s), and later calls take 0.05 to 0.07 s.
+  uvx caches the build by path, so it does not rebuild per call. Each plugin version installs to
+  its own folder, so a new version gets a fresh build. `uv run --project` was slower (0.5 s, then
+  0.1 s) and writes `uv.lock` and `.venv` into the plugin folder, which the docs say not to do, so
+  it is not used.
+- Catch for the maintainer: the same cache ignores edits to a folder it has already built. When
+  developing vidhi-ai with `--plugin-dir` on a working copy, run `uvx --reinstall` after changing
+  the CLI.
+- Still to measure: the same timings on Windows, in the first port PR. Fallback if it is slow:
+  the `SessionStart` hook installs the package once into `${CLAUDE_PLUGIN_DATA}/venv-X.Y.Z` and
+  the guard calls that interpreter directly.
 
 ### 3. Project settings: `.harness/project.toml`
 
@@ -220,7 +233,9 @@ stamped version differs from `plugin.json` and `pyproject.toml`.
 Agent runs post as a GitHub App, never as the owner.
 
 - The owner creates one private GitHub App, `vidhi-agent`, with Contents, Issues and Pull requests
-  read and write, and installs it on each project. Each project stores the App's private key as
+  read and write (Metadata read is added by GitHub), no Workflows permission, and no webhook. It is
+  installed on each project. Without the Workflows permission the App cannot push changes to
+  `.github/workflows/`, which backs up the guard's floor in GitHub itself. Each project stores the App's private key as
   the secret `VIDHI_AGENT_KEY` (spec 001 AC16), and the owner's machine keeps a copy outside any
   repository.
 - `harness-step` mints a one-hour installation token and passes it to the agent as `GH_TOKEN`.
