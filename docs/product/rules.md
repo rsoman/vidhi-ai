@@ -1,0 +1,27 @@
+# Rules
+
+Generic rules for each role and language, which a project can replace or extend.
+
+## Users
+
+The project owner, who approves at the gates and merges; later, other approvers the project names.
+
+## Journeys
+
+- **Tune the rules.** The owner reads the generic rules, then replaces one with the project's own version, adds project points to another, or adds rules for a language the harness does not cover. Before running anything, the owner can see exactly which rules each team member will follow. ([spec 001 journey 2](../../specs/001-adopt-the-harness.md#journeys))
+
+## Current criteria
+
+| Id | Criterion | Source | Status |
+|---|---|---|---|
+| RULE-1 | The harness ships generic rules for each role, for writing, for testing and review, and for Python and for TypeScript with React. | [spec 001 AC5](../../specs/001-adopt-the-harness.md#acceptance-criteria) | planned |
+| RULE-2 | A project can replace a generic rule with its own, add project points to a generic rule, or add a rule for a language the harness does not cover. | [spec 001 AC6](../../specs/001-adopt-the-harness.md#acceptance-criteria) | planned |
+| RULE-3 | A project that both replaces and adds to the same rule is stopped with a message naming the rule, rather than the harness guessing which wins. | [spec 001 AC7](../../specs/001-adopt-the-harness.md#acceptance-criteria) | planned |
+| RULE-4 | The owner can list the exact rules a team member will follow in that project, with where each came from, before running anything. | [spec 001 AC8](../../specs/001-adopt-the-harness.md#acceptance-criteria) | planned |
+| RULE-5 | Rules that must hold in every agent run, such as the writing register, apply to every agent run without being asked for, and never to the owner's own sessions. | [spec 001 AC9](../../specs/001-adopt-the-harness.md#acceptance-criteria) | planned |
+| RULE-6 | Every team run records the harness version and which rules it used, so metrics compare runs under the same harness and rules. | [spec 001 AC10](../../specs/001-adopt-the-harness.md#acceptance-criteria) | planned |
+| RULE-7 | Each team member writes in the language of its role: specs functional and plain, technical detail in plans and PRs, walkthroughs both, findings short and evidenced. The reviewer flags padding. | [spec 002 AC36](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
+
+## History
+
+None yet.
