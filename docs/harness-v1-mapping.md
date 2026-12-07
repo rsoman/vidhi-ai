@@ -14,7 +14,7 @@ the harness lives here (ADR 0001). Where the two disagree, ADR 0001 wins.
 | `docs/conventions/*.md` rule files loaded by role | Generic rules in `rules/` here, resolved with the project's `.harness/rules/` by `harness-rules show <role>` (ADR 0001 section 4) |
 | `.github/workflows/review.yml`, `walkthrough.yml`, `ai-pipeline.yml` | Reusable workflows here (`review.yml`, `walkthrough.yml`, `test-guard.yml`, `step.yml`, `metrics.yml`), called from thin project callers |
 | `anthropics/claude-code-action` in workflows | Not used; every Claude job runs `harness-step` (ADR 0001 section 5) |
-| Comments posted with the owner's token, told apart by the Claude Code footer | Agents post as the project's own GitHub App; gates count only from listed approvers (ADR 0001 section 6) |
+| Comments posted with the owner's token, told apart by the Claude Code footer | Agents post as the agent GitHub App installed on the project (`vidhi-agent` for the owner's projects; ADR 0001 section 6); gates count only from listed approvers (ADR 0001 section 6) |
 | `HARNESS_OWNER` holds one login | Same variable, read as a comma-separated list of approvers |
 | `metrics/`, ledger, run records | Unchanged: they stay in each project |
 | `backend/`, `frontend/`, `docs/product/`, `docs/system/`, `docs/design/`, owner-only tutor areas | Vaikhari's own areas, now set in Vaikhari's `.harness/project.toml`; examples only for other projects |

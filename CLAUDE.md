@@ -8,16 +8,17 @@ repository until the MVP (spec 001), so these rules are followed by hand.
 - `docs/product/` says what the harness does today, per capability; `docs/system/` says how it is
   built today. They are the source of truth. Specs, plans and ADRs are the changes that produce them.
 - Every PR keeps them current in the same PR: a spec change updates `docs/product/`, a code,
-  plugin or workflow change updates `docs/system/` (spec 002 AC40). A PR that changes neither says
-  why in its body. The reviewer treats drift as blocking.
+  plugin or workflow change updates `docs/system/` (spec 002 AC40). A code PR that leaves the system
+  pages unchanged says why in its body (`Docs: no system change - <reason>`, plan 002). The reviewer treats drift as blocking.
 
 ## Blocking rules
 
 1. Spec first: numbered ACs, approved by the owner in a spec-only PR, before any code.
 2. Strict TDD: tests from the ACs first, shown failing, then code. Never weaken a test to get green.
 3. Nothing merges without the owner's review and an independent reviewer on the PR.
-4. Stack is Python and TypeScript. New tech needs an ADR and the owner's OK.
-5. No abstraction without a second consumer (spec 001).
+4. Stack is Python and TypeScript. New tech needs an ADR, its own style section and the owner's OK
+   (ADR 0001 section 6).
+5. No feature is added for a second project until one exists (spec 001, out of scope).
 6. Specs in a functional, product-owner voice; technical detail in ADRs, plans and PRs.
 7. No em dashes, no emojis. LF line endings.
 8. Never commit secrets, keys or `.env`.

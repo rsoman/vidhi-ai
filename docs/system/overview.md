@@ -15,7 +15,8 @@ One repository, released under one tag `vX.Y.Z`, holds three parts:
 
 ## What stays in each project
 
-`.harness/project.toml` (paths, roles, caps, languages, `vidhi_version`), `.harness/rules/`,
+`.claude/settings.json` (marketplace pin, `enabledPlugins`), `.harness/project.toml` (paths, roles,
+caps, languages, `vidhi_version`), `.harness/rules/`,
 workflow callers, issue forms, secrets (`CLAUDE_CODE_OAUTH_TOKEN`, `VIDHI_AGENT_KEY`), variables
 (`HARNESS_OWNER`, `VIDHI_AGENT_APP_ID`), and all data: ledger and run records on PRs, metrics file.
 
@@ -25,13 +26,16 @@ workflow callers, issue forms, secrets (`CLAUDE_CODE_OAUTH_TOKEN`, `VIDHI_AGENT_
 flowchart LR
   owner[Owner or workflow] -->|harness-step spec 12| step[harness-step]
   step -->|reads| cfg[.harness/project.toml]
-  step -->|mints token| app[Project's GitHub App]
+  step -->|mints token, local runs| app[Agent GitHub App on the project]
   step -->|claude -p /vidhi:spec, HARNESS_ROLE, caps| cc[Claude Code with vidhi plugin]
   cc -->|every tool call| guard[harness-hook guard]
   cc -->|loads rules| rules[harness-rules show role]
   cc -->|posts and pushes as App| gh[GitHub issue or PR]
   step -->|run record| gh
 ```
+
+In Actions the job mints the App token with `actions/create-github-app-token` and passes it to
+`harness-step` (ADR 0001 section 6).
 
 The guard lets everything through when `HARNESS_ROLE` is unset (the owner's own sessions) and
 blocks, failing closed, anything outside the role's areas, anything in the floor (`.harness/`,
