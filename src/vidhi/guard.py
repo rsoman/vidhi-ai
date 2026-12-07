@@ -83,30 +83,53 @@ REDIRECT = re.compile(r"(?:^|[^<0-9&>])(?:&>>?|\d*>>?[&|]?)\s*('[^']*'|\"[^\"]*\
 
 
 # Secret files, by file name, anywhere (spec 001 AC25). A project adds its own in [paths] secrets.
+# Matched without regard to case: Windows and macOS file systems ignore it.
 SECRET_NAMES = (
     ".env",
     ".env.*",
+    "*.env",
+    ".envrc",
     "*.pem",
     "*.key",
     "id_rsa*",
     "id_ed25519*",
     "id_ecdsa*",
     "id_dsa*",
+    ".git-credentials",
+    ".netrc",
 )
 # Env templates hold no values; projects commit them for others to copy.
 ENV_TEMPLATES = {".env.example", ".env.sample", ".env.template"}
 # Secret folders: SSH keys, and the GitHub CLI's sign-in (Linux and macOS, then Windows).
-SECRET_FOLDERS = (".ssh/", ".config/gh/", "GitHub CLI/")
-# Sample names a glob pattern is tried against, to tell whether it would pick a secret file.
-SECRET_SAMPLES = (".env", ".env.local", "server.pem", "server.key", "id_rsa", "id_ed25519")
-# Secret names inside inline code (python -c, bash -c): checked as text.
-SECRET_TEXT = re.compile(
-    r"(?<![\w-])\.env(?!\.(?:example|sample|template)\b)(?![\w-])|\.pem\b|\.key\b"
-    r"|\bid_(?:rsa|ed25519|ecdsa|dsa)\b|\.ssh\b|\.config/gh\b"
+SECRET_FOLDERS = (".ssh/", ".config/gh/", "github cli/")
+# Sample names a glob is tried against, to tell whether it would pick a secret file.
+SECRET_SAMPLES = (
+    ".env",
+    ".env.local",
+    ".envrc",
+    "server.pem",
+    "server.key",
+    "id_rsa",
+    "id_ed25519",
 )
-# Tools that read files, and the input that names what they read.
+# Ordinary names: a glob that also picks these is a broad search, not aimed at secrets, and falls
+# under the known recursive-search gap (docs/system/technical-design.md).
+ORDINARY_SAMPLES = ("app.py", "index.ts", "readme.md", "data.json")
+# Secret names inside code (python -c, node -p, heredocs): checked as text. A dotted name such as
+# server.key counts only after a quote, a slash or a space, so d.key in code does not.
+SECRET_TEXT = re.compile(
+    r"(?<![\w-])\.env(?!\.(?:example|sample|template)\b)(?![\w-])"
+    r"|['\"/\s][\w.-]+\.(?:pem|key|env)\b"
+    r"|\bid_(?:rsa|ed25519|ecdsa|dsa)\b|\.ssh\b|\.config/gh\b|\.git-credentials\b|\.netrc\b"
+    r"|\.envrc\b",
+    re.IGNORECASE,
+)
+# Programs that may name a secret file without opening it.
+NAME_ONLY = {"ls", "echo", "printf", "test", "[", "stat", "basename", "dirname"}
+# Searchers whose first plain argument is a pattern, not a file.
+SEARCHERS = {"grep", "egrep", "fgrep", "rg"}
+# Tools that read files, and the inputs that name what they read. Glob only lists names.
 READ_TOOLS = {"Read": ("file_path",), "NotebookRead": ("notebook_path",), "Grep": ("path",)}
-GLOB_INPUTS = {"Grep": "glob", "Glob": "pattern"}
 SECRET_REASON = "No role may read a secret file: {hit}"  # noqa: S105 (a message, not a password)
 
 
@@ -176,6 +199,10 @@ def _check_command(role: str, command: str, project: Project) -> Decision:
         return Decision(False, f"Unknown role '{role}': commands are blocked.")
     if SUBSTITUTION.search(command):
         return Decision(False, "Command substitution ($(...) or backticks) is blocked.")
+    if "<<" in command:
+        found = _secret_text(command, project)
+        if found:
+            return Decision(False, SECRET_REASON.format(hit=found))
     cwd = project.root
     for segment in SEGMENT.split(command):
         try:
@@ -190,7 +217,7 @@ def _check_command(role: str, command: str, project: Project) -> Decision:
         gate = _owner_gate(words)
         if gate:
             return Decision(False, gate)
-        secret = _secret_word(words, cwd, project)
+        secret = _secret_word(words, segment, cwd, project)
         if secret:
             return Decision(False, SECRET_REASON.format(hit=secret))
         hit = _protected_word(words, segment, cwd, project)
@@ -299,60 +326,105 @@ def _drop_leading_flags(words: list[str], value_flags: set[str]) -> list[str]:
 
 
 def _secret_tool_input(tool_name: str, tool_input: dict[str, Any], project: Project) -> str | None:
-    """The secret a read tool would open: a path it names, or a glob that would pick one."""
+    """The secret a read tool would open: a path it names, or a Grep glob that would pick one."""
     for key in READ_TOOLS.get(tool_name, ()):
         value = tool_input.get(key)
         if isinstance(value, str) and value and _is_secret(value, project.root, project):
             return value
-    key = GLOB_INPUTS.get(tool_name)
-    pattern = tool_input.get(key) if key else None
-    if isinstance(pattern, str) and _glob_picks_secret(pattern, project):
+    pattern = tool_input.get("glob") if tool_name == "Grep" else None
+    if isinstance(pattern, str) and _glob_picks_secret(pattern):
         return pattern
     return None
 
 
-def _secret_word(words: list[str], cwd: Path, project: Project) -> str | None:
-    """A shell word naming a secret file: `.env`, `<.env`, `@.env`, `--file=.env`, `~/.ssh/x`."""
-    program = Path(words[0]).name
-    if program in INTERPRETERS and any(flag in words for flag in ("-c", "-e")):
-        script = " ".join(words[1:])
-        found = SECRET_TEXT.search(script)
-        if found:
-            return found.group(0)
-        return next((name for name in project.secrets if name in script), None)
-    for word in words[1:]:
+def _secret_word(words: list[str], segment: str, cwd: Path, project: Project) -> str | None:
+    """A shell word naming a secret file: `.env`, `<.env`, `@.env`, `--file=.env`, `~/.ssh/x`,
+    `.env*`. When any word is an interpreter (`uv run python -c`, `node -p`), the code is
+    searched as text instead."""
+    if any(Path(word).name in INTERPRETERS for word in words):
+        return _secret_text(segment, project)
+    words = _unwrap(words)
+    if not words or Path(words[0]).name in NAME_ONLY:
+        return None
+    for word in _file_arguments(words):
         candidate = word.lstrip("<@").split("=", 1)[-1]
-        if candidate and _is_secret(candidate, cwd, project):
+        if not candidate:
+            continue
+        if any(char in candidate for char in "*?["):
+            if _glob_picks_secret(candidate):
+                return word
+        elif _is_secret(candidate, cwd, project):
             return word
     return None
 
 
+def _file_arguments(words: list[str]) -> list[str]:
+    """The words that may be files. For grep and rg the first plain argument is the pattern
+    (unless -e gives it); -f names a pattern file, which is read, so it stays."""
+    if Path(words[0]).name not in SEARCHERS:
+        return words[1:]
+    files: list[str] = []
+    pattern_given = False
+    skip_next = False
+    for index, word in enumerate(words[1:], start=1):
+        if skip_next:
+            skip_next = False
+        elif word in ("-e", "--regexp"):
+            pattern_given = True
+            skip_next = True
+        elif word.startswith("-"):
+            if word in ("-f", "--file") and index + 1 < len(words):
+                files.append(words[index + 1])
+                skip_next = True
+        elif not pattern_given:
+            pattern_given = True
+        else:
+            files.append(word)
+    return files
+
+
+def _secret_text(text: str, project: Project) -> str | None:
+    found = SECRET_TEXT.search(text)
+    if found:
+        return found.group(0).strip("'\" /")
+    return next((name for name in project.secrets if name in text), None)
+
+
 def _is_secret(text: str, cwd: Path, project: Project) -> bool:
+    text = text.replace("\\", "/")
     path = Path(os.path.expanduser(text))
     if not path.is_absolute():
         path = cwd / path
-    name = path.name
+    name = path.name.lower()
     if name in ENV_TEMPLATES:
         return False
     if any(fnmatchcase(name, pattern) for pattern in SECRET_NAMES):
         return True
-    posix = path.as_posix() + ("/" if text.endswith("/") else "")
+    posix = path.as_posix().lower() + ("/" if text.endswith("/") else "")
     if any(
         f"/{folder}" in posix or posix.endswith(f"/{folder.rstrip('/')}")
         for folder in SECRET_FOLDERS
     ):
         return True
     relative = _relative(path, project.root)
-    return relative is not None and matches(relative, project.secrets) is not None
+    secrets = tuple(secret.lower() for secret in project.secrets)
+    return relative is not None and matches(relative.lower(), secrets) is not None
 
 
-def _glob_picks_secret(pattern: str, project: Project) -> bool:
-    """Whether a glob such as `**/.env*` or `*.pem` would pick a secret file."""
-    if any(folder.rstrip("/") in pattern for folder in SECRET_FOLDERS):
+def _glob_picks_secret(pattern: str) -> bool:
+    """Whether a glob aimed at secrets, such as `.env*` or `*.pem`, would pick a sample secret
+    name. A pattern picks a dotfile only if it starts with a dot itself, as in the shell. A broad
+    glob (`*`, `*.*`) is not aimed at secrets and is left to the known gap."""
+    lowered = pattern.replace("\\", "/").lower()
+    if any(folder.rstrip("/") in lowered for folder in SECRET_FOLDERS):
         return True
-    last = pattern.rsplit("/", 1)[-1]
-    samples = SECRET_SAMPLES + tuple(Path(secret).name for secret in project.secrets)
-    return any(fnmatchcase(sample, last) for sample in samples) and last not in {"*", "**"}
+    last = lowered.rsplit("/", 1)[-1]
+    if any(fnmatchcase(sample, last) for sample in ORDINARY_SAMPLES):
+        return False
+    return any(
+        fnmatchcase(sample, last) and (last.startswith(".") or not sample.startswith("."))
+        for sample in SECRET_SAMPLES
+    )
 
 
 def _targets_default_branch(refspec: str) -> bool:

@@ -178,15 +178,28 @@ Known gaps (the branch ruleset and the owner's review are the backstop): a bare 
 `main`, `gh api --input <file>` with a merge body, and merge calls made with `curl` or a script file
 are not caught.
 
-Secret reads (spec 001 AC25), checked before anything else for a role: the Read, NotebookRead and
-Grep tools' paths, Grep's `glob` and Glob's `pattern` (tried against sample secret names), and
-every shell word, read-only commands included (`<.env`, `@.env`, `--file=.env` and `~` are
-unwrapped). Secret means a file named `.env`, `.env.*`, `*.pem`, `*.key`, `id_rsa*`,
-`id_ed25519*`, `id_ecdsa*`, `id_dsa*`, anything under `.ssh/`, `.config/gh/` or `GitHub CLI/`, or a
-path in the project's `[paths] secrets`. `.env.example`, `.env.sample` and `.env.template` are
-readable. Inline code (`python -c`) is searched as text for the same names. Known gaps: a
-recursive search over a whole folder (`grep -r KEY .`, Grep with no path) can still open a secret
-inside it; the minimal environment, the CI secret scan and masking (port 4) are the backstop.
+Secret reads (spec 001 AC25), checked before anything else for a role:
+
+- Tools: the paths given to Read, NotebookRead and Grep, and Grep's `glob`. Glob only lists names
+  and is not checked.
+- Shell: every word that may be a file, read-only commands included, after unwrapping `<.env`,
+  `@.env`, `--file=.env` and `~`. Words with `*?[` are tried against sample secret names. `ls`,
+  `echo`, `printf`, `test` and `stat` may name a secret; grep's and rg's pattern argument is not a
+  file, but `-f` is.
+- Code: a segment with an interpreter anywhere in it (`uv run python -c`, `env python3`,
+  `node -p`), and any command with a heredoc (`<<`, `<<<`), is searched as text for secret names;
+  a dotted name such as `server.key` counts only after a quote, slash or space.
+- Secret means a file named `.env`, `.env.*`, `*.env`, `.envrc`, `*.pem`, `*.key`, `id_rsa*`,
+  `id_ed25519*`, `id_ecdsa*`, `id_dsa*`, `.git-credentials` or `.netrc`, anything under `.ssh/`,
+  `.config/gh/` or `GitHub CLI/`, or a path in the project's `[paths] secrets`. Case is ignored and
+  backslashes count as slashes, for Windows and macOS. `.env.example`, `.env.sample` and
+  `.env.template` are readable.
+
+Known gaps, kept on purpose and pinned by a test where possible: a broad search (`grep -r KEY .`,
+Grep with only a folder path, globs like `*` or `*.*`) can still open a secret inside the folder;
+the minimal environment, the CI secret scan and masking (port 4) are the backstop. Commands are
+split on `;` and newlines before quotes are read, so `python -c "a; b"` is blocked as unparseable,
+and heredoc body lines are checked like commands.
 
 ## Rule resolution (built, port PR 2)
 
