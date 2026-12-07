@@ -9,7 +9,7 @@ Feature: Every team run leaves a run record
   Scenario: C42 A step runs with its role and posts one run record with token counts
     Given Claude finishes the run with 12 turns in 90 seconds using two models
     When the owner runs "harness-step review 7"
-    Then Claude ran "/review 7" with role "lead-engineer"
+    Then Claude ran "/vidhi:review 7" with role "lead-engineer"
     And PR 7 has 1 run record
     And the run record has role "lead-engineer", step "review", round "1" and outcome "ok"
     And the run record counts input "1500", output "300", cache read "9000" and cache write "700"
