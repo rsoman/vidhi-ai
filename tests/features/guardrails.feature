@@ -116,3 +116,29 @@ Feature: Each team member changes only its own area
     Given the role "engineer"
     When it writes "/etc/passwd" as an absolute path
     Then the write is blocked
+
+  @AC29
+  Scenario Outline: Found in the walkthrough: harness commands and other interpreter flags cannot hide a protected write
+    Given the role "engineer"
+    When it runs the command "<command>"
+    Then the action is blocked
+    And the reason mentions "protected"
+
+    Examples:
+      | command                                                          |
+      | uv run rm -rf .harness harness-x                                 |
+      | uv run cp evil.toml .harness/project.toml harness-               |
+      | node -p "require('fs').writeFileSync('.harness/project.toml','')" |
+      | uv run python -c "open('.github/workflows/ci.yml','w')"          |
+
+  @AC29
+  Scenario Outline: The harness's own commands may still name protected paths
+    Given the role "engineer"
+    When it runs the command "<command>"
+    Then the action is allowed
+
+    Examples:
+      | command                                         |
+      | uv run harness-rules show engineer              |
+      | uv run harness-test-guard --freeze abc .harness |
+      | uvx --from /plugin harness-rules show engineer  |
