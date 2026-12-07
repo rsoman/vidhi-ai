@@ -7,13 +7,16 @@ An AI PR with implementation commits but no freeze point fails: its tests were n
 """
 
 import argparse
+import os
 import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from vidhi.github import GitHub
 from vidhi.paths import matches
 from vidhi.project import Project, ProjectConfigError, load_project
+from vidhi.runrecord import read_run_records
 
 
 @dataclass(frozen=True)
@@ -88,17 +91,86 @@ def _only_appended(repo: Path, freeze: str, head: str, path: str) -> bool:
     return whole_lines and len(after) > len(before) and after.startswith(before)
 
 
+def check_pr(
+    repo: Path,
+    project: Project,
+    github: GitHub,
+    *,
+    pr: int,
+    base: str,
+    owner: str,
+    trusted: frozenset[str],
+) -> GuardResult:
+    """Guard an AI-built PR in CI: freeze point from trusted run records, permission from the owner.
+
+    Why: CI cannot trust a freeze point or an /allow comment that anyone could post, so both are
+    read from the PR's comments and kept only from trusted authors.
+
+    How:
+    1. a PR without the owner:ai label is not guarded (the owner's own work);
+    2. a change to a protected path fails unless the owner commented /allow-protected-change;
+    3. the latest freeze point comes from run records posted by trusted accounts;
+    4. with no freeze point, a PR that has only scenario or red commits passes (nothing built yet);
+       otherwise check_tests runs, with the owner's /allow-test-change as the permission.
+    """
+    pull = github.pull_request(pr)
+    if "owner:ai" not in pull.labels:
+        return GuardResult(True, "Not an AI-built PR (no owner:ai label); not guarded.")
+    comments = github.comments(pr)
+    protected = _protected_changes(repo, project, base, pull.head_sha)
+    if protected and not any(
+        c.author == owner and c.body.strip().startswith("/allow-protected-change") for c in comments
+    ):
+        return GuardResult(
+            False,
+            "AI-built PR changes protected paths: "
+            + ", ".join(protected)
+            + ". The owner can allow it with /allow-protected-change.",
+        )
+    records = read_run_records(comments, project=project.id, trusted=trusted)
+    freezes = [str(r.fields["freeze"]) for r in records if "freeze" in r.fields]
+    allowed = any(
+        c.author == owner and c.body.strip().startswith("/allow-test-change") for c in comments
+    )
+    if not freezes:
+        if not _implementation_commits(repo, base, pull.head_sha):
+            return GuardResult(True, "No implementation commits yet; nothing to guard.")
+        return check_tests(repo, project, freeze=None, head=pull.head_sha, allowed=allowed)
+    return check_tests(repo, project, freeze=freezes[-1], head=pull.head_sha, allowed=allowed)
+
+
+def _protected_changes(repo: Path, project: Project, base: str, head: str) -> list[str]:
+    """The files the PR changes (base to head) that fall under the project's forbidden paths."""
+    changed = _git(repo, "diff", "--name-only", "--no-renames", f"{base}..{head}").splitlines()
+    return [path for path in changed if matches(path, project.forbidden)]
+
+
+def _implementation_commits(repo: Path, base: str, head: str) -> bool:
+    """True if any commit other than a merge, a `Scenarios:` or a `Red:` commit is on the PR.
+
+    Why: before the test review only scenarios and failing tests exist, so there is nothing a
+    frozen test could be protecting yet.
+    """
+    subjects = _git(repo, "log", "--no-merges", "--format=%s", f"{base}..{head}").splitlines()
+    return any(not s.startswith(("Scenarios:", "Red:")) for s in subjects)
+
+
 def main() -> None:
     """Console entry point `harness-test-guard` for CI.
 
     Exit codes: 0 passed, 1 frozen tests changed, 2 the project's settings are missing or invalid.
+    With --pr it reads the freeze point and the owner's permission from the PR (CI); without it,
+    they are given as --freeze and --allow (by hand).
     """
+    # Imported here: step pulls in the Claude runner, which the by-hand mode does not need.
+    from vidhi.step import client_for, trusted_accounts
+
     parser = argparse.ArgumentParser(description="Fail if frozen tests changed (spec 002 AC12).")
-    parser.add_argument("--freeze", help="commit SHA of the freeze point; omit if none recorded")
+    parser.add_argument("--pr", type=int, help="guard this PR: freeze point and permission from it")
+    parser.add_argument("--base", help="with --pr: the PR's base commit")
+    parser.add_argument("--freeze", help="without --pr: commit SHA of the freeze point")
     parser.add_argument("--head", default="HEAD")
-    parser.add_argument(
-        "--allow", action="store_true", help="the owner commented /allow-test-change"
-    )
+    parser.add_argument("--allow", action="store_true", help="the owner allowed test changes")
     args = parser.parse_args()
     root = Path.cwd()
     try:
@@ -106,6 +178,20 @@ def main() -> None:
     except ProjectConfigError as error:
         print(error, file=sys.stderr)
         sys.exit(2)
-    result = check_tests(root, project, freeze=args.freeze, head=args.head, allowed=args.allow)
+    if args.pr is not None:
+        if not args.base:
+            parser.error("--pr needs --base")
+        owner = os.environ.get(project.owner_variable, "")
+        result = check_pr(
+            root,
+            project,
+            client_for(project),
+            pr=args.pr,
+            base=args.base,
+            owner=owner,
+            trusted=trusted_accounts(project),
+        )
+    else:
+        result = check_tests(root, project, freeze=args.freeze, head=args.head, allowed=args.allow)
     print(result.message)
     sys.exit(0 if result.passed else 1)

@@ -1,0 +1,183 @@
+"""harness-step: run one step with its role and post a run record (spec 002 AC31, C42).
+
+    uv run harness-step <step> <pr>
+
+Runs `claude -p "/<step> <pr>" --output-format json` with HARNESS_ROLE set for the step's role,
+the project's model and the step's turn cap, then posts one run record built from Claude's result
+message. If there is no result message, nothing is posted and the command fails.
+"""
+
+import json
+import os
+import subprocess
+import sys
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any, cast
+
+from vidhi.github import GitHub, GitHubClient, GitHubError
+from vidhi.ledger import Ledger
+from vidhi.project import Project, ProjectConfigError, load_project
+from vidhi.runrecord import Usage, format_record, harness_hash, outcome_of, read_run_records
+
+Claude = Callable[[list[str], dict[str, str]], str]
+
+STEP_ROLES = {
+    "issue": "product-owner",
+    "spec": "product-owner",
+    "design": "designer",
+    "tests": "engineer",
+    "review-tests": "lead-engineer",
+    "implement": "engineer",
+    "review": "lead-engineer",
+    "qa": "qa",
+    "triage": "engineer",
+    "fix": "engineer",
+    "bug": "lead-engineer",
+    "bug-check": "lead-engineer",
+    "walkthrough": "engineer",
+}
+# Steps whose clean run sets the test freeze point (plan check C51, C62).
+FREEZE_STEPS = {"review-tests", "bug-check"}
+# Steps that run on an issue, not a PR.
+ISSUE_STEPS = {"issue", "spec", "bug"}
+BOTS = frozenset({"claude[bot]", "github-actions[bot]"})
+# After this many fix rounds the loop stops; each further round needs the owner's /fix (AC21).
+MAX_FIX_ROUNDS = 2
+
+
+def run_step(
+    step: str,
+    pr: int,
+    *,
+    project: Project,
+    github: GitHub,
+    claude: Claude,
+    trusted: frozenset[str],
+) -> int:
+    """Run one step with its role and post its run record; returns the exit code.
+
+    How:
+    1. find the step's role, and its round from the trusted run records already on the PR;
+    2. for a fix past the round cap, continue only if the owner asked with /fix, one round per
+       /fix; otherwise label the PR ai:stuck, say what the owner can do, and stop (AC21);
+    3. run `claude -p "/<step> <pr>"` with HARNESS_ROLE set, the project's model and the step's cap;
+    4. a clean test review with no open blocking test findings records the head as the freeze point;
+    5. post the run record. No result message from Claude means nothing is posted and the run fails.
+    """
+    role = STEP_ROLES.get(step)
+    if role is None:
+        print(f"Unknown step '{step}'. Steps: {', '.join(sorted(STEP_ROLES))}", file=sys.stderr)
+        return 2
+    comments = github.comments(pr)
+    earlier = read_run_records(comments, project=project.id, trusted=trusted)
+    round_number = 1 + sum(1 for record in earlier if record.fields["step"] == step)
+    head = "" if step in ISSUE_STEPS else github.pull_request(pr).head_sha
+    if step == "fix" and round_number > MAX_FIX_ROUNDS:
+        owner_fixes = sum(
+            1 for c in comments if c.author in trusted - BOTS and c.body.strip() == "/fix"
+        )
+        if round_number - MAX_FIX_ROUNDS > owner_fixes:
+            github.add_labels(pr, ["ai:stuck"])
+            github.create_comment(
+                pr,
+                f"Loop stopped after {MAX_FIX_ROUNDS} fix rounds. Owner: `/fix` for one more "
+                "round, take the PR over, or close it.",
+            )
+            print("Fix round cap reached; waiting for the owner's /fix.", file=sys.stderr)
+            return 1
+
+    command = ["claude", "-p", f"/{step} {pr}", "--output-format", "json", "--model", project.model]
+    if step in project.caps:
+        command += ["--max-turns", str(project.caps[step])]
+    result = _result(claude(command, {"HARNESS_ROLE": role}))
+    if result is None:
+        print("Claude produced no result message; no run record posted.", file=sys.stderr)
+        return 1
+
+    freeze = None
+    if step in FREEZE_STEPS and outcome_of(result) == "ok":
+        freeze = None if _open_blocking_tests(github, project, pr) else head
+    record = format_record(
+        project,
+        role=role,
+        step=step,
+        round_number=round_number,
+        harness=harness_hash(project, step=step),
+        head=head,
+        usage=Usage.from_result(result),
+        outcome=outcome_of(result),
+        freeze=freeze,
+    )
+    github.create_comment(pr, record)
+    return 0 if outcome_of(result) == "ok" else 1
+
+
+def _result(stdout: str) -> dict[str, Any] | None:
+    """Claude Code's JSON result message from its output, or None if there is none."""
+    try:
+        data: Any = json.loads(stdout)
+    except json.JSONDecodeError:
+        return None
+    if isinstance(data, dict) and cast(dict[str, Any], data).get("type") == "result":
+        return cast(dict[str, Any], data)
+    return None
+
+
+def _open_blocking_tests(github: GitHub, project: Project, pr: int) -> bool:
+    """Whether the ledger still has an open blocking test finding (T...); it blocks the freeze."""
+    for _, body in github.list_comments(pr):
+        ledger = Ledger.from_comment(body, project=project.id)
+        if ledger is not None:
+            return any(
+                f.id.startswith("T")
+                and f.blocking
+                and f.status not in ("resolved", "dismissed", "deferred")
+                for f in ledger.findings
+            )
+    return False
+
+
+def _run_claude(command: list[str], env: dict[str, str]) -> str:
+    """Run the Claude Code command with extra environment variables and return its output."""
+    completed = subprocess.run(  # noqa: S603 (fixed command, no shell)
+        command, env={**os.environ, **env}, capture_output=True, text=True, check=False
+    )
+    return completed.stdout
+
+
+def trusted_accounts(project: Project) -> frozenset[str]:
+    """Bots plus the owner, whose login is in the environment variable the settings name."""
+    owner = os.environ.get(project.owner_variable, "")
+    return BOTS | frozenset([owner] if owner else [])
+
+
+def client_for(project: Project) -> GitHubClient:
+    """A GitHub client for the project's repository with GITHUB_TOKEN; exits if it is unset."""
+    token = os.environ.get("GITHUB_TOKEN")
+    if not token:
+        print("Set GITHUB_TOKEN (for example GITHUB_TOKEN=$(gh auth token)).", file=sys.stderr)
+        sys.exit(2)
+    return GitHubClient(token=token, repository=project.repository)
+
+
+def main() -> None:
+    """Console entry point `harness-step <step> <pr>`. Exit 0 ok, 1 failed or stopped, 2 usage."""
+    if len(sys.argv) != 3 or not sys.argv[2].isdigit():
+        print("Usage: harness-step <step> <pr>", file=sys.stderr)
+        sys.exit(2)
+    try:
+        project = load_project(Path.cwd())
+        github = client_for(project)
+        code = run_step(
+            sys.argv[1],
+            int(sys.argv[2]),
+            project=project,
+            github=github,
+            claude=_run_claude,
+            trusted=trusted_accounts(project),
+        )
+    except (ProjectConfigError, GitHubError) as error:
+        print(error, file=sys.stderr)
+        code = 1
+    sys.exit(code)

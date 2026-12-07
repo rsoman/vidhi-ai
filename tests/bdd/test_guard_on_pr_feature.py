@@ -5,10 +5,10 @@ from pathlib import Path
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
-from vidhi.project import load_project
-from vidhi.testguard import GuardResult, check_pr
 from tests.conftest import git
 from tests.fakes import BOT, FakeGitHub
+from vidhi.project import load_project
+from vidhi.testguard import GuardResult, check_pr
 
 scenarios("guard_on_pr.feature")
 

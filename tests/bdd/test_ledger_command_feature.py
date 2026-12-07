@@ -6,10 +6,10 @@ from pathlib import Path
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
+from tests.fakes import BOT, FakeGitHub
 from vidhi.ledger import Finding, Ledger, save_ledger
 from vidhi.ledgercli import add_findings, move_finding
 from vidhi.project import Project, load_project
-from tests.fakes import BOT, FakeGitHub
 
 scenarios("ledger_command.feature")
 

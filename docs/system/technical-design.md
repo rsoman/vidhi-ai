@@ -6,7 +6,8 @@ plan changes the design, the PR updates this page. Where this page and a plan di
 is wrong and the PR that caused it must fix it. The parts and how a project consumes them are in
 [architecture.md](architecture.md).
 
-Status: partly built (guard, rule resolution and settings, port PR 2; ledger, evidence check and loop stops, port PR 3). Every section moves to `built` in the port PR that delivers it (ADR 0001
+Status: partly built (guard, rule resolution and settings, port PR 2; ledger, evidence check and loop stops, port PR 3; run records, `harness-step`, `harness-ledger`
+and the test guard on PRs, port PR 4, in progress). Every section moves to `built` in the port PR that delivers it (ADR 0001
 section 9).
 
 ## Pipeline
@@ -143,6 +144,28 @@ and an estimated cost used only as a common unit. Interactive sessions leave non
 the project, one row per PR: lead time, review and QA results, findings judged valid or invalid,
 fix rounds, tokens per role and per step, rework tokens, escaped defects. The file is replaced only
 when the whole run succeeds.
+
+## Run records, harness-step and harness-ledger (port PR 4, in progress)
+
+- `vidhi.runrecord`: `format_record` writes the `<!-- harness-run v1 ... -->` marker (role, step,
+  round, harness hash, head, turns, seconds, tokens, estimated cost, outcome, optional `freeze`);
+  `read_run_records` reads them back only from trusted accounts. `Usage.from_result` sums tokens
+  over every model in Claude Code's `modelUsage`, so subagents count.
+- `vidhi.step` (`harness-step <step> <pr>`): picks the step's role, counts the round from trusted
+  run records, stops a fix loop past 2 rounds unless the owner posted `/fix` (label `ai:stuck`),
+  runs `claude -p` with `HARNESS_ROLE`, the model and the cap, and posts the run record. A clean
+  test review with no open blocking `T` finding records the freeze point.
+- `vidhi.ledgercli` (`harness-ledger show|add|move <pr>`): the only way agents change the ledger.
+  `add` takes the round from run records, stops on a repeated resolved finding and runs the
+  evidence check; `move` refuses `upheld`/`dismissed` when a role is set and runs the regression
+  check before resolving a bug.
+- `vidhi.github`: the one REST client (see "Third-party libraries").
+- `harness-test-guard --pr N --base SHA` (CI): guards only PRs labelled `owner:ai`; a protected
+  path change needs the owner's `/allow-protected-change`; the freeze point comes from trusted run
+  records, and `/allow-test-change` counts only from the owner.
+- The guard blocks any command that mentions `HARNESS_ROLE`, so an agent cannot drop its role.
+- Trusted accounts are still the v1 bot logins plus the owner; port PR 4 replaces the bot logins
+  with the project's agent App, found at run time.
 
 ## Knowledge base
 

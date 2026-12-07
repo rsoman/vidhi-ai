@@ -11,6 +11,8 @@ dependencies = [
 harness-hook = "vidhi.hook:main"
 harness-test-guard = "vidhi.testguard:main"
 harness-rules = "vidhi.rules:main"
+harness-step = "vidhi.step:main"
+harness-ledger = "vidhi.ledgercli:main"
 
 [dependency-groups]
 dev = [
@@ -36,8 +38,9 @@ target-version = "py312"
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "S"]
 
 [tool.ruff.lint.per-file-ignores]
-# Tests use plain assert (S101) and call git in temp repositories (S603, S607).
-"tests/**" = ["S101", "S603", "S607"]
+# Tests use plain assert (S101), call git in temp repositories (S603, S607) and pass dummy
+# tokens to clients with mocked transports (S106).
+"tests/**" = ["S101", "S106", "S603", "S607"]
 
 [tool.pyright]
 include = ["src", "tests"]
