@@ -1,0 +1,267 @@
+"""Finding ledger (plan "Keeping the loop deterministic", spec 002 AC20, AC22).
+
+One record per finding, kept as a JSON block in a single PR comment that only the harness edits.
+Agents change it only through these functions, which check the schema and the allowed status
+moves. A Ledger is immutable: every change returns a new Ledger, so a refused change leaves the
+old one exactly as it was.
+"""
+
+import json
+import re
+from dataclasses import MISSING, asdict, dataclass, fields, replace
+from typing import Any, Literal, Protocol, cast
+
+from vidhi.markers import read_ledger
+
+Status = Literal["open", "accepted", "deferred", "disputed", "upheld", "dismissed", "resolved"]
+
+# Allowed status moves. Statuses missing on the left are final.
+MOVES: dict[str, frozenset[str]] = {
+    "open": frozenset({"accepted", "deferred", "disputed"}),
+    "disputed": frozenset({"upheld", "dismissed"}),
+    "accepted": frozenset({"resolved"}),
+    "upheld": frozenset({"resolved"}),
+}
+# The JSON block of a ledger comment. \r?\n because a comment saved from the GitHub web editor
+# can come back with Windows line endings.
+JSON_BLOCK = re.compile(r"```json\r?\n(.*?)\r?\n```", re.DOTALL)
+
+
+class LedgerError(Exception):
+    """A change the ledger refuses."""
+
+
+@dataclass(frozen=True)
+class Finding:
+    """One reviewer, QA or test-review finding, as the ledger stores it (plan "Finding ledger").
+
+    id is R1, T1 or Q1 (review, test review, QA). rule cites the B rule, spec AC or ADR the finding
+    rests on; without one it cannot block (see evidence.admit). file, line_start and line_end locate
+    it, so a later round can tell whether the fixes touched it. bug and repro mark a claimed bug and
+    its concrete input or failing test. status moves only along MOVES; reply is the engineer's
+    answer and note the harness's own remarks (such as why it was downgraded).
+    """
+
+    id: str
+    step: str
+    round: int
+    blocking: bool
+    confidence: Literal["high", "low"]
+    rule: str | None
+    file: str | None
+    line_start: int | None
+    line_end: int | None
+    evidence: str
+    bug: bool = False
+    security: bool = False
+    repro: str | None = None
+    status: Status = "open"
+    reply: str = ""
+    note: str = ""
+
+    @staticmethod
+    def from_dict(data: dict[str, Any]) -> "Finding":
+        """Build a finding from JSON, refusing missing fields, unknown fields and wrong types."""
+        known = {item.name: item for item in fields(Finding)}
+        unknown = set(data) - set(known)
+        if unknown:
+            raise LedgerError(f"Unknown finding fields: {', '.join(sorted(unknown))}")
+        required = [
+            name
+            for name, item in known.items()
+            if item.default is MISSING and item.default_factory is MISSING
+        ]
+        missing = [name for name in required if name not in data]
+        if missing:
+            raise LedgerError(f"Finding is missing: {', '.join(missing)}")
+        finding = Finding(**data)
+        _check_types(finding)
+        return finding
+
+
+# Expected types per field. bool is checked before int because True is also an int in Python.
+FIELD_TYPES: dict[str, tuple[type, ...]] = {
+    "id": (str,),
+    "step": (str,),
+    "round": (int,),
+    "blocking": (bool,),
+    "confidence": (str,),
+    "rule": (str, type(None)),
+    "file": (str, type(None)),
+    "line_start": (int, type(None)),
+    "line_end": (int, type(None)),
+    "evidence": (str,),
+    "bug": (bool,),
+    "security": (bool,),
+    "repro": (str, type(None)),
+    "status": (str,),
+    "reply": (str,),
+    "note": (str,),
+}
+
+
+def _check_types(finding: Finding) -> None:
+    """Refuse a finding whose fields have the wrong type or an impossible value.
+
+    Why by hand: the JSON comes from an agent and from a PR comment anyone with access could edit,
+    so the ledger never trusts it. bool is tested separately because in Python True is also an int,
+    so `round: true` would otherwise pass as round 1.
+    """
+    for name, allowed in FIELD_TYPES.items():
+        value: object = getattr(finding, name)
+        wrong_bool = isinstance(value, bool) and bool not in allowed
+        if wrong_bool or not isinstance(value, allowed):
+            raise LedgerError(f"Finding field {name} has the wrong type: {value!r}")
+    if not re.fullmatch(r"[RTQ]\d+", finding.id):
+        raise LedgerError(f"Finding id must look like R1, T1 or Q1, got {finding.id!r}")
+    if finding.confidence not in ("high", "low"):
+        raise LedgerError(f"{finding.id}: confidence must be high or low")
+    if finding.status not in (*MOVES, "deferred", "dismissed", "resolved"):
+        raise LedgerError(f"{finding.id}: unknown status {finding.status!r}")
+    if finding.round < 1:
+        raise LedgerError(f"{finding.id}: round must be a whole number from 1")
+    _check_lines(finding)
+
+
+def _check_lines(finding: Finding) -> None:
+    """Refuse a line range that cannot exist (review finding N4).
+
+    Why: matches_resolved compares line ranges to spot a resolved problem coming back, so a range
+    such as 5 to 4, or an end without a start, would make that check silently wrong.
+
+    How: no lines at all is fine (a file-level finding); otherwise line_start is from 1, and
+    line_end, when given, is not before line_start. line_end alone is refused.
+    """
+    start, end = finding.line_start, finding.line_end
+    if start is None:
+        if end is not None:
+            raise LedgerError(f"{finding.id}: line_end needs a line_start")
+        return
+    if start < 1:
+        raise LedgerError(f"{finding.id}: line_start must be from 1, got {start}")
+    if end is not None and end < start:
+        raise LedgerError(f"{finding.id}: line_end {end} is before line_start {start}")
+
+
+@dataclass(frozen=True)
+class Ledger:
+    """All findings on one PR, in the order they were raised. Immutable: each change returns a new
+    Ledger, so a refused change can never leave a half-applied state behind.
+    """
+
+    findings: tuple[Finding, ...] = ()
+
+    def get(self, finding_id: str) -> Finding:
+        """The finding with this id, or LedgerError listing the ids still open to a move (so an
+        agent or the owner who mistypes an id sees the right ones, spec 002 AC28).
+
+        "Open" here means any status that can still move (a key of MOVES); final ones such as
+        deferred or resolved are left out of the list, because nobody can act on them.
+        """
+        for finding in self.findings:
+            if finding.id == finding_id:
+                return finding
+        known = ", ".join(f.id for f in self.findings if f.status in MOVES) or "none"
+        raise LedgerError(f"No finding {finding_id}. Open ids: {known}")
+
+    def add(self, finding: Finding) -> "Ledger":
+        """A new ledger with the finding appended, once its fields and new id are checked."""
+        _check_types(finding)
+        if any(existing.id == finding.id for existing in self.findings):
+            raise LedgerError(f"Finding {finding.id} already exists")
+        return Ledger((*self.findings, finding))
+
+    def add_dict(self, data: dict[str, Any]) -> "Ledger":
+        """add() for a finding given as JSON data, as agents hand them over."""
+        return self.add(Finding.from_dict(data))
+
+    def move(
+        self, finding_id: str, status: str, *, reply: str = "", regression_checked: bool = False
+    ) -> "Ledger":
+        """A new ledger with one finding moved to a new status (spec 002 AC20, AC22).
+
+        How: the move must be listed in MOVES (so a dismissed finding can never come back as
+        resolved); only non-blocking findings may be deferred; and a bug finding is resolved only
+        when the caller says the regression check passed (a test that failed before the fix and
+        passes after it, see loopstop.check_regression). The engineer's reply is kept unless a new
+        one is given.
+        """
+        finding = self.get(finding_id)
+        if status not in MOVES.get(finding.status, frozenset()):
+            raise LedgerError(f"{finding_id} cannot move from {finding.status} to {status}")
+        if status == "deferred" and finding.blocking:
+            raise LedgerError(f"Only non-blocking findings can be deferred; {finding_id} blocks")
+        if status == "resolved" and finding.bug and not regression_checked:
+            raise LedgerError(
+                f"{finding_id} is a bug: it is resolved only when a regression test failed "
+                "before the fix and passes after it"
+            )
+        moved = replace(finding, status=cast(Status, status), reply=reply or finding.reply)
+        return Ledger(tuple(moved if item.id == finding_id else item for item in self.findings))
+
+    def to_comment(self, project: str) -> str:
+        """The ledger as the body of its single PR comment: a marker line that names the project, a
+        heading, and the findings as a JSON block. One comment per project, edited in place.
+        """
+        data = [asdict(finding) for finding in self.findings]
+        return (
+            f"<!-- harness-ledger v1 project={project} -->\n"
+            "**Finding ledger** (kept by the harness; do not edit by hand)\n\n"
+            f"```json\n{json.dumps(data, indent=1)}\n```"
+        )
+
+    @staticmethod
+    def from_comment(text: str, *, project: str) -> "Ledger | None":
+        """The ledger read back from a comment body, or None if the comment is not this project's
+        ledger.
+
+        Every entry goes through Finding.from_dict and add, so a hand-edited or broken comment fails
+        with a clear LedgerError instead of feeding bad data to the loop.
+        """
+        if read_ledger(text, project=project) is None:
+            return None
+        block = JSON_BLOCK.search(text)
+        if block is None:
+            raise LedgerError("Ledger comment has no JSON block")
+        try:
+            items: Any = json.loads(block.group(1))
+        except json.JSONDecodeError as error:
+            raise LedgerError(f"Ledger JSON is broken: {error}") from error
+        if not isinstance(items, list):
+            raise LedgerError("Ledger JSON must be a list of findings")
+        ledger = Ledger()
+        for item in cast(list[Any], items):
+            if not isinstance(item, dict):
+                raise LedgerError("Each ledger entry must be an object")
+            ledger = ledger.add(Finding.from_dict(cast(dict[str, Any], item)))
+        return ledger
+
+
+class CommentStore(Protocol):
+    """Reads and writes a PR's comments (GitHub in real use, a fake in tests).
+
+    A Protocol is a structural interface, like a TypeScript interface: any object with these three
+    methods fits, without inheriting from this class.
+    """
+
+    def list_comments(self, pr: int) -> list[tuple[int, str]]:
+        """Every comment on the PR as (comment id, body)."""
+        ...
+
+    def create_comment(self, pr: int, body: str) -> int:
+        """Post a new comment on the PR and return its id."""
+        ...
+
+    def update_comment(self, comment_id: int, body: str) -> None:
+        """Replace the body of an existing comment."""
+        ...
+
+
+def save_ledger(store: CommentStore, *, pr: int, ledger: Ledger, project: str) -> None:
+    """Update the PR's ledger comment for this project, or create it once if there is none."""
+    body = ledger.to_comment(project)
+    for comment_id, text in store.list_comments(pr):
+        if read_ledger(text, project=project) is not None:
+            store.update_comment(comment_id, body)
+            return
+    store.create_comment(pr, body)

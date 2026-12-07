@@ -33,6 +33,12 @@ write = []
 
 [caps]
 implement = 60
+
+[[runners]]
+# Runs one test file: {path} is the file's path relative to cwd.
+prefix = "pkg/"
+cwd = "pkg"
+command = ["python3", "{path}"]
 """
 
 

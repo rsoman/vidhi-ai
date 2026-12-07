@@ -6,7 +6,7 @@ plan changes the design, the PR updates this page. Where this page and a plan di
 is wrong and the PR that caused it must fix it. The parts and how a project consumes them are in
 [architecture.md](architecture.md).
 
-Status: partly built (guard, rule resolution and settings, port PR 2). Every section moves to `built` in the port PR that delivers it (ADR 0001
+Status: partly built (guard, rule resolution and settings, port PR 2; ledger, evidence check and loop stops, port PR 3). Every section moves to `built` in the port PR that delivers it (ADR 0001
 section 9).
 
 ## Pipeline
@@ -225,4 +225,57 @@ the plugin version; that comes with `vidhi_version` and `harness-doctor`.
 
 `vidhi.project.load_project` reads `.harness/project.toml` (v1 schema plus optional
 `[rules] stack` and `[paths] secrets`) and puts the floor ahead of the project's `forbidden` list.
+Port PR 3 adds `[[runners]]` (`prefix`, `cwd`, `command` with `{path}`: how to run one test file,
+for the bug-fix regression check) and checks every `[caps]` value is a whole number instead of
+converting it: whole numbers from 1, not `true`, `0` or `"60"`. A runner needs a non-empty
+`command`, and its `prefix` and `cwd` are matched by whole folder names, so `pkg/` never matches
+`pkg_other/`.
 `vidhi_version` and the approver list arrive with `harness-doctor` and the gates port.
+
+## Finding ledger (built, port PR 3)
+
+`vidhi.ledger`. A `Finding` (id `R1`/`T1`/`Q1`, step, round, blocking, confidence, rule, file and
+lines, evidence, bug, security, repro, status, reply, note) is validated field by field on the way
+in, from agents or from the PR comment. A `Ledger` is an immutable tuple of findings; `add` refuses
+a duplicate id, `move` allows only the status moves in `MOVES` (`open` to `accepted`, `deferred` or
+`disputed`; `disputed` to `upheld` or `dismissed`; `accepted` and `upheld` to `resolved`), refuses
+deferring a blocking finding, and resolves a bug only after the regression check. Lines must make
+sense: `line_start` from 1, `line_end` not before it, and no `line_end` without a start. An unknown
+id is answered with the ids still open to a move. The ledger lives
+as one JSON block in one PR comment per project (`<!-- harness-ledger v1 project=<id> -->`);
+`save_ledger` edits that comment in place through a `CommentStore` (GitHub in real use, a fake in
+tests). Reading accepts Windows line endings, and a broken block (bad JSON, not a list, an entry
+that is not an object, a duplicate id) fails with a clear error. The `harness-ledger` command that
+agents call arrives with `harness-step` in port 4.
+
+Not enforced yet: "only the harness changes the ledger" (REV-9) is a convention in this port. Anyone
+with write access can edit the comment by hand; the harness refuses what it cannot read, but it
+does not yet detect a valid-looking hand edit. Detection (comparing with the last version the
+harness wrote) is planned with `harness-ledger` in port 4.
+
+## Evidence check (built, port PR 3)
+
+`vidhi.evidence.admit(finding, round_number, changed)` returns the finding as it will be posted. A
+blocking finding is downgraded to non-blocking, with a note saying why, when it cites no rule, AC
+or ADR; has low confidence; claims a bug without a repro; or, from round 2, sits on lines the fixes
+did not change and is neither a proven bug nor a security problem.
+
+## Loop stops (built, port PR 3)
+
+`vidhi.loopstop`:
+
+- `check_regression` proves a bug fix: the new test, copied into a temporary git worktree of the
+  commit before the fix, must fail there and pass on the fix. The command comes from the project's
+  `[[runners]]`, never from an agent. The person's own checkout is never touched. The fix commit
+  is resolved first (`--end-of-options`), so an option-looking value is refused; the test must
+  be a regular file in the fix commit, and nothing is created, written or run when a folder or
+  file on its path is a symlink in either checkout, so a link cannot redirect the proof; a runner
+  folder that does not hold the test gives a clear result.
+- `find_reverts` stops the loop when the latest fix removes lines an earlier fix in the PR added.
+  Commits are resolved first, as above. The diff is asked for in a fixed format whatever the
+  person's git settings, and file names come from the `---`/`+++` header lines. Known limits: it compares trimmed line text,
+  so a moved line counts as removed and re-added; blank lines are ignored; and paths that git
+  quotes (special characters) are named in git's escaped form, which is still consistent
+  between commits.
+- `matches_resolved` names a resolved finding with the same rule and file and overlapping lines,
+  so a problem coming back is caught instead of argued again.

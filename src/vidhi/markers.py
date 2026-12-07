@@ -60,3 +60,12 @@ def _typed(pairs: dict[str, str], schema: dict[str, type]) -> dict[str, int | fl
                 return None
             fields[name] = int(raw)
     return fields
+
+
+def read_ledger(text: str, *, project: str) -> Marker | None:
+    """The ledger marker of this project in the text, if there is one.
+
+    A PR holds one ledger comment per project (plan "Finding ledger"); the first valid one wins.
+    """
+    markers = read_markers(text, kind="ledger", project=project)
+    return markers[0] if markers else None
