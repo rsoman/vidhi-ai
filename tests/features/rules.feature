@@ -11,7 +11,7 @@ Feature: Generic rules that a project can replace or extend
   Scenario: A role gets the core rules, its own role rule and the project's stack
     Given the project names the stack "python"
     When the rules for "engineer" are resolved
-    Then the rules are "core/testing.md", "core/writing.md", "stack/python.md" and "roles/engineer.md" in that order
+    Then the rules are "core/testing.md", "core/writing.md", "roles/engineer.md" and "stack/python.md" in that order
     And every rule comes from "generic"
 
   @spec001_AC6
