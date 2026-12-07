@@ -163,7 +163,9 @@ when the whole run succeeds.
   owner (`GET /user`), and `move` runs the regression check before resolving a bug.
 - `vidhi.gitdiff`: the one way the harness reads diffs (loop stops, changed lines, secret scan).
   Commits are resolved first (`--end-of-options`), the format is fixed whatever the person's git
-  settings (prefixes, colour, external tools, `core.quotePath=false`), quoted names are decoded,
+  settings (prefixes, colour, external tools, `core.quotePath=false`, no context and no merging
+  of nearby hunks, `--inter-hunk-context=0`), every file is read as text (`--text`, so a `-diff`
+  attribute or a NUL byte cannot hide its lines), quoted names are decoded,
   and file headers are read only before a file's first hunk, so a content line such as `+++`
   is never mistaken for one. Non-UTF-8 bytes are replaced, not fatal.
 - `vidhi.github`: the one REST client (see "Third-party libraries").
@@ -171,10 +173,18 @@ when the whole run succeeds.
   path change needs the owner's `/allow-protected-change`; the freeze point comes from trusted run
   records, and only from a clean `review-tests` or `bug-check` record; `/allow-test-change` and
   `/allow-protected-change` count only as the first word of the owner's own comment. Changes are
-  read from where the PR left its base (`base...head`).
+  read from where the PR left its base (`base...head`). The base, head and freeze point are
+  resolved as commits first, so a freeze that is not a commit fails with a clear message; file
+  names are read with `-z`, so a quote, tab or newline in a name cannot hide a change.
 - The guard blocks a command that sets, unsets or clears `HARNESS_ROLE` (`HARNESS_ROLE=`, `unset`,
   `env -u`, `env -i`), read after removing quotes and backslashes; naming it (`grep`, `echo`) is
-  fine. Best effort: the owner-only ledger moves also check the token, above.
+  fine. It also blocks setting, unsetting or clearing the variables that keep stored sign-ins
+  out of a run (`GH_CONFIG_DIR`, `GH_TOKEN`, `GITHUB_TOKEN`, the enterprise tokens, any
+  `GIT_CONFIG*`) and any command naming a git `credential.helper` setting; this check runs last,
+  so a command that also merges gets the owner-only reason. Both checks are best effort: a
+  command written another way (for example a script file the agent wrote and then runs) can get
+  past them. The owner-only ledger moves also check that the token signs in as the owner, above,
+  which catches a run that reached the owner's sign-in anyway, but only for those moves.
 - Commands are namespaced: `harness-step` runs `claude -p "/vidhi:<step> <pr>"`.
 - Harness version (spec 001 AC10): the record carries `vidhi=<version>` and `rules=<hash>` (the
   same hash `harness-rules show <role>` prints for the step's role), and `harness=<hash>` over the
@@ -183,20 +193,26 @@ when the whole run succeeds.
 - Minimal environment (spec 001 AC26, AC30): Claude gets only the basics that are present (`PATH`,
   `HOME`, `USER`, `SHELL`, temp and locale; on Windows `USERPROFILE`, `SYSTEMROOT`, `WINDIR`,
   `COMSPEC`, `PATHEXT`), `VIDHI_AGENT_TOKEN` passed on as `GH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`,
-  and `HARNESS_ROLE` set from the step. `GH_CONFIG_DIR` points at an empty temporary folder and
-  git's credential helpers are switched off (`GIT_CONFIG_COUNT`), so stored sign-ins are out of
-  reach. Never the owner's `GITHUB_TOKEN` (the harness's own client uses it to post the record),
+  `VIDHI_AGENT_SLUG` and the variable named by `owner_variable` (so `harness-ledger` inside the
+  run knows whom to trust; a name that looks like a token, key or secret is refused), and
+  `HARNESS_ROLE` set from the step. `GH_CONFIG_DIR` points at an empty temporary folder and
+  git's credential helpers are switched off (`GIT_CONFIG_COUNT`, read after the person's config
+  files, so the empty value also clears helpers set there; inferred from git's documentation, not
+  yet tested against URL-specific helpers), so ordinary `gh` and `git` commands cannot find a
+  stored sign-in. A command that undoes these settings is blocked best effort (see the guard,
+  above), so on a person's own machine this is a strong default, not a guarantee. Never the owner's `GITHUB_TOKEN` (the harness's own client uses it to post the record),
   the agent key, `APPDATA` or any other variable. Until port PR 6 mints the App token locally, a
   local team run has no GitHub token; in Actions the job sets `VIDHI_AGENT_TOKEN`. Not yet run on
   Windows or macOS.
 - Known limit: the agent and `harness-step` post as the same App, so an agent holding its token
-  could post a comment that is a whole run record. The guard does not block `gh pr comment`. The
+  could post a comment that is a whole run record, or edit one the harness posted. The guard does not block `gh pr comment`. The
   owner's review of the run records and the freeze point remains the check; port PR 6 revisits
   this with the gates.
 - `vidhi.secretscan` (spec 001 AC27, AC28): `mask` replaces private key blocks and GitHub,
   Anthropic, AWS and Slack token formats (also glued to other text) and PGP key blocks with
   `[masked]`, plus exact values the caller passes; `GitHubClient` masks every comment it posts or
-  edits, including its own token. Claude's error output is masked before it is shown. `harness-secret-scan --base SHA [--head SHA]` reads the PR's added lines (fixed
+  edits, including its own token. Claude's error output is masked before it is shown, including
+  the run's own `GH_TOKEN` and Claude token by value. `harness-secret-scan --base SHA [--head SHA]` reads the PR's added lines (fixed
   diff format, commits resolved first) and prints `file:line` and the kind of secret, never the
   value; exit 1 when anything is found. Known limits: only these formats; a secret split across
   lines or encoded is not found.
@@ -343,10 +359,9 @@ did not change and is neither a proven bug nor a security problem.
   folder that does not hold the test gives a clear result.
 - `find_reverts` stops the loop when the latest fix removes lines an earlier fix in the PR added.
   Commits are resolved first, as above. The diff is asked for in a fixed format whatever the
-  person's git settings, and file names come from the `---`/`+++` header lines. Known limits: it compares trimmed line text,
-  so a moved line counts as removed and re-added; blank lines are ignored; and paths that git
-  quotes (special characters) are named in git's escaped form, which is still consistent
-  between commits.
+  person's git settings (through `vidhi.gitdiff`), and file names come from the `---`/`+++`
+  header lines, with quoted names decoded. Known limits: it compares trimmed line text, so a
+  moved line counts as removed and re-added; and blank lines are ignored.
 - `matches_resolved` names a resolved finding with the same rule and file and overlapping lines,
   so a problem coming back is caught instead of argued again.
 

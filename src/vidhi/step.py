@@ -60,6 +60,9 @@ ACTIONS_BOT = "github-actions[bot]"
 AGENT_SLUG_VARIABLE = "VIDHI_AGENT_SLUG"
 # App slugs are lower-case letters, digits and hyphens, starting with a letter or digit.
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]*")
+# Names a project's settings may never pass into a team run through `keep` (the owner variable):
+# they hold a sign-in, so a settings file naming one must not leak it (spec 001 AC26).
+NEVER_KEPT = re.compile(r"TOKEN|KEY|SECRET|PASSWORD|CREDENTIAL|GH_CONFIG_DIR|GIT_CONFIG", re.I)
 # The only variables a team run inherits (spec 001 AC26, ADR 0001 section 2): what a program needs
 # to start on Linux, macOS and Windows (path, home, temp, locale), nothing that holds a secret.
 # APPDATA is left out on purpose: the GitHub CLI keeps the owner's sign-in there on Windows.
@@ -148,7 +151,12 @@ def run_step(
         command += ["--max-turns", str(project.caps[step])]
     # An empty folder for the GitHub CLI's config, so the agent cannot use a stored sign-in.
     with tempfile.TemporaryDirectory(prefix="vidhi-gh-") as gh_config:
-        env = minimal_env(dict(os.environ), role=role, gh_config=Path(gh_config))
+        env = minimal_env(
+            dict(os.environ),
+            role=role,
+            gh_config=Path(gh_config),
+            keep=(project.owner_variable,),
+        )
         result = _result(claude(command, env))
     if result is None:
         print("Claude produced no result message; no run record posted.", file=sys.stderr)
@@ -198,14 +206,18 @@ def _open_blocking_tests(github: GitHub, project: Project, pr: int) -> bool:
     return False
 
 
-def minimal_env(source: dict[str, str], *, role: str, gh_config: Path) -> dict[str, str]:
+def minimal_env(
+    source: dict[str, str], *, role: str, gh_config: Path, keep: tuple[str, ...] = ()
+) -> dict[str, str]:
     """The whole environment a team run gets, built from source (normally os.environ).
 
     Why: an agent can print its environment, so anything in it could leak, and a stored sign-in on
     the machine would let it act as the owner. The run gets the basics, the agent App's
-    short-lived token as GH_TOKEN, the Claude token, and its role. Never the owner's GITHUB_TOKEN,
-    the agent App's key (VIDHI_AGENT_KEY, VIDHI_AGENT_KEY_FILE) or any other variable of the
-    owner's (spec 001 AC26).
+    short-lived token as GH_TOKEN, the Claude token, its role, and the two names that say whom to
+    trust (the agent App's slug and the owner's login). Never the owner's GITHUB_TOKEN, the agent
+    App's key (VIDHI_AGENT_KEY, VIDHI_AGENT_KEY_FILE) or any other variable of the owner's (spec
+    001 AC26). Commands inside the run that try to undo this are blocked best effort by
+    vidhi.guard (SIGN_IN_CHANGE); this is a strong default on a person's machine, not a sandbox.
 
     How:
     1. copy only the BASICS that exist;
@@ -214,7 +226,10 @@ def minimal_env(source: dict[str, str], *, role: str, gh_config: Path) -> dict[s
     4. point the GitHub CLI at gh_config, an empty folder, and switch off git's credential helpers
        through GIT_CONFIG_COUNT (an empty credential.helper resets the list), so neither can find
        the owner's stored sign-in;
-    5. set HARNESS_ROLE from the step, overwriting any value left in the person's environment
+    5. copy the agent App's slug and the names in keep (the variable that holds the owner's
+       login), so harness-ledger inside the run knows whose comments to trust; a keep name that
+       looks like it holds a sign-in (NEVER_KEPT) raises ValueError instead of being copied;
+    6. set HARNESS_ROLE from the step, overwriting any value left in the person's environment
        (spec 001 AC30).
     """
     env = {name: source[name] for name in BASICS if name in source}
@@ -226,6 +241,11 @@ def minimal_env(source: dict[str, str], *, role: str, gh_config: Path) -> dict[s
     env["GIT_CONFIG_COUNT"] = "1"
     env["GIT_CONFIG_KEY_0"] = "credential.helper"
     env["GIT_CONFIG_VALUE_0"] = ""
+    for name in (AGENT_SLUG_VARIABLE, *keep):
+        if NEVER_KEPT.search(name):
+            raise ValueError(f"{name} may hold a sign-in; a team run never inherits it.")
+        if name in source:
+            env[name] = source[name]
     env["HARNESS_ROLE"] = role
     return env
 
@@ -244,7 +264,9 @@ def _run_claude(command: list[str], env: dict[str, str]) -> str:
         print("Claude Code (`claude`) is not on PATH.", file=sys.stderr)
         return ""
     if completed.stderr:
-        print(mask(completed.stderr), file=sys.stderr)
+        # The run's own tokens are masked by value too, whatever their shape.
+        known = tuple(env[name] for name in ("GH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN") if name in env)
+        print(mask(completed.stderr, known=known), file=sys.stderr)
     return completed.stdout
 
 
@@ -270,10 +292,18 @@ def trusted_accounts(project: Project) -> frozenset[str]:
 
 
 def client_for(project: Project) -> GitHubClient:
-    """A GitHub client for the project's repository with GITHUB_TOKEN; exits if it is unset."""
-    token = os.environ.get("GITHUB_TOKEN")
+    """A GitHub client for the project's repository; exits if no token is set.
+
+    Why two names: the owner runs the commands with GITHUB_TOKEN, while inside a team run the
+    agent App's token is GH_TOKEN (see minimal_env) and harness-ledger must work there too.
+    GITHUB_TOKEN wins when both are set, as before.
+    """
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
     if not token:
-        print("Set GITHUB_TOKEN (for example GITHUB_TOKEN=$(gh auth token)).", file=sys.stderr)
+        print(
+            "Set GITHUB_TOKEN or GH_TOKEN (for example GITHUB_TOKEN=$(gh auth token)).",
+            file=sys.stderr,
+        )
         sys.exit(2)
     return GitHubClient(token=token, repository=project.repository)
 

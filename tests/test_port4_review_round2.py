@@ -168,3 +168,10 @@ def test_n_the_owner_variable_and_agent_slug_reach_the_run(tmp_path: Path) -> No
     env = minimal_env(source, role="engineer", gh_config=tmp_path, keep=("OWNER_LOGIN",))
     assert env["OWNER_LOGIN"] == "the-owner"
     assert env["VIDHI_AGENT_SLUG"] == "acme-team"
+
+
+@pytest.mark.spec001_AC26
+@pytest.mark.parametrize("name", ["GITHUB_TOKEN", "VIDHI_AGENT_KEY", "GH_CONFIG_DIR"])
+def test_n_a_settings_file_cannot_pass_a_sign_in_through(tmp_path: Path, name: str) -> None:
+    with pytest.raises(ValueError, match="sign-in"):
+        minimal_env({name: "owner-secret"}, role="engineer", gh_config=tmp_path, keep=(name,))

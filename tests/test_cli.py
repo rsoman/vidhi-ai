@@ -139,6 +139,7 @@ def test_ledger_add_reads_findings_from_stdin(
 
 def test_step_needs_a_token(example_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.delenv("GH_TOKEN", raising=False)  # the agent's name for its token also counts
     with pytest.raises(SystemExit) as exit_info:
         step.client_for(load_project(example_repo))
     assert exit_info.value.code == 2

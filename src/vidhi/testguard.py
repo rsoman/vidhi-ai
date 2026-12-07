@@ -13,6 +13,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from vidhi.gitdiff import commit_id
 from vidhi.github import Comment, GitHub, GitHubError
 from vidhi.paths import matches
 from vidhi.project import Project, ProjectConfigError, load_project
@@ -42,6 +43,12 @@ def check_tests(
         return GuardResult(False, "Implementation commits but no freeze point: tests not reviewed.")
     if allowed:
         return GuardResult(True, "The owner allowed test changes (/allow-test-change).")
+    try:
+        # The freeze point comes from a PR comment: resolve it before git sees it, so a value
+        # such as "--output=x" is refused instead of read as an option.
+        freeze, head = commit_id(repo, freeze), commit_id(repo, head)
+    except ValueError as error:
+        return GuardResult(False, f"Freeze point unusable: {error}.")
     broken: list[str] = []
     for status, path in _changes(repo, freeze, head):
         if not matches(path, project.tests) or status == "A":
@@ -70,13 +77,15 @@ def _git(repo: Path, *args: str) -> str:
 
 
 def _changes(repo: Path, freeze: str, head: str) -> list[tuple[str, str]]:
-    """(status, path) per file changed since the freeze point. Renames count as delete + add."""
-    out = _git(repo, "diff", "--name-status", "--no-renames", f"{freeze}..{head}")
-    changes: list[tuple[str, str]] = []
-    for line in out.splitlines():
-        status, _, path = line.partition("\t")
-        changes.append((status[:1], path))
-    return changes
+    """(status, path) per file changed since the freeze point. Renames count as delete + add.
+
+    How: -z makes git write each status and each path as its own NUL-terminated field, never
+    quoted, so a path with a quote, a tab or a newline comes back exactly as it is. The fields
+    then pair up as status, path, status, path.
+    """
+    out = _git(repo, "diff", "--name-status", "--no-renames", "-z", freeze, head)
+    fields = out.split("\0")[:-1]  # the output ends with a NUL, which leaves one empty field
+    return [(status[:1], path) for status, path in zip(fields[::2], fields[1::2], strict=True)]
 
 
 def _only_appended(repo: Path, freeze: str, head: str, path: str) -> bool:
@@ -145,8 +154,10 @@ def check_pr(
 def _owner_said(comments: list[Comment], owner: str, command: str) -> bool:
     """Whether the owner posted this command, as the first word of a comment.
 
-    An empty owner (the variable is unset) matches nobody, not even an author with no login, and
-    "/allow-test-changes" is not "/allow-test-change".
+    Why: /allow-test-change and /allow-protected-change lift a guard, so only the owner's own
+    comment may do it. How: keep comments whose author is exactly the owner's login and whose
+    first word is exactly the command. An empty owner (the variable is unset) matches nobody, not
+    even an author with no login, and "/allow-test-changes" is not "/allow-test-change".
     """
     return bool(owner) and any(
         c.author == owner and c.body.split(maxsplit=1)[:1] == [command] for c in comments
@@ -154,18 +165,15 @@ def _owner_said(comments: list[Comment], owner: str, command: str) -> bool:
 
 
 def _protected_changes(repo: Path, project: Project, base: str, head: str) -> list[str]:
-    """The files the PR changes (base to head) that fall under the project's forbidden paths."""
-    # Three dots: from where the PR left base, so newer commits on base are not counted as its own.
-    changed = _git(
-        repo,
-        "-c",
-        "core.quotePath=false",
-        "diff",
-        "--name-only",
-        "--no-renames",
-        f"{base}...{head}",
-    ).splitlines()
-    return [path for path in changed if matches(path, project.forbidden)]
+    """The files the PR changes (base to head) that fall under the project's forbidden paths.
+
+    How: both commits are resolved first (so neither can be read as an option); three dots compare
+    from where the PR left base, so newer commits on base are not counted as its own; -z gives
+    each path unquoted and NUL-terminated, so a quote, tab or newline in a name cannot hide it.
+    """
+    span = f"{commit_id(repo, base)}...{commit_id(repo, head)}"
+    out = _git(repo, "diff", "--name-only", "--no-renames", "-z", span)
+    return [path for path in out.split("\0") if path and matches(path, project.forbidden)]
 
 
 def _implementation_commits(repo: Path, base: str, head: str) -> bool:

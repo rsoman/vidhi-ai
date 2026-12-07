@@ -136,8 +136,10 @@ def _require_owner(github: GitHub, status: str, *, role: str | None, owner: str)
     """Refuse an owner-only move unless the owner makes it with the owner's own sign-in.
 
     Why two checks: a team run has a role, so it is refused at once; and since an agent can try to
-    drop its role, the move also needs the token to belong to the owner. A team run never holds
-    the owner's token (step.minimal_env), so this check holds even without the role.
+    drop its role, the move also needs the token to belong to the owner. A team run is not given
+    the owner's token and is kept from stored sign-ins (step.minimal_env, guarded best effort by
+    vidhi.guard), so the second check stops a run that lost its role, unless it also reached the
+    owner's sign-in by a way the guard missed.
     """
     if role:
         raise LedgerError(f"Only the owner can move a finding to {status}, not {role}")

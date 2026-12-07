@@ -13,14 +13,18 @@ from dataclasses import dataclass
 from pathlib import Path
 
 # Diff options that make the output the same whatever the person's git settings: no context
-# lines, a/ and b/ name prefixes, no colour, no external diff or text conversion tools, no rename
-# detection, and file names as they are (only control characters, quotes and backslashes are
-# still quoted, which _unquote reads).
+# lines and no merging of nearby hunks (diff.interHunkContext would join them and add context),
+# every file read as text (a -diff attribute or a NUL byte would otherwise hide its lines as
+# "Binary files differ"), a/ and b/ name prefixes, no colour, no external diff or text conversion
+# tools, no rename detection, and file names as they are (only control characters, quotes and
+# backslashes are still quoted, which _unquote reads).
 FIXED_FORMAT = (
     "-c",
     "core.quotePath=false",
     "diff",
     "--unified=0",
+    "--inter-hunk-context=0",
+    "--text",
     "--no-renames",
     "--src-prefix=a/",
     "--dst-prefix=b/",
@@ -109,7 +113,9 @@ def lines(diff: str) -> Iterator[DiffLine]:
     How: a file section starts at "diff --git"; until its first "@@" only header lines follow,
     and the "--- a/<old>" and "+++ b/<new>" lines among them name the file (the new name, or the
     old one for a deleted file). Inside a hunk, every line that starts with "+" or "-" is content,
-    even one that reads "+++", because headers only come before the first hunk.
+    even one that reads "+++", because headers only come before the first hunk. A context line
+    (" ") is not reported but still moves both counters, in case a git version adds one despite
+    the fixed format.
     """
     current = ""
     in_header = False
@@ -136,10 +142,20 @@ def lines(diff: str) -> Iterator[DiffLine]:
         elif line.startswith("-"):
             yield DiffLine(current, False, old_number, line[1:])
             old_number += 1
+        elif line.startswith(" "):
+            old_number += 1
+            new_number += 1
 
 
 def hunks(diff: str) -> Iterator[Hunk]:
-    """Every hunk of a diff in the fixed format, as the line range it covers in the new file."""
+    """Every hunk of a diff in the fixed format, as the line range it covers in the new file.
+
+    Why: the round 2 "untouched code" rule (spec 002 AC16) compares a finding's lines with the
+    ranges the fixes changed. How: the "+++ b/<new>" header names the file (none for a deleted
+    file, whose hunks are skipped); each "@@ ... +start[,count] @@" line gives the range, with a
+    missing count meaning one line. The fixed format has no context, so the range is exactly the
+    changed lines.
+    """
     current = ""
     in_header = False
     for line in diff.split("\n"):
