@@ -8,6 +8,8 @@ Rules, in order:
    Outside the repository only the system temp folder is allowed (QA's scratch scripts).
 5. Shell commands are checked, best effort, for writes into forbidden paths. CI's test guard
    and the owner's review are the backstop.
+6. No role approves or merges a pull request, or pushes to the default branch (spec 002 AC24,
+   ADR 0001 section 6). The branch ruleset is the backstop.
 """
 
 import re
@@ -51,6 +53,10 @@ INTERPRETERS = {"python", "python3", "bash", "sh", "zsh", "node", "perl", "ruby"
 SEGMENT = re.compile(r"&&|\|\||;|(?<![>&])\||(?<!>)&(?!>)|\n")
 # Command substitution runs a hidden command anywhere in a line: always blocked.
 SUBSTITUTION = re.compile(r"\$\(|`")
+# Merge and approve through the API: PUT .../pulls/N/merge, or a review with event=APPROVE.
+API_MERGE = re.compile(r"pulls/\d+/merge\b")
+API_APPROVE = re.compile(r"\bevent=APPROVE\b", re.IGNORECASE)
+DEFAULT_BRANCHES = {"main", "master"}
 # Redirects: >, >>, 2>, >&, >|, &>, &>>. The & and | inside them are not separators (SEGMENT).
 REDIRECT = re.compile(r"(?:^|[^<0-9&>])(?:&>>?|\d*>>?[&|]?)\s*('[^']*'|\"[^\"]*\"|[^\s;&|]+)")
 
@@ -129,10 +135,31 @@ def _check_command(role: str, command: str, project: Project) -> Decision:
         if words[0] == "cd" and len(words) > 1:
             cwd = (cwd / words[1]).resolve()
             continue
+        if _merges_or_approves(words):
+            return Decision(False, "Only the owner approves or merges; no role may do it.")
         hit = _protected_word(words, segment, cwd, project)
         if hit:
             return Decision(False, f"Command may write a protected path: {hit}")
     return ALLOW
+
+
+def _merges_or_approves(words: list[str]) -> bool:
+    program = Path(words[0]).name
+    if program == "gh" and words[1:3] == ["pr", "merge"]:
+        return True
+    if program == "gh" and words[1:3] == ["pr", "review"]:
+        return any(word in ("--approve", "-a") for word in words[3:])
+    if program == "gh" and words[1:2] == ["api"]:
+        joined = " ".join(words[2:])
+        return bool(API_MERGE.search(joined) or API_APPROVE.search(joined))
+    if program == "git" and words[1:2] == ["push"]:
+        return any(_targets_default_branch(word) for word in words[2:])
+    return False
+
+
+def _targets_default_branch(refspec: str) -> bool:
+    target = refspec.rsplit(":", 1)[-1].removeprefix("+").removeprefix("refs/heads/")
+    return target in DEFAULT_BRANCHES
 
 
 def _protected_word(words: list[str], segment: str, cwd: Path, project: Project) -> str | None:

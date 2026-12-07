@@ -8,6 +8,7 @@ dependencies = []
 [project.scripts]
 harness-hook = "vidhi.hook:main"
 harness-test-guard = "vidhi.testguard:main"
+harness-rules = "vidhi.rules:main"
 
 [dependency-groups]
 dev = [

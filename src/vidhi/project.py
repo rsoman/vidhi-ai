@@ -11,6 +11,10 @@ from typing import Any
 
 SETTINGS_FILE = Path(".harness") / "project.toml"
 
+# Always forbidden to every role, whatever the project's list says (spec 001 AC12, ADR 0001
+# section 3). Without it, a project that leaves .claude/ out would let a role switch the guard off.
+FLOOR = (".harness/", ".claude/", ".github/", "CLAUDE.md", ".env*")
+
 
 class ProjectConfigError(Exception):
     """The project's settings are missing or invalid."""
@@ -28,6 +32,7 @@ class Project:
     tests: tuple[str, ...]
     role_writes: dict[str, tuple[str, ...]]
     caps: dict[str, int]
+    languages: tuple[str, ...] = ()
 
 
 def load_project(root: Path) -> Project:
@@ -43,6 +48,9 @@ def load_project(root: Path) -> Project:
     project = _table(data, "project")
     paths = _table(data, "paths")
     roles = _table(data, "roles")
+    rules = data.get("rules", {})
+    if not isinstance(rules, dict):
+        raise ProjectConfigError("[rules] must be a table.")
     caps = data.get("caps", {})
     if not isinstance(caps, dict):
         raise ProjectConfigError("[caps] must be a table of step = number.")
@@ -53,10 +61,11 @@ def load_project(root: Path) -> Project:
         repository=_text(project, "repository"),
         owner_variable=_text(project, "owner_variable"),
         model=_text(project, "model"),
-        forbidden=_texts(paths, "forbidden"),
+        forbidden=_with_floor(_texts(paths, "forbidden")),
         owner_only=_texts(paths, "owner_only"),
         tests=_texts(paths, "tests"),
         role_writes={name: _texts(_table(roles, name), "write") for name in roles},
+        languages=_texts(rules, "languages"),  # pyright: ignore[reportUnknownArgumentType]
         caps={str(step): int(turns) for step, turns in caps.items()},  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
     )
 
@@ -86,3 +95,8 @@ def _texts(table: dict[str, Any], key: str) -> tuple[str, ...]:
         else:
             return tuple(items)
     raise ProjectConfigError(f"{key} must be a list of strings in {SETTINGS_FILE.as_posix()}.")
+
+
+def _with_floor(forbidden: tuple[str, ...]) -> tuple[str, ...]:
+    """The floor first, then the project's own entries, without repeats."""
+    return FLOOR + tuple(entry for entry in forbidden if entry not in FLOOR)
