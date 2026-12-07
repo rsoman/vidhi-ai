@@ -27,3 +27,9 @@ def render(rules: list[Rule]) -> str:
 
 def rules_hash(rules: list[Rule]) -> str:
     raise NotImplementedError
+
+
+def run_cli(
+    argv: list[str], out: object, err: object, *, generic_dir: Path | None, project_root: Path
+) -> int:
+    raise NotImplementedError
