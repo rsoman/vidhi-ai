@@ -113,6 +113,19 @@ def agent_moves(
 
 @when(parsers.parse('the owner moves "{finding_id}" to "{status}"'))
 def owner_moves(github: FakeGitHub, state: dict[str, object], finding_id: str, status: str) -> None:
+    github.viewer = "the-owner"
+    _move(github, state, finding_id, status, role=None)
+
+
+@when(
+    parsers.parse(
+        'an agent without a role, signed in as the agent App, moves "{finding_id}" to "{status}"'
+    )
+)
+def roleless_agent_moves(
+    github: FakeGitHub, state: dict[str, object], finding_id: str, status: str
+) -> None:
+    github.viewer = BOT
     _move(github, state, finding_id, status, role=None)
 
 
@@ -127,6 +140,7 @@ def _move(
         status=status,
         reply="done",
         role=role,
+        owner="the-owner",
     )
 
 

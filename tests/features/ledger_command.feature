@@ -38,6 +38,14 @@ Feature: Agents change the ledger only through the harness command
     And the saved ledger shows "R1" as "disputed"
 
   @AC24
+  Scenario: An agent that dropped its role still cannot decide a dispute
+    Given the reviewer added a blocking finding "R1" citing "AC3"
+    And the engineer moved "R1" to "disputed"
+    When an agent without a role, signed in as the agent App, moves "R1" to "dismissed"
+    Then the command fails
+    And the saved ledger shows "R1" as "disputed"
+
+  @AC24
   Scenario: C43 The owner decides a dispute outside any agent role
     Given the reviewer added a blocking finding "R1" citing "AC3"
     And the engineer moved "R1" to "disputed"
