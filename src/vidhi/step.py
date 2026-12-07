@@ -60,9 +60,10 @@ ACTIONS_BOT = "github-actions[bot]"
 AGENT_SLUG_VARIABLE = "VIDHI_AGENT_SLUG"
 # App slugs are lower-case letters, digits and hyphens, starting with a letter or digit.
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]*")
-# Names a project's settings may never pass into a team run through `keep` (the owner variable):
-# they hold a sign-in, so a settings file naming one must not leak it (spec 001 AC26).
-NEVER_KEPT = re.compile(r"TOKEN|KEY|SECRET|PASSWORD|CREDENTIAL|GH_CONFIG_DIR|GIT_CONFIG", re.I)
+# The only names a project's settings may pass into a team run through `keep`: a variable named
+# as an owner login (HARNESS_OWNER by default). An allowlist, because a list of names that hold a
+# sign-in (tokens, APPDATA, SSH_AUTH_SOCK...) can never be complete (spec 001 AC26).
+KEEPABLE = re.compile(r"[A-Z][A-Z0-9_]*OWNER")
 # The only variables a team run inherits (spec 001 AC26, ADR 0001 section 2): what a program needs
 # to start on Linux, macOS and Windows (path, home, temp, locale), nothing that holds a secret.
 # APPDATA is left out on purpose: the GitHub CLI keeps the owner's sign-in there on Windows.
@@ -224,11 +225,12 @@ def minimal_env(
     2. pass VIDHI_AGENT_TOKEN on as GH_TOKEN (the name the gh CLI reads), and nothing else as it;
     3. copy CLAUDE_CODE_OAUTH_TOKEN if present;
     4. point the GitHub CLI at gh_config, an empty folder, and switch off git's credential helpers
-       through GIT_CONFIG_COUNT (an empty credential.helper resets the list), so neither can find
-       the owner's stored sign-in;
+       through GIT_CONFIG_COUNT (an empty credential.helper resets the list), so neither gh's
+       stored sign-in nor a credential helper is used. HOME is kept, so git can still use SSH
+       keys and a .netrc file in it (a known limit, see docs/system/technical-design.md);
     5. copy the agent App's slug and the names in keep (the variable that holds the owner's
        login), so harness-ledger inside the run knows whose comments to trust; a keep name that
-       looks like it holds a sign-in (NEVER_KEPT) raises ValueError instead of being copied;
+       is not an owner name (KEEPABLE) raises ValueError instead of being copied;
     6. set HARNESS_ROLE from the step, overwriting any value left in the person's environment
        (spec 001 AC30).
     """
@@ -241,9 +243,10 @@ def minimal_env(
     env["GIT_CONFIG_COUNT"] = "1"
     env["GIT_CONFIG_KEY_0"] = "credential.helper"
     env["GIT_CONFIG_VALUE_0"] = ""
+    for name in keep:
+        if not KEEPABLE.fullmatch(name):
+            raise ValueError(f"{name} may hold a sign-in; a team run only inherits *_OWNER names.")
     for name in (AGENT_SLUG_VARIABLE, *keep):
-        if NEVER_KEPT.search(name):
-            raise ValueError(f"{name} may hold a sign-in; a team run never inherits it.")
         if name in source:
             env[name] = source[name]
     env["HARNESS_ROLE"] = role

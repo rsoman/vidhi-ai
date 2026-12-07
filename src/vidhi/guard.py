@@ -62,19 +62,20 @@ ROLE_CHANGE = re.compile(
     r"|\benv\b(?:\s+-[^\s]*)*\s+(?:-i|--ignore-environment|-)(?:\s|$)"
 )
 # The variables that keep a team run away from the person's stored GitHub sign-in (see
-# step.minimal_env), and the git setting that names a credential helper. Setting, unsetting or
-# clearing any of them, matched after quotes and backslashes are removed like ROLE_CHANGE, could
-# point gh or git back at the owner's sign-in (spec 001 AC26). Reading them is fine.
+# step.minimal_env), and the git settings that name a credential helper or an SSH command.
+# Setting, unsetting or clearing any of them, matched after quotes and backslashes are removed like
+# ROLE_CHANGE, could point gh or git back at the owner's sign-in (spec 001 AC26). Reading them is
+# fine.
 SIGN_IN_NAMES = (
     r"(?:GH_CONFIG_DIR|GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN"
-    r"|GIT_CONFIG\w*)"
+    r"|GIT_CONFIG\w*|GIT_SSH|GIT_SSH_COMMAND)"
 )
 SIGN_IN_CHANGE = re.compile(
-    rf"\b{SIGN_IN_NAMES}\s*="
+    rf"\b{SIGN_IN_NAMES}\s*\+?="
     rf"|\b(?:unset|export\s+-n)\b[^;&|]*\b{SIGN_IN_NAMES}\b"
     rf"|(?:-u|--unset)[=\s]*{SIGN_IN_NAMES}\b"
     # git setting names are case-insensitive; variable names are not.
-    r"|(?i:\bcredential\.(?:\S*\.)?helper\b)"
+    r"|(?i:\bcredential\.(?:\S*\.)?helper\b|\bcore\.sshCommand\b)"
 )
 # Programs that run inline code given with -c or -e.
 INTERPRETERS = {"python", "python3", "bash", "sh", "zsh", "node", "perl", "ruby"}

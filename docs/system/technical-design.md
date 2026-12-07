@@ -180,10 +180,12 @@ when the whole run succeeds.
   `env -u`, `env -i`), read after removing quotes and backslashes; naming it (`grep`, `echo`) is
   fine. It also blocks setting, unsetting or clearing the variables that keep stored sign-ins
   out of a run (`GH_CONFIG_DIR`, `GH_TOKEN`, `GITHUB_TOKEN`, the enterprise tokens, any
-  `GIT_CONFIG*`) and any command naming a git `credential.helper` setting; this check runs last,
+  `GIT_CONFIG*`, `GIT_SSH`, `GIT_SSH_COMMAND`, including `+=`) and any command naming a git
+  `credential.helper` or `core.sshCommand` setting; this check runs last,
   so a command that also merges gets the owner-only reason. Both checks are best effort: a
   command written another way (for example a script file the agent wrote and then runs) can get
-  past them. The owner-only ledger moves also check that the token signs in as the owner, above,
+  past them, and a command that only reads one of these names in a write-like form (for example
+  `grep "GITHUB_TOKEN=" .github`) is blocked too. The owner-only ledger moves also check that the token signs in as the owner, above,
   which catches a run that reached the owner's sign-in anyway, but only for those moves.
 - Commands are namespaced: `harness-step` runs `claude -p "/vidhi:<step> <pr>"`.
 - Harness version (spec 001 AC10): the record carries `vidhi=<version>` and `rules=<hash>` (the
@@ -194,14 +196,19 @@ when the whole run succeeds.
   `HOME`, `USER`, `SHELL`, temp and locale; on Windows `USERPROFILE`, `SYSTEMROOT`, `WINDIR`,
   `COMSPEC`, `PATHEXT`), `VIDHI_AGENT_TOKEN` passed on as `GH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`,
   `VIDHI_AGENT_SLUG` and the variable named by `owner_variable` (so `harness-ledger` inside the
-  run knows whom to trust; a name that looks like a token, key or secret is refused), and
+  run knows whom to trust; only a name ending in `OWNER` may be kept, anything else is refused), and
   `HARNESS_ROLE` set from the step. `GH_CONFIG_DIR` points at an empty temporary folder and
   git's credential helpers are switched off (`GIT_CONFIG_COUNT`, read after the person's config
   files, so the empty value also clears helpers set there; inferred from git's documentation, not
-  yet tested against URL-specific helpers), so ordinary `gh` and `git` commands cannot find a
-  stored sign-in. A command that undoes these settings is blocked best effort (see the guard,
+  yet tested against URL-specific helpers), so `gh` cannot use its stored sign-in and git uses no
+  credential helper. Known limit: `HOME` is kept, so git can still use SSH keys in `~/.ssh` (for
+  example `git push git@github.com:...`) and git over HTTPS can read a `~/.netrc` file; no
+  command the guard matches is needed for either. A temporary `HOME` or a fixed SSH command for
+  team runs is left for port PR 6, with the local App token. A command that undoes these settings is blocked best effort (see the guard,
   above), so on a person's own machine this is a strong default, not a guarantee. Never the owner's `GITHUB_TOKEN` (the harness's own client uses it to post the record),
-  the agent key, `APPDATA` or any other variable. Until port PR 6 mints the App token locally, a
+  the agent key, `APPDATA` or any other variable. The CLI commands (`harness-step`,
+  `harness-ledger`) read `GITHUB_TOKEN`, or `GH_TOKEN` when it is unset, so `harness-ledger` works
+  inside a run with the agent's token. Until port PR 6 mints the App token locally, a
   local team run has no GitHub token; in Actions the job sets `VIDHI_AGENT_TOKEN`. Not yet run on
   Windows or macOS.
 - Known limit: the agent and `harness-step` post as the same App, so an agent holding its token
@@ -214,8 +221,9 @@ when the whole run succeeds.
   edits, including its own token. Claude's error output is masked before it is shown, including
   the run's own `GH_TOKEN` and Claude token by value. `harness-secret-scan --base SHA [--head SHA]` reads the PR's added lines (fixed
   diff format, commits resolved first) and prints `file:line` and the kind of secret, never the
-  value; exit 1 when anything is found. Known limits: only these formats; a secret split across
-  lines or encoded is not found.
+  value; exit 1 when anything is found. Every file is read as text, so a large binary file is
+  read whole. Known limits: only these formats; a secret split across lines or encoded is not
+  found.
 - `test-guard.yml` (reusable, `workflow_call`): inputs `pr`, `approvers` (the owner's login) and
   `agent_slug`. It checks out the project with full history and vidhi at its stamped version into
   `$RUNNER_TEMP/vidhi`, then runs `harness-secret-scan` and `harness-test-guard --pr` from it with

@@ -164,9 +164,9 @@ def test_n_the_client_accepts_the_agent_token(
 # N: the run keeps the names the harness needs to know who is trusted, and nothing else.
 @pytest.mark.spec001_AC26
 def test_n_the_owner_variable_and_agent_slug_reach_the_run(tmp_path: Path) -> None:
-    source = {"PATH": "/usr/bin", "OWNER_LOGIN": "the-owner", "VIDHI_AGENT_SLUG": "acme-team"}
-    env = minimal_env(source, role="engineer", gh_config=tmp_path, keep=("OWNER_LOGIN",))
-    assert env["OWNER_LOGIN"] == "the-owner"
+    source = {"PATH": "/usr/bin", "HARNESS_OWNER": "the-owner", "VIDHI_AGENT_SLUG": "acme-team"}
+    env = minimal_env(source, role="engineer", gh_config=tmp_path, keep=("HARNESS_OWNER",))
+    assert env["HARNESS_OWNER"] == "the-owner"
     assert env["VIDHI_AGENT_SLUG"] == "acme-team"
 
 
