@@ -16,6 +16,13 @@ Feature: One record of all findings, changed only by the harness
       | disputed, upheld           | upheld    |
       | disputed, dismissed        | dismissed |
 
+  @AC32
+  Scenario: A finding keeps the statuses it passed through, so metrics can count disputes
+    When "R1" moves through "disputed, upheld, resolved"
+    Then "R1" has status "resolved"
+    And "R1" has history "open, disputed, upheld"
+    And the history survives saving and reading the ledger
+
   @AC22
   Scenario: C63 A move that is not allowed is refused and changes nothing
     Given "R1" was dismissed
