@@ -119,7 +119,8 @@ def _finding_line(
 
 def judgements(finding: Finding, comments: tuple[Comment, ...], owner: str) -> list[str]:
     """The owner's judgements on a finding: "upheld" or "dismissed" from the ledger, then the
-    owner's latest "valid" or "invalid", then "made blocking".
+    owner's latest "valid" or "invalid", then "made blocking" (not for a resolved or dismissed
+    finding).
 
     Why only the owner's: these are the labels an eval learns from, and anyone with access can
     comment on a PR. How: walk the finding's statuses for the owner's dispute decisions; walk the
@@ -136,6 +137,8 @@ def judgements(finding: Finding, comments: tuple[Comment, ...], owner: str) -> l
             verdict = match.group(1)
         block = BLOCK.match(comment.body)
         blocked = blocked or bool(block and block.group(1) == finding.id)
+    # On a resolved or dismissed finding the command changes nothing (spec 002 AC42).
+    blocked = blocked and finding.status not in ("resolved", "dismissed")
     return found + ([verdict] if verdict else []) + (["made blocking"] if blocked else [])
 
 
@@ -163,7 +166,9 @@ def _ledger(comments: list[Comment], project: str) -> Ledger:
 
 def _write(out: Path, lines: list[dict[str, object]]) -> None:
     """Write beside the target, then swap it in one step: a crash never leaves half a file."""
-    text = "".join(json.dumps(line, ensure_ascii=False) + "\n" for line in lines)
+    # ASCII escapes keep every line on one line: a raw U+2028 or U+0085 in agent-written text
+    # would split it for readers that break lines on them (Python's splitlines does).
+    text = "".join(json.dumps(line) + "\n" for line in lines)
     out.parent.mkdir(parents=True, exist_ok=True)
     partial = out.with_suffix(".jsonl.partial")
     partial.write_text(text, encoding="utf-8")

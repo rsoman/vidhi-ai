@@ -9,6 +9,7 @@ SPEC = "- **AC1** One.\n- **AC2** Two.\n"
 
 
 def _pr(number: int, *, merged: bool, body: str = "") -> dict[str, object]:
+    """One PR as GitHub lists it."""
     return {
         "number": number,
         "title": f"PR {number}",
@@ -22,6 +23,7 @@ def _pr(number: int, *, merged: bool, body: str = "") -> dict[str, object]:
 
 
 def handler(request: httpx.Request) -> httpx.Response:
+    """A fake GitHub: fixed answers per path, and the spec file only at the PR head."""
     path = request.url.path.removeprefix("/repos/acme/example")
     routes: dict[str, object] = {
         "/pulls": [_pr(1, merged=True), _pr(2, merged=False, body="Builds specs/009-vocab.md")],
@@ -59,6 +61,7 @@ def handler(request: httpx.Request) -> httpx.Response:
 
 
 def source() -> GitHubMetricsSource:
+    """A metrics source on the fake GitHub."""
     client = GitHubClient(
         token="t", repository="acme/example", transport=httpx.MockTransport(handler)
     )
@@ -66,6 +69,8 @@ def source() -> GitHubMetricsSource:
 
 
 def test_a_merged_pr_is_read_with_commits_checks_comments_and_spec() -> None:
+    """A PR is read with its size, commit dates, the first checked commit's checks,
+    comment times and its spec."""
     first, second = source().metric_prs()
     assert (first.number, first.state, first.labels) == (1, "merged", ("owner:ai",))
     assert (first.additions, first.deletions) == (10, 5)
@@ -78,10 +83,12 @@ def test_a_merged_pr_is_read_with_commits_checks_comments_and_spec() -> None:
 
 
 def test_a_spec_named_only_in_the_description_that_does_not_exist_gives_none() -> None:
+    """A spec path that does not exist at the PR head gives no spec, not an error."""
     second = source().metric_prs()[1]
     assert second.first_commit_checks == ()
     assert second.spec_text is None
 
 
 def test_escaped_defects_leave_out_pull_requests() -> None:
+    """The issues endpoint also lists PRs; they are not escaped defects."""
     assert source().escaped_defect_bodies() == ["Defect from #1"]

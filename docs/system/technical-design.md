@@ -156,8 +156,12 @@ when the whole run succeeds.
   file. A title that starts like a spreadsheet formula gets a leading `'`.
 - Findings are judged from the ledger's `history` (every status a finding passed through, kept by
   `Ledger.move`): accepted, deferred or upheld means valid, dismissed means invalid, otherwise the
-  owner's latest `valid R3` / `invalid R3` comment, otherwise unjudged.
-- `vidhi.metricsource`: about five reads per PR through `GitHubClient.pages`, `get` and
+  owner's latest `valid R3` / `invalid R3` comment, otherwise unjudged. A history must be a path
+  of allowed moves from `open`, or the ledger is refused. An entry written before history existed
+  has none, so an upheld-then-resolved finding there reads as unjudged. An owner login ending in
+  `[bot]` is refused.
+- `vidhi.metricsource`: at least five reads per PR (lists are paged, and checks are read per
+  commit until one has them) through `GitHubClient.pages`, `get` and
   `get_text` (the PR, its comments with their times, commits, the check runs of the first commit
   CI ran on, and its spec at the PR head); escaped defects come from issues labelled
   `escaped-defect` that say `Defect from #<n>`. Run records count only as whole comments
@@ -170,7 +174,13 @@ when the whole run succeeds.
   latest `valid`/`invalid`, then `made blocking` for the owner's `block R3`). Only GET requests.
   A trusted comment shaped like this project's run record that does not read, and a ledger that
   does not parse, are skipped and counted on stdout; text that only quotes a marker is not
-  counted. Known limit: `block R3` is read here but not yet acted on (spec 002 AC42, port 6).
+  counted. JSON is written with ASCII escapes, so no value can split a line. `made blocking` is
+  left out for a resolved or dismissed finding. Known limits: `block R3` is read here but not yet
+  acted on (spec 002 AC42, port 6); `upheld` and `dismissed` are read from the ledger comment,
+  which the agent App's token can also edit outside `harness-ledger`, so they are only as
+  trustworthy as the ledger (the history check makes a forged path consistent, not impossible;
+  port 6 revisits this with the gates); the export reads everything the metrics read, including
+  files and checks it does not use.
 
 ## Run records, harness-step and harness-ledger (port PR 4)
 

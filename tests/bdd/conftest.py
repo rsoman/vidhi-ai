@@ -1,5 +1,9 @@
-"""Guard steps shared by the guardrails, floor and no-merge features (spec 002 AC24, AC29;
-spec 001 AC12). Moved here unchanged from test_guardrails_feature.py so other features can use them.
+"""Steps shared between features.
+
+Guard steps, shared by the guardrails, floor and no-merge features (spec 002 AC24, AC29; spec 001
+AC12), moved here unchanged from test_guardrails_feature.py. The metrics source steps, shared by
+the metrics and export features (spec 002 AC32 to AC35, AC45), live in source_steps.py and are
+imported below, which registers them for every feature in this folder.
 """
 
 import tempfile

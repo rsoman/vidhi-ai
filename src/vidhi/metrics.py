@@ -385,7 +385,8 @@ def _run_columns(records: list[Marker]) -> dict[str, str]:
             "ai_runs": str(len(records)),
             "ai_duration_min": f"{duration_s / 60:.1f}",
             "fix_rounds": str(sum(1 for r in records if r.fields["step"] == "fix")),
-            "harness_versions": " ".join(versions),
+            # Run records come from the agent App too: keep a spreadsheet from running it.
+            "harness_versions": _plain_text(" ".join(versions)),
             "cache_read_share": f"{cache_read / all_input:.2f}" if all_input else "",
             "est_usd_total": f"{usd_total:.4f}" if usd_total is not None else "",
             "est_usd_rework": f"{usd_rework:.4f}" if usd_rework is not None else "",
@@ -476,6 +477,10 @@ def command_setup(command: str) -> tuple[Project, str, frozenset[str], "GitHubMe
         print(error, file=sys.stderr)
         sys.exit(1)
     owner = os.environ.get(project.owner_variable, "")
+    if owner.endswith("[bot]"):
+        # A person's login never ends in [bot]; trusting one as the owner would let an App judge.
+        print(f"{project.owner_variable} names a bot ({owner}), not a person.", file=sys.stderr)
+        sys.exit(2)
     if not owner:
         print(
             f"Set {project.owner_variable} to the owner's GitHub login: only the owner's "
