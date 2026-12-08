@@ -21,11 +21,13 @@ class GitHubError(Exception):
 
 @dataclass(frozen=True)
 class Comment:
-    """One PR or issue comment: its id, text and the login that posted it."""
+    """One PR or issue comment: its id, text, the login that posted it, and when (ISO 8601, ""
+    when unknown; the metrics count commits after the first review by it)."""
 
     id: int
     body: str
     author: str
+    created_at: str = ""
 
 
 @dataclass(frozen=True)
@@ -100,11 +102,46 @@ class GitHubClient:
             timeout=30.0,
         )
 
+    @property
+    def repository(self) -> str:
+        """The repository this client reads and writes, as "owner/name"."""
+        return self._repo
+
+    def pages(self, path: str, params: dict[str, str] | None = None) -> list[dict[str, Any]]:
+        """Every item of a list endpoint (for example /repos/o/r/pulls), page by page; read-only
+        callers such as the metrics use it for endpoints this client has no method for."""
+        return self._pages(path, params)
+
+    def get(self, path: str, params: dict[str, str] | None = None) -> Any:
+        """One GET request's JSON answer, whatever its shape; a refusal raises GitHubError."""
+        response = self._call("GET", path, params=params)
+        _raise_for(response)
+        return response.json()
+
+    def get_text(self, path: str, params: dict[str, str] | None = None) -> str | None:
+        """A file's raw text through the contents API, or None if it does not exist.
+
+        How: the raw media type makes GitHub send the file itself instead of base64 in JSON; 404
+        means no such file at that ref, which is an answer, not an error.
+        """
+        response = self._call(
+            "GET", path, params=params, headers={"Accept": "application/vnd.github.raw+json"}
+        )
+        if response.status_code == 404:
+            return None
+        _raise_for(response)
+        return response.text
+
     def comments(self, pr: int) -> list[Comment]:
         """Every comment on the PR, read page by page, with its author's login."""
         items = self._pages(f"/repos/{self._repo}/issues/{pr}/comments")
         return [
-            Comment(id=int(item["id"]), body=str(item.get("body") or ""), author=_login(item))
+            Comment(
+                id=int(item["id"]),
+                body=str(item.get("body") or ""),
+                author=_login(item),
+                created_at=str(item.get("created_at") or ""),
+            )
             for item in items
         ]
 
@@ -154,16 +191,18 @@ class GitHubClient:
         """
         return str(self._send("GET", "/user", None).get("login", ""))
 
-    def _pages(self, path: str) -> list[dict[str, Any]]:
+    def _pages(self, path: str, params: dict[str, str] | None = None) -> list[dict[str, Any]]:
         """Read a list endpoint page by page.
 
         Why by hand: helpers that follow GitHub's paging can stop after the first page, silently.
-        How: ask for 100 items per page and keep going until a page comes back shorter than that.
+        How: ask for 100 items per page, with any params the caller gives (such as state=all), and
+        keep going until a page comes back shorter than that.
         """
         items: list[dict[str, Any]] = []
         page = 1
         while True:
-            response = self._call("GET", path, params={"per_page": PAGE_SIZE, "page": page})
+            query = {**(params or {}), "per_page": str(PAGE_SIZE), "page": str(page)}
+            response = self._call("GET", path, params=query)
             _raise_for(response)
             batch = cast(list[dict[str, Any]], response.json())
             items.extend(batch)

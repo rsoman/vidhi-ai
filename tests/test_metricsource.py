@@ -1,9 +1,9 @@
 """Unit tests for reading metrics data from GitHub, with a mocked transport (no network)."""
 
 import httpx
-from vidhi.metricsource import GitHubMetricsSource
 
 from vidhi.github import GitHubClient
+from vidhi.metricsource import GitHubMetricsSource
 
 SPEC = "- **AC1** One.\n- **AC2** Two.\n"
 

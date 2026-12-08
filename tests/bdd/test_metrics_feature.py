@@ -8,12 +8,12 @@ from pathlib import Path
 import httpx
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
-from vidhi.metrics import PrRecord, main, run_metrics
-from vidhi.metricsource import GitHubMetricsSource
 
 from tests.fakes import BOT
 from vidhi.github import Comment, GitHubClient
 from vidhi.ledger import Finding, Ledger
+from vidhi.metrics import PrRecord, main, run_metrics
+from vidhi.metricsource import GitHubMetricsSource
 from vidhi.project import Project, load_project
 
 scenarios("metrics.feature")
@@ -298,7 +298,9 @@ def existing_file(state: dict[str, object]) -> None:
 
 @given("no GITHUB_TOKEN is set")
 def no_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Neither token name is set: GH_TOKEN would also do (vidhi.step.client_for)."""
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.delenv("GH_TOKEN", raising=False)
 
 
 @given("VIDHI_AGENT_SLUG is not set")

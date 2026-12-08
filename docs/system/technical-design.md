@@ -7,7 +7,7 @@ is wrong and the PR that caused it must fix it. The parts and how a project cons
 [architecture.md](architecture.md).
 
 Status: partly built (guard, rule resolution and settings, port PR 2; ledger, evidence check and loop stops, port PR 3; run records, `harness-step`, `harness-ledger`
-and the test guard on PRs, port PR 4, in progress). Every section moves to `built` in the port PR that delivers it (ADR 0001
+and the test guard on PRs, port PR 4; metrics, port PR 5). Every section moves to `built` in the port PR that delivers it (ADR 0001
 section 9).
 
 ## Pipeline
@@ -147,7 +147,22 @@ the project, one row per PR: lead time, review and QA results, findings judged v
 fix rounds, tokens per role and per step, rework tokens, escaped defects. The file is replaced only
 when the whole run succeeds.
 
-## Run records, harness-step and harness-ledger (port PR 4, in progress)
+- `vidhi.metrics` (`harness-metrics`, port PR 5, from vaikhari-ai PR 63): needs `GITHUB_TOKEN`
+  (or `GH_TOKEN`), the owner's login in the variable `owner_variable` names, and
+  `VIDHI_AGENT_SLUG`; a missing one exits 2 before anything is read. Markers count only from the
+  trusted accounts of `vidhi.step.trusted_accounts` (the owner, `<slug>[bot]`,
+  `github-actions[bot]`), never from a fixed bot name, and only for this project. Rows are built in
+  memory and the CSV is written beside the target and swapped in, so a failed run leaves the old
+  file. A title that starts like a spreadsheet formula gets a leading `'`.
+- Findings are judged from the ledger's `history` (every status a finding passed through, kept by
+  `Ledger.move`): accepted, deferred or upheld means valid, dismissed means invalid, otherwise the
+  owner's latest `valid R3` / `invalid R3` comment, otherwise unjudged.
+- `vidhi.metricsource`: about five reads per PR through `GitHubClient.pages`, `get` and
+  `get_text` (the PR, its comments with their times, commits, the check runs of the first commit
+  CI ran on, and its spec at the PR head); escaped defects come from issues labelled
+  `escaped-defect` that say `Defect from #<n>`.
+
+## Run records, harness-step and harness-ledger (port PR 4)
 
 - `vidhi.runrecord`: `format_record` writes the `<!-- harness-run v1 ... -->` marker (role, step,
   round, harness hash, head, turns, seconds, tokens, estimated cost, outcome, optional `freeze`);
