@@ -178,3 +178,18 @@ def test_n3_a_bot_cannot_be_the_owner(
         main()
     assert stopped.value.code == 2
     assert "bot" in capsys.readouterr().err
+
+
+@pytest.mark.AC22
+@pytest.mark.parametrize(
+    ("history", "status"),
+    [
+        (["open"], "deferred"),
+        (["open", "accepted"], "resolved"),
+        (["open", "disputed", "upheld"], "resolved"),
+        (["open", "disputed"], "dismissed"),
+    ],
+)
+def test_every_allowed_path_is_read(history: list[str], status: str) -> None:
+    """Every path Ledger.move can make reads back."""
+    Finding.from_dict(_finding(history=history, status=status))

@@ -254,7 +254,8 @@ def _lead_time(pr: PrRecord) -> str:
 
 
 def _plain_text(text: str) -> str:
-    """Anyone who opens a PR sets its title: keep spreadsheets from reading it as a formula."""
+    """Text others control (a PR's title, the harness versions in run records) with a leading
+    quote when it starts like a formula, so a spreadsheet shows it instead of running it."""
     return f"'{text}" if text.startswith(FORMULA_STARTS) else text
 
 
@@ -463,7 +464,8 @@ def _time(text: str) -> datetime:
 def command_setup(command: str) -> tuple[Project, str, frozenset[str], "GitHubMetricsSource"]:
     """What harness-metrics and harness-export both need before they read anything: the project,
     the owner's login, the trusted accounts and a GitHub source. Exits with a clear message when
-    any of them is missing (1 for broken settings, 2 for a missing variable).
+    any of them is missing or unusable (1 for broken settings; 2 for a missing variable, an owner
+    login that is a bot, or a slug GitHub could not have issued).
 
     Why: both commands judge findings by the owner's word and trust only the owner, the agent
     App and GitHub Actions, so both refuse to run without the owner's login or the App's slug.
