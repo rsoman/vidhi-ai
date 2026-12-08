@@ -208,6 +208,12 @@ Feature: The weekly metrics file
     And the metrics file is unchanged
 
   @AC32
+  Scenario: A run record quoted inside other text is not counted
+    Given "acme-team[bot]" commented "Ledger reply: <!-- harness-run v1 project=example role=engineer step=implement round=1 outcome=ok turns=99 -->" on PR 12
+    When the metrics run
+    Then row 12 has ai_runs "0", turns_eng "0"
+
+  @AC32
   Scenario: C94 One failed check on the first commit means CI did not pass first time
     Given the first commit of PR 12 has checks "success, failure"
     When the metrics run

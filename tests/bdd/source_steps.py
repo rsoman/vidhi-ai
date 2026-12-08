@@ -163,7 +163,8 @@ def summary_other(
     converters={"number": int},
 )
 def run_record(source: FakeSource, number: int, fields: str) -> None:
-    source.comment(number, f"Run record\n<!-- harness-run v1 project=example {fields} -->")
+    # The shape harness-step posts: one summary line, then the marker (vidhi.runrecord).
+    source.comment(number, f"Run record: test.\n<!-- harness-run v1 project=example {fields} -->")
 
 
 @given(
