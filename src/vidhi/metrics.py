@@ -22,12 +22,17 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from vidhi.github import Comment, GitHubError
 from vidhi.ledger import Finding, Ledger, LedgerError
 from vidhi.markers import Marker, read_markers
 from vidhi.project import Project, ProjectConfigError, load_project
+from vidhi.runrecord import read_run_records
+
+if TYPE_CHECKING:
+    # Only for the type of command_setup's answer; importing it for real here would be circular.
+    from vidhi.metricsource import GitHubMetricsSource
 
 COLUMNS: tuple[str, ...] = (
     "number", "title", "state", "owner", "created_at", "merged_at", "lead_time_hours",
@@ -158,7 +163,9 @@ def build_row(
     reviews = _markers(trusted_comments, "review", project)
     qa = _markers(trusted_comments, "qa", project)
     test_reviews = _markers(trusted_comments, "test-review", project)
-    records = [m for _, m in _markers_with_comment(trusted_comments, "run", project)]
+    # Run records count only as whole comments, as everywhere else (vidhi.runrecord): a marker
+    # quoted inside a ledger reply or other text could be one an agent planted.
+    records = read_run_records(trusted_comments, project=project, trusted=trusted)
     row: dict[str, str] = {
         "number": str(pr.number),
         "title": _plain_text(pr.title),
@@ -452,9 +459,14 @@ def _time(text: str) -> datetime:
     return datetime.fromisoformat(text)
 
 
-def main() -> None:
-    """Console entry point `harness-metrics`: needs a token, the owner's login and the agent
-    App's slug, then writes `.harness/metrics/prs.csv`. Exit 0 ok, 1 failed, 2 setup missing."""
+def command_setup(command: str) -> tuple[Project, str, frozenset[str], "GitHubMetricsSource"]:
+    """What harness-metrics and harness-export both need before they read anything: the project,
+    the owner's login, the trusted accounts and a GitHub source. Exits with a clear message when
+    any of them is missing (1 for broken settings, 2 for a missing variable).
+
+    Why: both commands judge findings by the owner's word and trust only the owner, the agent
+    App and GitHub Actions, so both refuse to run without the owner's login or the App's slug.
+    """
     from vidhi.metricsource import GitHubMetricsSource
     from vidhi.step import AGENT_SLUG_VARIABLE, client_for, trusted_accounts
 
@@ -473,9 +485,10 @@ def main() -> None:
         sys.exit(2)
     if not os.environ.get(AGENT_SLUG_VARIABLE):
         # Without it the agent App's run records and summaries would all be ignored, and the
-        # file would quietly show no AI work at all.
+        # output would quietly show no AI work at all.
         print(
-            f"Set {AGENT_SLUG_VARIABLE} to the agent App's slug: only its records are trusted.",
+            f"Set {AGENT_SLUG_VARIABLE} to the agent App's slug: only its records are trusted "
+            f"by {command}.",
             file=sys.stderr,
         )
         sys.exit(2)
@@ -484,6 +497,13 @@ def main() -> None:
     except ValueError as error:
         print(error, file=sys.stderr)
         sys.exit(2)
-    source = GitHubMetricsSource(client_for(project))
+    return project, owner, trusted, GitHubMetricsSource(client_for(project))
+
+
+def main() -> None:
+    """Console entry point `harness-metrics`: needs a token, the owner's login and the agent
+    App's slug (command_setup), then writes `.harness/metrics/prs.csv`. Exit 0 ok, 1 failed,
+    2 setup missing."""
+    project, owner, trusted, source = command_setup("harness-metrics")
     out = project.root / ".harness" / "metrics" / "prs.csv"
     sys.exit(run_metrics(source, project=project, owner=owner, trusted=trusted, out=out))

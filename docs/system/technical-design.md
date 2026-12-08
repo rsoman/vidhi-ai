@@ -160,7 +160,17 @@ when the whole run succeeds.
 - `vidhi.metricsource`: about five reads per PR through `GitHubClient.pages`, `get` and
   `get_text` (the PR, its comments with their times, commits, the check runs of the first commit
   CI ran on, and its spec at the PR head); escaped defects come from issues labelled
-  `escaped-defect` that say `Defect from #<n>`.
+  `escaped-defect` that say `Defect from #<n>`. Run records count only as whole comments
+  (`read_run_records`), as in the test guard, so a marker quoted inside other text is not a run.
+- `vidhi.export` (`harness-export`, spec 002 AC45): same setup and source as the metrics
+  (`command_setup`), then writes `.harness/metrics/export.jsonl`, replaced only when the whole run
+  succeeds. One line per run record (`kind: run`, the PR, author, time and every field, with
+  `models`, `command`, `prompt` and `transcript` decoded) and one per finding (`kind: finding`,
+  every ledger field and `judgements`: `upheld`/`dismissed` from the ledger, then the owner's
+  latest `valid`/`invalid`, then `made blocking` for the owner's `block R3`). Only GET requests.
+  A trusted comment shaped like this project's run record that does not read, and a ledger that
+  does not parse, are skipped and counted on stdout; text that only quotes a marker is not
+  counted. Known limit: `block R3` is read here but not yet acted on (spec 002 AC42, port 6).
 
 ## Run records, harness-step and harness-ledger (port PR 4)
 

@@ -15,6 +15,7 @@ harness-step = "vidhi.step:main"
 harness-ledger = "vidhi.ledgercli:main"
 harness-secret-scan = "vidhi.secretscan:main"
 harness-metrics = "vidhi.metrics:main"
+harness-export = "vidhi.export:main"
 
 [dependency-groups]
 dev = [
