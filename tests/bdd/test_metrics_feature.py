@@ -2,75 +2,23 @@
 
 import csv
 import re
-from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import httpx
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
-from tests.fakes import BOT
-from vidhi.github import Comment, GitHubClient
+from tests.fakes import BOT, OPENED, FakeSource
+from vidhi.github import GitHubClient
 from vidhi.ledger import Finding, Ledger
-from vidhi.metrics import PrRecord, main, run_metrics
+from vidhi.metrics import main, run_metrics
 from vidhi.metricsource import GitHubMetricsSource
 from vidhi.project import Project, load_project
 
 scenarios("metrics.feature")
 
-OPENED = "2026-12-01T10:00:00Z"
 PAIRS = re.compile(r'(\w+) "([^"]*)"')
 EXISTING = "number,title\n1,old row\n"
-
-
-@dataclass
-class FakeSource:
-    """The PRs and issues the metrics read, built up by the Given steps."""
-
-    prs: dict[int, PrRecord] = field(default_factory=dict[int, PrRecord])
-    ledgers: dict[int, Ledger] = field(default_factory=dict[int, Ledger])
-    escaped: list[str] = field(default_factory=list[str])
-    clock: int = 0
-
-    def pr(self, number: int) -> PrRecord:
-        if number not in self.prs:
-            self.prs[number] = PrRecord(
-                number=number,
-                title=f"PR {number}",
-                state="open",
-                labels=(),
-                created_at=OPENED,
-                merged_at=None,
-                additions=0,
-                deletions=0,
-                comments=(),
-                commit_dates=(),
-                first_commit_checks=(),
-                spec_text=None,
-            )
-        return self.prs[number]
-
-    def update(self, number: int, **changes: object) -> None:
-        self.prs[number] = replace(self.pr(number), **changes)  # type: ignore[arg-type]
-
-    def comment(self, number: int, body: str, author: str = BOT, at: str | None = None) -> None:
-        self.clock += 1
-        when = at or f"2026-12-01T11:{self.clock:02d}:00Z"
-        pr = self.pr(number)
-        new = Comment(id=self.clock, body=body, author=author, created_at=when)
-        self.update(number, comments=(*pr.comments, new))
-
-    def metric_prs(self) -> list[PrRecord]:
-        records = dict(self.prs)
-        for number, ledger in self.ledgers.items():
-            body = ledger.to_comment("example")
-            ledger_comment = Comment(id=999, body=body, author=BOT, created_at=OPENED)
-            pr = records[number]
-            records[number] = replace(pr, comments=(*pr.comments, ledger_comment))
-        return list(records.values())
-
-    def escaped_defect_bodies(self) -> list[str]:
-        return list(self.escaped)
 
 
 @pytest.fixture
