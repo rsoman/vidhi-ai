@@ -9,6 +9,7 @@ old one exactly as it was.
 import json
 import re
 from dataclasses import MISSING, asdict, dataclass, fields, replace
+from itertools import pairwise
 from typing import Any, Literal, Protocol, cast
 
 from vidhi.markers import read_ledger
@@ -58,6 +59,9 @@ class Finding:
     status: Status = "open"
     reply: str = ""
     note: str = ""
+    # Earlier statuses, oldest first, so the metrics can tell an upheld-then-resolved finding
+    # from one resolved without a dispute (spec 002 AC32).
+    history: tuple[str, ...] = ()
 
     @staticmethod
     def from_dict(data: dict[str, Any]) -> "Finding":
@@ -74,6 +78,9 @@ class Finding:
         missing = [name for name in required if name not in data]
         if missing:
             raise LedgerError(f"Finding is missing: {', '.join(missing)}")
+        # JSON has lists, not tuples: turn a history list into the tuple the field holds.
+        if isinstance(data.get("history"), list):
+            data = {**data, "history": tuple(cast(list[Any], data["history"]))}
         finding = Finding(**data)
         _check_types(finding)
         return finding
@@ -97,7 +104,30 @@ FIELD_TYPES: dict[str, tuple[type, ...]] = {
     "status": (str,),
     "reply": (str,),
     "note": (str,),
+    "history": (tuple,),
 }
+
+
+def _check_path(finding: Finding) -> None:
+    """Refuse a history that no sequence of allowed moves could have made.
+
+    Why: the metrics and the export read the owner's decisions (upheld, dismissed) from the
+    path, so a path that skips the dispute must not read as one. How: the path starts at "open"
+    and every step from one status to the next must be in MOVES; the last step leads to the
+    current status. An entry with no history at all was written before history existed and is
+    read as it is. This checks that the path is possible, not who made it (see the export's
+    known limits).
+    """
+    if not finding.history:
+        return
+    path = (*finding.history, finding.status)
+    legal = path[0] == "open" and all(
+        after in MOVES.get(before, frozenset()) for before, after in pairwise(path)
+    )
+    if not legal:
+        raise LedgerError(
+            f"{finding.id}: history {' > '.join(path)} is not a path of allowed moves"
+        )
 
 
 def _check_types(finding: Finding) -> None:
@@ -118,6 +148,10 @@ def _check_types(finding: Finding) -> None:
         raise LedgerError(f"{finding.id}: confidence must be high or low")
     if finding.status not in (*MOVES, "deferred", "dismissed", "resolved"):
         raise LedgerError(f"{finding.id}: unknown status {finding.status!r}")
+    history = cast(tuple[object, ...], finding.history)
+    if any(not isinstance(item, str) for item in history):
+        raise LedgerError(f"{finding.id}: history must list statuses as text")
+    _check_path(finding)
     if finding.round < 1:
         raise LedgerError(f"{finding.id}: round must be a whole number from 1")
     _check_lines(finding)
@@ -196,7 +230,13 @@ class Ledger:
                 f"{finding_id} is a bug: it is resolved only when a regression test failed "
                 "before the fix and passes after it"
             )
-        moved = replace(finding, status=cast(Status, status), reply=reply or finding.reply)
+        # The status it leaves joins its history, so the path it took is never lost.
+        moved = replace(
+            finding,
+            status=cast(Status, status),
+            reply=reply or finding.reply,
+            history=(*finding.history, finding.status),
+        )
         return Ledger(tuple(moved if item.id == finding_id else item for item in self.findings))
 
     def to_comment(self, project: str) -> str:

@@ -34,7 +34,9 @@ One repository, released under one tag `vX.Y.Z`, holds four parts:
 |---|---|---|---|
 | Claude Code plugin: agents, skills (`/vidhi:<step>`), hooks | `agents/`, `skills/`, `hooks/`, `.claude-plugin/` | marketplace `vidhi` pinned in the project's `.claude/settings.json` | planned |
 | Python CLI: `harness-hook`, `harness-test-guard`, `harness-rules` | `src/vidhi/` | `uvx --from` the plugin folder locally; the pinned checkout in Actions | built (port PR 2); not yet wired into a plugin |
-| Python CLI, still to port: `harness-step`, `harness-ledger`, `harness-metrics`, `harness-walkthrough-check`, `harness-doctor`, `harness-secret-scan` | `src/vidhi/` | as above | planned |
+| Python CLI: `harness-step`, `harness-ledger`, `harness-secret-scan` | `src/vidhi/` | as above | built (port PR 4); not yet wired into a plugin |
+| Python CLI: `harness-metrics`, `harness-export` | `src/vidhi/` | as above | built (port PR 5); not yet wired into a workflow |
+| Python CLI, still to port: `harness-walkthrough-check`, `harness-doctor` | `src/vidhi/` | as above | planned |
 | Reusable workflows: `review`, `walkthrough`, `test-guard`, `step`, `metrics` | `.github/workflows/` | `uses: rsoman/vidhi-ai/.github/workflows/<x>.yml@vX.Y.Z` from thin callers | planned |
 | Rule resolution (`vidhi.rules`) | `src/vidhi/rules.py` | `harness-rules show <role>` | built (port PR 2) |
 | Generic rule files: core, per role, per stack entry (language or framework) | `rules/` | resolved with the project's `.harness/rules/` | planned (port PR 7) |

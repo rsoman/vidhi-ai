@@ -116,6 +116,19 @@ def add_wrong_type(state: dict[str, object], name: str, value: str) -> None:
     _try(state, lambda: ledger.add_dict(data))
 
 
+@then(parsers.parse('"{finding_id}" has history "{history}"'))
+def has_history(state: dict[str, object], finding_id: str, history: str) -> None:
+    """The statuses the finding passed through before its current one, oldest first."""
+    assert _ledger(state).get(finding_id).history == tuple(history.split(", "))
+
+
+@then("the history survives saving and reading the ledger")
+def history_round_trip(state: dict[str, object]) -> None:
+    """Writing the ledger comment and reading it back keeps every finding's history."""
+    ledger = _ledger(state)
+    assert Ledger.from_comment(ledger.to_comment("example"), project="example") == ledger
+
+
 @then(parsers.parse('"{finding_id}" has status "{status}"'))
 @then(parsers.parse('"{finding_id}" still has status "{status}"'))
 def has_status(state: dict[str, object], finding_id: str, status: str) -> None:

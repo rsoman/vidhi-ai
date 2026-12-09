@@ -7,7 +7,7 @@ is wrong and the PR that caused it must fix it. The parts and how a project cons
 [architecture.md](architecture.md).
 
 Status: partly built (guard, rule resolution and settings, port PR 2; ledger, evidence check and loop stops, port PR 3; run records, `harness-step`, `harness-ledger`
-and the test guard on PRs, port PR 4, in progress). Every section moves to `built` in the port PR that delivers it (ADR 0001
+and the test guard on PRs, port PR 4; metrics, port PR 5). Every section moves to `built` in the port PR that delivers it (ADR 0001
 section 9).
 
 ## Pipeline
@@ -147,7 +147,42 @@ the project, one row per PR: lead time, review and QA results, findings judged v
 fix rounds, tokens per role and per step, rework tokens, escaped defects. The file is replaced only
 when the whole run succeeds.
 
-## Run records, harness-step and harness-ledger (port PR 4, in progress)
+- `vidhi.metrics` (`harness-metrics`, port PR 5, from vaikhari-ai PR 63): needs `GITHUB_TOKEN`
+  (or `GH_TOKEN`), the owner's login in the variable `owner_variable` names, and
+  `VIDHI_AGENT_SLUG`; a missing one exits 2 before anything is read. Markers count only from the
+  trusted accounts of `vidhi.step.trusted_accounts` (the owner, `<slug>[bot]`,
+  `github-actions[bot]`), never from a fixed bot name, and only for this project. Rows are built in
+  memory and the CSV is written beside the target and swapped in, so a failed run leaves the old
+  file. A title that starts like a spreadsheet formula gets a leading `'`.
+- Findings are judged from the ledger's `history` (every status a finding passed through, kept by
+  `Ledger.move`): accepted, deferred or upheld means valid, dismissed means invalid, otherwise the
+  owner's latest `valid R3` / `invalid R3` comment, otherwise unjudged. A history must be a path
+  of allowed moves from `open`, or the ledger is refused. An entry written before history existed
+  has none, so an upheld-then-resolved finding there reads as unjudged. An owner login ending in
+  `[bot]` is refused.
+- `vidhi.metricsource`: at least five reads per PR (lists are paged, and checks are read per
+  commit until one has them) through `GitHubClient.pages`, `get` and
+  `get_text` (the PR, its comments with their times, commits, the check runs of the first commit
+  CI ran on, and its spec at the PR head); escaped defects come from issues labelled
+  `escaped-defect` that say `Defect from #<n>`. Run records count only as whole comments
+  (`read_run_records`), as in the test guard, so a marker quoted inside other text is not a run.
+- `vidhi.export` (`harness-export`, spec 002 AC45): same setup and source as the metrics
+  (`command_setup`), then writes `.harness/metrics/export.jsonl`, replaced only when the whole run
+  succeeds. One line per run record (`kind: run`, the PR, author, time and every field, with
+  `models`, `command`, `prompt` and `transcript` decoded) and one per finding (`kind: finding`,
+  every ledger field and `judgements`: `upheld`/`dismissed` from the ledger, then the owner's
+  latest `valid`/`invalid`, then `made blocking` for the owner's `block R3`). Only GET requests.
+  A trusted comment shaped like this project's run record that does not read, and a ledger that
+  does not parse, are skipped and counted on stdout; text that only quotes a marker is not
+  counted. JSON is written with ASCII escapes, so no value can split a line. `made blocking` is
+  left out for a resolved or dismissed finding. Known limits: `block R3` is read here but not yet
+  acted on (spec 002 AC42, port 6); `upheld` and `dismissed` are read from the ledger comment,
+  which the agent App's token can also edit outside `harness-ledger`, so they are only as
+  trustworthy as the ledger (the history check makes a forged path consistent, not impossible;
+  port 6 revisits this with the gates); the export reads everything the metrics read, including
+  files and checks it does not use.
+
+## Run records, harness-step and harness-ledger (port PR 4)
 
 - `vidhi.runrecord`: `format_record` writes the `<!-- harness-run v1 ... -->` marker (role, step,
   round, harness hash, head, turns, seconds, tokens, estimated cost, outcome, optional `freeze`);

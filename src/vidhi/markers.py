@@ -59,12 +59,13 @@ def _typed(
     crashing the metrics run (AC35).
 
     How: optional whole-number fields are converted first when present; then every required field
-    must be present, and int fields must be all digits.
+    must be present, and int fields must be all ASCII digits (str.isdigit alone accepts "²",
+    which int() then refuses).
     """
     fields: dict[str, int | float | str] = dict(pairs)
     for name in optional_ints:
         if name in pairs:
-            if not pairs[name].isdigit():
+            if not _whole_number(pairs[name]):
                 return None
             fields[name] = int(pairs[name])
     for name, kind in schema.items():
@@ -72,10 +73,15 @@ def _typed(
         if raw is None:
             return None
         if kind is int:
-            if not raw.isdigit():
+            if not _whole_number(raw):
                 return None
             fields[name] = int(raw)
     return fields
+
+
+def _whole_number(text: str) -> bool:
+    """Whether text is a whole number written with the digits 0 to 9 only."""
+    return text.isascii() and text.isdigit()
 
 
 def read_ledger(text: str, *, project: str) -> Marker | None:

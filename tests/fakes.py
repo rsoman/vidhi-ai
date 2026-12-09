@@ -1,8 +1,11 @@
-"""An in-memory GitHub for tests: comments, labels and one pull request. No network."""
+"""In-memory stand-ins for tests: a GitHub with one pull request, and a metrics source with many.
+No network."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from vidhi.github import Comment, PullRequest
+from vidhi.ledger import Ledger
+from vidhi.metrics import PrRecord
 
 # Any agent App works; the name is the project's choice (owner review of PR 6).
 BOT = "acme-team[bot]"
@@ -55,3 +58,62 @@ class FakeGitHub:
     def post_as(self, author: str, body: str) -> None:
         """Store a comment as if another account posted it (the owner, mallory...)."""
         self.stored.append(Comment(id=len(self.stored) + 1, body=body, author=author))
+
+
+# When the metrics source's PRs were opened.
+OPENED = "2026-12-01T10:00:00Z"
+
+
+@dataclass
+class FakeSource:
+    """The PRs and issues the metrics read, built up by the Given steps."""
+
+    prs: dict[int, PrRecord] = field(default_factory=dict[int, PrRecord])
+    ledgers: dict[int, Ledger] = field(default_factory=dict[int, Ledger])
+    escaped: list[str] = field(default_factory=list[str])
+    clock: int = 0
+
+    def pr(self, number: int) -> PrRecord:
+        """The PR with this number, created as a plain open PR the first time it is asked for."""
+        if number not in self.prs:
+            self.prs[number] = PrRecord(
+                number=number,
+                title=f"PR {number}",
+                state="open",
+                labels=(),
+                created_at=OPENED,
+                merged_at=None,
+                additions=0,
+                deletions=0,
+                comments=(),
+                commit_dates=(),
+                first_commit_checks=(),
+                spec_text=None,
+            )
+        return self.prs[number]
+
+    def update(self, number: int, **changes: object) -> None:
+        """Replace some fields of a PR (it is frozen, so a new record takes its place)."""
+        self.prs[number] = replace(self.pr(number), **changes)  # type: ignore[arg-type]
+
+    def comment(self, number: int, body: str, author: str = BOT, at: str | None = None) -> None:
+        """Add a comment to a PR, each one a minute after the last unless at says when."""
+        self.clock += 1
+        when = at or f"2026-12-01T11:{self.clock:02d}:00Z"
+        pr = self.pr(number)
+        new = Comment(id=self.clock, body=body, author=author, created_at=when)
+        self.update(number, comments=(*pr.comments, new))
+
+    def metric_prs(self) -> list[PrRecord]:
+        """The PRs, each with its ledger (if any) added as a comment by the agent App."""
+        records = dict(self.prs)
+        for number, ledger in self.ledgers.items():
+            body = ledger.to_comment("example")
+            ledger_comment = Comment(id=999, body=body, author=BOT, created_at=OPENED)
+            pr = records[number]
+            records[number] = replace(pr, comments=(*pr.comments, ledger_comment))
+        return list(records.values())
+
+    def escaped_defect_bodies(self) -> list[str]:
+        """The escaped-defect issue bodies the Given steps added."""
+        return list(self.escaped)
