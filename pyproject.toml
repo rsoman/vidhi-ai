@@ -18,6 +18,7 @@ harness-secret-scan = "vidhi.secretscan:main"
 harness-metrics = "vidhi.metrics:main"
 harness-export = "vidhi.export:main"
 harness-walkthrough-check = "vidhi.walkthrough:main"
+harness-doctor = "vidhi.doctor:main"
 
 [dependency-groups]
 dev = [

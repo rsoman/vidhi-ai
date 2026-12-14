@@ -49,3 +49,10 @@ def test_walkthrough_workflow_posts_the_status_for_the_pr() -> None:
     for line in text.splitlines():
         if line.strip().startswith("run:") or line.strip().startswith("uvx"):
             assert "${{" not in line
+
+
+@pytest.mark.spec001_AC3
+def test_test_guard_workflow_runs_harness_doctor_in_the_project() -> None:
+    """Version drift fails the project's checks before merge (spec 001 AC3)."""
+    text = (WORKFLOWS / "test-guard.yml").read_text(encoding="utf-8")
+    assert 'uvx --from "$RUNNER_TEMP/vidhi" harness-doctor' in text
