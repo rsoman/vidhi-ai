@@ -83,3 +83,19 @@ Feature: The plugin's hooks keep team steps inside a role and give agents the al
     And no role
     When the hook receives "this is not JSON"
     Then the hook exits with code 0
+
+  @AC29
+  Scenario: Every session start makes sure the guard's launcher is installed
+    Given a repository with the example project settings
+    And no role
+    When a session starts
+    Then the launcher was checked
+
+  @AC29
+  Scenario: A launcher that cannot be installed is reported, not skipped
+    Given a repository with the example project settings
+    And the launcher install fails with "uv pip install failed: no network"
+    And no role
+    When a session starts
+    Then the hook exits with code 2
+    And the hook message mentions "no network"

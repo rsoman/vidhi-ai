@@ -36,6 +36,32 @@ def rules_dir(tmp_path: Path) -> Path:
     return folder
 
 
+class FakeLauncher:
+    """Stands in for launcher.ensure_launcher: counts calls and can fail with a message."""
+
+    def __init__(self) -> None:
+        """No calls yet, and no failure."""
+        self.calls = 0
+        self.error: str | None = None
+
+    def __call__(self) -> str | None:
+        """Record the call; return the failure message, or None when the launcher is ready."""
+        self.calls += 1
+        return self.error
+
+
+@pytest.fixture
+def launcher() -> FakeLauncher:
+    """A launcher install that succeeds unless a step says otherwise."""
+    return FakeLauncher()
+
+
+@given(parsers.parse('the launcher install fails with "{message}"'))
+def launcher_fails(launcher: FakeLauncher, message: str) -> None:
+    """The install step fails, as with no network."""
+    launcher.error = message
+
+
 @given("a repository with the example project settings", target_fixture="root")
 def repo_with_settings(example_repo: Path) -> Path:
     """The example project from conftest."""
@@ -75,10 +101,16 @@ def no_rules_folder(tmp_path: Path) -> Path:
 
 
 def _run(payload: str, root: Path, role: str | None, rules_dir: Path, out: io.StringIO,
-         err: io.StringIO) -> int:  # fmt: skip
+         err: io.StringIO, launcher: FakeLauncher | None = None) -> int:  # fmt: skip
     """Run one hook event with these inputs and return its exit code."""
     return run_event(
-        io.StringIO(payload), out, err, role=role, project_dir=root, rules_dir=rules_dir
+        io.StringIO(payload),
+        out,
+        err,
+        role=role,
+        project_dir=root,
+        rules_dir=rules_dir,
+        ensure_launcher=launcher or FakeLauncher(),
     )
 
 
@@ -122,11 +154,16 @@ def receives_raw(
 
 @when("a session starts", target_fixture="exit_code")
 def session_starts(
-    root: Path, role: str | None, rules_dir: Path, stdout: io.StringIO, stderr: io.StringIO
+    root: Path,
+    role: str | None,
+    rules_dir: Path,
+    stdout: io.StringIO,
+    stderr: io.StringIO,
+    launcher: FakeLauncher,
 ) -> int:
     """A SessionStart event, as Claude Code sends it on startup."""
     payload = {"hook_event_name": "SessionStart", "source": "startup"}
-    return _run(json.dumps(payload), root, role, rules_dir, stdout, stderr)
+    return _run(json.dumps(payload), root, role, rules_dir, stdout, stderr, launcher)
 
 
 @then(parsers.parse("the hook exits with code {code:d}"))
@@ -151,3 +188,9 @@ def context_contains(stdout: io.StringIO, text: str) -> None:
 def context_empty(stdout: io.StringIO) -> None:
     """Nothing is added to a person's own session."""
     assert stdout.getvalue() == ""
+
+
+@then("the launcher was checked")
+def launcher_checked(launcher: FakeLauncher) -> None:
+    """The session start asked for the launcher once."""
+    assert launcher.calls == 1

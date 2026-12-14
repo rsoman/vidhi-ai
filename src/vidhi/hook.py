@@ -14,6 +14,7 @@ import io
 import json
 import os
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, TextIO, cast
 
@@ -76,6 +77,7 @@ def run_event(
     role: str | None,
     project_dir: Path,
     rules_dir: Path | None,
+    ensure_launcher: Callable[[], str | None] = lambda: None,
 ) -> int:
     """Handle one plugin hook event and return the process exit code (ADR 0001 section 2).
 
