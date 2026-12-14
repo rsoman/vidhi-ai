@@ -22,6 +22,10 @@ class FakeGitHub:
     author: str = BOT
     # Who the token belongs to (GET /user); the agent App by default.
     viewer: str = BOT
+    # Commit statuses posted, oldest first: (sha, state, context, description).
+    statuses: list[tuple[str, str, str, str]] = field(
+        default_factory=list[tuple[str, str, str, str]]
+    )
 
     def comments(self, pr: int) -> list[Comment]:
         """Every stored comment, oldest first."""
@@ -57,6 +61,10 @@ class FakeGitHub:
     def viewer_login(self) -> str:
         """The login the token signs in as."""
         return self.viewer
+
+    def create_status(self, sha: str, *, state: str, context: str, description: str) -> None:
+        """Record a commit status as posted."""
+        self.statuses.append((sha, state, context, description))
 
     def post_as(self, author: str, body: str) -> None:
         """Store a comment as if another account posted it (the owner, mallory...)."""

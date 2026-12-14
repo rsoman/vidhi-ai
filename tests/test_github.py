@@ -87,3 +87,23 @@ def test_the_pull_request_has_its_base_commit() -> None:
 
     pull = client_with(httpx.MockTransport(handler)).pull_request(7)
     assert (pull.head_sha, pull.base_sha, pull.labels) == ("abc1234", "base000", ("x",))
+
+
+@pytest.mark.AC23
+def test_a_commit_status_is_posted_with_a_short_description() -> None:
+    """POST /statuses/<sha> with state, context and a description cut to GitHub's 140 limit."""
+    seen: list[tuple[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        """Note the path and body, and answer as GitHub does."""
+        seen.append((request.url.path, request.content.decode()))
+        return httpx.Response(201, json={})
+
+    client_with(httpx.MockTransport(handler)).create_status(
+        "abc1234", state="failure", context="harness/walkthrough", description="x" * 200
+    )
+    ((path, body),) = seen
+    assert path == "/repos/acme/example/statuses/abc1234"
+    assert '"state":"failure"' in body.replace(" ", "")
+    assert '"context":"harness/walkthrough"' in body.replace(" ", "")
+    assert '"x"' not in body and "x" * 140 in body and "x" * 141 not in body
