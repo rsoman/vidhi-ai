@@ -1,0 +1,14 @@
+{
+  "extraKnownMarketplaces": {
+    "vidhi": {
+      "source": {
+        "source": "github",
+        "repo": "rsoman/vidhi-ai",
+        "ref": "v0.1.0"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "vidhi@vidhi": true
+  }
+}

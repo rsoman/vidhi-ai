@@ -14,6 +14,7 @@ from pathlib import Path
 
 from vidhi.gitdiff import commit_id
 from vidhi.github import Comment, GitHub, GitHubError
+from vidhi.owner import is_approver_comment
 from vidhi.paths import matches
 from vidhi.project import Project, ProjectConfigError, load_project
 from vidhi.runrecord import read_run_records
@@ -155,13 +156,14 @@ def _owner_said(comments: list[Comment], approvers: frozenset[str], command: str
     """Whether an approver posted this command, as the first word of a comment.
 
     Why: /allow-test-change and /allow-protected-change lift a guard, so only the owner's own
-    comment may do it. How: keep comments whose author is exactly one of the approvers' logins and
-    whose first word is exactly the command. No approvers (the variable is unset) match nobody, not
-    even an author with no login, and "/allow-test-changes" is not "/allow-test-change".
+    comment may do it. How: keep comments an approver wrote themselves (vidhi.owner: one of the
+    approvers' logins and no Claude footer) whose first word is exactly the command. No approvers
+    (the variable is unset) match nobody, not even an author with no login, and
+    "/allow-test-changes" is not "/allow-test-change".
     """
-    # An author with no login ("") is never an approver: approvers() drops empty names.
     return any(
-        c.author in approvers and c.body.split(maxsplit=1)[:1] == [command] for c in comments
+        is_approver_comment(c, approvers) and c.body.split(maxsplit=1)[:1] == [command]
+        for c in comments
     )
 
 

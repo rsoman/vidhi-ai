@@ -1,0 +1,22 @@
+---
+name: qa
+description: Run the suites and probes, sign off each AC with evidence, and report findings with repros. Changes no file. Usage /vidhi:qa <pr>.
+disable-model-invocation: true
+---
+
+Spec 002 AC15, AC16.
+
+1. Check the role and load your rules: run `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-rules show qa
+   --step`. If it fails, stop and report its message: this step runs only inside `harness-step`,
+   which sets the role and the guard. Then read `${CLAUDE_PLUGIN_ROOT}/agents/qa.md` and act as the
+   qa.
+2. Check out the PR head. Round 2 or later (an earlier `harness-qa` marker exists): note the files
+   changed since that run.
+3. Run every suite the project has, and its accessibility and screenshot checks where it has them.
+4. Probe: about 10 per new endpoint or screen (round 2: only where code changed), as throwaway
+   scripts in the system temp folder.
+5. Post one report: sign-off table (every AC: pass or fail, evidence), findings `Q1`, `Q2`... with
+   exact repro and confidence, ending with `<!-- harness-qa v1 project=<id> blocking=<n>
+   nonblocking=<m> -->`.
+6. Hand findings to `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger add <pr>`. Leave the tree
+   clean (`git status` shows nothing).

@@ -32,16 +32,17 @@ One repository, released under one tag `vX.Y.Z`, holds four parts:
 
 | Part | Where | Delivered to a project by | Status |
 |---|---|---|---|
-| Claude Code plugin: agents, skills (`/vidhi:<step>`), hooks | `agents/`, `skills/`, `hooks/`, `.claude-plugin/` | marketplace `vidhi` pinned in the project's `.claude/settings.json` | planned |
-| Python CLI: `harness-hook`, `harness-test-guard`, `harness-rules` | `src/vidhi/` | `uvx --from` the plugin folder locally; the pinned checkout in Actions | built (port PR 2); not yet wired into a plugin |
-| Python CLI: `harness-step`, `harness-ledger`, `harness-secret-scan` | `src/vidhi/` | as above | built (port PR 4); not yet wired into a plugin |
+| Claude Code plugin: agents, skills (`/vidhi:<step>`), hooks | `agents/`, `skills/`, `hooks/`, `.claude-plugin/` | marketplace `vidhi` pinned in the project's `.claude/settings.json` | built (port PR 7); not yet run in a project |
+| Python CLI: `harness-hook`, `harness-test-guard`, `harness-rules` | `src/vidhi/` | hooks: the launcher venv in the plugin's data folder (SessionStart installs it); skills and the owner: `uvx --from` the plugin folder; the pinned checkout in Actions | built (port PR 2); hook events and launcher (port PR 7) |
+| Python CLI: `harness-step`, `harness-ledger`, `harness-secret-scan` | `src/vidhi/` | as above | built (port PR 4); called by the skills (port PR 7) |
 | Python CLI: `harness-metrics`, `harness-export` | `src/vidhi/` | as above | built (port PR 5); not yet wired into a workflow |
 | Python CLI: `harness-walkthrough-check`; agent App token minting (`vidhi.apptoken`) | `src/vidhi/` | as above | built (port PR 6) |
-| Python CLI, still to port: `harness-doctor` | `src/vidhi/` | as above | planned (port PR 7) |
+| Python CLI: `harness-doctor` | `src/vidhi/` | as above; run by `test-guard.yml` | built (port PR 7) |
 | Reusable workflows: `test-guard`, `walkthrough` | `.github/workflows/` | `uses: rsoman/vidhi-ai/.github/workflows/<x>.yml@vX.Y.Z` from thin callers | built (port PRs 4 and 6) |
 | Reusable workflows: `review`, `step`, `metrics` | `.github/workflows/` | as above | planned |
 | Rule resolution (`vidhi.rules`) | `src/vidhi/rules.py` | `harness-rules show <role>` | built (port PR 2) |
-| Generic rule files: core, per role, per stack entry (language or framework) | `rules/` | resolved with the project's `.harness/rules/` | planned (port PR 7) |
+| Generic rule files: always-on, core, per role, per stack entry (language or framework) | `rules/` (also bundled in the package as `vidhi/_rules`) | resolved with the project's `.harness/rules/` | built (port PR 7) |
+| Project template and document templates | `project-template/`, `templates/` | copied by a project when it adopts | built (port PR 7) |
 
 The repository root is both the marketplace and the plugin, so one checkout at one tag holds
 everything (ADR 0001 section 1).

@@ -3,7 +3,8 @@ name: vidhi test guard
 # Reusable workflow (ADR 0001 section 5). A project calls it on every push to a PR. It fails the PR
 # when frozen tests changed without the owner's permission (spec 002 AC12), when an AI-built PR
 # changes protected paths (AC24), or when the PR adds a value that looks like a secret
-# (spec 001 AC27). The caller sets permissions: contents, pull-requests and issues read.
+# (spec 001 AC27), and when the project's vidhi versions disagree (harness-doctor, spec 001 AC3).
+# The caller sets permissions: contents, pull-requests and issues read.
 on:
   workflow_call:
     inputs:
@@ -39,6 +40,9 @@ jobs:
       - name: Move vidhi out of the workspace
         run: mv vidhi-harness "$RUNNER_TEMP/vidhi"
       - uses: astral-sh/setup-uv@v7
+      # The project names one vidhi version everywhere, and its rules resolve (spec 001 AC3, AC7).
+      - name: Harness doctor
+        run: uvx --from "$RUNNER_TEMP/vidhi" harness-doctor
       - name: Secret scan
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}

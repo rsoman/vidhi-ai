@@ -59,6 +59,7 @@ class Project:
     stack: tuple[str, ...] = ()
     secrets: tuple[str, ...] = ()
     runners: tuple[Runner, ...] = ()
+    vidhi_version: str = ""
 
 
 def load_project(root: Path) -> Project:
@@ -92,6 +93,7 @@ def load_project(root: Path) -> Project:
         secrets=_texts(paths, "secrets"),
         caps=_caps(data.get("caps", {})),
         runners=_runners(data.get("runners", [])),
+        vidhi_version=_optional_text(project, "vidhi_version"),
     )
 
 
@@ -108,6 +110,18 @@ def _text(table: dict[str, Any], key: str) -> str:
     value = table.get(key)
     if not isinstance(value, str) or not value:
         raise ProjectConfigError(f"{key} must be a non-empty string in {SETTINGS_FILE.as_posix()}.")
+    return value
+
+
+def _optional_text(table: dict[str, Any], key: str) -> str:
+    """A string setting that may be left out (empty then); any other type is an error.
+
+    vidhi_version is optional to load, so older settings still work, but harness-doctor fails
+    without it, because a project must name the version it uses (spec 001 AC2, AC3).
+    """
+    value: object = table.get(key, "")
+    if not isinstance(value, str):
+        raise ProjectConfigError(f"{key} must be a string in {SETTINGS_FILE.as_posix()}.")
     return value
 
 

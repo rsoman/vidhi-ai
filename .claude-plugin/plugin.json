@@ -1,0 +1,10 @@
+{
+  "name": "vidhi",
+  "version": "0.1.0",
+  "description": "An AI delivery team for one project: specs, tests first, review, QA and walkthroughs, behind gates only the owner passes.",
+  "author": {
+    "name": "rsoman"
+  },
+  "repository": "https://github.com/rsoman/vidhi-ai",
+  "license": "Apache-2.0"
+}

@@ -23,6 +23,7 @@ from vidhi.github import Comment, GitHubError
 from vidhi.ledger import BLOCK_COMMAND, Finding, Ledger, LedgerError
 from vidhi.markers import Marker
 from vidhi.metrics import MetricsSource, PrRecord, command_setup
+from vidhi.owner import is_approver_comment
 from vidhi.project import Project
 from vidhi.runrecord import WHOLE_RECORD, read_run_records
 
@@ -139,14 +140,15 @@ def judgements(
 
     Why only the owner's: these are the labels an eval learns from, and anyone with access can
     comment on a PR. How: walk the finding's statuses for the owner's dispute decisions; walk the
-    comments in order, keeping only the approvers' (any approver counts as the owner, spec 001
-    AC15), so a later verdict replaces an earlier one.
+    comments in order, keeping only those an approver wrote themselves (any approver counts as
+    the owner, spec 001 AC15; Claude's footer disqualifies, vidhi.owner), so a later verdict
+    replaces an earlier one.
     """
     found = [status for status in (*finding.history, finding.status) if status in OWNER_STATUSES]
     verdict = ""
     blocked = False
     for comment in comments:
-        if comment.author not in approvers:
+        if not is_approver_comment(comment, approvers):
             continue
         match = VERDICT.match(comment.body)
         if match and match.group(2) == finding.id:

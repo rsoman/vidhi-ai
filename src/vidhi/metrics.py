@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING, Protocol
 from vidhi.github import Comment, GitHubError
 from vidhi.ledger import Finding, Ledger, LedgerError
 from vidhi.markers import Marker, read_markers
+from vidhi.owner import is_approver_comment
 from vidhi.project import Project, ProjectConfigError, load_project
 from vidhi.runrecord import read_run_records
 
@@ -335,11 +336,12 @@ def _finding_counts(
 
 def _owner_judgements(comments: tuple[Comment, ...], approvers: frozenset[str]) -> dict[str, str]:
     """The approvers' latest `valid R3` or `invalid R3` per finding; nobody else's counts. With
-    several approvers the latest verdict of any of them wins (spec 001 AC15)."""
+    several approvers the latest verdict of any of them wins (spec 001 AC15). A verdict Claude
+    posted under an approver's login (its footer) does not count (vidhi.owner)."""
     judged: dict[str, str] = {}
     for comment in comments:
         match = JUDGEMENT.match(comment.body)
-        if comment.author in approvers and match:
+        if match and is_approver_comment(comment, approvers):
             judged[match.group(2)] = match.group(1)
     return judged
 

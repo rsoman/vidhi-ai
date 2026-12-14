@@ -155,9 +155,14 @@ called `harness/`.
 - Catch for the maintainer: the same cache ignores edits to a folder it has already built. When
   developing vidhi-ai with `--plugin-dir` on a working copy, run `uvx --reinstall` after changing
   the CLI.
-- Still to measure: the same timings on Windows, in the first port PR. Fallback if it is slow:
-  the `SessionStart` hook installs the package once into `${CLAUDE_PLUGIN_DATA}/venv-X.Y.Z` and
-  the guard calls that interpreter directly.
+- Measured on Windows by the owner (2026-12-07): 4.34 s for the first `uvx` call, 0.67 s cached,
+  on every tool call. So the fallback is adopted (owner, 2026-12-14; built in port PR 7): the
+  `SessionStart` hook, still started through `uvx`, installs the package once into
+  `${CLAUDE_PLUGIN_DATA}/venv-X.Y.Z`, and the guard and `UserPromptExpansion` hooks call
+  `venv-X.Y.Z/Scripts/harness-hook.exe` directly, with `onFailure: block`. On Linux and macOS
+  that path is a link to `bin/harness-hook`, so one exec-form path works on every OS. Details in
+  `docs/system/technical-design.md`. The guard example above shows the first design; the shipped
+  `hooks/hooks.json` is the source of truth.
 
 ### 3. Project settings: `.harness/project.toml`
 

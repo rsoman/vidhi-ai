@@ -27,6 +27,7 @@ from vidhi.github import GitHub, GitHubError
 from vidhi.ledger import BLOCK_COMMAND, Finding, Ledger, LedgerError, save_ledger
 from vidhi.loopstop import check_regression, matches_resolved
 from vidhi.markers import read_markers
+from vidhi.owner import is_approver_comment, not_approver_reason
 from vidhi.project import Project, ProjectConfigError, load_project
 from vidhi.runrecord import read_run_records
 
@@ -154,8 +155,9 @@ def apply_owner_commands(
     How:
     1. collect the ids already answered: harness-command markers in trusted comments;
     2. for each comment that starts with `block <id>` and has no answer, oldest first:
-       - from anyone but an approver (the agent App included): reply that only the owner can use
-         it, and change nothing;
+       - from anyone but an approver writing themselves (the agent App, or Claude under an
+         approver's login, vidhi.owner): reply that only the owner can use it, say which of the
+         two it was, and change nothing;
        - from an approver: Ledger.make_blocking, which refuses a closed finding or an unknown id
          (the reply then says why, with the open ids); otherwise the finding now blocks;
     3. save the ledger once, if anything changed, then post the replies, so a failed save leaves
@@ -180,10 +182,10 @@ def apply_owner_commands(
         if match is None or comment.id in answered:
             continue
         finding_id = match.group(1)
-        if comment.author not in approvers:
+        if not is_approver_comment(comment, approvers):
             text = (
-                f"Ignored `block {finding_id}` from {comment.author}: only the owner can make a "
-                "finding blocking."
+                f"Ignored `block {finding_id}` from {comment.author} "
+                f"({not_approver_reason(comment)}): only the owner can make a finding blocking."
             )
         else:
             try:

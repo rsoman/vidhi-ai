@@ -3,8 +3,10 @@
 from io import StringIO
 from pathlib import Path
 
+import pytest
+
 from tests.conftest import write_settings
-from vidhi.rules import run_cli
+from vidhi.rules import generic_dir, run_cli
 
 
 def _setup(tmp_path: Path) -> tuple[Path, Path]:
@@ -63,3 +65,35 @@ def test_stack_from_project_settings_selects_stack_rules(tmp_path: Path) -> None
     assert code == 0, err.getvalue()
     assert "## stack/react.md (generic)" in out.getvalue()
     assert "angular" not in out.getvalue()
+
+
+def test_a_step_loads_its_rules_only_inside_its_own_role(tmp_path: Path) -> None:
+    """Spec 001 AC29: each step skill's first command is `harness-rules show <role> --step`, so
+    the skill refuses when harness-step did not start it, even if the plugin hook did not fire."""
+    generic, project = _setup(tmp_path)
+    out, err = StringIO(), StringIO()
+    args = ["show", "engineer", "--step"]
+    assert run_cli(args, out, err, generic_dir=generic, project_root=project, role="engineer") == 0
+    assert "## core/writing.md" in out.getvalue()
+    for wrong in (None, "qa"):
+        out, err = StringIO(), StringIO()
+        assert run_cli(args, out, err, generic_dir=generic, project_root=project, role=wrong) == 1
+        assert out.getvalue() == ""
+        assert "Start this step with harness-step" in err.getvalue()
+
+
+def test_the_owner_shows_any_roles_rules_without_a_role(tmp_path: Path) -> None:
+    """Spec 001 AC8: without --step, the owner's own session can list a role's rules."""
+    generic, project = _setup(tmp_path)
+    out, err = StringIO(), StringIO()
+    assert run_cli(["show", "qa"], out, err, generic_dir=generic, project_root=project) == 0
+
+
+def test_the_rules_are_found_without_any_setting(monkeypatch: pytest.MonkeyPatch) -> None:
+    """In a Bash call inside a skill, CLAUDE_PLUGIN_ROOT may be unset: the rules that ship with
+    the package are used then (bundled in the wheel, or the repository's rules/ in development)."""
+    monkeypatch.delenv("VIDHI_RULES_DIR", raising=False)
+    monkeypatch.delenv("CLAUDE_PLUGIN_ROOT", raising=False)
+    found = generic_dir()
+    assert found is not None
+    assert (found / "always-on.md").is_file()

@@ -51,6 +51,15 @@ def resolve_rules(
     return [_resolve_one(name, generic_dir, project_dir) for name in sorted(names)]
 
 
+def resolve_rule(name: str, generic_dir: Path, project_root: Path) -> Rule:
+    """One rule by name, with the same project layering as every other rule (spec 001 AC6, AC7).
+
+    Used for rules outside core, roles and stack, such as always-on.md, which the SessionStart hook
+    prints into every agent run (AC9).
+    """
+    return _resolve_one(name, generic_dir, project_root / PROJECT_RULES)
+
+
 def _names(folder: Path, sub: str) -> list[str]:
     """The rule names in one sub-folder (core, roles or stack) of a rules folder.
 
@@ -114,22 +123,42 @@ def rules_hash(rules: list[Rule]) -> str:
     return digest.hexdigest()[:12]
 
 
-USAGE = "usage: harness-rules show <role>\n"
+USAGE = "usage: harness-rules show <role> [--step]\n"
+# The flag each step skill passes: the rules load only inside that step's own role (AC29).
+STEP_FLAG = "--step"
 
 
 def run_cli(
-    argv: list[str], out: TextIO, err: TextIO, *, generic_dir: Path | None, project_root: Path
+    argv: list[str],
+    out: TextIO,
+    err: TextIO,
+    *,
+    generic_dir: Path | None,
+    project_root: Path,
+    role: str | None = None,
 ) -> int:
-    """The `harness-rules show <role>` command, with its streams passed in so tests can capture
-    them.
+    """The `harness-rules show <role> [--step]` command, with its streams and the run's role
+    (HARNESS_ROLE) passed in so tests can set them.
 
-    Exit codes: 2 for a usage error, 1 for a missing generic folder, an unknown role, bad settings
-    or a rule conflict, 0 with the rules and their hash. An unknown role is an error, not an empty
-    set, so a typo cannot quietly give an agent only the core rules.
+    Why --step: every step skill's first command is `harness-rules show <its role> --step`. It
+    loads the agent's rules and, in the same call, refuses when the run's role is not that role,
+    so a step started without harness-step stops even if the plugin's hook did not fire (spec 001
+    AC29). Without the flag the owner can list any role's rules from their own session (AC8).
+
+    Exit codes: 2 for a usage error, 1 for the wrong role, a missing generic folder, an unknown
+    role, bad settings or a rule conflict, 0 with the rules and their hash. An unknown role is an
+    error, not an empty set, so a typo cannot quietly give an agent only the core rules.
     """
-    if len(argv) != 2 or argv[0] != "show":
+    if len(argv) not in (2, 3) or argv[0] != "show" or argv[2:] not in ([], [STEP_FLAG]):
         err.write(USAGE)
         return 2
+    if argv[2:] == [STEP_FLAG] and role != argv[1]:
+        err.write(
+            f"This is a team step for the {argv[1]} role, but the run's role is "
+            f"{role or 'not set'}. Start this step with harness-step, which sets the role and "
+            "the guard.\n"
+        )
+        return 1
     if generic_dir is None:
         err.write("Cannot find the generic rules: set CLAUDE_PLUGIN_ROOT or VIDHI_RULES_DIR.\n")
         return 1
@@ -148,13 +177,23 @@ def run_cli(
 
 
 def generic_dir() -> Path | None:
-    """Where the generic rules are: VIDHI_RULES_DIR (development and tests), else the plugin's own
-    rules/ folder from CLAUDE_PLUGIN_ROOT, else None (the caller says what to set).
+    """Where the generic rules are, or None (the caller says what to set).
+
+    In order: VIDHI_RULES_DIR (tests, or a maintainer trying a rules change); the plugin's own
+    rules/ folder from CLAUDE_PLUGIN_ROOT (set for hooks); the copy built into the package (the
+    wheel bundles rules/ as vidhi/_rules, see pyproject.toml), which a Bash call inside a skill
+    uses, since Claude Code may not set CLAUDE_PLUGIN_ROOT there; and in a development checkout,
+    where the package is installed in place without that copy, the repository's own rules/.
+    All of them hold the same files for one version.
     """
     if os.environ.get("VIDHI_RULES_DIR"):
         return Path(os.environ["VIDHI_RULES_DIR"])
     if os.environ.get("CLAUDE_PLUGIN_ROOT"):
         return Path(os.environ["CLAUDE_PLUGIN_ROOT"]) / "rules"
+    package = Path(__file__).resolve().parent
+    for folder in (package / "_rules", package.parents[1] / "rules"):
+        if folder.is_dir():
+            return folder
     return None
 
 
@@ -170,5 +209,6 @@ def main() -> None:
             sys.stderr,
             generic_dir=generic_dir(),
             project_root=project_root,
+            role=os.environ.get("HARNESS_ROLE") or None,
         )
     )

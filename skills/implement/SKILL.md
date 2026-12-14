@@ -1,0 +1,21 @@
+---
+name: implement
+description: Make the frozen failing tests pass, test by test, in commits that name their ACs. Usage /vidhi:implement <pr>.
+disable-model-invocation: true
+---
+
+Spec 002 AC12, AC13. `harness-step` has already checked that no blocking `T` finding is open.
+
+1. Check the role and load your rules: run `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-rules show
+   engineer --step`. If it fails, stop and report its message: this step runs only inside
+   `harness-step`, which sets the role and the guard. Then read
+   `${CLAUDE_PLUGIN_ROOT}/agents/engineer.md` and act as the engineer.
+2. Read the spec, the plan and the frozen tests. Run the failing tests.
+3. Make one pass with the smallest change; add unit tests for internal logic as you go (new tests
+   are fine; frozen ones may not change); refactor while green. Repeat.
+4. Commit per AC or small group: `Implement AC4-AC6: <what>`.
+5. A frozen test looks wrong? Post a test dispute (which test, why, the proposed change), stop.
+6. Update the `docs/system/` pages the plan names. Run the project's checks and 80% changed-lines
+   coverage. Fill in the PR template.
+7. Over about 400 changed lines with no reason given: post a proposed stacked split, do not mark
+   ready. Otherwise push and mark the PR ready.

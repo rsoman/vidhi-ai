@@ -1,0 +1,45 @@
+# vidhi project settings (ADR 0001 section 3). Copy into your project and fill in every <...>.
+# harness-doctor checks this file and that vidhi_version matches .claude/settings.json and every
+# vidhi workflow.
+
+[project]
+id = "<short-project-id>"
+repository = "<owner>/<repo>"
+vidhi_version = "0.1.0"
+# The repository variable that holds the approvers' GitHub logins, comma-separated.
+owner_variable = "HARNESS_OWNER"
+model = "sonnet"
+
+[paths]
+# Added to the harness's own floor (.harness/, .claude/, .github/, CLAUDE.md, .env*).
+forbidden = ["docs/adr/"]
+# Areas only the owner writes. Empty by default: the team writes all code.
+owner_only = []
+# Where the tests live, so the test guard can freeze them.
+tests = ["tests/"]
+# More secret files, added to the harness's own list.
+secrets = []
+
+[rules]
+# The languages and frameworks whose rules load: python, typescript-react, or your own in
+# .harness/rules/stack/<name>.md.
+stack = ["python"]
+
+[roles.product-owner]
+write = ["specs/", "docs/product/"]
+
+[roles.designer]
+write = []
+
+[roles.engineer]
+write = ["src/", "tests/", "docs/plans/", "docs/system/"]
+
+[roles.lead-engineer]
+write = []
+
+[roles.qa]
+write = []
+
+[caps]
+# Turn caps per step, for example:
+implement = 60

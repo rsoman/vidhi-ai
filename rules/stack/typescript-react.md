@@ -1,0 +1,38 @@
+# TypeScript with React
+
+Applies to every TypeScript and React folder of the project. Shared rules are in the core rules.
+**B** = blocking, **N** = non-blocking.
+
+## TypeScript
+
+- **B** `strict: true`, plus `noUncheckedIndexedAccess`. No `any`; use `unknown` and narrow.
+- **B** No `!` (non-null assertion) without a comment saying why. No `// @ts-ignore`; a
+  `// @ts-expect-error` needs a comment saying why.
+- **B** API responses are validated at runtime against a schema, and types come from the schema.
+  Do not declare a second type for the same response.
+- Lint with typescript-eslint (strict), format with Prettier. Commit the lockfile; CI installs
+  with a frozen lockfile.
+
+## Components
+
+- Function components only. One component per file, named after the component.
+- Folder by feature; shared pieces in a shared components folder.
+- **B** Components never call `fetch`. API access goes through one API module, and data fetching
+  lives in hooks.
+- **B** Server data through a query library; local UI state through `useState` or `useReducer`.
+  A global store needs an ADR.
+
+## Styling and accessibility
+
+- **B** Styling through the project's design tokens; colours only in the tokens file. No inline
+  styles except values computed at runtime.
+- Mobile first; every screen works at the project's breakpoints.
+- **B** Semantic HTML first. Every control has an accessible label and is usable by keyboard, with
+  a visible focus style. Automated accessibility checks report no violations.
+- **B** Model or user text renders as text: no `dangerouslySetInnerHTML`. Tokens never in
+  `localStorage`.
+
+## Tests
+
+Vitest and Testing Library for units and components, Playwright for end to end, acceptance
+scenarios as Gherkin. Tests never call the real backend: mock the API.

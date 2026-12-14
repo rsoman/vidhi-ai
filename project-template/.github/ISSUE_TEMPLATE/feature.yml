@@ -1,0 +1,39 @@
+name: Feature
+description: Something a user should be able to do (vidhi spec 002 AC2).
+labels: ["feature"]
+body:
+  - type: textarea
+    id: who
+    attributes:
+      label: Who is it for, and what do they want to do?
+      placeholder: "As a <user>, I want to ..."
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why, and which milestone?
+  - type: textarea
+    id: journey
+    attributes:
+      label: The journey, in your words
+  - type: textarea
+    id: must_haves
+    attributes:
+      label: Must-haves
+      description: What has to be true for this to be done.
+    validations:
+      required: true
+  - type: textarea
+    id: out_of_scope
+    attributes:
+      label: Out of scope
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Known constraints
+  - type: textarea
+    id: links
+    attributes:
+      label: Links
+      description: Designs, specs, ADRs.

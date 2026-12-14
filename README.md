@@ -8,7 +8,22 @@ It ships as a Claude Code plugin, GitHub reusable workflows and a Python CLI, al
 one version tag. A project pins a version, keeps its own settings, secrets and data, and replaces
 or extends the generic rules where it needs to.
 
-Status: design. Not usable yet. First consumer: Vaikhari (`rsoman/vaikhari-ai`).
+Status: being built, not released yet (v0.1.0 is next). First consumer: Vaikhari
+(`rsoman/vaikhari-ai`).
+
+## Adopt it in a project
+
+Copy `project-template/` into the project and fill in `.harness/project.toml`. The committed
+`.claude/settings.json` adds the `vidhi` marketplace at the pinned tag and enables the plugin, so
+every contributor's Claude Code gets the same version. To install it by hand instead:
+
+```
+/plugin install vidhi --marketplace rsoman/vidhi-ai
+```
+
+Then run `harness-doctor` in the project (the test guard workflow also runs it), and
+`harness-rules show <role>` to see the rules each team member follows. The hooks need `uv` on
+PATH: the first session installs vidhi into the plugin's data folder.
 
 - What adoption must do: [`specs/001-adopt-the-harness.md`](specs/001-adopt-the-harness.md)
 - How it is built: [`docs/adr/0001-plugin-and-reusable-workflows.md`](docs/adr/0001-plugin-and-reusable-workflows.md)

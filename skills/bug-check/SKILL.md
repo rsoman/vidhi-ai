@@ -1,0 +1,17 @@
+---
+name: bug-check
+description: Check that a bug's reproduction test fails for the reported reason, which sets the freeze point. Usage /vidhi:bug-check <pr>.
+disable-model-invocation: true
+---
+
+Spec 002 AC26.
+
+1. Check the role and load your rules: run `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-rules show
+   lead-engineer --step`. If it fails, stop and report its message: this step runs only inside
+   `harness-step`, which sets the role and the guard. Then read
+   `${CLAUDE_PLUGIN_ROOT}/agents/lead-engineer.md` and act as the lead-engineer.
+2. Read the bug issue, the triage comment and the reproduction test. Run the test.
+3. It must fail, and for the reason the issue reports (the failing assertion matches the actual
+   behaviour). Post a short comment with the failing output and your verdict.
+4. If it passes, or fails for another reason, raise a blocking finding `T1` with `uvx --from
+   "${CLAUDE_PLUGIN_ROOT}" harness-ledger add <pr>` saying why.

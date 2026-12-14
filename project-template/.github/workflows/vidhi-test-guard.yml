@@ -1,0 +1,20 @@
+name: vidhi test guard
+
+# Calls vidhi's reusable test guard on every push to a PR (ADR 0001 section 5). Keep the version
+# after @ equal to vidhi_version in .harness/project.toml (harness-doctor checks it).
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+
+jobs:
+  test-guard:
+    uses: rsoman/vidhi-ai/.github/workflows/test-guard.yml@v0.1.0
+    with:
+      pr: ${{ github.event.pull_request.number }}
+      approvers: ${{ vars.HARNESS_OWNER }}
+      agent_slug: ${{ vars.VIDHI_AGENT_SLUG }}

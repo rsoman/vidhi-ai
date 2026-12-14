@@ -1,0 +1,23 @@
+---
+name: walkthrough
+description: Explain every changed file of a finished PR, functional then technical, mapped to the ACs, as a PR comment and a learning file. Usage /vidhi:walkthrough <pr>.
+disable-model-invocation: true
+---
+
+Spec 002 AC23.
+
+1. Check the role and load your rules: run `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-rules show
+   engineer --step`. If it fails, stop and report its message: this step runs only inside
+   `harness-step`, which sets the role and the guard. Then read
+   `${CLAUDE_PLUGIN_ROOT}/agents/engineer.md` and act as the engineer.
+2. Read the final diff, the spec and the plan.
+3. Write one coherent walkthrough from `${CLAUDE_PLUGIN_ROOT}/templates/walkthrough.md`: what the PR
+   gives the owner, the flow, then file by file (what it does for the user and which AC, then how
+   the code does it), tests, and asks for the owner.
+4. Post it as a PR comment ending with this marker, with the full head sha from `git rev-parse
+   HEAD` on the pushed PR head (never a short sha):
+
+   `<!-- harness-walkthrough v1 project=<id> head=<the full 40-character head sha> -->`
+
+5. Save a copy in the owner's learning folder outside git, if the owner named one.
+6. Any later push needs a fresh walkthrough: the `harness/walkthrough` status checks the head.
