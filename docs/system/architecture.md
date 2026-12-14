@@ -88,6 +88,12 @@ flowchart LR
 In Actions the job mints the App token with `actions/create-github-app-token` and passes it to
 `harness-step` (ADR 0001 section 6).
 
+Before Claude runs, `harness-step` applies the approvers' `block R3` comments and checks the gates
+(an approver's `/approve-spec` before `tests`, no open blocking test finding before `implement`).
+Claude runs with a minimal environment and an empty home of its own. After a clean `tests` step
+it runs the red check. Separately, `walkthrough.yml` sets the commit status `harness/walkthrough`
+on every push and comment (port PR 6).
+
 The guard lets everything through when `HARNESS_ROLE` is unset (the owner's own sessions) and
 blocks, failing closed, anything outside the role's areas, anything in the floor (`.harness/`,
 `.claude/`, `.github/`, `CLAUDE.md`, `.env*`) or the project's `forbidden` list, merges and
