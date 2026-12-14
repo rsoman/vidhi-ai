@@ -150,7 +150,7 @@ when the whole run succeeds.
 - `vidhi.metrics` (`harness-metrics`, port PR 5, from vaikhari-ai PR 63): needs `GITHUB_TOKEN`
   (or `GH_TOKEN`), the owner's login in the variable `owner_variable` names, and
   `VIDHI_AGENT_SLUG`; a missing one exits 2 before anything is read. Markers count only from the
-  trusted accounts of `vidhi.step.trusted_accounts` (the owner, `<slug>[bot]`,
+  trusted accounts of `vidhi.step.trusted_accounts` (every approver, `<slug>[bot]`,
   `github-actions[bot]`), never from a fixed bot name, and only for this project. Rows are built in
   memory and the CSV is written beside the target and swapped in, so a failed run leaves the old
   file. A title that starts like a spreadsheet formula gets a leading `'`.
@@ -389,7 +389,10 @@ for the bug-fix regression check) and checks every `[caps]` value is a whole num
 converting it: whole numbers from 1, not `true`, `0` or `"60"`. A runner needs a non-empty
 `command`, and its `prefix` and `cwd` are matched by whole folder names, so `pkg/` never matches
 `pkg_other/`.
-`vidhi_version` and the approver list arrive with `harness-doctor` and the gates port.
+The approver list is read by `vidhi.step.approvers` (port PR 6, row 1): the logins in the variable
+`owner_variable` names, separated by commas, spaces trimmed and empty entries skipped. Unset or
+empty means no approver; a login ending in `[bot]` raises `ValueError` naming the variable.
+`vidhi_version` arrives with `harness-doctor`.
 
 ## Finding ledger (built, port PR 3)
 
