@@ -96,6 +96,13 @@ BASICS = (
 # Actions sets it from create-github-app-token; on the owner's machine harness-step mints it from
 # the App key (with_agent_token, vidhi.apptoken). Without either, a team run has no GitHub token.
 AGENT_TOKEN_VARIABLE = "VIDHI_AGENT_TOKEN"  # noqa: S105 (a variable name, not a token)
+# The one git credential helper a team run has (with home set): a shell function that answers
+# git's "get" with the agent App's token from $GH_TOKEN at the moment git asks, so the token is
+# never written into any git setting. x-access-token is the user name GitHub expects with an App
+# installation token.
+TOKEN_HELPER = (  # noqa: S105 (reads the token at run time; holds none)
+    '!f() { test "$1" = get && echo username=x-access-token && echo "password=$GH_TOKEN"; }; f'
+)
 # After this many fix rounds the loop stops; each further round needs the owner's /fix (AC21).
 MAX_FIX_ROUNDS = 2
 
@@ -179,13 +186,18 @@ def run_step(
     ]
     if step in project.caps:
         command += ["--max-turns", str(project.caps[step])]
-    # An empty folder for the GitHub CLI's config, so the agent cannot use a stored sign-in.
-    with tempfile.TemporaryDirectory(prefix="vidhi-gh-") as gh_config:
+    # Two empty folders, removed after the run: the GitHub CLI's config, so the agent cannot use
+    # a stored sign-in, and the run's own home (see minimal_env).
+    with tempfile.TemporaryDirectory(prefix="vidhi-run-") as scratch:
+        gh_config, home = Path(scratch) / "gh", Path(scratch) / "home"
+        gh_config.mkdir()
+        home.mkdir()
         env = minimal_env(
             with_agent_token(dict(os.environ), project),
             role=role,
-            gh_config=Path(gh_config),
+            gh_config=gh_config,
             keep=(project.owner_variable,),
+            home=home,
         )
         started = _utc_now()
         output = claude(command, env)
@@ -373,7 +385,12 @@ def with_agent_token(
 
 
 def minimal_env(
-    source: dict[str, str], *, role: str, gh_config: Path, keep: tuple[str, ...] = ()
+    source: dict[str, str],
+    *,
+    role: str,
+    gh_config: Path,
+    keep: tuple[str, ...] = (),
+    home: Path | None = None,
 ) -> dict[str, str]:
     """The whole environment a team run gets, built from source (normally os.environ).
 
@@ -391,13 +408,14 @@ def minimal_env(
     3. copy CLAUDE_CODE_OAUTH_TOKEN if present;
     4. point the GitHub CLI at gh_config, an empty folder, and switch off git's credential helpers
        through GIT_CONFIG_COUNT (an empty credential.helper resets the list), so neither gh's
-       stored sign-in nor a credential helper is used. HOME is kept, so git can still use SSH
-       keys and a .netrc file in it (a known limit, see docs/system/technical-design.md);
+       stored sign-in nor a credential helper is used;
     5. copy the agent App's slug and the names in keep (the variable that holds the owner's
        login), so harness-ledger inside the run knows whose comments to trust; a keep name that
        is not an owner name (KEEPABLE) raises ValueError instead of being copied;
     6. set HARNESS_ROLE from the step, overwriting any value left in the person's environment
-       (spec 001 AC30).
+       (spec 001 AC30);
+    7. with home (harness-step always gives one, port 6), the run gets that empty folder as HOME
+       and USERPROFILE, so git cannot use the owner's SSH keys or .netrc (_own_home).
     """
     env = {name: source[name] for name in BASICS if name in source}
     if AGENT_TOKEN_VARIABLE in source:
@@ -415,7 +433,52 @@ def minimal_env(
         if name in source:
             env[name] = source[name]
     env["HARNESS_ROLE"] = role
+    if home is not None:
+        _own_home(env, source, home)
     return env
+
+
+def _own_home(env: dict[str, str], source: dict[str, str], home: Path) -> None:
+    """Give the run its own empty home folder, and name what it still needs from the owner's.
+
+    Why: the owner's home holds SSH keys, .netrc and other sign-ins that git and other tools
+    would use silently (spec 001 AC26, the known limit carried from port 4).
+
+    How, changing env in place:
+    1. HOME and USERPROFILE (Windows) become home;
+    2. CLAUDE_CONFIG_DIR stays the owner's Claude Code folder (as set, else ~/.claude under the
+       owner's HOME, or USERPROFILE on Windows), where the vidhi plugin and its settings are; the
+       Claude token is passed anyway, so this opens nothing new;
+    3. git's identity comes from the agent App's slug (<slug>[bot]), since there is no global
+       git config any more; without a slug git asks the repository's own config;
+    4. git settings through GIT_CONFIG_COUNT, after the reset of stored helpers (index 0): one
+       credential helper that reads $GH_TOKEN when asked (TOKEN_HELPER), and SSH addresses of
+       github.com rewritten to HTTPS, because the run has no SSH keys.
+    """
+    owner_home = source.get("HOME") or source.get("USERPROFILE") or ""
+    env["HOME"] = str(home)
+    env["USERPROFILE"] = str(home)
+    claude_dir = source.get("CLAUDE_CONFIG_DIR") or (
+        str(Path(owner_home) / ".claude") if owner_home else ""
+    )
+    if claude_dir:
+        env["CLAUDE_CONFIG_DIR"] = claude_dir
+    slug = source.get(AGENT_SLUG_VARIABLE, "")
+    if slug:
+        name = f"{slug}[bot]"
+        for role in ("AUTHOR", "COMMITTER"):
+            env[f"GIT_{role}_NAME"] = name
+            env[f"GIT_{role}_EMAIL"] = f"{name}@users.noreply.github.com"
+    extra = [
+        ("credential.helper", TOKEN_HELPER),
+        ("url.https://github.com/.insteadOf", "git@github.com:"),
+        ("url.https://github.com/.insteadOf", "ssh://git@github.com/"),
+    ]
+    first = int(env["GIT_CONFIG_COUNT"])
+    for offset, (key, value) in enumerate(extra):
+        env[f"GIT_CONFIG_KEY_{first + offset}"] = key
+        env[f"GIT_CONFIG_VALUE_{first + offset}"] = value
+    env["GIT_CONFIG_COUNT"] = str(first + len(extra))
 
 
 def _run_claude(command: list[str], env: dict[str, str]) -> str:
