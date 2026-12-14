@@ -93,3 +93,15 @@ def transcripts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     folder = tmp_path / "transcripts"
     monkeypatch.setenv("VIDHI_TRANSCRIPTS_DIR", str(folder))
     return folder
+
+
+@pytest.fixture(autouse=True)
+def no_agent_app(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Remove the owner's own agent App settings for every test.
+
+    The owner's machine has VIDHI_AGENT_KEY_FILE and VIDHI_AGENT_APP_ID set (ADR 0001 section 6);
+    left in place, every harness-step test would try to mint a real token from GitHub. Tests that
+    need them set them themselves.
+    """
+    for name in ("VIDHI_AGENT_KEY_FILE", "VIDHI_AGENT_APP_ID", "VIDHI_AGENT_TOKEN"):
+        monkeypatch.delenv(name, raising=False)

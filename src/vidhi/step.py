@@ -19,6 +19,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
+import httpx
+
+from vidhi.apptoken import AppTokenError, mint_agent_token
 from vidhi.github import Comment, GitHub, GitHubClient, GitHubError
 from vidhi.ledger import Ledger
 from vidhi.ledgercli import apply_owner_commands
@@ -90,8 +93,8 @@ BASICS = (
     "PATHEXT",
 )
 # The agent's own GitHub token: the agent App's installation token, never the owner's sign-in.
-# Actions sets it from create-github-app-token; on the owner's machine harness-step will mint it
-# from the App key (port PR 6). Until then a local team run has no GitHub token at all.
+# Actions sets it from create-github-app-token; on the owner's machine harness-step mints it from
+# the App key (with_agent_token, vidhi.apptoken). Without either, a team run has no GitHub token.
 AGENT_TOKEN_VARIABLE = "VIDHI_AGENT_TOKEN"  # noqa: S105 (a variable name, not a token)
 # After this many fix rounds the loop stops; each further round needs the owner's /fix (AC21).
 MAX_FIX_ROUNDS = 2
@@ -179,7 +182,7 @@ def run_step(
     # An empty folder for the GitHub CLI's config, so the agent cannot use a stored sign-in.
     with tempfile.TemporaryDirectory(prefix="vidhi-gh-") as gh_config:
         env = minimal_env(
-            dict(os.environ),
+            with_agent_token(dict(os.environ), project),
             role=role,
             gh_config=Path(gh_config),
             keep=(project.owner_variable,),
@@ -343,6 +346,32 @@ def _open_blocking_tests(github: GitHub, project: Project, pr: int) -> list[str]
     return []
 
 
+def with_agent_token(
+    source: dict[str, str],
+    project: Project,
+    *,
+    transport: httpx.BaseTransport | None = None,
+    now: float | None = None,
+) -> dict[str, str]:
+    """source with the agent App's token added, when the owner's machine can mint one.
+
+    Why: on the owner's machine nothing else gives the team run its own GitHub identity; without
+    it a local run could not post or push at all (ADR 0001 section 6, spec 001 AC26).
+
+    How: mint_agent_token returns VIDHI_AGENT_TOKEN and the App's slug, or None (Actions already
+    set the token, or no key file is set). The token is added; the slug only when the owner set
+    none, since an explicit VIDHI_AGENT_SLUG is the owner's choice. minimal_env then passes the
+    token on as GH_TOKEN and leaves the key's variables out. transport and now are for tests.
+    """
+    minted = mint_agent_token(source, project.repository, transport=transport, now=now)
+    if minted is None:
+        return source
+    added = dict(source)
+    added[AGENT_TOKEN_VARIABLE] = minted[AGENT_TOKEN_VARIABLE]
+    added.setdefault(AGENT_SLUG_VARIABLE, minted[AGENT_SLUG_VARIABLE])
+    return added
+
+
 def minimal_env(
     source: dict[str, str], *, role: str, gh_config: Path, keep: tuple[str, ...] = ()
 ) -> dict[str, str]:
@@ -502,7 +531,7 @@ def main() -> None:
             generic_dir=rules_dir,
             repo=Path.cwd(),
         )
-    except (ProjectConfigError, GitHubError, ValueError) as error:
+    except (ProjectConfigError, GitHubError, AppTokenError, ValueError) as error:
         print(error, file=sys.stderr)
         code = 1
     sys.exit(code)

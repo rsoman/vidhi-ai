@@ -60,8 +60,15 @@ def _github(seen: list[httpx.Request], *, installation: int = 200) -> httpx.Mock
 def test_the_jwt_is_rs256_with_the_app_id_and_a_short_life(key_pem: str) -> None:
     """iss is the App ID, iat 60 s back (clock drift), exp at most 10 minutes from iat."""
     token = apptoken.app_jwt("12345", key_pem, now=NOW)
-    public = serialization.load_pem_private_key(key_pem.encode(), password=None).public_key()
-    claims = jwt.decode(token, public, algorithms=["RS256"], options={"verify_exp": False})
+    private = serialization.load_pem_private_key(key_pem.encode(), password=None)
+    assert isinstance(private, rsa.RSAPrivateKey)
+    # The signature is checked; the times are not, since NOW is a fixed moment, not the clock.
+    claims = jwt.decode(
+        token,
+        private.public_key(),
+        algorithms=["RS256"],
+        options={"verify_exp": False, "verify_iat": False, "verify_nbf": False},
+    )
     assert claims["iss"] == "12345"
     assert claims["iat"] == NOW - 60
     assert 0 < claims["exp"] - claims["iat"] <= 600
@@ -145,7 +152,7 @@ def test_harness_step_hands_the_minted_token_to_the_team_run(
 
     env = {"VIDHI_AGENT_KEY_FILE": str(key_file), "VIDHI_AGENT_APP_ID": "12345", "PATH": "/bin"}
     out = with_agent_token(env, load_project(example_repo), transport=_github([]), now=NOW)
-    assert out["VIDHI_AGENT_TOKEN"] == "ghs_minted"
+    assert out["VIDHI_AGENT_TOKEN"] == "ghs_minted"  # noqa: S105 (the fake GitHub's token)
     assert out["VIDHI_AGENT_SLUG"] == "acme-team"
     assert out["PATH"] == "/bin"
 
