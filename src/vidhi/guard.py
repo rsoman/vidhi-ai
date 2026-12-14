@@ -61,6 +61,19 @@ ROLE_CHANGE = re.compile(
     r"\bHARNESS_ROLE\s*=|\bunset\b[^;&|]*\bHARNESS_ROLE\b|(?:-u|--unset)[=\s]*HARNESS_ROLE\b"
     r"|\benv\b(?:\s+-[^\s]*)*\s+(?:-i|--ignore-environment|-)(?:\s|$)"
 )
+# Owner commands: the gates (/approve-spec, /approve-design, /fix), dispute and permission
+# decisions (/uphold, /dismiss, /allow-test-change and any other /allow-...), finding verdicts
+# (valid R3, invalid R3) and `block R3` (spec 002 AC12, AC24, AC42). No role may post one, anywhere
+# in a command, because in an approver's own session Claude posts under the approver's login
+# (vidhi.owner). The lookbehind keeps paths such as src/fix and words such as "unblock" out.
+OWNER_COMMAND = re.compile(
+    r"(?<![\w/.-])/(?:approve-spec|approve-design|uphold|dismiss|fix|allow-[a-z-]+)\b"
+    r"|\b(?:in)?valid\s+[RTQ]\d+\b|\bblock\s+[RTQ]\d+\b"
+)
+OWNER_COMMAND_REASON = (
+    "No role may post an owner command such as /approve-spec, valid R3 or block R3: they are the "
+    "approvers' alone. Name it without the slash or the id instead."
+)
 # The variables that keep a team run away from the person's stored GitHub sign-in (see
 # step.minimal_env), and the git settings that name a credential helper or an SSH command.
 # Setting, unsetting or clearing any of them, matched after quotes and backslashes are removed like
@@ -245,6 +258,8 @@ def _check_command(role: str, command: str, project: Project) -> Decision:
     - read-only commands (cat, grep, ls...) and the harness's own commands may name
       protected paths, but may not redirect output into them;
     - any other command is blocked if any of its words points into a protected path;
+    - no command may contain an owner command such as /approve-spec or block R3
+      (OWNER_COMMAND, spec 002 AC12, AC24);
     - no command may set, unset or clear HARNESS_ROLE (ROLE_CHANGE), so an agent cannot leave its
       role, nor change the variables or git setting that keep the person's stored GitHub sign-in
       out of the run (SIGN_IN_CHANGE).
@@ -258,6 +273,8 @@ def _check_command(role: str, command: str, project: Project) -> Decision:
     unquoted = re.sub(r"[\\'\"]", "", command)
     if ROLE_CHANGE.search(unquoted):
         return Decision(False, f"Commands may not touch {ROLE_VARIABLE}: the role is fixed.")
+    if OWNER_COMMAND.search(command):
+        return Decision(False, OWNER_COMMAND_REASON)
     if SUBSTITUTION.search(command):
         return Decision(False, "Command substitution ($(...) or backticks) is blocked.")
     if "<<" in command:

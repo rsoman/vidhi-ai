@@ -25,6 +25,7 @@ from vidhi.apptoken import AppTokenError, mint_agent_token
 from vidhi.github import Comment, GitHub, GitHubClient, GitHubError
 from vidhi.ledger import Ledger
 from vidhi.ledgercli import apply_owner_commands
+from vidhi.owner import is_approver_comment, not_approver_reason
 from vidhi.project import Project, ProjectConfigError, load_project
 from vidhi.redcheck import red_check
 from vidhi.rules import generic_dir as find_generic_dir
@@ -160,7 +161,9 @@ def run_step(
         return 1
     if step == "fix" and round_number > MAX_FIX_ROUNDS:
         # approvers() never holds a bot login, so only a person's own /fix counts.
-        owner_fixes = sum(1 for c in comments if c.author in approvers and c.body.strip() == "/fix")
+        owner_fixes = sum(
+            1 for c in comments if is_approver_comment(c, approvers) and c.body.strip() == "/fix"
+        )
         if round_number - MAX_FIX_ROUNDS > owner_fixes:
             github.add_labels(pr, ["ai:stuck"])
             github.create_comment(
@@ -281,8 +284,10 @@ def _gate_refusal(
     How:
     1. tests: needs an approver's /approve-spec. With no approver named, refuse and name the
        variable to set (spec 001 AC14). Otherwise look for comments whose first line is exactly
-       /approve-spec; one from an approver passes. Approvals from anyone else, the agent App
-       included, are listed in the refusal as ignored, so the owner sees why (AC24, spec 001 AC13);
+       /approve-spec; one an approver wrote themselves passes (vidhi.owner: their login and no
+       Claude footer). Every other approval, the agent App's or one Claude posted under an
+       approver's login, is listed in the refusal as ignored with the reason, so the owner sees why
+       (AC24, spec 001 AC13);
     2. implement: refused while the ledger has an open blocking test finding (T...), naming them
        (AC12);
     3. every other step has no gate here.
@@ -293,10 +298,11 @@ def _gate_refusal(
                 f"No approver is named, so no gate can pass. Set {project.owner_variable} to the "
                 "approvers' GitHub logins, separated by commas."
             )
-        authors = [c.author for c in comments if _is_command(c.body, "/approve-spec")]
-        if not any(author in approvers for author in authors):
+        approvals = [c for c in comments if _is_command(c.body, "/approve-spec")]
+        if not any(is_approver_comment(c, approvers) for c in approvals):
             ignored = "".join(
-                f" (ignored /approve-spec from {author}: not an approver)" for author in authors
+                f" (ignored /approve-spec from {c.author}: {not_approver_reason(c)})"
+                for c in approvals
             )
             return f"Waiting for an approver's /approve-spec on PR {pr}.{ignored}"
     if step == "implement":
