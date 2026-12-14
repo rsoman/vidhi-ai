@@ -1,10 +1,13 @@
-"""Step definitions for features/run_records.feature (spec 002 AC12, AC31, AC43, AC44)."""
+"""Step definitions for features/run_records.feature (spec 002 AC12, AC31, AC43, AC44) and
+features/gates.feature (spec 002 AC8, AC12, AC24; spec 001 AC13 to AC15), which share the PR,
+the fake Claude and the "owner runs harness-step" step."""
 
 import json
 import re
 import shlex
 from datetime import datetime
 from pathlib import Path
+from typing import cast
 from urllib.parse import unquote
 
 import pytest
@@ -19,8 +22,11 @@ from vidhi.runrecord import harness_hash, read_run_records, vidhi_version
 from vidhi.step import run_step
 
 scenarios("run_records.feature")
+scenarios("gates.feature")
 
 TRUSTED = frozenset({BOT, "the-owner"})
+# The approvers unless a scenario names others: the owner alone, as HARNESS_OWNER="the-owner".
+APPROVERS = frozenset({"the-owner"})
 
 
 class FakeClaude:
@@ -160,13 +166,52 @@ def blocking_t(github: FakeGitHub, finding_id: str) -> None:
     save_ledger(github, pr=7, ledger=Ledger().add(_test_finding(True)), project="example")
 
 
+@given(parsers.parse('the approvers are "{names}"'))
+def approvers_are(state: dict[str, object], names: str) -> None:
+    """The project names these approvers (comma separated), as the owner variable would."""
+    state["approvers"] = frozenset(name.strip() for name in names.split(","))
+
+
+@given("no approver is named")
+def no_approver(state: dict[str, object]) -> None:
+    """The owner variable is empty or unset: approvers() gives an empty set."""
+    state["approvers"] = frozenset()
+
+
+def _approvers(state: dict[str, object]) -> frozenset[str]:
+    """The scenario's approvers, the owner alone by default."""
+    approvers = state.get("approvers", APPROVERS)
+    assert isinstance(approvers, frozenset)
+    return cast(frozenset[str], approvers)
+
+
 @when(parsers.parse('the owner runs "harness-step {step} {pr:d}"'))
 def owner_runs(
-    github: FakeGitHub, claude: FakeClaude, state: dict[str, object], step: str, pr: int
+    github: FakeGitHub,
+    claude: FakeClaude,
+    state: dict[str, object],
+    capsys: pytest.CaptureFixture[str],
+    step: str,
+    pr: int,
 ) -> None:
+    """Run one step on the fake PR and keep its exit code and what it printed to stderr."""
+    approvers = _approvers(state)
     state["exit"] = run_step(
-        step, pr, project=_project(state), github=github, claude=claude, trusted=TRUSTED
+        step,
+        pr,
+        project=_project(state),
+        github=github,
+        claude=claude,
+        trusted=TRUSTED | approvers,
+        approvers=approvers,
     )
+    state["stderr"] = capsys.readouterr().err
+
+
+@then(parsers.parse('the refusal mentions "{text}"'))
+def refusal_mentions(state: dict[str, object], text: str) -> None:
+    """harness-step printed a refusal that names this text (a command, a finding, a variable)."""
+    assert text in str(state["stderr"])
 
 
 def _records(github: FakeGitHub) -> list[Marker]:
@@ -418,6 +463,7 @@ def owner_runs_with_rules(
         github=github,
         claude=claude,
         trusted=TRUSTED,
+        approvers=APPROVERS,
         generic_dir=generic_rules,
     )
 
