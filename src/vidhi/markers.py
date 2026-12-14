@@ -18,6 +18,8 @@ SCHEMAS: dict[str, dict[str, type]] = {
     "test-review": {"blocking": int, "nonblocking": int},
     "walkthrough": {"head": str},
     "run": {"role": str, "step": str, "round": int, "outcome": str},
+    # The harness's reply to an owner command names the comment it answered (spec 002 AC42).
+    "command": {"comment": int},
 }
 # Fields that may be missing (records written before they existed), but must be whole numbers
 # when present.

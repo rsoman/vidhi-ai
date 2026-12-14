@@ -37,3 +37,15 @@ def test_every_workflow_checks_out_vidhi_at_its_own_version() -> None:
         text = path.read_text(encoding="utf-8")
         for block in re.findall(r"repository: rsoman/vidhi-ai\s+ref: (\S+)", text):
             assert block == f"v{_version()}", path.name
+
+
+@pytest.mark.AC23
+def test_walkthrough_workflow_posts_the_status_for_the_pr() -> None:
+    """walkthrough.yml is reusable and runs harness-walkthrough-check with values only via env."""
+    text = (WORKFLOWS / "walkthrough.yml").read_text(encoding="utf-8")
+    assert "workflow_call:" in text
+    assert 'harness-walkthrough-check --pr "$PR_NUMBER"' in text
+    assert "HARNESS_OWNER: ${{ inputs.approvers }}" in text
+    for line in text.splitlines():
+        if line.strip().startswith("run:") or line.strip().startswith("uvx"):
+            assert "${{" not in line

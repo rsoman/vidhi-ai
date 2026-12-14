@@ -35,7 +35,11 @@ def metrics_run(
     owner = state["owner"]
     assert isinstance(owner, str)
     state["exit"] = run_metrics(
-        source, project=project_of(state), owner=owner, trusted=_trusted(owner), out=out_of(state)
+        source,
+        project=project_of(state),
+        approvers=frozenset({owner}),
+        trusted=_trusted(owner),
+        out=out_of(state),
     )
     captured = capsys.readouterr()
     state["stdout"], state["stderr"] = captured.out, captured.err
@@ -55,7 +59,7 @@ def metrics_run_github(state: dict[str, object], capsys: pytest.CaptureFixture[s
     state["exit"] = run_metrics(
         GitHubMetricsSource(client),
         project=project_of(state),
-        owner=owner,
+        approvers=frozenset({owner}),
         trusted=_trusted(owner),
         out=out_of(state),
     )

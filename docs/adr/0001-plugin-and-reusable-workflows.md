@@ -324,7 +324,8 @@ Agent runs post as a GitHub App, never as the owner.
 - New library: minting the token locally needs an RS256 JWT, which the Python standard library
   cannot sign, so the CLI uses `PyJWT[crypto]`. The owner approved it on 2026-12-07. Port PR 6
   adds its style section (pinned in `uv.lock`, imported only in the token module), as the
-  new-tech rule requires.
+  new-tech rule requires. Done in port PR 6: the style section is under "Third-party libraries" in
+  `docs/system/technical-design.md`.
 - New library: the GitHub REST client (`harness-step`, `harness-ledger`, the test guard in CI)
   uses `httpx`, as in vaikhari-ai PR 62, so its tests carry over unchanged with httpx's mock
   transport. The owner approved it on 2026-12-07 (port PR 4). Vaikhari's backend uses `httpx2`;

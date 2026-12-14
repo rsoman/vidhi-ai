@@ -5,6 +5,7 @@ description = "AI delivery harness: guardrails, finding ledger, run records and 
 requires-python = ">=3.12"
 dependencies = [
     "httpx>=0.28",
+    "pyjwt[crypto]>=2.10",
 ]
 
 [project.scripts]
@@ -16,6 +17,7 @@ harness-ledger = "vidhi.ledgercli:main"
 harness-secret-scan = "vidhi.secretscan:main"
 harness-metrics = "vidhi.metrics:main"
 harness-export = "vidhi.export:main"
+harness-walkthrough-check = "vidhi.walkthrough:main"
 
 [dependency-groups]
 dev = [

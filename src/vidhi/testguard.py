@@ -7,7 +7,6 @@ An AI PR with implementation commits but no freeze point fails: its tests were n
 """
 
 import argparse
-import os
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -108,10 +107,11 @@ def check_pr(
     *,
     pr: int,
     base: str,
-    owner: str,
+    approvers: frozenset[str],
     trusted: frozenset[str],
 ) -> GuardResult:
-    """Guard an AI-built PR in CI: freeze point from trusted run records, permission from the owner.
+    """Guard an AI-built PR in CI: freeze point from trusted run records, permission from an
+    approver (vidhi.step.approvers; any of them, spec 001 AC15).
 
     Why: CI cannot trust a freeze point or an /allow comment that anyone could post, so both are
     read from the PR's comments and kept only from trusted authors.
@@ -128,7 +128,7 @@ def check_pr(
         return GuardResult(True, "Not an AI-built PR (no owner:ai label); not guarded.")
     comments = github.comments(pr)
     protected = _protected_changes(repo, project, base, pull.head_sha)
-    if protected and not _owner_said(comments, owner, "/allow-protected-change"):
+    if protected and not _owner_said(comments, approvers, "/allow-protected-change"):
         return GuardResult(
             False,
             "AI-built PR changes protected paths: "
@@ -143,7 +143,7 @@ def check_pr(
         for r in records
         if "freeze" in r.fields and r.fields["step"] in FREEZE_STEPS and r.fields["outcome"] == "ok"
     ]
-    allowed = _owner_said(comments, owner, "/allow-test-change")
+    allowed = _owner_said(comments, approvers, "/allow-test-change")
     if not freezes:
         if not _implementation_commits(repo, base, pull.head_sha):
             return GuardResult(True, "No implementation commits yet; nothing to guard.")
@@ -151,16 +151,17 @@ def check_pr(
     return check_tests(repo, project, freeze=freezes[-1], head=pull.head_sha, allowed=allowed)
 
 
-def _owner_said(comments: list[Comment], owner: str, command: str) -> bool:
-    """Whether the owner posted this command, as the first word of a comment.
+def _owner_said(comments: list[Comment], approvers: frozenset[str], command: str) -> bool:
+    """Whether an approver posted this command, as the first word of a comment.
 
     Why: /allow-test-change and /allow-protected-change lift a guard, so only the owner's own
-    comment may do it. How: keep comments whose author is exactly the owner's login and whose
-    first word is exactly the command. An empty owner (the variable is unset) matches nobody, not
+    comment may do it. How: keep comments whose author is exactly one of the approvers' logins and
+    whose first word is exactly the command. No approvers (the variable is unset) match nobody, not
     even an author with no login, and "/allow-test-changes" is not "/allow-test-change".
     """
-    return bool(owner) and any(
-        c.author == owner and c.body.split(maxsplit=1)[:1] == [command] for c in comments
+    # An author with no login ("") is never an approver: approvers() drops empty names.
+    return any(
+        c.author in approvers and c.body.split(maxsplit=1)[:1] == [command] for c in comments
     )
 
 
@@ -194,7 +195,7 @@ def main() -> None:
     they are given as --freeze and --allow (by hand).
     """
     # Imported here: step pulls in the Claude runner, which the by-hand mode does not need.
-    from vidhi.step import client_for, trusted_accounts
+    from vidhi.step import approvers, client_for, trusted_accounts
 
     parser = argparse.ArgumentParser(description="Fail if frozen tests changed (spec 002 AC12).")
     parser.add_argument("--pr", type=int, help="guard this PR: freeze point and permission from it")
@@ -212,7 +213,6 @@ def main() -> None:
     if args.pr is not None:
         if not args.base:
             parser.error("--pr needs --base")
-        owner = os.environ.get(project.owner_variable, "")
         try:
             result = check_pr(
                 root,
@@ -220,7 +220,7 @@ def main() -> None:
                 client_for(project),
                 pr=args.pr,
                 base=args.base,
-                owner=owner,
+                approvers=approvers(project),
                 trusted=trusted_accounts(project),
             )
         except (GitHubError, ValueError) as error:

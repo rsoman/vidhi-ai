@@ -38,7 +38,11 @@ def test_b1_the_export_skips_and_counts_such_a_record(
     source.comment(12, RECORD.format(turns="²"))
     out = example_repo / "export.jsonl"
     code = run_export(
-        source, project=load_project(example_repo), owner="the-owner", trusted=TRUSTED, out=out
+        source,
+        project=load_project(example_repo),
+        approvers=frozenset({"the-owner"}),
+        trusted=TRUSTED,
+        out=out,
     )
     assert code == 0
     assert "Skipped 1 malformed record." in capsys.readouterr().out
@@ -94,7 +98,11 @@ def test_n1_a_line_separator_stays_inside_its_line(example_repo: Path) -> None:
     source.comment(12, RECORD.format(turns="1").replace("turns=1", "prompt=a%E2%80%A8b turns=1"))
     out = example_repo / "export.jsonl"
     run_export(
-        source, project=load_project(example_repo), owner="the-owner", trusted=TRUSTED, out=out
+        source,
+        project=load_project(example_repo),
+        approvers=frozenset({"the-owner"}),
+        trusted=TRUSTED,
+        out=out,
     )
     (line,) = out.read_text(encoding="utf-8").splitlines()
     assert json.loads(line)["fields"]["prompt"] == "a" + chr(0x2028) + "b"
@@ -108,7 +116,11 @@ def test_n2_harness_versions_cannot_be_a_formula(example_repo: Path) -> None:
     source.comment(12, RECORD.format(turns="1").replace("turns=1", "harness==HYPERLINK(x)"))
     out = example_repo / "prs.csv"
     run_metrics(
-        source, project=load_project(example_repo), owner="the-owner", trusted=TRUSTED, out=out
+        source,
+        project=load_project(example_repo),
+        approvers=frozenset({"the-owner"}),
+        trusted=TRUSTED,
+        out=out,
     )
     assert ",'=HYPERLINK(x)," in out.read_text(encoding="utf-8")
 
@@ -121,7 +133,7 @@ def test_n4_block_on_a_closed_finding_is_not_a_judgement(status: str) -> None:
     history = ("open", "disputed") if status == "dismissed" else ("open", "accepted")
     finding = Finding.from_dict(_finding(history=list(history), status=status))
     comments = (Comment(id=1, body="block R1", author="the-owner"),)
-    assert "made blocking" not in judgements(finding, comments, "the-owner")
+    assert "made blocking" not in judgements(finding, comments, frozenset({"the-owner"}))
 
 
 # N7: only the owner's own comments judge, whatever account posts.
@@ -134,7 +146,7 @@ def test_n7_only_the_owner_judges(author: str) -> None:
         Comment(id=1, body="valid R1", author=author),
         Comment(id=2, body="block R1", author=author),
     )
-    assert judgements(finding, comments, "the-owner") == []
+    assert judgements(finding, comments, frozenset({"the-owner"})) == []
 
 
 @pytest.mark.AC45
@@ -147,7 +159,7 @@ def test_n7_a_quoted_marker_is_not_counted_as_malformed(
     run_export(
         source,
         project=load_project(example_repo),
-        owner="the-owner",
+        approvers=frozenset({"the-owner"}),
         trusted=TRUSTED,
         out=example_repo / "export.jsonl",
     )
@@ -159,7 +171,7 @@ def test_n7_the_ledger_decision_comes_before_the_owners_verdict() -> None:
     """Judgements come in a fixed order: ledger decisions, then the owner's verdict."""
     finding = Finding.from_dict(_finding(history=["open", "disputed"], status="upheld"))
     comments = (Comment(id=1, body="invalid R1", author="the-owner"),)
-    assert judgements(finding, comments, "the-owner") == ["upheld", "invalid"]
+    assert judgements(finding, comments, frozenset({"the-owner"})) == ["upheld", "invalid"]
 
 
 # N3: an owner login that is a bot is refused before anything is read.

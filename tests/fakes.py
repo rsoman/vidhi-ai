@@ -16,11 +16,16 @@ class FakeGitHub:
     """An in-memory stand-in for GitHubClient: one PR, its comments and labels, no network."""
 
     head_sha: str = "abc1234"
+    base_sha: str = "base000"
     labels: list[str] = field(default_factory=lambda: ["owner:ai"])
     stored: list[Comment] = field(default_factory=list[Comment])
     author: str = BOT
     # Who the token belongs to (GET /user); the agent App by default.
     viewer: str = BOT
+    # Commit statuses posted, oldest first: (sha, state, context, description).
+    statuses: list[tuple[str, str, str, str]] = field(
+        default_factory=list[tuple[str, str, str, str]]
+    )
 
     def comments(self, pr: int) -> list[Comment]:
         """Every stored comment, oldest first."""
@@ -48,12 +53,18 @@ class FakeGitHub:
         self.labels.extend(label for label in labels if label not in self.labels)
 
     def pull_request(self, pr: int) -> PullRequest:
-        """The PR with the configured head commit and labels."""
-        return PullRequest(number=pr, head_sha=self.head_sha, labels=tuple(self.labels))
+        """The PR with the configured head and base commits and labels."""
+        return PullRequest(
+            number=pr, head_sha=self.head_sha, labels=tuple(self.labels), base_sha=self.base_sha
+        )
 
     def viewer_login(self) -> str:
         """The login the token signs in as."""
         return self.viewer
+
+    def create_status(self, sha: str, *, state: str, context: str, description: str) -> None:
+        """Record a commit status as posted."""
+        self.statuses.append((sha, state, context, description))
 
     def post_as(self, author: str, body: str) -> None:
         """Store a comment as if another account posted it (the owner, mallory...)."""

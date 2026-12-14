@@ -26,11 +26,15 @@ class Runner:
 
     command runs in cwd (relative to the repository root); `{path}` in it is replaced by the test
     file's path relative to cwd. Used to prove a bug fix: the new test must fail before the fix.
+    junit holds the extra arguments that make the command write a JUnit XML report, with `{junit}`
+    standing for the report's path; the red check reads each new test's result from it (spec 002
+    AC10). Empty means the runner cannot report, and the red check says so.
     """
 
     prefix: str
     cwd: str
     command: tuple[str, ...]
+    junit: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -135,7 +139,8 @@ def _runners(value: object) -> tuple[Runner, ...]:
     """The [[runners]] entries as Runner objects, or ProjectConfigError naming what is wrong.
 
     Optional: a project without runners gets an empty tuple, and the bug-fix regression check then
-    reports that it has no way to run the test instead of passing it.
+    reports that it has no way to run the test instead of passing it. An entry's junit list is
+    optional too, but when given it must contain {junit}, or the report could never be found.
     """
     if not isinstance(value, list):
         raise ProjectConfigError("[[runners]] must be a list of tables.")
@@ -148,7 +153,10 @@ def _runners(value: object) -> tuple[Runner, ...]:
         if not command:
             # Without a command the regression check would have nothing to run (review B4).
             raise ProjectConfigError("Each [[runners]] entry needs a non-empty command list.")
-        runners.append(Runner(_text(table, "prefix"), _text(table, "cwd"), command))
+        junit = _texts(table, "junit")
+        if junit and not any("{junit}" in part for part in junit):
+            raise ProjectConfigError("A [[runners]] junit list must contain {junit}.")
+        runners.append(Runner(_text(table, "prefix"), _text(table, "cwd"), command, junit))
     return tuple(runners)
 
 

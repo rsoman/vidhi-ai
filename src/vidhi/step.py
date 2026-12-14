@@ -19,9 +19,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
-from vidhi.github import GitHub, GitHubClient, GitHubError
+import httpx
+
+from vidhi.apptoken import AppTokenError, mint_agent_token
+from vidhi.github import Comment, GitHub, GitHubClient, GitHubError
 from vidhi.ledger import Ledger
+from vidhi.ledgercli import apply_owner_commands
 from vidhi.project import Project, ProjectConfigError, load_project
+from vidhi.redcheck import red_check
 from vidhi.rules import generic_dir as find_generic_dir
 from vidhi.runrecord import (
     RunDetails,
@@ -88,9 +93,17 @@ BASICS = (
     "PATHEXT",
 )
 # The agent's own GitHub token: the agent App's installation token, never the owner's sign-in.
-# Actions sets it from create-github-app-token; on the owner's machine harness-step will mint it
-# from the App key (port PR 6). Until then a local team run has no GitHub token at all.
+# Actions sets it from create-github-app-token; on the owner's machine harness-step mints it from
+# the App key (with_agent_token, vidhi.apptoken). Without either, a team run has no GitHub token.
 AGENT_TOKEN_VARIABLE = "VIDHI_AGENT_TOKEN"  # noqa: S105 (a variable name, not a token)
+# The one git credential helper a team run has (with home set): a shell function that answers
+# git's "get" with the agent App's token from $GH_TOKEN at the moment git asks, so the token is
+# never written into any git setting. x-access-token is the user name GitHub expects with an App
+# installation token.
+# S105 (suppressed) takes "password=" for a hard-coded password; the helper holds no secret.
+TOKEN_HELPER = (
+    '!f() { test "$1" = get && echo username=x-access-token && echo "password=$GH_TOKEN"; }; f'  # noqa: S105
+)
 # After this many fix rounds the loop stops; each further round needs the owner's /fix (AC21).
 MAX_FIX_ROUNDS = 2
 
@@ -103,18 +116,28 @@ def run_step(
     github: GitHub,
     claude: Claude,
     trusted: frozenset[str],
+    approvers: frozenset[str] = frozenset(),
     generic_dir: Path | None = None,
+    repo: Path | None = None,
 ) -> int:
     """Run one step with its role and post its run record; returns the exit code.
 
+    approvers are the logins that may pass a gate (see approvers()); none, the default, means no
+    gate passes (spec 001 AC14). repo is the checkout the step ran in; with it, a tests step is
+    followed by the red check (spec 002 AC10).
+
     How:
     1. find the step's role, and its round from the trusted run records already on the PR;
-    2. for a fix past the round cap, continue only if the owner asked with /fix, one round per
+    2. on a PR, apply the owner's waiting `block R3` commands (apply_owner_commands), then check
+       the gates (_gate_refusal): a step that may not start yet prints why and stops before
+       Claude runs (spec 002 AC8, AC12, AC24);
+    3. for a fix past the round cap, continue only if an approver asked with /fix, one round per
        /fix; otherwise label the PR ai:stuck, say what the owner can do, and stop (AC21);
-    3. run `claude -p "/vidhi:<step> <pr>"` in a minimal environment with HARNESS_ROLE set, the
+    4. run `claude -p "/vidhi:<step> <pr>"` in a minimal environment with HARNESS_ROLE set, the
        project's model and the step's cap;
-    4. a clean test review with no open blocking test findings records the head as the freeze point;
-    5. post the run record. No result message from Claude means nothing is posted and the run fails.
+    5. a clean test review with no open blocking test findings records the head as the freeze point;
+    6. post the run record. No result message from Claude means nothing is posted and the run fails;
+    7. after a clean tests step, run the red check in repo (_red_check); a bad red fails the step.
     """
     role = STEP_ROLES.get(step)
     if role is None:
@@ -124,13 +147,20 @@ def run_step(
     earlier = read_run_records(comments, project=project.id, trusted=trusted)
     round_number = 1 + sum(1 for record in earlier if record.fields["step"] == step)
     head = "" if step in ISSUE_STEPS else github.pull_request(pr).head_sha
+    # On a PR, the owner's `block R3` comments first, so the gates below see the findings they
+    # made blocking (spec 002 AC42). A ledger that cannot be read stops the step.
+    commands_failed = step not in ISSUE_STEPS and apply_owner_commands(
+        github, project, pr=pr, approvers=approvers, trusted=trusted
+    )
+    if commands_failed:
+        return 1
+    refusal = _gate_refusal(step, github, project, pr, comments, approvers=approvers)
+    if refusal:
+        print(refusal, file=sys.stderr)
+        return 1
     if step == "fix" and round_number > MAX_FIX_ROUNDS:
-        owner_fixes = sum(
-            # A person's login never ends in [bot], so only the owner's own /fix counts.
-            1
-            for c in comments
-            if c.author in trusted and not c.author.endswith("[bot]") and c.body.strip() == "/fix"
-        )
+        # approvers() never holds a bot login, so only a person's own /fix counts.
+        owner_fixes = sum(1 for c in comments if c.author in approvers and c.body.strip() == "/fix")
         if round_number - MAX_FIX_ROUNDS > owner_fixes:
             github.add_labels(pr, ["ai:stuck"])
             github.create_comment(
@@ -157,13 +187,18 @@ def run_step(
     ]
     if step in project.caps:
         command += ["--max-turns", str(project.caps[step])]
-    # An empty folder for the GitHub CLI's config, so the agent cannot use a stored sign-in.
-    with tempfile.TemporaryDirectory(prefix="vidhi-gh-") as gh_config:
+    # Two empty folders, removed after the run: the GitHub CLI's config, so the agent cannot use
+    # a stored sign-in, and the run's own home (see minimal_env).
+    with tempfile.TemporaryDirectory(prefix="vidhi-run-") as scratch:
+        gh_config, home = Path(scratch) / "gh", Path(scratch) / "home"
+        gh_config.mkdir()
+        home.mkdir()
         env = minimal_env(
-            dict(os.environ),
+            with_agent_token(dict(os.environ), project),
             role=role,
-            gh_config=Path(gh_config),
+            gh_config=gh_config,
             keep=(project.owner_variable,),
+            home=home,
         )
         started = _utc_now()
         output = claude(command, env)
@@ -190,6 +225,7 @@ def run_step(
     )
     freeze = None
     if step in FREEZE_STEPS and outcome_of(result) == "ok":
+        # Any open blocking test finding keeps the tests unfrozen.
         freeze = None if _open_blocking_tests(github, project, pr) else head
     record = format_record(
         project,
@@ -205,7 +241,79 @@ def run_step(
         details=details,
     )
     github.create_comment(pr, record)
-    return 0 if outcome_of(result) == "ok" else 1
+    if outcome_of(result) != "ok":
+        return 1
+    if step == "tests" and repo is not None:
+        return _red_check(github, project, pr, repo)
+    return 0
+
+
+def _red_check(github: GitHub, project: Project, pr: int, repo: Path) -> int:
+    """Fail the step when a new test fails for the wrong reason (spec 002 AC10), before anyone
+    reviews the tests.
+
+    How: run the red check from the PR's base commit to the checkout's HEAD; on problems, post
+    them on the PR (so the engineer's next run and the owner see them), print them and return 1.
+    """
+    result = red_check(repo, project, base=github.pull_request(pr).base_sha)
+    if result.passed:
+        return 0
+    lines = "\n".join(f"- {problem}" for problem in result.problems)
+    github.create_comment(pr, f"Red check failed. Fix these before `/review-tests`:\n\n{lines}")
+    print(f"Red check failed:\n{lines}", file=sys.stderr)
+    return 1
+
+
+def _gate_refusal(
+    step: str,
+    github: GitHub,
+    project: Project,
+    pr: int,
+    comments: list[Comment],
+    *,
+    approvers: frozenset[str],
+) -> str | None:
+    """Why the step may not start yet, or None if it may (spec 002 AC8, AC12, AC24).
+
+    Why here: harness-step checks before Claude runs, so no agent can skip a gate, and the same
+    check holds on the owner's machine and in Actions.
+
+    How:
+    1. tests: needs an approver's /approve-spec. With no approver named, refuse and name the
+       variable to set (spec 001 AC14). Otherwise look for comments whose first line is exactly
+       /approve-spec; one from an approver passes. Approvals from anyone else, the agent App
+       included, are listed in the refusal as ignored, so the owner sees why (AC24, spec 001 AC13);
+    2. implement: refused while the ledger has an open blocking test finding (T...), naming them
+       (AC12);
+    3. every other step has no gate here.
+    """
+    if step == "tests":
+        if not approvers:
+            return (
+                f"No approver is named, so no gate can pass. Set {project.owner_variable} to the "
+                "approvers' GitHub logins, separated by commas."
+            )
+        authors = [c.author for c in comments if _is_command(c.body, "/approve-spec")]
+        if not any(author in approvers for author in authors):
+            ignored = "".join(
+                f" (ignored /approve-spec from {author}: not an approver)" for author in authors
+            )
+            return f"Waiting for an approver's /approve-spec on PR {pr}.{ignored}"
+    if step == "implement":
+        open_ids = _open_blocking_tests(github, project, pr)
+        if open_ids:
+            return f"Blocking test findings still open: {', '.join(open_ids)}. Triage them first."
+    return None
+
+
+def _is_command(body: str, command: str) -> bool:
+    """Whether the comment's first line is exactly this command, spaces around it aside.
+
+    Why the whole first line: "I will /approve-spec tomorrow" must not pass a gate, and a command
+    followed by a note on later lines still counts.
+    """
+    lines = body.strip().splitlines()
+    return bool(lines) and lines[0].strip() == command
 
 
 def _result(stdout: str) -> dict[str, Any] | None:
@@ -232,22 +340,58 @@ def _utc_now() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _open_blocking_tests(github: GitHub, project: Project, pr: int) -> bool:
-    """Whether the ledger still has an open blocking test finding (T...); it blocks the freeze."""
+def _open_blocking_tests(github: GitHub, project: Project, pr: int) -> list[str]:
+    """The ids of the ledger's open blocking test findings (T...), in ledger order.
+
+    Why: any of them blocks the freeze point (spec 002 AC12) and the implement gate, which names
+    them. Only this project's ledger comment counts; no ledger means none.
+    """
     for _, body in github.list_comments(pr):
         ledger = Ledger.from_comment(body, project=project.id)
         if ledger is not None:
-            return any(
-                f.id.startswith("T")
+            return [
+                f.id
+                for f in ledger.findings
+                if f.id.startswith("T")
                 and f.blocking
                 and f.status not in ("resolved", "dismissed", "deferred")
-                for f in ledger.findings
-            )
-    return False
+            ]
+    return []
+
+
+def with_agent_token(
+    source: dict[str, str],
+    project: Project,
+    *,
+    transport: httpx.BaseTransport | None = None,
+    now: float | None = None,
+) -> dict[str, str]:
+    """source with the agent App's token added, when the owner's machine can mint one.
+
+    Why: on the owner's machine nothing else gives the team run its own GitHub identity; without
+    it a local run could not post or push at all (ADR 0001 section 6, spec 001 AC26).
+
+    How: mint_agent_token returns VIDHI_AGENT_TOKEN and the App's slug, or None (Actions already
+    set the token, or no key file is set). The token is added; the slug only when the owner set
+    none, since an explicit VIDHI_AGENT_SLUG is the owner's choice. minimal_env then passes the
+    token on as GH_TOKEN and leaves the key's variables out. transport and now are for tests.
+    """
+    minted = mint_agent_token(source, project.repository, transport=transport, now=now)
+    if minted is None:
+        return source
+    added = dict(source)
+    added[AGENT_TOKEN_VARIABLE] = minted[AGENT_TOKEN_VARIABLE]
+    added.setdefault(AGENT_SLUG_VARIABLE, minted[AGENT_SLUG_VARIABLE])
+    return added
 
 
 def minimal_env(
-    source: dict[str, str], *, role: str, gh_config: Path, keep: tuple[str, ...] = ()
+    source: dict[str, str],
+    *,
+    role: str,
+    gh_config: Path,
+    keep: tuple[str, ...] = (),
+    home: Path | None = None,
 ) -> dict[str, str]:
     """The whole environment a team run gets, built from source (normally os.environ).
 
@@ -265,13 +409,14 @@ def minimal_env(
     3. copy CLAUDE_CODE_OAUTH_TOKEN if present;
     4. point the GitHub CLI at gh_config, an empty folder, and switch off git's credential helpers
        through GIT_CONFIG_COUNT (an empty credential.helper resets the list), so neither gh's
-       stored sign-in nor a credential helper is used. HOME is kept, so git can still use SSH
-       keys and a .netrc file in it (a known limit, see docs/system/technical-design.md);
+       stored sign-in nor a credential helper is used;
     5. copy the agent App's slug and the names in keep (the variable that holds the owner's
        login), so harness-ledger inside the run knows whose comments to trust; a keep name that
        is not an owner name (KEEPABLE) raises ValueError instead of being copied;
     6. set HARNESS_ROLE from the step, overwriting any value left in the person's environment
-       (spec 001 AC30).
+       (spec 001 AC30);
+    7. with home (harness-step always gives one, port 6), the run gets that empty folder as HOME
+       and USERPROFILE, so git cannot use the owner's SSH keys or .netrc (_own_home).
     """
     env = {name: source[name] for name in BASICS if name in source}
     if AGENT_TOKEN_VARIABLE in source:
@@ -289,7 +434,52 @@ def minimal_env(
         if name in source:
             env[name] = source[name]
     env["HARNESS_ROLE"] = role
+    if home is not None:
+        _own_home(env, source, home)
     return env
+
+
+def _own_home(env: dict[str, str], source: dict[str, str], home: Path) -> None:
+    """Give the run its own empty home folder, and name what it still needs from the owner's.
+
+    Why: the owner's home holds SSH keys, .netrc and other sign-ins that git and other tools
+    would use silently (spec 001 AC26, the known limit carried from port 4).
+
+    How, changing env in place:
+    1. HOME and USERPROFILE (Windows) become home;
+    2. CLAUDE_CONFIG_DIR stays the owner's Claude Code folder (as set, else ~/.claude under the
+       owner's HOME, or USERPROFILE on Windows), where the vidhi plugin and its settings are; the
+       Claude token is passed anyway, so this opens nothing new;
+    3. git's identity comes from the agent App's slug (<slug>[bot]), since there is no global
+       git config any more; without a slug git asks the repository's own config;
+    4. git settings through GIT_CONFIG_COUNT, after the reset of stored helpers (index 0): one
+       credential helper that reads $GH_TOKEN when asked (TOKEN_HELPER), and SSH addresses of
+       github.com rewritten to HTTPS, because the run has no SSH keys.
+    """
+    owner_home = source.get("HOME") or source.get("USERPROFILE") or ""
+    env["HOME"] = str(home)
+    env["USERPROFILE"] = str(home)
+    claude_dir = source.get("CLAUDE_CONFIG_DIR") or (
+        str(Path(owner_home) / ".claude") if owner_home else ""
+    )
+    if claude_dir:
+        env["CLAUDE_CONFIG_DIR"] = claude_dir
+    slug = source.get(AGENT_SLUG_VARIABLE, "")
+    if slug:
+        name = f"{slug}[bot]"
+        for role in ("AUTHOR", "COMMITTER"):
+            env[f"GIT_{role}_NAME"] = name
+            env[f"GIT_{role}_EMAIL"] = f"{name}@users.noreply.github.com"
+    extra = [
+        ("credential.helper", TOKEN_HELPER),
+        ("url.https://github.com/.insteadOf", "git@github.com:"),
+        ("url.https://github.com/.insteadOf", "ssh://git@github.com/"),
+    ]
+    first = int(env["GIT_CONFIG_COUNT"])
+    for offset, (key, value) in enumerate(extra):
+        env[f"GIT_CONFIG_KEY_{first + offset}"] = key
+        env[f"GIT_CONFIG_VALUE_{first + offset}"] = value
+    env["GIT_CONFIG_COUNT"] = str(first + len(extra))
 
 
 def _run_claude(command: list[str], env: dict[str, str]) -> str:
@@ -313,24 +503,52 @@ def _run_claude(command: list[str], env: dict[str, str]) -> str:
 
 
 def trusted_accounts(project: Project) -> frozenset[str]:
-    """The logins whose comments the harness trusts: the owner, the project's agent App and
+    """The logins whose comments the harness trusts: every approver, the project's agent App and
     GitHub Actions.
 
     Why: run records, freeze points and owner commands are read from PR comments, which anyone
     with access could post; only these authors count.
 
-    How: the owner's login comes from the variable the settings name. The agent App's login is
-    "<slug>[bot]" with the slug from VIDHI_AGENT_SLUG, never a fixed name, so each project can name
-    its App freely. A slug GitHub could not have issued raises ValueError instead of being trusted.
+    How: the approvers come from approvers(project) (spec 001 AC13 to AC15). The agent App's
+    login is "<slug>[bot]" with the slug from VIDHI_AGENT_SLUG, never a fixed name, so each project
+    can name its App freely. A slug GitHub could not have issued raises ValueError instead of being
+    trusted.
     """
-    owner = os.environ.get(project.owner_variable, "")
-    trusted = {ACTIONS_BOT, *([owner] if owner else [])}
+    trusted = {ACTIONS_BOT, *approvers(project)}
     slug = os.environ.get(AGENT_SLUG_VARIABLE, "")
     if slug:
         if not SLUG.fullmatch(slug):
             raise ValueError(f"{AGENT_SLUG_VARIABLE} is not a GitHub App slug: {slug!r}")
         trusted.add(f"{slug}[bot]")
     return frozenset(trusted)
+
+
+def approvers(project: Project) -> frozenset[str]:
+    """The logins of the project's approvers, read from the variable the settings name.
+
+    Why: a gate passes only on a comment from a person the project names as an approver, and a
+    project may name several (spec 001 AC13, AC15). A bot login can never be one, or something a
+    team run posts could pass a gate (AC13). No approver means no gate passes (AC14).
+
+    How:
+    1. read the variable, with "" as the default, so an unset variable gives an empty set;
+    2. split it on commas and strip the spaces around each piece;
+    3. skip empty pieces, so "a,,b ," and " , ," are fine;
+    4. raise ValueError naming the variable and the login if a piece ends in [bot];
+    5. return the rest as a frozenset (order does not matter, and it cannot be changed later).
+    """
+    names = os.environ.get(project.owner_variable, "")
+    stripped_names: list[str] = []
+    for name in names.split(","):
+        stripped = name.strip()
+        # An empty string is false, so this skips the pieces around stray commas.
+        if stripped:
+            if stripped.endswith("[bot]"):
+                raise ValueError(
+                    f"{project.owner_variable} may not include a bot login: {stripped!r}"
+                )
+            stripped_names.append(stripped)
+    return frozenset(stripped_names)
 
 
 def client_for(project: Project) -> GitHubClient:
@@ -373,9 +591,11 @@ def main() -> None:
             github=github,
             claude=_run_claude,
             trusted=trusted_accounts(project),
+            approvers=approvers(project),
             generic_dir=rules_dir,
+            repo=Path.cwd(),
         )
-    except (ProjectConfigError, GitHubError, ValueError) as error:
+    except (ProjectConfigError, GitHubError, AppTokenError, ValueError) as error:
         print(error, file=sys.stderr)
         code = 1
     sys.exit(code)
