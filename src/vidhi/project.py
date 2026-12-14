@@ -59,6 +59,7 @@ class Project:
     stack: tuple[str, ...] = ()
     secrets: tuple[str, ...] = ()
     runners: tuple[Runner, ...] = ()
+    vidhi_version: str = ""
 
 
 def load_project(root: Path) -> Project:

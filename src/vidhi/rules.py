@@ -127,7 +127,13 @@ USAGE = "usage: harness-rules show <role>\n"
 
 
 def run_cli(
-    argv: list[str], out: TextIO, err: TextIO, *, generic_dir: Path | None, project_root: Path
+    argv: list[str],
+    out: TextIO,
+    err: TextIO,
+    *,
+    generic_dir: Path | None,
+    project_root: Path,
+    role: str | None = None,
 ) -> int:
     """The `harness-rules show <role>` command, with its streams passed in so tests can capture
     them.
