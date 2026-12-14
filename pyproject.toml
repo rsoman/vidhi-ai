@@ -5,6 +5,7 @@ description = "AI delivery harness: guardrails, finding ledger, run records and 
 requires-python = ">=3.12"
 dependencies = [
     "httpx>=0.28",
+    "pyjwt[crypto]>=2.10",
 ]
 
 [project.scripts]
