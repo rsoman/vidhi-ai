@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
-from vidhi.github import GitHub, GitHubClient, GitHubError
+from vidhi.github import Comment, GitHub, GitHubClient, GitHubError
 from vidhi.ledger import Ledger
 from vidhi.project import Project, ProjectConfigError, load_project
 from vidhi.rules import generic_dir as find_generic_dir
@@ -103,18 +103,24 @@ def run_step(
     github: GitHub,
     claude: Claude,
     trusted: frozenset[str],
+    approvers: frozenset[str] = frozenset(),
     generic_dir: Path | None = None,
 ) -> int:
     """Run one step with its role and post its run record; returns the exit code.
 
+    approvers are the logins that may pass a gate (see approvers()); none, the default, means no
+    gate passes (spec 001 AC14).
+
     How:
     1. find the step's role, and its round from the trusted run records already on the PR;
-    2. for a fix past the round cap, continue only if the owner asked with /fix, one round per
+    2. check the gates (_gate_refusal): a step that may not start yet prints why and stops before
+       Claude runs (spec 002 AC8, AC12, AC24);
+    3. for a fix past the round cap, continue only if an approver asked with /fix, one round per
        /fix; otherwise label the PR ai:stuck, say what the owner can do, and stop (AC21);
-    3. run `claude -p "/vidhi:<step> <pr>"` in a minimal environment with HARNESS_ROLE set, the
+    4. run `claude -p "/vidhi:<step> <pr>"` in a minimal environment with HARNESS_ROLE set, the
        project's model and the step's cap;
-    4. a clean test review with no open blocking test findings records the head as the freeze point;
-    5. post the run record. No result message from Claude means nothing is posted and the run fails.
+    5. a clean test review with no open blocking test findings records the head as the freeze point;
+    6. post the run record. No result message from Claude means nothing is posted and the run fails.
     """
     role = STEP_ROLES.get(step)
     if role is None:
@@ -124,13 +130,13 @@ def run_step(
     earlier = read_run_records(comments, project=project.id, trusted=trusted)
     round_number = 1 + sum(1 for record in earlier if record.fields["step"] == step)
     head = "" if step in ISSUE_STEPS else github.pull_request(pr).head_sha
+    refusal = _gate_refusal(step, github, project, pr, comments, approvers=approvers)
+    if refusal:
+        print(refusal, file=sys.stderr)
+        return 1
     if step == "fix" and round_number > MAX_FIX_ROUNDS:
-        owner_fixes = sum(
-            # A person's login never ends in [bot], so only the owner's own /fix counts.
-            1
-            for c in comments
-            if c.author in trusted and not c.author.endswith("[bot]") and c.body.strip() == "/fix"
-        )
+        # approvers() never holds a bot login, so only a person's own /fix counts.
+        owner_fixes = sum(1 for c in comments if c.author in approvers and c.body.strip() == "/fix")
         if round_number - MAX_FIX_ROUNDS > owner_fixes:
             github.add_labels(pr, ["ai:stuck"])
             github.create_comment(
@@ -190,6 +196,7 @@ def run_step(
     )
     freeze = None
     if step in FREEZE_STEPS and outcome_of(result) == "ok":
+        # Any open blocking test finding keeps the tests unfrozen.
         freeze = None if _open_blocking_tests(github, project, pr) else head
     record = format_record(
         project,
@@ -206,6 +213,58 @@ def run_step(
     )
     github.create_comment(pr, record)
     return 0 if outcome_of(result) == "ok" else 1
+
+
+def _gate_refusal(
+    step: str,
+    github: GitHub,
+    project: Project,
+    pr: int,
+    comments: list[Comment],
+    *,
+    approvers: frozenset[str],
+) -> str | None:
+    """Why the step may not start yet, or None if it may (spec 002 AC8, AC12, AC24).
+
+    Why here: harness-step checks before Claude runs, so no agent can skip a gate, and the same
+    check holds on the owner's machine and in Actions.
+
+    How:
+    1. tests: needs an approver's /approve-spec. With no approver named, refuse and name the
+       variable to set (spec 001 AC14). Otherwise look for comments whose first line is exactly
+       /approve-spec; one from an approver passes. Approvals from anyone else, the agent App
+       included, are listed in the refusal as ignored, so the owner sees why (AC24, spec 001 AC13);
+    2. implement: refused while the ledger has an open blocking test finding (T...), naming them
+       (AC12);
+    3. every other step has no gate here.
+    """
+    if step == "tests":
+        if not approvers:
+            return (
+                f"No approver is named, so no gate can pass. Set {project.owner_variable} to the "
+                "approvers' GitHub logins, separated by commas."
+            )
+        authors = [c.author for c in comments if _is_command(c.body, "/approve-spec")]
+        if not any(author in approvers for author in authors):
+            ignored = "".join(
+                f" (ignored /approve-spec from {author}: not an approver)" for author in authors
+            )
+            return f"Waiting for an approver's /approve-spec on PR {pr}.{ignored}"
+    if step == "implement":
+        open_ids = _open_blocking_tests(github, project, pr)
+        if open_ids:
+            return f"Blocking test findings still open: {', '.join(open_ids)}. Triage them first."
+    return None
+
+
+def _is_command(body: str, command: str) -> bool:
+    """Whether the comment's first line is exactly this command, spaces around it aside.
+
+    Why the whole first line: "I will /approve-spec tomorrow" must not pass a gate, and a command
+    followed by a note on later lines still counts.
+    """
+    lines = body.strip().splitlines()
+    return bool(lines) and lines[0].strip() == command
 
 
 def _result(stdout: str) -> dict[str, Any] | None:
@@ -232,18 +291,23 @@ def _utc_now() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _open_blocking_tests(github: GitHub, project: Project, pr: int) -> bool:
-    """Whether the ledger still has an open blocking test finding (T...); it blocks the freeze."""
+def _open_blocking_tests(github: GitHub, project: Project, pr: int) -> list[str]:
+    """The ids of the ledger's open blocking test findings (T...), in ledger order.
+
+    Why: any of them blocks the freeze point (spec 002 AC12) and the implement gate, which names
+    them. Only this project's ledger comment counts; no ledger means none.
+    """
     for _, body in github.list_comments(pr):
         ledger = Ledger.from_comment(body, project=project.id)
         if ledger is not None:
-            return any(
-                f.id.startswith("T")
+            return [
+                f.id
+                for f in ledger.findings
+                if f.id.startswith("T")
                 and f.blocking
                 and f.status not in ("resolved", "dismissed", "deferred")
-                for f in ledger.findings
-            )
-    return False
+            ]
+    return []
 
 
 def minimal_env(
@@ -401,6 +465,7 @@ def main() -> None:
             github=github,
             claude=_run_claude,
             trusted=trusted_accounts(project),
+            approvers=approvers(project),
             generic_dir=rules_dir,
         )
     except (ProjectConfigError, GitHubError, ValueError) as error:
