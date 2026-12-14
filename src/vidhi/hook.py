@@ -18,9 +18,11 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, TextIO, cast
 
+from vidhi import launcher
 from vidhi.guard import decide
 from vidhi.project import ProjectConfigError, load_project
 from vidhi.rules import RulesError, generic_dir, resolve_rule
+from vidhi.runrecord import vidhi_version
 
 # Claude Code hook exit codes: 0 lets the call through, 2 blocks it (1 would not block).
 ALLOW = 0
@@ -88,7 +90,9 @@ def run_event(
     How:
     1. read the event JSON. If it cannot be read: with no role (a person's own session, which is
        never limited, spec 001 AC29) allow; with a role, block, as the guard always has;
-    2. UserPromptExpansion goes to _expansion, SessionStart to _session_start;
+    2. UserPromptExpansion goes to _expansion. SessionStart first makes sure the hook launcher
+       is installed (ensure_launcher returns a problem or None; a problem is reported with exit 2,
+       because without the launcher every later hook fails and blocks), then _session_start;
     3. anything else, including an event with no name, is a tool call for the guard (run_hook's
        rules), so the hook keeps working however Claude Code labels PreToolUse.
     """
@@ -107,6 +111,11 @@ def run_event(
     if name == "UserPromptExpansion":
         return _expansion(event, stderr, role=role)
     if name == "SessionStart":
+        # Every session, the owner's included: the guard runs through the launcher (vidhi.launcher).
+        problem = ensure_launcher()
+        if problem:
+            stderr.write(f"The vidhi hook launcher is not installed: {problem}\n")
+            return BLOCK
         return _session_start(
             stdout, stderr, role=role, project_dir=project_dir, rules_dir=rules_dir
         )
@@ -173,6 +182,29 @@ def _session_start(
     return ALLOW
 
 
+def _installed_launcher() -> str | None:
+    """Install this version's launcher if needed (vidhi.launcher); None when ready, else why not.
+
+    Outside a plugin (CLAUDE_PLUGIN_ROOT or CLAUDE_PLUGIN_DATA unset, as when a developer runs
+    the hook by hand) there is nothing to install, so it is ready.
+    """
+    root = os.environ.get("CLAUDE_PLUGIN_ROOT")
+    data = os.environ.get("CLAUDE_PLUGIN_DATA")
+    if not root or not data:
+        return None
+    try:
+        launcher.ensure_launcher(
+            Path(root),
+            Path(data),
+            vidhi_version(),
+            run=launcher.run_command,
+            windows=os.name == "nt",
+        )
+    except launcher.LauncherError as error:
+        return str(error)
+    return None
+
+
 def main() -> None:
     """Console entry point `harness-hook`, called by Claude Code before every tool call.
 
@@ -191,6 +223,7 @@ def main() -> None:
             role=role,
             project_dir=project_dir,
             rules_dir=generic_dir(),
+            ensure_launcher=_installed_launcher,
         )
     except Exception as error:  # fail closed on anything unexpected
         sys.stderr.write(f"Harness guard failed ({error}); blocked.\n")
