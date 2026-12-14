@@ -23,6 +23,12 @@ MOVES: dict[str, frozenset[str]] = {
     "accepted": frozenset({"resolved"}),
     "upheld": frozenset({"resolved"}),
 }
+# The owner's command that makes a finding blocking, as the first words of a comment: "block R3"
+# (spec 002 AC42). Shared by harness-ledger, which acts on it, and the export, which labels it.
+BLOCK_COMMAND = re.compile(r"\A\s*block\s+([RTQ]\d+)\b")
+# Statuses a finding cannot be made blocking from: closed for good, so the owner raises a new
+# finding instead (AC42). deferred is final too, and a deferred finding may not block (move()).
+CLOSED = ("resolved", "dismissed", "deferred")
 # The JSON block of a ledger comment. \r?\n because a comment saved from the GitHub web editor
 # can come back with Windows line endings.
 JSON_BLOCK = re.compile(r"```json\r?\n(.*?)\r?\n```", re.DOTALL)
@@ -238,6 +244,31 @@ class Ledger:
             history=(*finding.history, finding.status),
         )
         return Ledger(tuple(moved if item.id == finding_id else item for item in self.findings))
+
+    def make_blocking(self, finding_id: str, *, by: str) -> "Ledger":
+        """A new ledger in which the finding blocks, raised by the owner (spec 002 AC42).
+
+        Why: the evidence check can show a real problem as non-blocking (low confidence, untouched
+        code); the owner's word overrides it, and the finding then goes through the loop like any
+        blocking one.
+
+        How: get() finds the finding, or raises LedgerError listing the open ids; a resolved,
+        dismissed or deferred finding is refused, so a closed finding is never revived (the owner
+        raises a new one); otherwise blocking becomes True and the note says which approver did it.
+        Making an already blocking finding blocking again changes nothing.
+        """
+        finding = self.get(finding_id)
+        if finding.status in CLOSED:
+            raise LedgerError(
+                f"{finding_id} is {finding.status}, so it cannot be made blocking; "
+                "raise a new finding instead."
+            )
+        if finding.blocking:
+            return self
+        remark = f"Made blocking by the owner ({by})."
+        # The note keeps the harness's earlier remark (for example why it was downgraded).
+        made = replace(finding, blocking=True, note=f"{finding.note} {remark}".strip())
+        return Ledger(tuple(made if item.id == finding_id else item for item in self.findings))
 
     def to_comment(self, project: str) -> str:
         """The ledger as the body of its single PR comment: a marker line that names the project, a

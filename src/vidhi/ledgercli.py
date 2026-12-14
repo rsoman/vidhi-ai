@@ -3,11 +3,14 @@
     uv run harness-ledger show <pr>
     uv run harness-ledger add <pr> < findings.json      (reviewer, QA)
     uv run harness-ledger move <pr> <id> <status> [--reply TEXT] [--fix SHA --test PATH]
+    uv run harness-ledger commands <pr>                 (applies the owner's `block R3`)
 
 `upheld` and `dismissed` are the owner's decisions: refused when HARNESS_ROLE is set.
 
 `add` runs every finding through the evidence check and stops the loop (label ai:stuck) when a
 finding repeats a resolved one. `move` to resolved on a bug runs the regression check first.
+`commands` applies the owner's `block R3` comments that have no answer yet (spec 002 AC42);
+harness-step runs it before every PR step too.
 """
 
 import argparse
@@ -21,8 +24,9 @@ from typing import Any, cast
 from vidhi.evidence import admit
 from vidhi.gitdiff import diff_text, hunks
 from vidhi.github import GitHub, GitHubError
-from vidhi.ledger import Finding, Ledger, LedgerError, save_ledger
+from vidhi.ledger import BLOCK_COMMAND, Finding, Ledger, LedgerError, save_ledger
 from vidhi.loopstop import check_regression, matches_resolved
+from vidhi.markers import read_markers
 from vidhi.project import Project, ProjectConfigError, load_project
 from vidhi.runrecord import read_run_records
 
@@ -133,6 +137,73 @@ def move_finding(
     return 0
 
 
+def apply_owner_commands(
+    github: GitHub,
+    project: Project,
+    *,
+    pr: int,
+    approvers: frozenset[str],
+    trusted: frozenset[str],
+) -> int:
+    """Act on the owner's `block R3` comments not answered yet (spec 002 AC42); 0 done, 1 refused.
+
+    Why answered once: every harness-step runs this, so a command must not be applied or replied
+    to twice. The harness's reply carries a marker naming the command's comment id, and only
+    replies from trusted accounts count, so nobody can silence a command by forging an answer.
+
+    How:
+    1. collect the ids already answered: harness-command markers in trusted comments;
+    2. for each comment that starts with `block <id>` and has no answer, oldest first:
+       - from anyone but an approver (the agent App included): reply that only the owner can use
+         it, and change nothing;
+       - from an approver: Ledger.make_blocking, which refuses a closed finding or an unknown id
+         (the reply then says why, with the open ids); otherwise the finding now blocks;
+    3. save the ledger once, if anything changed, then post the replies, so a failed save leaves
+       every command unanswered and the next run tries again.
+    """
+    comments = github.comments(pr)
+    answered = {
+        int(marker.fields["comment"])
+        for comment in comments
+        if comment.author in trusted
+        for marker in read_markers(comment.body, kind="command", project=project.id)
+    }
+    try:
+        ledger = load_ledger(github, project, pr)
+    except LedgerError as error:
+        print(f"Owner commands not applied: {error}", file=sys.stderr)
+        return 1
+    changed = False
+    replies: list[str] = []
+    for comment in comments:
+        match = BLOCK_COMMAND.match(comment.body)
+        if match is None or comment.id in answered:
+            continue
+        finding_id = match.group(1)
+        if comment.author not in approvers:
+            text = (
+                f"Ignored `block {finding_id}` from {comment.author}: only the owner can make a "
+                "finding blocking."
+            )
+        else:
+            try:
+                ledger = ledger.make_blocking(finding_id, by=comment.author)
+                changed = True
+                text = (
+                    f"{finding_id} is now blocking, raised by the owner ({comment.author}). It "
+                    "goes through the loop like any blocking finding."
+                )
+            except LedgerError as error:
+                text = f"`block {finding_id}` changed nothing: {error}"
+        marker = f"<!-- harness-command v1 project={project.id} comment={comment.id} -->"
+        replies.append(f"{text}\n{marker}")
+    if changed:
+        save_ledger(github, pr=pr, ledger=ledger, project=project.id)
+    for reply in replies:
+        github.create_comment(pr, reply)
+    return 0
+
+
 def _require_owner(
     github: GitHub, status: str, *, role: str | None, approvers: frozenset[str]
 ) -> None:
@@ -193,6 +264,8 @@ def main() -> None:
     move.add_argument("--reply", default="")
     move.add_argument("--fix")
     move.add_argument("--test")
+    owner_commands = commands.add_parser("commands")
+    owner_commands.add_argument("pr", type=int)
     args = parser.parse_args()
     root = Path.cwd()
     try:
@@ -216,6 +289,14 @@ def main() -> None:
                 findings_json=sys.stdin.read(),
                 trusted=trusted,
                 changed=changed_since(root, base if base != "none" else None),
+            )
+        elif args.command == "commands":
+            code = apply_owner_commands(
+                github,
+                project,
+                pr=args.pr,
+                approvers=approvers(project),
+                trusted=trusted_accounts(project),
             )
         else:
             code = move_finding(

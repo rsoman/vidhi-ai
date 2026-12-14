@@ -20,7 +20,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from vidhi.github import Comment, GitHubError
-from vidhi.ledger import Finding, Ledger, LedgerError
+from vidhi.ledger import BLOCK_COMMAND, Finding, Ledger, LedgerError
 from vidhi.markers import Marker
 from vidhi.metrics import MetricsSource, PrRecord, command_setup
 from vidhi.project import Project
@@ -30,9 +30,8 @@ from vidhi.runrecord import WHOLE_RECORD, read_run_records
 # decodes them, so a reader gets the plain values.
 ENCODED = ("models", "command", "prompt", "transcript")
 # The owner's word on a finding, as the first words of a comment: "valid R3", "invalid R3", and
-# "block R3" (spec 002 AC42), which makes a finding blocking.
+# "block R3" (spec 002 AC42, vidhi.ledger.BLOCK_COMMAND), which makes a finding blocking.
 VERDICT = re.compile(r"\A\s*(valid|invalid)\s+([RTQ]\d+)\b")
-BLOCK = re.compile(r"\A\s*block\s+([RTQ]\d+)\b")
 # Ledger statuses that are the owner's decisions on a disputed finding.
 OWNER_STATUSES = ("upheld", "dismissed")
 
@@ -152,7 +151,7 @@ def judgements(
         match = VERDICT.match(comment.body)
         if match and match.group(2) == finding.id:
             verdict = match.group(1)
-        block = BLOCK.match(comment.body)
+        block = BLOCK_COMMAND.match(comment.body)
         blocked = blocked or bool(block and block.group(1) == finding.id)
     # On a resolved or dismissed finding the command changes nothing (spec 002 AC42).
     blocked = blocked and finding.status not in ("resolved", "dismissed")

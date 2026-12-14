@@ -21,6 +21,7 @@ from typing import Any, cast
 
 from vidhi.github import Comment, GitHub, GitHubClient, GitHubError
 from vidhi.ledger import Ledger
+from vidhi.ledgercli import apply_owner_commands
 from vidhi.project import Project, ProjectConfigError, load_project
 from vidhi.rules import generic_dir as find_generic_dir
 from vidhi.runrecord import (
@@ -113,7 +114,8 @@ def run_step(
 
     How:
     1. find the step's role, and its round from the trusted run records already on the PR;
-    2. check the gates (_gate_refusal): a step that may not start yet prints why and stops before
+    2. on a PR, apply the owner's waiting `block R3` commands (apply_owner_commands), then check
+       the gates (_gate_refusal): a step that may not start yet prints why and stops before
        Claude runs (spec 002 AC8, AC12, AC24);
     3. for a fix past the round cap, continue only if an approver asked with /fix, one round per
        /fix; otherwise label the PR ai:stuck, say what the owner can do, and stop (AC21);
@@ -130,6 +132,13 @@ def run_step(
     earlier = read_run_records(comments, project=project.id, trusted=trusted)
     round_number = 1 + sum(1 for record in earlier if record.fields["step"] == step)
     head = "" if step in ISSUE_STEPS else github.pull_request(pr).head_sha
+    # On a PR, the owner's `block R3` comments first, so the gates below see the findings they
+    # made blocking (spec 002 AC42). A ledger that cannot be read stops the step.
+    commands_failed = step not in ISSUE_STEPS and apply_owner_commands(
+        github, project, pr=pr, approvers=approvers, trusted=trusted
+    )
+    if commands_failed:
+        return 1
     refusal = _gate_refusal(step, github, project, pr, comments, approvers=approvers)
     if refusal:
         print(refusal, file=sys.stderr)
