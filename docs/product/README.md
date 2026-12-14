@@ -6,7 +6,7 @@ plans are the changes that produce it; this folder is the result. Each criterion
 in the same PR and the old wording moves to the page's History.
 
 **Status today (2026-12-14):** partly built, per criterion below. Every criterion is `planned` until the PR
-that delivers it merges; then it becomes `built`. Target: v0.1.0 by 13 Dec 2026 (spec 001).
+that delivers it merges; then it becomes `built`. v0.1.0 was released on 14 Dec 2026 (spec 001).
 
 | Capability | What it covers |
 |---|---|

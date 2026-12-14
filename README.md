@@ -8,8 +8,9 @@ It ships as a Claude Code plugin, GitHub reusable workflows and a Python CLI, al
 one version tag. A project pins a version, keeps its own settings, secrets and data, and replaces
 or extends the generic rules where it needs to.
 
-Status: being built, not released yet (v0.1.0 is next). First consumer: Vaikhari
-(`rsoman/vaikhari-ai`).
+Status: [v0.1.0](https://github.com/rsoman/vidhi-ai/releases/tag/v0.1.0) is released
+(2026-12-14). What changed and how to adopt: [`CHANGELOG.md`](CHANGELOG.md). First consumer:
+Vaikhari (`rsoman/vaikhari-ai`), not yet adopted.
 
 ## Adopt it in a project
 
