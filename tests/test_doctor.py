@@ -1,0 +1,122 @@
+"""harness-doctor: a project's checks fail when its harness versions disagree or its rules
+conflict (spec 001 AC2, AC3, AC4, AC7; ADR 0001 sections 4 and 7).
+
+Each test copies the real project template into a temp folder, so the template itself is what a
+passing project looks like, then breaks one thing.
+"""
+
+import io
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+
+from vidhi.doctor import check_project, run_cli
+
+ROOT = Path(__file__).resolve().parents[1]
+RULES = ROOT / "rules"
+
+
+@pytest.fixture
+def project(tmp_path: Path) -> Path:
+    """A project made from project-template/, on vidhi 0.1.0."""
+    shutil.copytree(ROOT / "project-template", tmp_path, dirs_exist_ok=True)
+    return tmp_path
+
+
+def _check(root: Path, running: str = "0.1.0") -> list[str]:
+    """The problems harness-doctor reports for this project."""
+    return check_project(root, generic_dir=RULES, running_version=running)
+
+
+def test_the_project_template_passes(project: Path) -> None:
+    assert _check(project) == []
+
+
+def test_a_workflow_on_another_version_is_named_with_its_version(project: Path) -> None:
+    caller = project / ".github" / "workflows" / "vidhi-walkthrough.yml"
+    caller.write_text(caller.read_text("utf-8").replace("@v0.1.0", "@v0.2.0"), encoding="utf-8")
+    problems = _check(project)
+    assert problems == [
+        ".github/workflows/vidhi-walkthrough.yml uses vidhi v0.2.0, but "
+        ".harness/project.toml names 0.1.0."
+    ]
+
+
+def test_the_plugin_ref_on_another_version_is_named(project: Path) -> None:
+    settings = project / ".claude" / "settings.json"
+    data = json.loads(settings.read_text("utf-8"))
+    data["extraKnownMarketplaces"]["vidhi"]["source"]["ref"] = "main"
+    settings.write_text(json.dumps(data), encoding="utf-8")
+    assert _check(project) == [
+        ".claude/settings.json pins the vidhi plugin to main, but .harness/project.toml names "
+        "0.1.0."
+    ]
+
+
+def test_a_missing_plugin_pin_is_named(project: Path) -> None:
+    (project / ".claude" / "settings.json").write_text("{}", encoding="utf-8")
+    assert _check(project) == [
+        ".claude/settings.json does not add the vidhi marketplace from rsoman/vidhi-ai with a "
+        "ref: add it at v0.1.0."
+    ]
+
+
+def test_a_project_without_a_version_is_told_to_name_one(project: Path) -> None:
+    settings = project / ".harness" / "project.toml"
+    text = settings.read_text("utf-8").replace('vidhi_version = "0.1.0"\n', "")
+    settings.write_text(text, encoding="utf-8")
+    problems = _check(project)
+    assert problems == [
+        ".harness/project.toml has no vidhi_version: name the vidhi version this project uses."
+    ]
+
+
+def test_doctor_from_another_version_says_so(project: Path) -> None:
+    """The check itself must be the version the project names, or it may judge by other rules."""
+    assert _check(project, running="0.2.0") == [
+        "harness-doctor is vidhi 0.2.0, but .harness/project.toml names 0.1.0: run it from the "
+        "project's version."
+    ]
+
+
+def test_a_rule_both_replaced_and_extended_is_named(project: Path) -> None:
+    """Spec 001 AC7."""
+    rules = project / ".harness" / "rules" / "core"
+    rules.mkdir(parents=True)
+    (rules / "testing.md").write_text("Ours.\n", encoding="utf-8")
+    (rules / "testing.extra.md").write_text("More.\n", encoding="utf-8")
+    problems = _check(project)
+    assert len(problems) == 1
+    assert "core/testing" in problems[0]
+    assert "both replaced" in problems[0]
+
+
+def test_bad_settings_are_reported_and_nothing_else_is_checked(project: Path) -> None:
+    """Spec 001 AC4: which setting is wrong and where."""
+    (project / ".harness" / "project.toml").write_text("[project]\n", encoding="utf-8")
+    problems = _check(project)
+    assert len(problems) == 1
+    assert "[paths] is missing from .harness/project.toml" in problems[0]
+
+
+def test_every_problem_is_listed_at_once(project: Path) -> None:
+    for caller in (project / ".github" / "workflows").glob("vidhi-*.yml"):
+        caller.write_text(caller.read_text("utf-8").replace("@v0.1.0", "@v0.0.9"), "utf-8")
+    assert len(_check(project)) == 2
+
+
+def test_the_command_exits_1_and_prints_each_problem(project: Path) -> None:
+    (project / ".claude" / "settings.json").write_text("{}", encoding="utf-8")
+    out, err = io.StringIO(), io.StringIO()
+    code = run_cli(project, out, err, generic_dir=RULES, running_version="0.1.0")
+    assert code == 1
+    assert "does not add the vidhi marketplace" in err.getvalue()
+
+
+def test_the_command_exits_0_with_a_summary(project: Path) -> None:
+    out, err = io.StringIO(), io.StringIO()
+    code = run_cli(project, out, err, generic_dir=RULES, running_version="0.1.0")
+    assert code == 0, err.getvalue()
+    assert "vidhi 0.1.0" in out.getvalue()
