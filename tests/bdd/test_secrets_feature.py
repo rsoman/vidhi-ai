@@ -1,4 +1,4 @@
-"""Step definitions for features/secrets.feature (spec 001 AC25, ADR 0001 section 3)."""
+"""Step definitions for features/secrets.feature (spec 001 AC25, ADR 0003)."""
 
 from pathlib import Path
 

@@ -1,5 +1,5 @@
 """What a team run may reach: its environment and its command (spec 001 AC26, AC30; ADR 0001
-sections 2 and 6).
+section 6, ADR 0003).
 """
 
 import json

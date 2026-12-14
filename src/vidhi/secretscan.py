@@ -5,8 +5,8 @@ value that got out anyway: every comment the harness posts is masked, and `harne
 fails a PR whose added lines hold a value that looks like a secret.
 
 The patterns are well-known formats only (private key blocks, GitHub, Anthropic, AWS and Slack
-tokens), so ordinary text is never touched. No new tool: gitleaks would be new tech (ADR 0001
-section 2). GitHub push protection is an extra layer where the repository has it.
+tokens), so ordinary text is never touched. No new tool: gitleaks would be new tech (ADR 0003,
+section 3 amendments). GitHub push protection is an extra layer where the repository has it.
 """
 
 import argparse

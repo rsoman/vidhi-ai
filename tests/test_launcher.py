@@ -1,5 +1,5 @@
-"""The hook launcher: vidhi installed once per version into the plugin's data folder (ADR 0001
-section 2, owner decision 2026-12-14).
+"""The hook launcher: vidhi installed once per version into the plugin's data folder (ADR 0003,
+section 2 amendments; owner decision 2026-12-14).
 
 Why: hooks run before every tool call, and `uvx` costs about 0.67 s a call on Windows once cached.
 A plain executable in a venv starts at Python's own speed. Exec-form hooks need one fixed path on

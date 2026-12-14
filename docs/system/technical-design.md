@@ -588,7 +588,8 @@ did not change and is neither a proven bug nor a security problem.
 
 ## Third-party libraries
 
-Each library outside the standard library is approved by the owner and recorded in ADR 0001.
+Each library outside the standard library is approved by the owner and recorded in an ADR
+(PyJWT in ADR 0001, `httpx` in ADR 0003).
 These rules say how it is used.
 
 ### PyJWT[crypto] (port PR 6)

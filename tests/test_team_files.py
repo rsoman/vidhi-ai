@@ -136,7 +136,7 @@ def test_team_files_use_no_em_dash_and_lf_endings() -> None:
 
 
 def test_the_generic_rules_cover_every_role_and_both_stacks(tmp_path: Path) -> None:
-    """Spec 001 AC5; the readable-code rule is a core rule (ADR 0001 section 9, row 7)."""
+    """Spec 001 AC5; the readable-code rule is a core rule (ADR 0003, section 9 amendments)."""
     shutil.copytree(ROOT / "project-template", tmp_path, dirs_exist_ok=True)
     for role in ROLES:
         names = [
