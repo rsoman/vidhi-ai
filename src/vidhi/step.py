@@ -100,8 +100,9 @@ AGENT_TOKEN_VARIABLE = "VIDHI_AGENT_TOKEN"  # noqa: S105 (a variable name, not a
 # git's "get" with the agent App's token from $GH_TOKEN at the moment git asks, so the token is
 # never written into any git setting. x-access-token is the user name GitHub expects with an App
 # installation token.
-TOKEN_HELPER = (  # noqa: S105 (reads the token at run time; holds none)
-    '!f() { test "$1" = get && echo username=x-access-token && echo "password=$GH_TOKEN"; }; f'
+# S105 (suppressed) takes "password=" for a hard-coded password; the helper holds no secret.
+TOKEN_HELPER = (
+    '!f() { test "$1" = get && echo username=x-access-token && echo "password=$GH_TOKEN"; }; f'  # noqa: S105
 )
 # After this many fix rounds the loop stops; each further round needs the owner's /fix (AC21).
 MAX_FIX_ROUNDS = 2
