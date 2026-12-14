@@ -51,6 +51,15 @@ def resolve_rules(
     return [_resolve_one(name, generic_dir, project_dir) for name in sorted(names)]
 
 
+def resolve_rule(name: str, generic_dir: Path, project_root: Path) -> Rule:
+    """One rule by name, with the same project layering as every other rule (spec 001 AC6, AC7).
+
+    Used for rules outside core, roles and stack, such as always-on.md, which the SessionStart hook
+    prints into every agent run (AC9).
+    """
+    return _resolve_one(name, generic_dir, project_root / PROJECT_RULES)
+
+
 def _names(folder: Path, sub: str) -> list[str]:
     """The rule names in one sub-folder (core, roles or stack) of a rules folder.
 
