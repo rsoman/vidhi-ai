@@ -93,7 +93,8 @@ def test_each_step_skill_first_checks_its_role_and_loads_its_rules(step: str) ->
     role = STEP_ROLES[step]
     text = (ROOT / "skills" / step / "SKILL.md").read_text(encoding="utf-8")
     body = text.split("---", 2)[2]
-    first_step = next(line for line in body.splitlines() if line.startswith("1. "))
+    # The numbered item 1, joined across its wrapped lines.
+    first_step = " ".join(body.split("\n1. ", 1)[1].split("\n2. ", 1)[0].split())
     expected = f'uvx --from "${{CLAUDE_PLUGIN_ROOT}}" harness-rules show {role} --step'
     assert expected in first_step
     assert f"agents/{role}.md" in text or f"Act as the {role}" in text

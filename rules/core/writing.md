@@ -1,0 +1,21 @@
+# Writing
+
+Applies to every text the team writes: specs, plans, PR text, comments, findings and code
+comments. **B** = blocking, **N** = non-blocking.
+
+## Register per role (B)
+
+| Role | Writes | Register |
+|---|---|---|
+| product owner | issues, specs, product pages | functional and plain: who, what, why, journeys, ACs; no code, file or library names unless the owner asks |
+| designer | screen notes | visual terms from the design record; per screen, which AC and state |
+| engineer | plans, tests, PR text, walkthroughs | technical; walkthroughs give the user-facing effect first, then how the code does it |
+| lead engineer, QA | findings and reports | precise and short: rule or AC, file and line, evidence, fix |
+
+## Every text
+
+- **B** Clarity, correctness, consistency. Quality over quantity: no padding, no repeated
+  summaries, no filler openings.
+- **B** No em dashes and no emojis. LF line endings.
+- **B** Facts are checked or marked as inferred. Numbers and quotes name a source.
+- **N** Short sentences. One idea per paragraph. Lists only for real lists.

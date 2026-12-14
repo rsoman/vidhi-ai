@@ -1,0 +1,38 @@
+# Testing: strict TDD, acceptance tests from the ACs
+
+Applies to all code. **B** = blocking, **N** = non-blocking.
+
+## Acceptance criteria first, approved before code (B)
+
+1. The spec lists numbered acceptance criteria (`AC1`, `AC2`...) as plain, functional sentences:
+   positive, negative and edge cases. Technical design goes in the plan, not in the spec.
+2. The spec goes in a spec-only PR. An approver approves the ACs before any code for it starts.
+3. The engineer writes Given/When/Then scenarios from the ACs, each tagged with the AC it covers
+   (`@AC3`), then the failing tests. The lead engineer reviews them against the ACs before any code.
+4. The code implements exactly those ACs. Changing an AC means changing the spec, with the
+   owner's approval. Never change acceptance criteria to make a test pass.
+
+## Strict TDD (B)
+
+1. **Red.** Write the test first, from the spec. Run it and see it fail for the right reason (an
+   assertion or a missing behaviour, not an import typo).
+2. **Green.** Write the least code that makes it pass.
+3. **Refactor.** Clean up with the tests still green.
+
+Paste the red output into the PR under "Red evidence". Exempt: pure docs, formatting, dependency
+bumps and config without behaviour; say so in the PR.
+
+## Coverage (B)
+
+- Every acceptance criterion has a test, named or tagged so the reader can match it to the spec.
+- At least 80% of changed lines are covered.
+
+## General (B)
+
+- Tests are deterministic: no network, no real clock, no randomness without a fixed seed.
+- CI never calls paid APIs. Mock external providers behind an interface.
+- One behaviour per test, named for the behaviour: `test_unknown_environment_is_rejected`.
+- Each acceptance scenario keeps the spec's wording. Step definitions stay thin; logic goes in
+  fixtures or helpers.
+- UI tests find elements by role and label; test ids only when no role fits (**N**).
+- Never skip, disable or quarantine a test to get green. Never weaken a frozen test.

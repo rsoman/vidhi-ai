@@ -108,8 +108,8 @@ def test_harness_step_refuses_to_run_without_the_generic_rules(
     from vidhi import step
 
     monkeypatch.chdir(git_repo)
-    monkeypatch.delenv("VIDHI_RULES_DIR", raising=False)
-    monkeypatch.delenv("CLAUDE_PLUGIN_ROOT", raising=False)
+    # The package now carries its own rules (port 7), so a lookup that finds none is simulated.
+    monkeypatch.setattr(step, "find_generic_dir", lambda: None)
     monkeypatch.setenv("GITHUB_TOKEN", "t")
     monkeypatch.setattr("sys.argv", ["harness-step", "review", "7"])
     with pytest.raises(SystemExit) as stop:

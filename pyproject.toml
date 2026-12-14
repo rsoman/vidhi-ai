@@ -35,6 +35,11 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/vidhi"]
 
+# The generic rules travel inside the package, so harness-rules finds them in any run, even where
+# CLAUDE_PLUGIN_ROOT is not set (vidhi.rules.generic_dir).
+[tool.hatch.build.targets.wheel.force-include]
+"rules" = "vidhi/_rules"
+
 [tool.ruff]
 line-length = 100
 target-version = "py312"

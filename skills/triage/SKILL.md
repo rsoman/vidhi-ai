@@ -1,0 +1,22 @@
+---
+name: triage
+description: Answer every open finding with accept, accept-defer or reject with evidence, and fix the accepted ones. Usage /vidhi:triage <pr>.
+disable-model-invocation: true
+---
+
+Spec 002 AC17, AC18.
+
+1. Check the role and load your rules: run `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-rules show
+   engineer --step`. If it fails, stop and report its message: this step runs only inside
+   `harness-step`, which sets the role and the guard. Then read
+   `${CLAUDE_PLUGIN_ROOT}/agents/engineer.md` and act as the engineer.
+2. `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger show <pr>`; work on findings with status
+   `open`.
+3. For each, reply in one PR comment: `R1 accept`, `R2 accept, defer: #<follow-up issue>`
+   (non-blocking only; open the issue labelled `follow-up`), or `R3 reject: <reason>` citing a test,
+   rule, AC or ADR.
+4. Record each answer: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger move <pr> <id>
+   accepted|deferred|disputed --reply "..."`.
+5. Any rejected: label the PR `ai:disputed`. Fix the accepted ones now; disputes do not wait.
+6. After fixing, `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger move <pr> <id> resolved` (a bug
+   needs `--fix <sha> --test <path>`).

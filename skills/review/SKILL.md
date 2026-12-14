@@ -1,0 +1,24 @@
+---
+name: review
+description: Review a pull request against the spec, the ADRs and the rules, with blocking and non-blocking findings. Usage /vidhi:review <pr>.
+disable-model-invocation: true
+---
+
+Spec 002 AC14, AC16.
+
+1. Check the role and load your rules: run `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-rules show
+   lead-engineer --step`. If it fails, stop and report its message: this step runs only inside
+   `harness-step`, which sets the role and the guard. Then read
+   `${CLAUDE_PLUGIN_ROOT}/agents/lead-engineer.md` and act as the lead-engineer.
+2. Get the diff and the PR (`gh api repos/<repository>/pulls/<pr>` and its `.diff`). Find the spec
+   the PR names; a code PR with no approved spec is a blocking finding.
+3. Follow the review rule you loaded. The AC-to-scenario check was done in `vidhi:review-tests`;
+   here check the code, the plan, the ADRs, the `docs/system/` and `docs/product/` pages for drift,
+   and that the test guard passed.
+4. Finding ids `R1`, `R2`...; file-specific ones also as inline comments. Each has a confidence
+   (`low` never blocks). At most 5 non-blocking. Breaking an accepted ADR is blocking; a clearly
+   simpler design is a non-blocking suggestion.
+5. Round 2 and later: only the commits since the previous review, and for each earlier finding
+   whether it is resolved.
+6. End the summary with `<!-- harness-review v1 project=<id> blocking=<n> nonblocking=<m> -->`, and
+   hand the findings to `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger add <pr>`.
