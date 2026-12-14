@@ -1,6 +1,7 @@
 # 0001: Deliver the harness as a Claude Code plugin and reusable workflows, pinned by one tag
 
-- **Status:** proposed (merging the PR that adds it accepts it)
+- **Status:** accepted (owner, 2026-12-07, by merging PR #1). Amended by
+  [ADR 0003](0003-amendments-to-adr-0001.md).
 - **Date:** 2026-12-07
 - **Supersedes:** none. Vaikhari ADR 0006 is carried over as ADR 0002 and stays in force for how
   the team works; this record covers only how the harness is packaged and adopted.
@@ -101,7 +102,7 @@ vidhi-ai/
   hooks/hooks.json          PreToolUse guard, SessionStart rule injection
   rules/
     core/                   roles, writing, testing, review, delivery, adr-and-design
-    stack/                  python.md, typescript-react.md (languages and frameworks)
+    languages/              python.md, typescript-react.md
   templates/                spec, plan, ADR, walkthrough, issue forms
   project-template/         the files a project copies when it adopts (see 5)
   src/vidhi/                the Python package (CLI entry points)
@@ -135,15 +136,6 @@ called `harness/`.
 
   As in v1, it lets every call through when `HARNESS_ROLE` is unset, and exits 2 on any error when
   it is set. So every agent run, local or in Actions, must set `HARNESS_ROLE` (see 5).
-- No unguarded team step (spec 001 AC29, AC30; owner review of PR 4, 2026-12-07). An unset role
-  means a person's own session, so a team step must never run without one. A plugin
-  `UserPromptExpansion` hook, matched on the `vidhi:` command names, blocks the expansion when
-  `HARNESS_ROLE` is unset and tells the person to use `harness-step`. Each step skill also checks
-  `HARNESS_ROLE` in its first command, so the refusal holds if the hook does not fire (whether it
-  fires under `claude -p` is to be checked in port 7). `harness-step` sets `HARNESS_ROLE` from the
-  step it runs and overwrites any value in the environment. Rejected: an explicit
-  `HARNESS_ROLE=owner` with unset meaning read-only, because the owner's shell profile would pass
-  `owner` to any step started from it, and every person would need the variable on every machine.
 - A `SessionStart` hook prints the always-on rules (writing register, no em dashes, no emojis)
   as context, only when `HARNESS_ROLE` is set (spec 001 AC9).
 - Measured on 2026-12-07 (uv 0.11.32, Linux, a one-file test package): the first
@@ -155,14 +147,9 @@ called `harness/`.
 - Catch for the maintainer: the same cache ignores edits to a folder it has already built. When
   developing vidhi-ai with `--plugin-dir` on a working copy, run `uvx --reinstall` after changing
   the CLI.
-- Measured on Windows by the owner (2026-12-07): 4.34 s for the first `uvx` call, 0.67 s cached,
-  on every tool call. So the fallback is adopted (owner, 2026-12-14; built in port PR 7): the
-  `SessionStart` hook, still started through `uvx`, installs the package once into
-  `${CLAUDE_PLUGIN_DATA}/venv-X.Y.Z`, and the guard and `UserPromptExpansion` hooks call
-  `venv-X.Y.Z/Scripts/harness-hook.exe` directly, with `onFailure: block`. On Linux and macOS
-  that path is a link to `bin/harness-hook`, so one exec-form path works on every OS. Details in
-  `docs/system/technical-design.md`. The guard example above shows the first design; the shipped
-  `hooks/hooks.json` is the source of truth.
+- Still to measure: the same timings on Windows, in the first port PR. Fallback if it is slow:
+  the `SessionStart` hook installs the package once into `${CLAUDE_PLUGIN_DATA}/venv-X.Y.Z` and
+  the guard calls that interpreter directly.
 
 ### 3. Project settings: `.harness/project.toml`
 
@@ -180,10 +167,9 @@ model = "sonnet"
 forbidden = ["docs/conventions/", "docs/adr/", ".githooks/"]  # added to the floor
 owner_only = ["backend/src/tutor/llm/", "..."]
 tests = ["backend/tests/", "frontend/e2e/", "frontend/src/*.test.ts"]
-secrets = []                         # new: more secret files, added to the harness's own list
 
 [rules]                              # new
-stack = ["python", "typescript-react"]  # languages and frameworks; only these rules load
+languages = ["python", "typescript-react"]
 
 [roles.engineer]
 write = ["backend/", "frontend/", "docs/plans/", "docs/system/"]
@@ -197,23 +183,6 @@ write = ["backend/", "frontend/", "docs/plans/", "docs/system/"]
   `.env*`, whatever `forbidden` says. A project can only add to it (spec 001 AC12). Without the
   floor, a project that left `.claude/` out would let a role switch the guard off. Confirmed by
   the owner on 2026-12-07.
-- **Secrets** (spec 001 AC25 to AC28, owner review of PR 3, 2026-12-07). Reading is guarded too,
-  not only writing. The harness's own secret list is `.env`, `.env.*`, `*.env`, `.envrc`, `*.pem`,
-  `*.key`, SSH key names, `.git-credentials`, `.netrc`, `.ssh/`, and the GitHub CLI's config folder
-  (`~/.config/gh/`, on Windows `%APPDATA%\GitHub CLI\`), matched without regard to case; env
-  templates (`.env.example`) stay readable. `[paths] secrets` adds to the list and cannot remove
-  from it. For a role, the guard blocks the Read and Grep tools and any shell command that names a
-  secret path, read-only commands and inline code included. Glob only lists names, so it is not
-  checked. A broad search over a folder can still open a secret inside it; the next three layers
-  are the backstop. `harness-step` starts Claude with a minimal environment: the App
-  token as `GH_TOKEN`, the Claude token, `HARNESS_ROLE`, and the basics (`PATH`, `HOME`, temp and
-  locale), never `VIDHI_AGENT_KEY` or `VIDHI_AGENT_KEY_FILE`. A Python check,
-  `harness-secret-scan`, fails a PR whose added lines match private-key blocks or known token
-  formats and prints file and line only; it runs in `test-guard.yml`. No new tool (gitleaks would
-  be new tech); GitHub push protection is extra where the repository has it. Every post the
-  harness makes goes through one function that masks the same patterns. Delivery: the guard part
-  in port 2, environment and masking with `harness-step` in port 4, the scan with `test-guard.yml`
-  in port 4.
 - **Labels** (`ai:needs-human`, `ai:stuck`, `owner:human`, `feature`, `bug`, `ready`) stay fixed
   by the harness. Making them configurable waits for a project that needs it.
 - **Approvers.** The owner's login stays in a repository variable, not in the file (owner, Q9).
@@ -235,12 +204,8 @@ Claude Code has no layering for plugin rules, so the CLI resolves them.
 - For each rule name: if the project has `<name>.md`, it replaces the generic one. If it has
   `<name>.extra.md`, that is appended after the generic one. If it has both, `harness-rules` and
   `harness-doctor` fail and name the rule (spec 001 AC7). No section-level merging.
-- Stack rules load only for the languages and frameworks named in `[rules] stack`: a React project
-  lists `typescript-react`, an Angular one would list `angular`. A project can add
-  `.harness/rules/stack/<name>.md` for one the harness does not ship. Named `stack`, not
-  `languages`, because most entries are frameworks (owner review of PR 3, 2026-12-07). Scoping a
-  stack rule to folders (Python only under `backend/`) waits for a project that needs it; today
-  every listed rule loads for every role.
+- Language rules load only for languages named in `[rules] languages`. A project can add
+  `.harness/rules/languages/<lang>.md` for a language the harness does not ship.
 - `harness-rules show <role>` prints the resolved set, each rule headed by its source and version.
   Skills and agents run it to load their rules. The owner runs it to check (AC8).
 - The project's own `CLAUDE.md` still loads natively and holds product rules. Where it conflicts
@@ -260,7 +225,7 @@ called workflow can only keep or reduce them.
 |---|---|---|---|
 | `review.yml` | `pr`, `max_turns`, `agent_app_id` | `CLAUDE_CODE_OAUTH_TOKEN`, `VIDHI_AGENT_KEY` | PR opened, ready, `re-review` label |
 | `walkthrough.yml` | `pr`, `approvers` | none (`GITHUB_TOKEN`) | PR events, issue comments |
-| `test-guard.yml` | `pr`, `approvers`, `agent_slug` (port PR 4) | none (`GITHUB_TOKEN`) | PR opened, synchronize |
+| `test-guard.yml` | `pr` | none | PR synchronize |
 | `step.yml` (v1.1) | `step`, `target`, `approvers`, `agent_app_id` | `CLAUDE_CODE_OAUTH_TOKEN`, `VIDHI_AGENT_KEY` | issue labelled `ready`, gate comments |
 | `metrics.yml` | `since` | none | weekly schedule |
 
@@ -304,8 +269,7 @@ Agent runs post as a GitHub App, never as the owner.
   `GET /repos/{owner}/{repo}/installation`, mints a one-hour installation token, and passes it to
   the agent as `GH_TOKEN`. In Actions the job mints the token with
   `actions/create-github-app-token` (App ID plus key) and hands it to `harness-step`. Everything
-  the team posts, the reviewer included, shows as the App's bot login (`vidhi-agent[bot]` for the
-  owner's App; any project can name its own, owner review of PR 6).
+  the team posts, the reviewer included, shows as `vidhi-agent[bot]`.
 - Consequence for owner decision 3: a project needs the `vidhi-agent` install, not the Claude
   GitHub App, because no workflow uses `claude-code-action` any more. The Claude App becomes
   optional (owner, 2026-12-07). Claude itself is unchanged: `harness-step` runs Claude Code on the
@@ -329,12 +293,7 @@ Agent runs post as a GitHub App, never as the owner.
 - New library: minting the token locally needs an RS256 JWT, which the Python standard library
   cannot sign, so the CLI uses `PyJWT[crypto]`. The owner approved it on 2026-12-07. Port PR 6
   adds its style section (pinned in `uv.lock`, imported only in the token module), as the
-  new-tech rule requires. Done in port PR 6: the style section is under "Third-party libraries" in
-  `docs/system/technical-design.md`.
-- New library: the GitHub REST client (`harness-step`, `harness-ledger`, the test guard in CI)
-  uses `httpx`, as in vaikhari-ai PR 62, so its tests carry over unchanged with httpx's mock
-  transport. The owner approved it on 2026-12-07 (port PR 4). Vaikhari's backend uses `httpx2`;
-  the two are separate packages and vidhi-ai does not depend on Vaikhari, so they need not match.
+  new-tech rule requires.
 - Naming: `VIDHI_AGENT_KEY` is always the key's contents (a GitHub secret); `VIDHI_AGENT_KEY_FILE`
   is always a path on the owner's machine. The CLI never guesses which one it was given.
 
@@ -382,12 +341,12 @@ lines from scratch.
 |---|---|---|---|
 | 0 | this PR | | spec 001, ADR 0001, templates |
 | 1 | docs port | spec 014, ADR 0006, plan 014 as spec 002, ADR 0002, plan 002; walkthroughs | numbering restarted, Vaikhari paths generalised |
-| 2 | core | #60 guard, test guard, project settings | package `vidhi`, floor, `[rules] stack`, `harness-rules`, secret reads blocked, `uvx` latency check on Windows |
+| 2 | core | #60 guard, test guard, project settings | package `vidhi`, floor, `[rules]`, `harness-rules`, `uvx` latency check on Windows |
 | 3 | loop | #61 ledger, evidence check, loop stops | none |
-| 4 | runs | #62 run records, `harness-step`, test guard in CI | `test-guard.yml` reusable, namespaced commands, rules hash in the record, minimal environment, masking, `harness-secret-scan` |
+| 4 | runs | #62 run records, `harness-step`, test guard in CI | `test-guard.yml` reusable, namespaced commands, rules hash in the record |
 | 5 | metrics | #63 weekly metrics | `metrics.yml` reusable |
 | 6 | gates | #64 gates, red check, walkthrough check | approver list, App token, `walkthrough.yml` reusable |
-| 7 | team | #65 agents, commands, issue forms | plugin manifest, `rules/` split from Vaikhari conventions (with the readable-code rule, vidhi-ai `CLAUDE.md` rule 9, as a core rule for every stack), `project-template/`, `harness-doctor` |
+| 7 | team | #65 agents, commands, issue forms | plugin manifest, `rules/` split from Vaikhari conventions, `project-template/`, `harness-doctor` |
 | 8 | release | | `CHANGELOG.md`, `release.yml`, tag `v0.1.0` |
 
 Then the Vaikhari adoption PR (section 8). After the owner reviews each port, its original is

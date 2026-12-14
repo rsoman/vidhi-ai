@@ -1,6 +1,7 @@
 # 001: Adopt the harness in any project
 
-- **Status:** draft
+- **Status:** approved (owner, 2026-12-07, PR #1). Delivered in v0.1.0 (2026-12-14) except the
+  Vaikhari adoption (AC22); per-criterion status is in `docs/product/`.
 - **Owner:** Claude-generated
 - **Phase:** MVP (v0.1.0 by 13 Dec 2026)
 - **Technical plan:** none. The architecture is ADR 0001; each ported part gets its own plan.

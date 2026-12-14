@@ -133,7 +133,7 @@ def _expansion(event: dict[str, Any], stderr: TextIO, *, role: str | None) -> in
     How: commands from other plugins or the person's own are not the harness's business. For a
     vidhi: command, block (exit 2, reason on stderr, which Claude Code shows) when a step has no
     role or when vidhi:run has one; otherwise allow. The skill's own first line checks the role
-    again, in case this hook does not fire (ADR 0001 section 2).
+    again, in case this hook does not fire (ADR 0003, section 2 amendments).
     """
     command = str(event.get("command_name") or "")
     if not command.startswith(COMMAND_PREFIX):

@@ -10,7 +10,7 @@ Rules, in order:
    and the owner's review are the backstop.
 6. No role approves or merges a pull request, or pushes to the default branch (spec 002 AC24,
    ADR 0001 section 6). The branch ruleset is the backstop.
-7. No role reads, prints or copies a secret file (spec 001 AC25, ADR 0001 section 3): the read
+7. No role reads, prints or copies a secret file (spec 001 AC25, ADR 0003): the read
    tools and every shell command are checked, read-only commands included. This check runs
    before rule 2, so reading tools are not always allowed for a role.
 """

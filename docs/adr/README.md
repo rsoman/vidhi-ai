@@ -1,9 +1,11 @@
 # Architecture decision records
 
 Copy `_template.md` to the next free number. Status starts as `proposed`; merging the PR that adds
-a record accepts it. Never edit an accepted record: write a new one that supersedes it.
+a record accepts it. Never edit an accepted record: write a new one that supersedes or amends it.
+Only the old record's status line changes, to name the new one.
 
 | # | Title | Status |
 |---|---|---|
-| 0001 | [Deliver the harness as a Claude Code plugin and reusable workflows, pinned by one tag](0001-plugin-and-reusable-workflows.md) | accepted |
-| 0002 | [AI delivery harness with role agents, human gates and enforced guardrails](0002-ai-delivery-harness.md) (carried over from Vaikhari ADR 0006) | proposed |
+| 0001 | [Deliver the harness as a Claude Code plugin and reusable workflows, pinned by one tag](0001-plugin-and-reusable-workflows.md) | accepted, amended by 0003 |
+| 0002 | [AI delivery harness with role agents, human gates and enforced guardrails](0002-ai-delivery-harness.md) (carried over from Vaikhari ADR 0006) | accepted |
+| 0003 | [Amendments to ADR 0001 made during the port](0003-amendments-to-adr-0001.md) | proposed (accepted by merging PR #16) |

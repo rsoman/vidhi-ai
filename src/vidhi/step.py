@@ -73,7 +73,7 @@ SLUG = re.compile(r"[a-z0-9][a-z0-9-]*")
 # as an owner login (HARNESS_OWNER by default). An allowlist, because a list of names that hold a
 # sign-in (tokens, APPDATA, SSH_AUTH_SOCK...) can never be complete (spec 001 AC26).
 KEEPABLE = re.compile(r"[A-Z][A-Z0-9_]*OWNER")
-# The only variables a team run inherits (spec 001 AC26, ADR 0001 section 2): what a program needs
+# The only variables a team run inherits (spec 001 AC26, ADR 0003): what a program needs
 # to start on Linux, macOS and Windows (path, home, temp, locale), nothing that holds a secret.
 # APPDATA is left out on purpose: the GitHub CLI keeps the owner's sign-in there on Windows.
 BASICS = (

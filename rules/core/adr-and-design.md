@@ -17,6 +17,8 @@ Two kinds of record, both short, numbered and never deleted.
 
 1. Copy the project's template (or the harness's `templates/adr.md`) to the next free number.
 2. Status starts as `proposed`. The owner accepts it by approving the PR.
-3. An accepted record is not edited. A change is a new record with `Supersedes: NNNN`.
+3. An accepted record is not edited, except its status line, to name the record that supersedes or
+   amends it. A change is a new record with `Supersedes: NNNN`, or one that names the sections it
+   amends.
 4. Before changing architecture or a UI rule, check the accepted records. If a change contradicts
    one, stop and propose a new record instead.
