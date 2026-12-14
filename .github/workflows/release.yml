@@ -1,0 +1,40 @@
+name: Release
+
+# vidhi-ai's own release (ADR 0001 section 7). On every push to main: if the version stamped in
+# the repository has no tag yet, tag this commit vX.Y.Z and publish a GitHub release whose notes
+# are that version's CHANGELOG.md section. A release PR bumps the version
+# (python -m vidhi.release bump X.Y.Z) and adds the section; merging it releases. Every other push
+# finds the tag already there and does nothing.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      # Fails, listing each place, if the stamped versions disagree.
+      - name: Read the version
+        id: version
+        run: echo "version=$(uv run python -m vidhi.release check)" >> "$GITHUB_OUTPUT"
+      - name: Tag and publish the release if this version is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" > /dev/null; then
+            echo "v$VERSION is already released; nothing to do."
+            exit 0
+          fi
+          uv run python -m vidhi.release notes "$VERSION" > "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md"
