@@ -42,9 +42,11 @@ command = ["python3", "{path}"]
 """
 
 
-def write_settings(root: Path) -> None:
+def write_settings(root: Path, extra: str = "") -> None:
+    """Write the example settings into root/.harness/project.toml, with extra TOML appended (for
+    example one more [[runners]] entry)."""
     (root / ".harness").mkdir(parents=True, exist_ok=True)
-    (root / ".harness" / "project.toml").write_text(EXAMPLE_SETTINGS, encoding="utf-8")
+    (root / ".harness" / "project.toml").write_text(EXAMPLE_SETTINGS + extra, encoding="utf-8")
 
 
 @pytest.fixture

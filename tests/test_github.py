@@ -68,3 +68,22 @@ def test_a_network_failure_becomes_a_github_error() -> None:
     client = GitHubClient(token="t", repository="o/r", transport=httpx.MockTransport(fail))
     with pytest.raises(GitHubError, match="reach GitHub"):
         client.pull_request(1)
+
+
+@pytest.mark.AC10
+def test_the_pull_request_has_its_base_commit() -> None:
+    """The red check compares a PR's tests with its base commit, read from GET /pulls/<n>."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        """Answer GET /pulls/7 with a head, a base and one label."""
+        return httpx.Response(
+            200,
+            json={
+                "head": {"sha": "abc1234"},
+                "base": {"sha": "base000"},
+                "labels": [{"name": "x"}],
+            },
+        )
+
+    pull = client_with(httpx.MockTransport(handler)).pull_request(7)
+    assert (pull.head_sha, pull.base_sha, pull.labels) == ("abc1234", "base000", ("x",))
