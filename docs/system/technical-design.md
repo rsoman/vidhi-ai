@@ -430,6 +430,22 @@ every role and the always-on rules. Exit 1 with the problems on stderr, else 0 w
 `vidhi-test-guard.yml` and `vidhi-walkthrough.yml`, and the issue forms. `tests/test_team_files.py`
 checks it loads and that `harness-rules show` works for every role on it.
 
+## Release (port PR 8)
+
+`vidhi.release` keeps one version everywhere (spec 001 AC18, ADR 0001 section 7). The version is
+stamped as a literal in `pyproject.toml`, `.claude-plugin/plugin.json`, the launcher path in
+`hooks/hooks.json`, every `ref: vX.Y.Z` in `.github/workflows/`, and the project template's
+`vidhi_version`, plugin ref and `@vX.Y.Z` callers. `python -m vidhi.release check` prints the one
+version or lists every place with its version and exits 1; `bump X.Y.Z` rewrites them all (then
+run `uv lock`); `notes X.Y.Z` prints that version's `CHANGELOG.md` section and fails if there is
+none. `tests/test_release.py` checks the repository agrees with itself.
+
+`release.yml` runs on every push to `main`: it reads the version with `check`, and if the tag
+`vX.Y.Z` does not exist yet, creates it on the pushed commit with `gh release create`, using the
+changelog section as the notes. Otherwise it does nothing. So merging a release PR (a bump plus a
+changelog section) releases, and nothing else does. It uses `GITHUB_TOKEN` with `contents: write`;
+a tag made with that token starts no other workflow.
+
 ## Knowledge base
 
 Each project keeps `docs/product/` (what it does, per capability, stable criterion ids) and

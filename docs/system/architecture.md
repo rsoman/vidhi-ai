@@ -40,6 +40,7 @@ One repository, released under one tag `vX.Y.Z`, holds four parts:
 | Python CLI: `harness-doctor` | `src/vidhi/` | as above; run by `test-guard.yml` | built (port PR 7) |
 | Reusable workflows: `test-guard`, `walkthrough` | `.github/workflows/` | `uses: rsoman/vidhi-ai/.github/workflows/<x>.yml@vX.Y.Z` from thin callers | built (port PRs 4 and 6) |
 | Reusable workflows: `review`, `step`, `metrics` | `.github/workflows/` | as above | planned |
+| Release: `vidhi.release` (version stamps, bump, notes) and `release.yml` | `src/vidhi/release.py`, `.github/workflows/release.yml`, `CHANGELOG.md` | vidhi-ai's own; tags `vX.Y.Z` when a new version reaches `main` | built (port PR 8) |
 | Rule resolution (`vidhi.rules`) | `src/vidhi/rules.py` | `harness-rules show <role>` | built (port PR 2) |
 | Generic rule files: always-on, core, per role, per stack entry (language or framework) | `rules/` (also bundled in the package as `vidhi/_rules`) | resolved with the project's `.harness/rules/` | built (port PR 7) |
 | Project template and document templates | `project-template/`, `templates/` | copied by a project when it adopts | built (port PR 7) |

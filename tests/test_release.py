@@ -46,7 +46,7 @@ def test_a_bump_reaches_every_stamped_place(tmp_path: Path) -> None:
 
 
 def test_a_bump_refuses_a_version_that_is_not_semver(tmp_path: Path) -> None:
-    with pytest.raises(ReleaseError, match="X.Y.Z"):
+    with pytest.raises(ReleaseError, match=r"X\.Y\.Z"):
         bump(tmp_path, "v0.2")
 
 
@@ -77,7 +77,7 @@ def test_the_release_notes_are_the_versions_own_section() -> None:
 
 
 def test_a_version_without_notes_cannot_be_released() -> None:
-    with pytest.raises(ReleaseError, match="0.3.0"):
+    with pytest.raises(ReleaseError, match=r"0\.3\.0"):
         notes(CHANGELOG, "0.3.0")
 
 
