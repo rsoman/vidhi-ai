@@ -64,7 +64,7 @@ def test_b1_a_freeze_point_counts_only_from_a_clean_test_review(git_repo: Path) 
         github,
         pr=7,
         base=base,
-        owner="the-owner",
+        approvers=frozenset({"the-owner"}),
         trusted=frozenset({BOT, "the-owner"}),
     )
     assert not result.passed
@@ -202,7 +202,13 @@ def test_an_empty_owner_grants_nothing(git_repo: Path) -> None:
     github = FakeGitHub(head_sha=git(git_repo, "rev-parse", "HEAD"))
     github.post_as("", "/allow-protected-change")
     result = check_pr(
-        git_repo, load_project(git_repo), github, pr=7, base=base, owner="", trusted=frozenset()
+        git_repo,
+        load_project(git_repo),
+        github,
+        pr=7,
+        base=base,
+        approvers=frozenset(),
+        trusted=frozenset(),
     )
     assert not result.passed
     assert "protected" in result.message
@@ -222,7 +228,7 @@ def test_a_command_must_be_the_exact_word(git_repo: Path) -> None:
         github,
         pr=7,
         base=base,
-        owner="the-owner",
+        approvers=frozenset({"the-owner"}),
         trusted=frozenset({"the-owner"}),
     )
     assert not result.passed

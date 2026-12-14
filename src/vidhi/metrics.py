@@ -114,7 +114,12 @@ class MetricsSource(Protocol):
 
 
 def run_metrics(
-    source: MetricsSource, *, project: Project, owner: str, trusted: frozenset[str], out: Path
+    source: MetricsSource,
+    *,
+    project: Project,
+    approvers: frozenset[str],
+    trusted: frozenset[str],
+    out: Path,
 ) -> int:
     """Write the metrics file and list recurring finding kinds. 0 on success, 1 on failure.
 
@@ -127,7 +132,7 @@ def run_metrics(
         prs = sorted(source.metric_prs(), key=lambda pr: pr.number)
         escaped = escaped_counts(source.escaped_defect_bodies())
         rows = [
-            build_row(pr, project=project.id, owner=owner, trusted=trusted, escaped=escaped)
+            build_row(pr, project=project.id, approvers=approvers, trusted=trusted, escaped=escaped)
             for pr in prs
         ]
         kinds = recurring_kinds(prs, project=project.id, trusted=trusted)
@@ -149,7 +154,7 @@ def build_row(
     pr: PrRecord,
     *,
     project: str,
-    owner: str,
+    approvers: frozenset[str],
     trusted: frozenset[str],
     escaped: dict[int, int],
 ) -> dict[str, str]:
@@ -187,7 +192,7 @@ def build_row(
         "rework_commits": _rework_commits(pr, trusted_comments, project),
         "ac_count": _ac_count(pr.spec_text),
     }
-    row.update(_finding_counts(pr, trusted_comments, project=project, owner=owner))
+    row.update(_finding_counts(pr, trusted_comments, project=project, approvers=approvers))
     row.update(_run_columns(records))
     return {column: row.get(column, "") for column in COLUMNS}
 
@@ -289,7 +294,7 @@ def _ac_count(spec: str | None) -> str:
 
 
 def _finding_counts(
-    pr: PrRecord, comments: list[Comment], *, project: str, owner: str
+    pr: PrRecord, comments: list[Comment], *, project: str, approvers: frozenset[str]
 ) -> dict[str, str]:
     """Review and QA findings counted by how they were judged and answered.
 
@@ -298,7 +303,7 @@ def _finding_counts(
     comment, or stays unjudged. Disputes and the owner's decisions on them are counted too.
     """
     findings = [f for f in _ledger(comments, project).findings if f.id[0] in "RQ"]
-    judged = _owner_judgements(pr.comments, owner)
+    judged = _owner_judgements(pr.comments, approvers)
     names = ("valid", "invalid", "unjudged", "accepted", "rejected", "upheld", "dismissed")
     counts: dict[str, int] = dict.fromkeys(names, 0)
     for finding in findings:
@@ -328,12 +333,13 @@ def _finding_counts(
     }
 
 
-def _owner_judgements(comments: tuple[Comment, ...], owner: str) -> dict[str, str]:
-    """The owner's latest `valid R3` or `invalid R3` per finding; nobody else's counts."""
+def _owner_judgements(comments: tuple[Comment, ...], approvers: frozenset[str]) -> dict[str, str]:
+    """The approvers' latest `valid R3` or `invalid R3` per finding; nobody else's counts. With
+    several approvers the latest verdict of any of them wins (spec 001 AC15)."""
     judged: dict[str, str] = {}
     for comment in comments:
         match = JUDGEMENT.match(comment.body)
-        if comment.author == owner and match:
+        if comment.author in approvers and match:
             judged[match.group(2)] = match.group(1)
     return judged
 
@@ -461,32 +467,37 @@ def _time(text: str) -> datetime:
     return datetime.fromisoformat(text)
 
 
-def command_setup(command: str) -> tuple[Project, str, frozenset[str], "GitHubMetricsSource"]:
+def command_setup(
+    command: str,
+) -> tuple[Project, frozenset[str], frozenset[str], "GitHubMetricsSource"]:
     """What harness-metrics and harness-export both need before they read anything: the project,
-    the owner's login, the trusted accounts and a GitHub source. Exits with a clear message when
-    any of them is missing or unusable (1 for broken settings; 2 for a missing variable, an owner
-    login that is a bot, or a slug GitHub could not have issued).
+    the approvers' logins (vidhi.step.approvers), the trusted accounts and a GitHub source. Exits
+    with a clear message when any of them is missing or unusable (1 for broken settings; 2 for a
+    missing variable, no approver, an approver login that is a bot, or a slug GitHub could not
+    have issued).
 
-    Why: both commands judge findings by the owner's word and trust only the owner, the agent
-    App and GitHub Actions, so both refuse to run without the owner's login or the App's slug.
+    Why: both commands judge findings by the owner's word (any approver's, spec 001 AC15) and
+    trust only the approvers, the agent App and GitHub Actions, so both refuse to run without an
+    approver or the App's slug.
     """
     from vidhi.metricsource import GitHubMetricsSource
-    from vidhi.step import AGENT_SLUG_VARIABLE, client_for, trusted_accounts
+    from vidhi.step import AGENT_SLUG_VARIABLE, approvers, client_for, trusted_accounts
 
     try:
         project = load_project(Path.cwd())
     except ProjectConfigError as error:
         print(error, file=sys.stderr)
         sys.exit(1)
-    owner = os.environ.get(project.owner_variable, "")
-    if owner.endswith("[bot]"):
-        # A person's login never ends in [bot]; trusting one as the owner would let an App judge.
-        print(f"{project.owner_variable} names a bot ({owner}), not a person.", file=sys.stderr)
+    try:
+        # approvers() refuses a bot login: trusting one as the owner would let an App judge.
+        owners = approvers(project)
+    except ValueError as error:
+        print(error, file=sys.stderr)
         sys.exit(2)
-    if not owner:
+    if not owners:
         print(
-            f"Set {project.owner_variable} to the owner's GitHub login: only the owner's "
-            "decisions judge findings.",
+            f"Set {project.owner_variable} to the approvers' GitHub logins, separated by commas: "
+            "only their decisions judge findings.",
             file=sys.stderr,
         )
         sys.exit(2)
@@ -504,13 +515,13 @@ def command_setup(command: str) -> tuple[Project, str, frozenset[str], "GitHubMe
     except ValueError as error:
         print(error, file=sys.stderr)
         sys.exit(2)
-    return project, owner, trusted, GitHubMetricsSource(client_for(project))
+    return project, owners, trusted, GitHubMetricsSource(client_for(project))
 
 
 def main() -> None:
-    """Console entry point `harness-metrics`: needs a token, the owner's login and the agent
+    """Console entry point `harness-metrics`: needs a token, the approvers' logins and the agent
     App's slug (command_setup), then writes `.harness/metrics/prs.csv`. Exit 0 ok, 1 failed,
     2 setup missing."""
-    project, owner, trusted, source = command_setup("harness-metrics")
+    project, owners, trusted, source = command_setup("harness-metrics")
     out = project.root / ".harness" / "metrics" / "prs.csv"
-    sys.exit(run_metrics(source, project=project, owner=owner, trusted=trusted, out=out))
+    sys.exit(run_metrics(source, project=project, approvers=owners, trusted=trusted, out=out))

@@ -43,7 +43,7 @@ def test_c1_a_protected_file_with_an_odd_name_is_caught(git_repo: Path, name: st
         github,
         pr=7,
         base=base,
-        owner="the-owner",
+        approvers=frozenset({"the-owner"}),
         trusted=frozenset({"the-owner"}),
     )
     assert not result.passed

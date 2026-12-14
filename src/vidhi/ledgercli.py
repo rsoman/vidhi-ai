@@ -103,11 +103,12 @@ def move_finding(
     fix_sha: str | None = None,
     test_path: str | None = None,
     role: str | None = None,
-    owner: str = "",
+    approvers: frozenset[str] = frozenset(),
 ) -> int:
     """Move one finding to a new status; 0 if saved, 1 if refused.
 
-    How: upheld and dismissed need the owner (only the owner decides disputes, AC24; see
+    How: upheld and dismissed need an approver (only the owner decides disputes, AC24; any of the
+    project's approvers counts as the owner, spec 001 AC15; see
     _require_owner); a bug is resolved only after check_regression proves the fix with its test
     (AC20); then Ledger.move applies the allowed status moves and the result is saved.
     """
@@ -115,7 +116,7 @@ def move_finding(
     checked = False
     try:
         if status in OWNER_MOVES:
-            _require_owner(github, status, role=role, owner=owner)
+            _require_owner(github, status, role=role, approvers=approvers)
         finding = ledger.get(finding_id)
         if status == "resolved" and finding.bug:
             if repo is None or fix_sha is None or test_path is None:
@@ -132,8 +133,10 @@ def move_finding(
     return 0
 
 
-def _require_owner(github: GitHub, status: str, *, role: str | None, owner: str) -> None:
-    """Refuse an owner-only move unless the owner makes it with the owner's own sign-in.
+def _require_owner(
+    github: GitHub, status: str, *, role: str | None, approvers: frozenset[str]
+) -> None:
+    """Refuse an owner-only move unless an approver makes it with their own sign-in.
 
     Why two checks: a team run has a role, so it is refused at once; and since an agent can try to
     drop its role, the move also needs the token to belong to the owner. A team run is not given
@@ -147,7 +150,8 @@ def _require_owner(github: GitHub, status: str, *, role: str | None, owner: str)
         signed_in = github.viewer_login()
     except GitHubError:
         signed_in = ""
-    if not owner or signed_in != owner:
+    # No approvers, or a token that is not an approver's, refuses; "" is never an approver.
+    if signed_in not in approvers:
         raise LedgerError(f"Only the owner can move a finding to {status}, signed in as themselves")
 
 
@@ -174,7 +178,7 @@ def main() -> None:
     For add, the changed lines are counted from the head of the latest review or QA run record,
     so the round 2 untouched-code rule compares against what the fixes changed since then.
     """
-    from vidhi.step import client_for, trusted_accounts
+    from vidhi.step import approvers, client_for, trusted_accounts
 
     parser = argparse.ArgumentParser(prog="harness-ledger")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -225,7 +229,7 @@ def main() -> None:
                 fix_sha=args.fix,
                 test_path=args.test,
                 role=os.environ.get("HARNESS_ROLE"),
-                owner=os.environ.get(project.owner_variable, ""),
+                approvers=approvers(project),
             )
     except (ProjectConfigError, GitHubError, ValueError) as error:
         print(error, file=sys.stderr)

@@ -38,7 +38,12 @@ OWNER_STATUSES = ("upheld", "dismissed")
 
 
 def run_export(
-    source: MetricsSource, *, project: Project, owner: str, trusted: frozenset[str], out: Path
+    source: MetricsSource,
+    *,
+    project: Project,
+    approvers: frozenset[str],
+    trusted: frozenset[str],
+    out: Path,
 ) -> int:
     """Write the export file and say how many lines and skipped records there were. 0 on
     success, 1 when GitHub fails (the old file is then left as it was).
@@ -54,7 +59,9 @@ def run_export(
     lines: list[dict[str, object]] = []
     skipped = 0
     for pr in prs:
-        pr_lines, pr_skipped = pr_export(pr, project=project.id, owner=owner, trusted=trusted)
+        pr_lines, pr_skipped = pr_export(
+            pr, project=project.id, approvers=approvers, trusted=trusted
+        )
         lines += pr_lines
         skipped += pr_skipped
     _write(out, lines)
@@ -65,7 +72,7 @@ def run_export(
 
 
 def pr_export(
-    pr: PrRecord, *, project: str, owner: str, trusted: frozenset[str]
+    pr: PrRecord, *, project: str, approvers: frozenset[str], trusted: frozenset[str]
 ) -> tuple[list[dict[str, object]], int]:
     """The lines for one PR (its runs, then its findings) and how many records were skipped.
 
@@ -84,7 +91,9 @@ def pr_export(
         return lines, skipped + 1
     for finding in ledger.findings:
         lines.append(
-            _finding_line(finding, pr=pr.number, project=project, owner=owner, comments=pr.comments)
+            _finding_line(
+                finding, pr=pr.number, project=project, approvers=approvers, comments=pr.comments
+            )
         )
     return lines, skipped
 
@@ -107,30 +116,38 @@ def _run_line(record: Marker, comment: Comment, *, pr: int, project: str) -> dic
 
 
 def _finding_line(
-    finding: Finding, *, pr: int, project: str, owner: str, comments: tuple[Comment, ...]
+    finding: Finding,
+    *,
+    pr: int,
+    project: str,
+    approvers: frozenset[str],
+    comments: tuple[Comment, ...],
 ) -> dict[str, object]:
     """One finding as a line: every ledger field, plus the owner's judgements on it."""
     line: dict[str, object] = {"kind": "finding", "project": project, "pr": pr}
     line.update(asdict(finding))
     line["history"] = list(finding.history)
-    line["judgements"] = judgements(finding, comments, owner)
+    line["judgements"] = judgements(finding, comments, approvers)
     return line
 
 
-def judgements(finding: Finding, comments: tuple[Comment, ...], owner: str) -> list[str]:
+def judgements(
+    finding: Finding, comments: tuple[Comment, ...], approvers: frozenset[str]
+) -> list[str]:
     """The owner's judgements on a finding: "upheld" or "dismissed" from the ledger, then the
     owner's latest "valid" or "invalid", then "made blocking" (not for a resolved or dismissed
     finding).
 
     Why only the owner's: these are the labels an eval learns from, and anyone with access can
     comment on a PR. How: walk the finding's statuses for the owner's dispute decisions; walk the
-    comments in order, keeping only the owner's, so a later verdict replaces an earlier one.
+    comments in order, keeping only the approvers' (any approver counts as the owner, spec 001
+    AC15), so a later verdict replaces an earlier one.
     """
     found = [status for status in (*finding.history, finding.status) if status in OWNER_STATUSES]
     verdict = ""
     blocked = False
     for comment in comments:
-        if comment.author != owner:
+        if comment.author not in approvers:
             continue
         match = VERDICT.match(comment.body)
         if match and match.group(2) == finding.id:
@@ -178,6 +195,6 @@ def _write(out: Path, lines: list[dict[str, object]]) -> None:
 def main() -> None:
     """Console entry point `harness-export`: same setup as harness-metrics, then writes
     `.harness/metrics/export.jsonl`. Exit 0 ok, 1 failed, 2 setup missing."""
-    project, owner, trusted, source = command_setup("harness-export")
+    project, owners, trusted, source = command_setup("harness-export")
     out = project.root / ".harness" / "metrics" / "export.jsonl"
-    sys.exit(run_export(source, project=project, owner=owner, trusted=trusted, out=out))
+    sys.exit(run_export(source, project=project, approvers=owners, trusted=trusted, out=out))

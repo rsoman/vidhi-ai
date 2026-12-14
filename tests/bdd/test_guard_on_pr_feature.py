@@ -95,7 +95,7 @@ def guard_checks(repo: Path, github: FakeGitHub, state: dict[str, str], pr: int)
         github,
         pr=pr,
         base=state["base"],
-        owner=OWNER,
+        approvers=frozenset({OWNER}),
         trusted=frozenset({BOT, OWNER}),
     )
 

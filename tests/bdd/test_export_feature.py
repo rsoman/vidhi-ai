@@ -59,7 +59,7 @@ def export_runs(
     code = run_export(
         source,
         project=project_of(state),
-        owner=owner,
+        approvers=frozenset({owner}),
         trusted=_trusted(owner),
         out=_export_path(state),
     )
@@ -85,7 +85,7 @@ def export_runs_github(state: dict[str, object], capsys: pytest.CaptureFixture[s
     code = run_export(
         GitHubMetricsSource(client),
         project=project_of(state),
-        owner=owner,
+        approvers=frozenset({owner}),
         trusted=_trusted(owner),
         out=_export_path(state),
     )

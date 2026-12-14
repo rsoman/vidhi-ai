@@ -140,7 +140,7 @@ def _move(
         status=status,
         reply="done",
         role=role,
-        owner="the-owner",
+        approvers=frozenset({"the-owner"}),
     )
 
 
