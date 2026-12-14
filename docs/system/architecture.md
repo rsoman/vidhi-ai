@@ -36,8 +36,10 @@ One repository, released under one tag `vX.Y.Z`, holds four parts:
 | Python CLI: `harness-hook`, `harness-test-guard`, `harness-rules` | `src/vidhi/` | `uvx --from` the plugin folder locally; the pinned checkout in Actions | built (port PR 2); not yet wired into a plugin |
 | Python CLI: `harness-step`, `harness-ledger`, `harness-secret-scan` | `src/vidhi/` | as above | built (port PR 4); not yet wired into a plugin |
 | Python CLI: `harness-metrics`, `harness-export` | `src/vidhi/` | as above | built (port PR 5); not yet wired into a workflow |
-| Python CLI, still to port: `harness-walkthrough-check`, `harness-doctor` | `src/vidhi/` | as above | planned |
-| Reusable workflows: `review`, `walkthrough`, `test-guard`, `step`, `metrics` | `.github/workflows/` | `uses: rsoman/vidhi-ai/.github/workflows/<x>.yml@vX.Y.Z` from thin callers | planned |
+| Python CLI: `harness-walkthrough-check`; agent App token minting (`vidhi.apptoken`) | `src/vidhi/` | as above | built (port PR 6) |
+| Python CLI, still to port: `harness-doctor` | `src/vidhi/` | as above | planned (port PR 7) |
+| Reusable workflows: `test-guard`, `walkthrough` | `.github/workflows/` | `uses: rsoman/vidhi-ai/.github/workflows/<x>.yml@vX.Y.Z` from thin callers | built (port PRs 4 and 6) |
+| Reusable workflows: `review`, `step`, `metrics` | `.github/workflows/` | as above | planned |
 | Rule resolution (`vidhi.rules`) | `src/vidhi/rules.py` | `harness-rules show <role>` | built (port PR 2) |
 | Generic rule files: core, per role, per stack entry (language or framework) | `rules/` | resolved with the project's `.harness/rules/` | planned (port PR 7) |
 
