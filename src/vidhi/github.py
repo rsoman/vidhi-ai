@@ -32,11 +32,13 @@ class Comment:
 
 @dataclass(frozen=True)
 class PullRequest:
-    """The parts of a PR the harness reads: its number, head commit and label names."""
+    """The parts of a PR the harness reads: its number, head commit, label names and the base
+    commit (the red check compares the PR's tests with it, spec 002 AC10)."""
 
     number: int
     head_sha: str
     labels: tuple[str, ...]
+    base_sha: str = ""
 
 
 class GitHub(Protocol):
@@ -173,12 +175,13 @@ class GitHubClient:
         self._send("POST", f"/repos/{self._repo}/issues/{pr}/labels", {"labels": labels})
 
     def pull_request(self, pr: int) -> PullRequest:
-        """Read the PR's head commit and label names."""
+        """Read the PR's head commit, base commit and label names."""
         data = self._send("GET", f"/repos/{self._repo}/pulls/{pr}", None)
         labels = cast(list[dict[str, Any]], data.get("labels", []))
         return PullRequest(
             number=pr,
             head_sha=str(data["head"]["sha"]),
+            base_sha=str(data["base"]["sha"]),
             labels=tuple(str(label["name"]) for label in labels),
         )
 

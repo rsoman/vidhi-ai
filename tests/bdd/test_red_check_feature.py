@@ -199,7 +199,7 @@ def step_in_repo(
         claude=FakeClaude(),
         trusted=TRUSTED,
         approvers=frozenset({"the-owner"}),
-        repo=repo,  # type: ignore[call-arg]
+        repo=repo,
     )
     state["stderr"] = capsys.readouterr().err
 

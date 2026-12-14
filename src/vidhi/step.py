@@ -23,6 +23,7 @@ from vidhi.github import Comment, GitHub, GitHubClient, GitHubError
 from vidhi.ledger import Ledger
 from vidhi.ledgercli import apply_owner_commands
 from vidhi.project import Project, ProjectConfigError, load_project
+from vidhi.redcheck import red_check
 from vidhi.rules import generic_dir as find_generic_dir
 from vidhi.runrecord import (
     RunDetails,
@@ -106,11 +107,13 @@ def run_step(
     trusted: frozenset[str],
     approvers: frozenset[str] = frozenset(),
     generic_dir: Path | None = None,
+    repo: Path | None = None,
 ) -> int:
     """Run one step with its role and post its run record; returns the exit code.
 
     approvers are the logins that may pass a gate (see approvers()); none, the default, means no
-    gate passes (spec 001 AC14).
+    gate passes (spec 001 AC14). repo is the checkout the step ran in; with it, a tests step is
+    followed by the red check (spec 002 AC10).
 
     How:
     1. find the step's role, and its round from the trusted run records already on the PR;
@@ -122,7 +125,8 @@ def run_step(
     4. run `claude -p "/vidhi:<step> <pr>"` in a minimal environment with HARNESS_ROLE set, the
        project's model and the step's cap;
     5. a clean test review with no open blocking test findings records the head as the freeze point;
-    6. post the run record. No result message from Claude means nothing is posted and the run fails.
+    6. post the run record. No result message from Claude means nothing is posted and the run fails;
+    7. after a clean tests step, run the red check in repo (_red_check); a bad red fails the step.
     """
     role = STEP_ROLES.get(step)
     if role is None:
@@ -221,7 +225,27 @@ def run_step(
         details=details,
     )
     github.create_comment(pr, record)
-    return 0 if outcome_of(result) == "ok" else 1
+    if outcome_of(result) != "ok":
+        return 1
+    if step == "tests" and repo is not None:
+        return _red_check(github, project, pr, repo)
+    return 0
+
+
+def _red_check(github: GitHub, project: Project, pr: int, repo: Path) -> int:
+    """Fail the step when a new test fails for the wrong reason (spec 002 AC10), before anyone
+    reviews the tests.
+
+    How: run the red check from the PR's base commit to the checkout's HEAD; on problems, post
+    them on the PR (so the engineer's next run and the owner see them), print them and return 1.
+    """
+    result = red_check(repo, project, base=github.pull_request(pr).base_sha)
+    if result.passed:
+        return 0
+    lines = "\n".join(f"- {problem}" for problem in result.problems)
+    github.create_comment(pr, f"Red check failed. Fix these before `/review-tests`:\n\n{lines}")
+    print(f"Red check failed:\n{lines}", file=sys.stderr)
+    return 1
 
 
 def _gate_refusal(
@@ -476,6 +500,7 @@ def main() -> None:
             trusted=trusted_accounts(project),
             approvers=approvers(project),
             generic_dir=rules_dir,
+            repo=Path.cwd(),
         )
     except (ProjectConfigError, GitHubError, ValueError) as error:
         print(error, file=sys.stderr)
