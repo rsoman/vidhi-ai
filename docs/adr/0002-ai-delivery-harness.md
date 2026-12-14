@@ -1,6 +1,6 @@
 # 0002: AI delivery harness with role agents, human gates and enforced guardrails
 
-- **Status:** proposed here (merging the PR that adds it accepts it). In Vaikhari it was accepted by
+- **Status:** accepted (owner, 2026-12-07, by merging PR #3). In Vaikhari it was accepted by
   merging vaikhari-ai PR #59.
 - **Date:** 2026-12-05
 - **Supersedes:** none

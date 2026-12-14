@@ -1,6 +1,6 @@
 # 0001: Deliver the harness as a Claude Code plugin and reusable workflows, pinned by one tag
 
-- **Status:** proposed (merging the PR that adds it accepts it)
+- **Status:** accepted (owner, 2026-12-07, by merging PR #1)
 - **Date:** 2026-12-07
 - **Supersedes:** none. Vaikhari ADR 0006 is carried over as ADR 0002 and stays in force for how
   the team works; this record covers only how the harness is packaged and adopted.
