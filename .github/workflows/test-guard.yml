@@ -12,7 +12,7 @@ on:
         type: number
         required: true
       approvers:
-        description: The owner's login (comma-separated logins later), usually vars.HARNESS_OWNER.
+        description: The approvers' logins, comma-separated, usually vars.HARNESS_OWNER.
         type: string
         required: true
       agent_slug:

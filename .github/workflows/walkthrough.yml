@@ -1,0 +1,49 @@
+name: vidhi walkthrough
+
+# Reusable workflow (ADR 0001 section 5). The walkthrough gate (spec 002 AC23): on owner:ai PRs
+# the commit status harness/walkthrough is green only when a trusted walkthrough comment names
+# the PR's current head. A project calls it on pull_request (opened, synchronize, reopened,
+# labeled, unlabeled) and on issue_comment (created, edited) for PRs, so the walkthrough comment
+# itself turns the status green. The caller sets permissions: contents, pull-requests and issues
+# read, statuses write. The owner makes the gate blocking by marking harness/walkthrough required
+# in the branch rules.
+on:
+  workflow_call:
+    inputs:
+      pr:
+        description: The pull request number.
+        type: number
+        required: true
+      approvers:
+        description: The approvers' logins, comma-separated, usually vars.HARNESS_OWNER.
+        type: string
+        required: true
+      agent_slug:
+        description: The slug of the project's agent GitHub App; its comments are trusted.
+        type: string
+        required: false
+        default: ""
+
+jobs:
+  walkthrough:
+    runs-on: ubuntu-latest
+    steps:
+      # The project's settings (.harness/project.toml) name the project id the markers carry.
+      - uses: actions/checkout@v7
+      # vidhi itself at this workflow's own version, outside the project's workspace (ADR 0001
+      # section 5). The release script stamps the version below; it must match the tag.
+      - uses: actions/checkout@v7
+        with:
+          repository: rsoman/vidhi-ai
+          ref: v0.1.0
+          path: vidhi-harness
+      - name: Move vidhi out of the workspace
+        run: mv vidhi-harness "$RUNNER_TEMP/vidhi"
+      - uses: astral-sh/setup-uv@v7
+      - name: Walkthrough check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          HARNESS_OWNER: ${{ inputs.approvers }}
+          VIDHI_AGENT_SLUG: ${{ inputs.agent_slug }}
+          PR_NUMBER: ${{ inputs.pr }}
+        run: uvx --from "$RUNNER_TEMP/vidhi" harness-walkthrough-check --pr "$PR_NUMBER"

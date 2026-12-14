@@ -64,6 +64,10 @@ class GitHub(Protocol):
         """Add labels to the PR, keeping the ones it has."""
         ...
 
+    def create_status(self, sha: str, *, state: str, context: str, description: str) -> None:
+        """Set a commit status (for example harness/walkthrough) on one commit."""
+        ...
+
     def pull_request(self, pr: int) -> PullRequest:
         """The PR's head commit and labels."""
         ...
@@ -173,6 +177,16 @@ class GitHubClient:
     def add_labels(self, pr: int, labels: list[str]) -> None:
         """Add labels to the PR (for example ai:stuck); GitHub keeps the existing ones."""
         self._send("POST", f"/repos/{self._repo}/issues/{pr}/labels", {"labels": labels})
+
+    def create_status(self, sha: str, *, state: str, context: str, description: str) -> None:
+        """Set the commit status `context` on sha to state (success, failure, pending, error).
+
+        Why a status and not a failing job: a later run, started by the walkthrough comment, can
+        turn the same status green, while a red job on the push would stay red. GitHub refuses a
+        description over 140 characters, so it is cut there.
+        """
+        payload = {"state": state, "context": context, "description": description[:140]}
+        self._send("POST", f"/repos/{self._repo}/statuses/{sha}", payload)
 
     def pull_request(self, pr: int) -> PullRequest:
         """Read the PR's head commit, base commit and label names."""
