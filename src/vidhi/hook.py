@@ -53,6 +53,19 @@ def run_hook(stdin: TextIO, stderr: TextIO, *, role: str | None, project_dir: Pa
     return BLOCK
 
 
+def run_event(
+    stdin: TextIO,
+    stdout: TextIO,
+    stderr: TextIO,
+    *,
+    role: str | None,
+    project_dir: Path,
+    rules_dir: Path | None,
+) -> int:
+    """Not built yet (red, port 7 row 2)."""
+    raise NotImplementedError
+
+
 def main() -> None:
     """Console entry point `harness-hook`, called by Claude Code before every tool call.
 
