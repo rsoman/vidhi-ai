@@ -11,6 +11,7 @@ The project owner, who sets the harness up in the project, approves at the gates
 - **Adopt.** The owner adds a few small files to the project: which harness version to use, the project's settings and the workflows that call the harness. No harness code is copied. The next session in that project has the team's commands. ([spec 001 journey 1](../../specs/001-adopt-the-harness.md#journeys))
 - **Set up.** An owner new to the harness follows one guide from a repository with no harness files to a first team run. A setup command adds the files after showing them, and can apply the GitHub settings after asking each time. A health check names anything missing. ([spec 003 journeys](../../specs/003-setup-guide-and-command.md#journeys))
 - **Upgrade.** A new harness version is released with notes on what changed and what a project must do. The owner upgrades in one PR. A project that does nothing stays on its version. ([spec 001 journey 5](../../specs/001-adopt-the-harness.md#journeys))
+- **Move to another version.** The owner runs one command of the version they want; it changes every place that names the harness version together, shows what the release notes ask of the project, and writes only on the owner's yes. ([spec 013 journeys](../../specs/013-move-to-another-version.md#journeys))
 
 ## Current criteria
 
@@ -42,6 +43,14 @@ The project owner, who sets the harness up in the project, approves at the gates
 | ADOPT-24 | When GitHub refuses a change, for example because the owner is not signed in or lacks the right, the command names the change and the reason, keeps the changes already made, and can be run again to finish. | [spec 003 AC18](../../specs/003-setup-guide-and-command.md#acceptance-criteria) | built |
 | ADOPT-25 | When asked, the health check also reports each setting from ADOPT-10 that is missing or wrong on GitHub for the project's repository: the variables, the default branch's protection, the required checks, and whether the agent App is installed. It reports secrets by name only, never by value. | [spec 003 AC19](../../specs/003-setup-guide-and-command.md#acceptance-criteria) | built |
 | ADOPT-26 | When it cannot reach GitHub or lacks the right to read a setting, the health check names the check it could not run and does not pass it. | [spec 003 AC20](../../specs/003-setup-guide-and-command.md#acceptance-criteria) | built |
+| ADOPT-27 | The owner runs the command of the version they want from the project folder; it changes every place naming the harness version, together, and nothing else in those files. | [spec 013 AC1, AC2](../../specs/013-move-to-another-version.md#acceptance-criteria) | planned |
+| ADOPT-28 | Before writing, the command shows today's version, each change, and what the release notes between the two versions ask of a project, breaking changes named; it writes only on the owner's yes. | [spec 013 AC3, AC4](../../specs/013-move-to-another-version.md#acceptance-criteria) | planned |
+| ADOPT-29 | After writing, the command runs the health check and says every project on the computer must move too, and what to do for the new version to load. | [spec 013 AC5](../../specs/013-move-to-another-version.md#acceptance-criteria) | planned |
+| ADOPT-30 | When the places already disagree, the command names each place and version, then brings them all to the version asked for. | [spec 013 AC6](../../specs/013-move-to-another-version.md#acceptance-criteria) | planned |
+| ADOPT-31 | An unknown or unreleased version stops the command before writing; a project already on that version is left unchanged. | [spec 013 AC7, AC9](../../specs/013-move-to-another-version.md#acceptance-criteria) | planned |
+| ADOPT-32 | Moving to an older version is allowed, with the release notes between the two shown. | [spec 013 AC8](../../specs/013-move-to-another-version.md#acceptance-criteria) | planned |
+| ADOPT-33 | A place that cannot be read or changed stops the command with nothing written; outside a project on the harness it points to the setup command. | [spec 013 AC10, AC11](../../specs/013-move-to-another-version.md#acceptance-criteria) | planned |
+| ADOPT-34 | The guide, the release notes and the health check tell the owner to use the command, not to edit pins by hand. | [spec 013 AC12](../../specs/013-move-to-another-version.md#acceptance-criteria) | planned |
 
 ## History
 
