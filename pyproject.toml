@@ -19,6 +19,7 @@ harness-metrics = "vidhi.metrics:main"
 harness-export = "vidhi.export:main"
 harness-walkthrough-check = "vidhi.walkthrough:main"
 harness-doctor = "vidhi.doctor:main"
+harness-init = "vidhi.setupcmd:main"
 
 [dependency-groups]
 dev = [
@@ -38,8 +39,11 @@ packages = ["src/vidhi"]
 
 # The generic rules travel inside the package, so harness-rules finds them in any run, even where
 # CLAUDE_PLUGIN_ROOT is not set (vidhi.rules.generic_dir).
+# The project template travels the same way, so harness-init finds it when run with
+# `uvx --from git+...@vX.Y.Z` (vidhi.setupfiles.template_dir, spec 003 AC7).
 [tool.hatch.build.targets.wheel.force-include]
 "rules" = "vidhi/_rules"
+"project-template" = "vidhi/_template"
 
 [tool.ruff]
 line-length = 100

@@ -9,6 +9,7 @@ The project owner, who approves at the gates and merges; later, other approvers 
 ## Journeys
 
 - **Improve the team.** Weekly, the owner runs one command and gets a metrics file: how each PR went, what it cost in tokens, and how much was rework. ([spec 002 journey 9](../../specs/002-harness-v1.md#journeys))
+- **Weekly on GitHub.** The metrics run updates the project's metrics file every week without the owner running anything, keeps earlier weeks readable, and never replaces a good file with a failed run. ([spec 010 journeys](../../specs/010-weekly-metrics-on-github.md#journeys))
 
 ## Current criteria
 
@@ -21,6 +22,14 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | MET-5 | Every team run also records the model provider, the models used, the exact command and prompt, and its start and end times; every provider records the same fields. | [spec 002 AC43](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
 | MET-6 | Every team run keeps its full transcript, secrets masked, for at least 90 days; the run record says where it is; it is never posted as a PR comment. | [spec 002 AC44](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
 | MET-7 | One read-only command exports run records and findings, with the owner's judgements, as JSON Lines for evals and dashboards. | [spec 002 AC45](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
+| MET-8 | A run on GitHub keeps its masked transcript for 90 days only when the project's repository is private; in a public repository none is kept and the run record says so and why. Narrows MET-6 for GitHub runs. | [spec 004 AC18](../../specs/004-review-on-github.md#acceptance-criteria) | planned |
+| MET-9 | A project gets a weekly metrics run from one small caller file, and the owner can start it by hand for any period. | [spec 010 AC1, AC2](../../specs/010-weekly-metrics-on-github.md#acceptance-criteria) | planned |
+| MET-10 | Each run writes the metrics file and the export for this project only. | [spec 010 AC3](../../specs/010-weekly-metrics-on-github.md#acceptance-criteria) | planned |
+| MET-11 | The files are kept on a metrics-only branch, one commit per run that changes them, so earlier weeks stay readable; no weekly PR. | [spec 010 AC4, AC6](../../specs/010-weekly-metrics-on-github.md#acceptance-criteria) | planned |
+| MET-12 | No team member can change the metrics files or their history. | [spec 010 AC5](../../specs/010-weekly-metrics-on-github.md#acceptance-criteria) | planned |
+| MET-13 | The run's summary lists finding kinds seen on 3 or more PRs and the number of PRs read; a period with no PRs gives empty files and says so. | [spec 010 AC7, AC9](../../specs/010-weekly-metrics-on-github.md#acceptance-criteria) | planned |
+| MET-14 | A failed run says why and leaves the last good files as they were. | [spec 010 AC8](../../specs/010-weekly-metrics-on-github.md#acceptance-criteria) | planned |
+| MET-15 | The run uses no Claude model, no secret beyond the workflow's own access, and the project's pinned harness version. | [spec 010 AC10, AC11](../../specs/010-weekly-metrics-on-github.md#acceptance-criteria) | planned |
 
 ## History
 
