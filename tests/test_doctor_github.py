@@ -185,3 +185,14 @@ def test_the_command_exits_1_unless_every_check_is_ok(project: Path) -> None:
     )
     assert code == 1
     assert "not checked: secrets" in err.getvalue()
+
+
+@pytest.mark.spec003_AC20
+def test_without_a_local_key_the_app_check_says_what_to_set(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from vidhi.doctor import local_app_slug
+
+    monkeypatch.delenv("VIDHI_AGENT_KEY_FILE", raising=False)
+    with pytest.raises(AppCheckError, match="VIDHI_AGENT_KEY_FILE"):
+        local_app_slug("acme/shop")()

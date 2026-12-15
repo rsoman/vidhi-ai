@@ -446,6 +446,52 @@ changelog section as the notes. Otherwise it does nothing. So merging a release 
 changelog section) releases, and nothing else does. It uses `GITHUB_TOKEN` with `contents: write`;
 a tag made with that token starts no other workflow.
 
+## Setup command and GitHub check (spec 003)
+
+**harness-init** (`vidhi.setupcmd`, plan 003). Run with `uvx --from git+...@vX.Y.Z harness-init`
+in the project folder. It refuses when `HARNESS_ROLE` is set (a team run's `gh` calls would get past
+the guard's path checks) and outside a git repository; it works from the top folder that
+`git rev-parse --show-toplevel` names. Every answer is gathered first, from flags or questions, so
+`--no-input` stops before writing when one is missing (a found default counts as an answer and is
+printed). Then it prints the one-version-per-computer note, lists each template file as `add`,
+`merge into` or `keep`, prints each merged file whole, asks, writes, and runs
+`doctor.check_project`. Exit 0 done or declined, 1 a failed health check or a refused GitHub
+change, 2 usage or a missing answer.
+
+**Files** (`vidhi.setupfiles`). Defaults: the repository from the `origin` remote (https, `git@`,
+`ssh://`); the stack from markers at the top folder and one level down (`pyproject.toml`,
+`setup.py`, `setup.cfg`, `Pipfile`, `requirements*.txt`; `package.json` with `react` and TypeScript);
+test folders named `tests`, `test` or `__tests__` up to two levels down; `docs/adr/` as protected
+when present; the remote's owner as approver. A repository holding only `.git` gets no defaults. A
+stack must have a rule (generic or the project's `.harness/rules/stack/`), so the written files
+pass the health check. The template's stamps are rewritten to the running version with the
+release's own patterns (`vidhi.release.restamp`), and `.harness/project.toml` is filled line by
+line, comments kept; the engineer's write areas are the code folders found (else `src/`), the test
+folders, `docs/plans/` and `docs/system/`. `.claude/settings.json` is the one merged file: a small
+scanner finds object members and only new text is inserted, after the last member, in the file's
+indent and line ending (CRLF kept); the result is parsed and compared with the expected data
+before it is used. Every other existing file is kept and named.
+
+**GitHub** (`vidhi.ghsettings`, ADR 0004). All reads and writes run `gh api` (exec form, body on
+stdin), so the command never holds a token. A refusal's text is passed through
+`secretscan.mask`. Changes, in order, each shown with today's value and asked: the approvers'
+variable (compared as a set of logins), `VIDHI_AGENT_SLUG`, and the ruleset `vidhi: default branch`
+(target `~DEFAULT_BRANCH`, PR with 1 approval, required checks `harness/walkthrough` and
+`test-guard / test-guard`, bypass `RepositoryRole` 5 only), created or updated by name. A setting
+already in place is not asked. The protection counts as in place when the branch's active rules
+(`GET rules/branches/<b>`), from rulesets that only the admin may bypass, include the PR rule and
+both checks. Classic branch protection is not read.
+
+**harness-doctor --github.** After the file checks: each variable (missing, empty, a bot among the
+approvers, a malformed slug), secrets by name (`GET actions/secrets`; none needed in this version),
+the protection and the required checks from the same reading, and the agent App, which signs in as
+the App with the owner's local key (`apptoken.installed_app_slug`: installation lookup and
+`GET /app`, no token minted) and compares the slug with the variable. A read that fails or is
+refused is `not checked`, which fails the run. `ok` lines go to stdout, the rest to stderr.
+
+Known limits: the check name `test-guard / test-guard` follows GitHub's `<caller job> / <called
+job>` naming and is confirmed on the first project; not yet run on Windows.
+
 ## Knowledge base
 
 Each project keeps `docs/product/` (what it does, per capability, stable criterion ids) and

@@ -1,9 +1,9 @@
 # 003: Setup guide and setup command
 
-- **Status:** draft (awaiting the owner's approval of the ACs)
+- **Status:** approved (the owner merged PR #29, 2026-12-15); built in the PR that adds plan 003
 - **Owner:** Claude-generated
 - **Phase:** v0.2.0 (milestone 1 on GitHub: everything before Vaikhari moves onto the harness)
-- **Technical plan:** `docs/plans/003-setup-guide-and-command.md` (written after the ACs are approved)
+- **Technical plan:** `docs/plans/003-setup-guide-and-command.md`
 - **Source:** issue #2, the owner's answers in its thread (2026-12-15), issue #28.
 
 ## Goal
