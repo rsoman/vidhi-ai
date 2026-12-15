@@ -34,8 +34,12 @@ def project(tmp_path: Path) -> Path:
 def _good_gh() -> FakeGh:
     """A GitHub where every setting the version needs is in place."""
     return FakeGh(
-        variables={"HARNESS_OWNER": "acme", "VIDHI_AGENT_SLUG": "acme-team"},
-        secrets=["SOMETHING_ELSE"],
+        variables={
+            "HARNESS_OWNER": "acme",
+            "VIDHI_AGENT_SLUG": "acme-team",
+            "VIDHI_AGENT_APP_ID": "123456",
+        },
+        secrets=["CLAUDE_CODE_OAUTH_TOKEN", "VIDHI_AGENT_KEY", "SOMETHING_ELSE"],
         rulesets={7: good_ruleset(REQUIRED_CHECKS)},
     )
 
@@ -58,6 +62,7 @@ def test_everything_in_place_passes(project: Path) -> None:
     assert set(states) == {
         "variable HARNESS_OWNER",
         "variable VIDHI_AGENT_SLUG",
+        "variable VIDHI_AGENT_APP_ID",
         "secrets",
         "default branch protection",
         "required checks",
@@ -119,6 +124,32 @@ def test_secrets_are_reported_by_name_never_by_value(project: Path) -> None:
     assert not any(path.endswith("/public-key") for _, path, _ in gh.calls)
 
 
+@pytest.mark.spec004_AC14
+@pytest.mark.spec004_AC16
+def test_the_review_secrets_missing_are_named(project: Path) -> None:
+    gh = _good_gh()
+    gh.secrets = ["SOMETHING_ELSE"]
+    checks = github_checks(gh, load_project(project), app_slug=_installed)
+    (secrets,) = [check for check in checks if check.name == "secrets"]
+    assert secrets.state == "missing"
+    assert "CLAUDE_CODE_OAUTH_TOKEN" in secrets.detail
+    assert "VIDHI_AGENT_KEY" in secrets.detail
+
+
+@pytest.mark.spec004_AC16
+@pytest.mark.parametrize("value", ["my-app", "12a"])
+def test_an_app_id_that_is_not_a_number_is_wrong(project: Path, value: str) -> None:
+    gh = _good_gh()
+    gh.variables["VIDHI_AGENT_APP_ID"] = value
+    assert _states(project, gh)["variable VIDHI_AGENT_APP_ID"] == "wrong"
+
+
+@pytest.mark.spec004_AC5
+def test_the_off_switch_is_optional_and_not_checked_as_a_requirement(project: Path) -> None:
+    states = _states(project, _good_gh())
+    assert "variable VIDHI_AUTO_REVIEW" not in states
+
+
 @pytest.mark.spec003_AC19
 def test_an_app_installed_under_another_slug_is_wrong(project: Path) -> None:
     states = _states(project, _good_gh(), app=lambda: "other-app")
@@ -142,6 +173,7 @@ def test_github_out_of_reach_leaves_every_check_not_checked(project: Path) -> No
     assert {name: state for name, state in states.items() if name != "agent App"} == {
         "variable HARNESS_OWNER": "not checked",
         "variable VIDHI_AGENT_SLUG": "not checked",
+        "variable VIDHI_AGENT_APP_ID": "not checked",
         "secrets": "not checked",
         "default branch protection": "not checked",
         "required checks": "not checked",

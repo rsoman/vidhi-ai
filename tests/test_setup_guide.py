@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from vidhi.ghsettings import REQUIRED_SECRETS, REQUIRED_VARIABLES
+from vidhi.ghsettings import OPTIONAL_VARIABLES, REQUIRED_SECRETS, REQUIRED_VARIABLES
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "setup-guide.md"
@@ -58,13 +58,21 @@ def test_the_guide_says_each_owner_creates_their_own_app_and_its_permissions() -
 
 
 @pytest.mark.spec003_AC3
-def test_the_key_stays_on_the_owners_computer_and_no_secret_is_needed_yet() -> None:
+@pytest.mark.spec004_AC16
+def test_the_key_stays_on_the_owners_computer_and_each_secret_names_its_workflow() -> None:
+    """Spec 003 AC3: a secret goes to GitHub only when a workflow of this version needs it, and
+    the guide names that workflow. Spec 004 makes review.yml the first such workflow."""
     text = _guide()
     assert "private key stays on your computer" in text
     assert "VIDHI_AGENT_KEY_FILE" in text
-    # This version has no workflow that needs a secret; the guide says so and names none.
-    assert REQUIRED_SECRETS == {}
-    assert "No workflow of this version needs a secret" in text
+    assert set(REQUIRED_SECRETS) == {"CLAUDE_CODE_OAUTH_TOKEN", "VIDHI_AGENT_KEY"}
+    review = (ROOT / ".github" / "workflows" / "review.yml").read_text(encoding="utf-8")
+    table = text.split("### GitHub settings this version needs", 1)[1].split("\n## ", 1)[0]
+    for name, what in REQUIRED_SECRETS.items():
+        assert f"secrets.{name}" in review or f"{name}:\n        required" in review, name
+        assert "review.yml" in what, name
+        row = next(line for line in table.splitlines() if f"`{name}`" in line)
+        assert "secret" in row and "`review.yml`" in row, row
 
 
 @pytest.mark.spec003_AC4
@@ -79,7 +87,9 @@ def test_every_setting_a_workflow_reads_is_in_the_settings_and_the_guide() -> No
     assert read, "the template workflows read at least the approvers"
     table = _guide().split("### GitHub settings this version needs", 1)[1].split("\n## ", 1)[0]
     for kind, name in sorted(read):
-        listed = REQUIRED_VARIABLES if kind == "vars" else REQUIRED_SECRETS
+        listed = (
+            {**REQUIRED_VARIABLES, **OPTIONAL_VARIABLES} if kind == "vars" else REQUIRED_SECRETS
+        )
         assert name in listed, f"{kind}.{name} is read by a workflow but not in ghsettings"
         assert f"`{name}`" in table, f"{kind}.{name} is read by a workflow but not in the guide"
 
