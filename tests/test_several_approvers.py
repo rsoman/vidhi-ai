@@ -12,11 +12,12 @@ import pytest
 from tests.conftest import git
 from tests.fakes import BOT, FakeGitHub
 from vidhi.cli.metrics import command_setup
+from vidhi.core.context import PrContext
 from vidhi.core.github import Comment
 from vidhi.core.ledger import Finding, Ledger, save_ledger
 from vidhi.core.project import load_project
 from vidhi.services.export import judgements
-from vidhi.services.owner_commands import move_finding
+from vidhi.services.owner_commands import FindingMove, move_finding
 from vidhi.services.test_guard import check_pr
 
 APPROVERS = frozenset({"the-owner", "second-owner"})
@@ -46,12 +47,9 @@ def test_a_second_approver_can_allow_a_protected_change(git_repo: Path) -> None:
     github.post_as("second-owner", "/allow-protected-change")
     result = check_pr(
         git_repo,
-        load_project(git_repo),
-        github,
+        PrContext(load_project(git_repo), github, APPROVERS, APPROVERS | {BOT}),
         pr=7,
         base=base,
-        approvers=APPROVERS,
-        trusted=APPROVERS | {BOT},
     )
     assert "protected" not in result.message
 
@@ -64,12 +62,9 @@ def test_someone_who_is_not_an_approver_still_cannot(git_repo: Path) -> None:
     github.post_as("someone-else", "/allow-protected-change")
     result = check_pr(
         git_repo,
-        load_project(git_repo),
-        github,
+        PrContext(load_project(git_repo), github, APPROVERS, APPROVERS | {BOT}),
         pr=7,
         base=base,
-        approvers=APPROVERS,
-        trusted=APPROVERS | {BOT},
     )
     assert not result.passed
     assert "protected" in result.message
@@ -102,13 +97,9 @@ def test_a_second_approver_can_uphold_a_disputed_finding(example_repo: Path) -> 
     github = _disputed(example_repo)
     github.viewer = "second-owner"
     code = move_finding(
-        github,
-        load_project(example_repo),
+        PrContext(load_project(example_repo), github, APPROVERS, frozenset()),
+        FindingMove("R1", "upheld", ""),
         pr=7,
-        finding_id="R1",
-        status="upheld",
-        reply="",
-        approvers=APPROVERS,
     ).code
     assert code == 0
 
@@ -119,13 +110,9 @@ def test_an_owner_only_move_signed_in_as_anyone_else_is_refused(example_repo: Pa
     github = _disputed(example_repo)
     github.viewer = "someone-else"
     code = move_finding(
-        github,
-        load_project(example_repo),
+        PrContext(load_project(example_repo), github, APPROVERS, frozenset()),
+        FindingMove("R1", "upheld", ""),
         pr=7,
-        finding_id="R1",
-        status="upheld",
-        reply="",
-        approvers=APPROVERS,
     ).code
     assert code == 1
 

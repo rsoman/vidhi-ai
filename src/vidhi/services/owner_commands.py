@@ -11,12 +11,13 @@ vidhi.cli.ledger.
 """
 
 import json
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, cast
 
 from vidhi.adapters.git import diff_text, hunks
 from vidhi.core.constants import DISPUTED_LABEL, READY_TO_MERGE_LABEL, STUCK_LABEL
+from vidhi.core.context import PrContext
 from vidhi.core.evidence import admit
 from vidhi.core.github import Comment, GitHub, GitHubError
 from vidhi.core.ledger import (
@@ -51,15 +52,11 @@ def load_ledger(github: GitHub, project: Project, pr: int) -> Ledger:
     return Ledger()
 
 
-# Exempt from the argument limit: until the run context object lands, the GitHub client
-# and project travel separately; the rest are named at every call.
-def add_findings(  # noqa: PLR0913
-    github: GitHub,
-    project: Project,
+def add_findings(
+    context: PrContext[GitHub],
     *,
     pr: int,
     findings_json: str,
-    trusted: frozenset[str],
     changed: dict[str, list[tuple[int, int]]],
 ) -> Outcome:
     """Add a reviewer's or QA's findings to the ledger: code 0 if saved, 1 if refused or stopped.
@@ -73,12 +70,13 @@ def add_findings(  # noqa: PLR0913
     4. run the evidence check (admit), which may post it as non-blocking with the reason (AC19).
     All findings are saved together at the end, so a refusal leaves the ledger unchanged.
     """
+    github, project = context.github, context.project
     try:
         items: Any = json.loads(findings_json)
         if not isinstance(items, list):
             raise LedgerError("Findings must be a JSON list")
         ledger = load_ledger(github, project, pr)
-        records = read_run_records(github.comments(pr), project=project.id, trusted=trusted)
+        records = read_run_records(github.comments(pr), project=project.id, trusted=context.trusted)
         for item in cast(list[Any], items):
             if not isinstance(item, dict):
                 raise LedgerError("Each finding must be a JSON object")
@@ -100,21 +98,25 @@ def add_findings(  # noqa: PLR0913
     return Outcome()
 
 
-# Exempt from the argument limit: until the run context object lands, the GitHub client
-# and project travel separately; the rest are named at every call.
-def move_finding(  # noqa: PLR0913
-    github: GitHub,
-    project: Project,
+@dataclass(frozen=True)
+class FindingMove:
+    """One requested move of a finding: which one, to what status, and the answer that goes with
+    it. A bug moved to resolved also names the fix commit and the test that proves it."""
+
+    finding_id: str
+    status: str
+    reply: str
+    fix_sha: str | None = None
+    test_path: str | None = None
+
+
+def move_finding(
+    context: PrContext[GitHub],
+    move: FindingMove,
     *,
     pr: int,
-    finding_id: str,
-    status: str,
-    reply: str,
     repo: Path | None = None,
-    fix_sha: str | None = None,
-    test_path: str | None = None,
     role: str | None = None,
-    approvers: frozenset[str] = frozenset(),
 ) -> Outcome:
     """Move one finding to a new status; code 0 if saved, 1 if refused.
 
@@ -122,22 +124,26 @@ def move_finding(  # noqa: PLR0913
     project's approvers counts as the owner, spec 001 AC15; see
     _require_owner); a bug is resolved only after check_regression proves the fix with its test
     (AC20); then Ledger.move applies the allowed status moves, the result is saved and the
-    ai:disputed label follows it (sync_disputed_label).
+    ai:disputed label follows it (sync_disputed_label). role is the run's team role, None in
+    the owner's own session.
     """
+    github, project = context.github, context.project
     ledger = load_ledger(github, project, pr)
     checked = False
     try:
-        if status in OWNER_MOVES:
-            _require_owner(github, status, role=role, approvers=approvers)
-        finding = ledger.get(finding_id)
-        if status == "resolved" and finding.bug:
-            if repo is None or fix_sha is None or test_path is None:
-                raise LedgerError(f"{finding_id} is a bug: give --fix SHA and --test PATH")
-            result = check_regression(repo, project, fix_sha=fix_sha, test_path=test_path)
+        if move.status in OWNER_MOVES:
+            _require_owner(github, move.status, role=role, approvers=context.approvers)
+        finding = ledger.get(move.finding_id)
+        if move.status == "resolved" and finding.bug:
+            if repo is None or move.fix_sha is None or move.test_path is None:
+                raise LedgerError(f"{move.finding_id} is a bug: give --fix SHA and --test PATH")
+            result = check_regression(repo, project, fix_sha=move.fix_sha, test_path=move.test_path)
             if not result.passed:
                 raise LedgerError(result.message)
             checked = True
-        ledger = ledger.move(finding_id, status, reply=reply, regression_checked=checked)
+        ledger = ledger.move(
+            move.finding_id, move.status, reply=move.reply, regression_checked=checked
+        )
     except LedgerError as error:
         return _refused(f"Ledger unchanged: {error}")
     save_ledger(github, pr=pr, ledger=ledger, project=project.id)
@@ -147,14 +153,7 @@ def move_finding(  # noqa: PLR0913
     return outcome
 
 
-def apply_owner_commands(
-    github: GitHub,
-    project: Project,
-    *,
-    pr: int,
-    approvers: frozenset[str],
-    trusted: frozenset[str],
-) -> Outcome:
+def apply_owner_commands(context: PrContext[GitHub], *, pr: int) -> Outcome:
     """Act on the owner's commands not answered yet: `block R3` and the rulings `/uphold R3`,
     `/dismiss R3`. Code 0 done, 1 when nothing could be applied.
 
@@ -177,6 +176,8 @@ def apply_owner_commands(
     6. post the replies, then bring the ai:disputed label in line with the ledger
        (sync_disputed_label, AC12).
     """
+    github, project = context.github, context.project
+    approvers, trusted = context.approvers, context.trusted
     try:
         comments = github.comments(pr)
         ledger = load_ledger(github, project, pr)

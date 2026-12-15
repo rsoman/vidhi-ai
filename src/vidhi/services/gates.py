@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 from vidhi.core.commands import APPROVE_SPEC, FIX
 from vidhi.core.constants import STUCK_LABEL
+from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, GitHub
 from vidhi.core.ledger import Ledger
 from vidhi.core.owner import is_approver_comment, not_approver_reason
@@ -27,17 +28,15 @@ from vidhi.services.owner_commands import load_ledger
 class GateInput:
     """What every gate may look at: the step, its PR and the comments already on it.
 
-    round_number is this run's round of the step (1 for the first); only the fix round cap
-    reads it.
+    context holds the project, its GitHub client and the approvers. round_number is this run's
+    round of the step (1 for the first); only the fix round cap reads it.
     """
 
     step: str
-    github: GitHub
-    project: Project
+    context: PrContext[GitHub]
     pr: int
     comments: list[Comment]
-    approvers: frozenset[str]
-    round_number: int
+    round_number: int = 1
 
 
 Gate = Callable[[GateInput], str | None]
@@ -52,13 +51,14 @@ def _spec_approved(gate: GateInput) -> str | None:
     Claude posted under an approver's login, is listed in the refusal as ignored with the reason,
     so the owner sees why it did not count.
     """
-    if not gate.approvers:
+    if not gate.context.approvers:
         return (
-            f"No approver is named, so no gate can pass. Set {gate.project.owner_variable} to "
-            "the approvers' GitHub logins, separated by commas."
+            "No approver is named, so no gate can pass. Set "
+            f"{gate.context.project.owner_variable} to the approvers' GitHub logins, separated "
+            "by commas."
         )
     approvals = [c for c in gate.comments if _is_command(c.body, APPROVE_SPEC.word)]
-    if any(is_approver_comment(c, gate.approvers) for c in approvals):
+    if any(is_approver_comment(c, gate.context.approvers) for c in approvals):
         return None
     ignored = "".join(
         f" (ignored {APPROVE_SPEC.word} from {c.author}: {not_approver_reason(c)})"
@@ -69,7 +69,7 @@ def _spec_approved(gate: GateInput) -> str | None:
 
 def _no_open_blocking_tests(gate: GateInput) -> str | None:
     """The implement step waits while the ledger has an open blocking test finding (T...)."""
-    open_ids = open_blocking_tests(gate.github, gate.project, gate.pr)
+    open_ids = open_blocking_tests(gate.context.github, gate.context.project, gate.pr)
     if open_ids:
         return f"Blocking test findings still open: {', '.join(open_ids)}. Triage them first."
     return None
@@ -81,7 +81,7 @@ def _no_open_disputes(gate: GateInput) -> str | None:
     Why: the owner can rule in as many comments as they like and pay for one fix round. The
     waiting rulings were applied just before the gates run (run_step), so this sees them.
     """
-    disputed = load_ledger(gate.github, gate.project, gate.pr).disputed_ids()
+    disputed = load_ledger(gate.context.github, gate.context.project, gate.pr).disputed_ids()
     if not disputed:
         return None
     return (
@@ -104,12 +104,12 @@ def _within_fix_round_cap(gate: GateInput) -> str | None:
     owner_fixes = sum(
         1
         for c in gate.comments
-        if is_approver_comment(c, gate.approvers) and c.body.strip() == FIX.word
+        if is_approver_comment(c, gate.context.approvers) and c.body.strip() == FIX.word
     )
     if gate.round_number - MAX_FIX_ROUNDS <= owner_fixes:
         return None
-    gate.github.add_labels(gate.pr, [STUCK_LABEL])
-    gate.github.create_comment(
+    gate.context.github.add_labels(gate.pr, [STUCK_LABEL])
+    gate.context.github.create_comment(
         gate.pr,
         f"Loop stopped after {MAX_FIX_ROUNDS} fix rounds. Owner: `{FIX.word}` for one more "
         "round, take the PR over, or close it.",
@@ -125,26 +125,14 @@ GATES: dict[str, tuple[Gate, ...]] = {
 }
 
 
-# Exempt from the argument limit: until the run context object lands, the GitHub client,
-# project and comments travel separately; everything after them is named at every call.
-def gate_refusal(  # noqa: PLR0913
-    step: str,
-    github: GitHub,
-    project: Project,
-    pr: int,
-    comments: list[Comment],
-    *,
-    approvers: frozenset[str],
-    round_number: int = 1,
-) -> str | None:
+def gate_refusal(gate: GateInput) -> str | None:
     """Why the step may not start yet, or None if it may.
 
     Why here: harness-step checks before Claude runs, so no agent can skip a gate, and the same
     check holds on the owner's machine and in Actions. How: run the step's gates from GATES in
     order and return the first refusal.
     """
-    gate = GateInput(step, github, project, pr, comments, approvers, round_number)
-    for check in GATES.get(step, ()):
+    for check in GATES.get(gate.step, ()):
         refusal = check(gate)
         if refusal:
             return refusal

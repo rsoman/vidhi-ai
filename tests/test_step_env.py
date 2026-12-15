@@ -9,8 +9,9 @@ import pytest
 
 from tests.fakes import BOT, FakeGitHub
 from vidhi.adapters.claude_cli import minimal_env
+from vidhi.core.context import PrContext
 from vidhi.core.project import load_project
-from vidhi.services.run_step import run_step
+from vidhi.services.run_step import ClaudeRun, run_step
 
 FULL = {
     "PATH": "/usr/bin",
@@ -92,10 +93,8 @@ def test_run_step_hands_claude_the_minimal_environment(
     run_step(
         "review",
         7,
-        project=load_project(git_repo),
-        github=FakeGitHub(),
-        claude=claude,
-        trusted=frozenset({BOT}),
+        PrContext(load_project(git_repo), FakeGitHub(), frozenset(), frozenset({BOT})),
+        ClaudeRun(claude),
     )
     (env,) = seen
     assert "VIDHI_AGENT_KEY" not in env
@@ -222,10 +221,8 @@ def test_run_step_gives_claude_a_temporary_home(git_repo: Path) -> None:
     run_step(
         "review",
         7,
-        project=load_project(git_repo),
-        github=FakeGitHub(),
-        claude=claude,
-        trusted=frozenset({BOT}),
+        PrContext(load_project(git_repo), FakeGitHub(), frozenset(), frozenset({BOT})),
+        ClaudeRun(claude),
     )
     (home,) = seen
     assert home != str(Path.home())

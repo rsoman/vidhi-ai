@@ -27,6 +27,7 @@ from vidhi.config.env import (
     set_default,
     trusted_accounts,
 )
+from vidhi.core.context import PrContext
 from vidhi.core.github import GitHubError
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import ProjectConfigError, load_project
@@ -45,6 +46,7 @@ from vidhi.services.review import (
     review_on_github,
     use_default_branch_settings,
 )
+from vidhi.services.run_step import ClaudeRun
 
 
 def _client(token_names: tuple[str, ...]) -> GitHubClient:
@@ -134,18 +136,18 @@ def _cmd_run(pr: int) -> Outcome:
         slug = env.get("VIDHI_AGENT_SLUG", "")
         minutes = float(env.get("VIDHI_STEP_TIMEOUT_MIN") or DEFAULT_MINUTES)
         plugin = env.get("VIDHI_PLUGIN_DIR", "")
+        github = _client(("GH_TOKEN", "VIDHI_AGENT_TOKEN"))
         return review_on_github(
             pr,
-            project=project,
-            github=_client(("GH_TOKEN", "VIDHI_AGENT_TOKEN")),
-            claude=TimedClaude(minutes * 60),
-            trusted=trusted_accounts(project),
-            approvers=approvers(project),
+            PrContext(project, github, approvers(project), trusted_accounts(project)),
+            ClaudeRun(
+                TimedClaude(minutes * 60),
+                generic_dir=rules_dir,
+                repo=root,
+                plugin_dir=Path(plugin) if plugin else None,
+                place=place_from_env(env),
+            ),
             agent_login=f"{slug}[bot]",
-            generic_dir=rules_dir,
-            repo=root,
-            place=place_from_env(env),
-            plugin_dir=Path(plugin) if plugin else None,
             problems=problems,
         )
     except (ProjectConfigError, ValueError) as error:

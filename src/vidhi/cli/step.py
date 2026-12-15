@@ -12,9 +12,10 @@ from vidhi.adapters.claude_cli import run_claude
 from vidhi.cli.output import fail, finish
 from vidhi.config.env import approvers, generic_dir, trusted_accounts
 from vidhi.config.wiring import MissingTokenError, client_for
+from vidhi.core.context import PrContext
 from vidhi.core.github import GitHubError
 from vidhi.core.project import ProjectConfigError, load_project
-from vidhi.services.run_step import run_step
+from vidhi.services.run_step import ClaudeRun, run_step
 
 
 def main() -> None:
@@ -34,13 +35,8 @@ def main() -> None:
         outcome = run_step(
             sys.argv[1],
             int(sys.argv[2]),
-            project=project,
-            github=github,
-            claude=run_claude,
-            trusted=trusted_accounts(project),
-            approvers=approvers(project),
-            generic_dir=rules_dir,
-            repo=Path.cwd(),
+            PrContext(project, github, approvers(project), trusted_accounts(project)),
+            ClaudeRun(run_claude, generic_dir=rules_dir, repo=Path.cwd()),
         )
     except (ProjectConfigError, GitHubError, AppTokenError, ValueError) as error:
         fail(error, 1)

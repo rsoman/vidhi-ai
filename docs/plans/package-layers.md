@@ -82,6 +82,12 @@ exceptions, so CI is green and the list can only shrink.
 - As built: the command table is `core/commands.py` (command, whether ids follow, what it does).
   It holds no handlers: the handlers live in services and core cannot import them. The run
   context object goes in its own PR after this one, to keep each review small.
+- As built: the run context is two objects. `core/context.PrContext` (project, GitHub client,
+  approvers, trusted accounts) is what every PR operation works with; `services/run_step.ClaudeRun`
+  (the Claude runner, rules folder, checkout, plugin folder, place) is how a step starts Claude.
+  A requested ledger move is a `FindingMove`. Six of the 13 argument-limit exceptions go; the 7
+  left are entry points and records whose arguments are not shared (setup, the hook, the rules
+  command, the launcher, the run record).
 - Docstring sweep (owner's decision, 2026-12-15): remove spec, AC, plan and ADR numbers from
   docstrings and comments; keep what the code does, why, and how. Traceability stays in the test
   tags (`@AC3`), the plans and the PRs.
@@ -109,7 +115,8 @@ exceptions, so CI is green and the list can only shrink.
 
 - C1 The full test suite passes after each phase. Tests change only their import lines and, where
   output moved from `print` to a returned `Outcome`, how they read that output; no assertion is
-  removed or loosened (owner, 2026-12-15).
+  removed or loosened (owner, 2026-12-15). For the run context object, tests may also change how
+  they call the functions that take it (owner, 2026-12-15).
 - C2 `harness-*` commands keep their names (`pyproject.toml` diff shows only module paths).
 - C3 import-linter passes; from phase 2 on, with no known exceptions.
 - C4 No `os.environ` outside `config/`; no `subprocess` or `httpx` outside `adapters/`; no
