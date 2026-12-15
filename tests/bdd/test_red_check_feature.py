@@ -168,6 +168,11 @@ def red_does_not_name(state: dict[str, object], text: str) -> None:
     assert f".{text}:" not in problems and f"::{text}:" not in problems, problems
 
 
+# A spec with one criterion, and a scenario of that spec tagged with it (see approved()).
+COVERED_SPEC = "# 001: Example\n\n## Acceptance criteria\n\n- **AC1** It works.\n"
+COVERING_SCENARIO = "@spec-001\nFeature: Example\n\n  @AC1\n  Scenario: It works\n    Given x\n"
+
+
 class FakeClaude:
     """Stands in for Claude: a run that succeeds at once, without touching the files."""
 
@@ -178,7 +183,14 @@ class FakeClaude:
 
 @given("Claude finishes the tests step with the owner's approval", target_fixture="github")
 def approved(state: dict[str, object]) -> FakeGitHub:
-    """A fake PR at the repository's HEAD, its base commit, and the owner's /approve-spec."""
+    """A fake PR at the repository's HEAD, its base commit, and the owner's /approve-spec.
+
+    The PR also delivers a one-criterion spec with a scenario tagged for it, because the tests
+    step checks AC coverage before the red check (spec 007 AC1); these scenarios are about the red
+    check, so coverage must pass.
+    """
+    _write(_repo(state), "specs/001-example.md", COVERED_SPEC, "Spec 001")
+    _write(_repo(state), "backend/tests/example.feature", COVERING_SCENARIO, "Scenarios: 001")
     github = FakeGitHub(head_sha=git(_repo(state), "rev-parse", "HEAD"))
     github.base_sha = str(state["base"])
     github.post_as("the-owner", "/approve-spec")
