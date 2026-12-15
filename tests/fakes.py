@@ -3,7 +3,7 @@ No network."""
 
 from dataclasses import dataclass, field, replace
 
-from vidhi.github import Comment, LabelEvent, PullRequest
+from vidhi.github import Comment, GitHubError, LabelEvent, PullRequest
 from vidhi.ledger import Ledger
 from vidhi.metrics import PrRecord
 
@@ -30,11 +30,14 @@ class FakeGitHub:
     # repositories its head branch and base branch live in (different for a fork's PR).
     state: str = "open"
     merged: bool = False
+    # Whether the PR is a draft; mark_ready turns it off.
     draft: bool = False
     head_repo: str = "acme/example"
     base_repo: str = "acme/example"
     # Every label added or taken off, oldest first, with who did it (the issue events API).
     events: list[LabelEvent] = field(default_factory=list[LabelEvent])
+    # When True, every comment edit fails, as when GitHub refuses the save (spec 006 AC13).
+    refuse_updates: bool = False
 
     def comments(self, pr: int) -> list[Comment]:
         """Every stored comment, oldest first."""
@@ -52,7 +55,10 @@ class FakeGitHub:
         return new_id
 
     def update_comment(self, comment_id: int, body: str) -> None:
-        """Replace the text of one stored comment, keeping its author."""
+        """Replace the text of one stored comment, keeping its author; fails when refuse_updates
+        is set."""
+        if self.refuse_updates:
+            raise GitHubError("GitHub answered 403 for /repos/acme/example/issues/comments")
         self.stored = [
             Comment(id=c.id, body=body, author=c.author) if c.id == comment_id else c
             for c in self.stored
@@ -79,8 +85,12 @@ class FakeGitHub:
         """Remove one stored comment."""
         self.stored = [c for c in self.stored if c.id != comment_id]
 
+    def mark_ready(self, pr: int) -> None:
+        """Mark the draft PR ready for review."""
+        self.draft = False
+
     def pull_request(self, pr: int) -> PullRequest:
-        """The PR with the configured commits, labels, state and repositories."""
+        """The PR with the configured commits, labels, draft and open state, and repositories."""
         return PullRequest(
             number=pr,
             head_sha=self.head_sha,

@@ -115,6 +115,15 @@ ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 GH_VALUE_FLAGS = {"-R", "--repo"}
 GIT_VALUE_FLAGS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
 OWNER_ONLY_GATE = "Only the owner approves or merges; no role may do it."
+# Marking a PR ready goes through the harness's own ready check, which refuses while a dispute is
+# open (spec 006 AC12): no role may run `gh pr ready`, the GraphQL mutation behind it, or add the
+# ai:ready-to-merge label by hand.
+READY_GATE = (
+    "Mark a PR ready with `harness-ledger ready <pr>` (add --label for ai:ready-to-merge): it "
+    "refuses while a dispute is open."
+)
+GRAPHQL_READY = re.compile(r"\bmarkPullRequestReadyForReview\b")
+READY_LABEL = "ai:ready-to-merge"
 DEFAULT_BRANCHES = {"main", "master"}
 # Redirects: >, >>, 2>, >&, >|, &>, &>>. The & and | inside them are not separators (SEGMENT).
 REDIRECT = re.compile(r"(?:^|[^<0-9&>])(?:&>>?|\d*>>?[&|]?)\s*('[^']*'|\"[^\"]*\"|[^\s;&|]+)")
@@ -353,6 +362,8 @@ def _gh_gate(rest: list[str]) -> str | None:
     `gh auth` is blocked whole because `gh auth token` prints the owner's token, which would let an
     agent act as the owner. Merges and approvals are blocked through both the porcelain (`pr merge`,
     `pr review --approve`) and the raw API (`api .../pulls/N/merge`, `event=APPROVE`, GraphQL).
+    Marking a PR ready (`pr ready` without --undo, its GraphQL mutation, the ai:ready-to-merge
+    label) is sent to `harness-ledger ready`, which checks for open disputes (spec 006 AC12).
     """
     if rest[:1] == ["auth"]:
         return "gh auth is the owner's: it can show or change the token. No role may run it."
@@ -364,7 +375,34 @@ def _gh_gate(rest: list[str]) -> str | None:
         joined = " ".join(rest[1:])
         if API_MERGE.search(joined) or API_APPROVE.search(joined) or GRAPHQL_MERGE.search(joined):
             return OWNER_ONLY_GATE
+        if GRAPHQL_READY.search(joined):
+            return READY_GATE
+    if rest[:2] == ["pr", "ready"] and "--undo" not in rest:
+        return READY_GATE
+    if _adds_ready_label(rest):
+        return READY_GATE
     return None
+
+
+def _adds_ready_label(rest: list[str]) -> bool:
+    """Whether a gh command (global flags removed) puts the ai:ready-to-merge label on (spec 006
+    AC12).
+
+    How: a command that never names the label does not. Taking it off is fine: `--remove-label`
+    right before the name, or a `gh api` call with the DELETE method. Any other command that names
+    it counts as adding it, which errs on the side of blocking, like the rest of the guard.
+    """
+    named = [index for index, word in enumerate(rest) if READY_LABEL in word]
+    if not named:
+        return False
+    if rest[:1] == ["api"]:
+        joined = " ".join(rest)
+        return re.search(r"(?:-X|--method)[=\s]*DELETE\b", joined) is None
+    return any(
+        not (index > 0 and rest[index - 1] == "--remove-label")
+        and not rest[index].startswith("--remove-label=")
+        for index in named
+    )
 
 
 def _is_approve_flag(word: str) -> bool:

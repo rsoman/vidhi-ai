@@ -466,6 +466,21 @@ def test_labels_the_reviewer_changed_are_put_back_after_the_run(project: Project
 
 
 @pytest.mark.spec004_AC11
+def test_the_harness_own_dispute_and_stuck_labels_are_kept(project: Project) -> None:
+    """harness-ledger sets ai:disputed and ai:stuck under its own rules (spec 002 AC18, AC21,
+    spec 006 AC12), with the same App token; those are the harness's changes, not the
+    reviewer's, and stay."""
+    github = FakeGitHub(labels=["owner:ai", "ai:disputed"])
+
+    def ledger_changes_labels() -> None:
+        github.remove_label(7, "ai:disputed")
+        github.add_labels(7, ["ai:stuck"])
+
+    assert _review(project, github, Runner(_ok(), during=ledger_changes_labels)) == 0
+    assert sorted(github.labels) == ["ai:stuck", "owner:ai"]
+
+
+@pytest.mark.spec004_AC11
 def test_label_changes_by_a_person_during_the_run_are_kept(project: Project) -> None:
     github = FakeGitHub(labels=["owner:ai"])
 

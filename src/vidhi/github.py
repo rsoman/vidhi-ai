@@ -14,6 +14,11 @@ import httpx
 from vidhi.secretscan import mask
 
 PAGE_SIZE = 100
+# The GraphQL mutation that turns a draft PR into one ready for review ($id is the PR's node id).
+READY_MUTATION = (
+    "mutation($id: ID!) { markPullRequestReadyForReview(input: {pullRequestId: $id}) "
+    "{ pullRequest { isDraft } } }"
+)
 
 
 class GitHubError(Exception):
@@ -43,12 +48,13 @@ class Comment:
 
 @dataclass(frozen=True)
 class PullRequest:
-    """The parts of a PR the harness reads: its number, head commit, label names and the base
-    commit (the red check compares the PR's tests with it, spec 002 AC10).
+    """The parts of a PR the harness reads: its number, head commit, label names, the base
+    commit (the red check compares the PR's tests with it, spec 002 AC10) and whether it is still
+    a draft (the ready check marks it ready, spec 006 AC12; the review on GitHub skips drafts).
 
-    The review on GitHub also reads whether it is open, merged or a draft, and which repositories
-    its head and base branches live in: a head in another repository is a fork's PR (spec 004 AC1,
-    AC6). head_repo is "" when the fork was deleted.
+    The review on GitHub also reads whether it is open or merged, and which repositories its head
+    and base branches live in: a head in another repository is a fork's PR (spec 004 AC1, AC6).
+    head_repo is "" when the fork was deleted.
     """
 
     number: int
@@ -98,6 +104,14 @@ class GitHub(Protocol):
         """Add labels to the PR, keeping the ones it has."""
         ...
 
+    def remove_label(self, pr: int, label: str) -> None:
+        """Take one label off the PR; a label it does not carry is not an error."""
+        ...
+
+    def mark_ready(self, pr: int) -> None:
+        """Mark a draft PR ready for review."""
+        ...
+
     def create_status(self, sha: str, *, state: str, context: str, description: str) -> None:
         """Set a commit status (for example harness/walkthrough) on one commit."""
         ...
@@ -112,12 +126,8 @@ class GitHub(Protocol):
 
 
 class ReviewGitHub(GitHub, Protocol):
-    """What the review on GitHub needs beyond GitHub (spec 004): taking a label off, reading who
-    changed labels, and removing a comment (a ledger a review that did not finish created)."""
-
-    def remove_label(self, pr: int, label: str) -> None:
-        """Take one label off the PR; a label it does not have is no error."""
-        ...
+    """What the review on GitHub needs beyond GitHub (spec 004): reading who changed labels, and
+    removing a comment (a ledger a review that did not finish created)."""
 
     def label_events(self, pr: int) -> list[LabelEvent]:
         """Every label added to or taken off the PR, oldest first, with who did it."""
@@ -230,13 +240,32 @@ class GitHubClient:
         self._send("POST", f"/repos/{self._repo}/issues/{pr}/labels", {"labels": labels})
 
     def remove_label(self, pr: int, label: str) -> None:
-        """Take one label off the PR. GitHub answers 404 when the PR does not have it, which is
-        what the caller wanted anyway, so that is not an error."""
-        response = self._call(
-            "DELETE", f"/repos/{self._repo}/issues/{pr}/labels/{quote(label, safe='')}"
-        )
+        """Take one label off the PR (for example ai:disputed once no dispute is open).
+
+        GitHub answers 404 when the PR does not carry the label; that is the state the caller
+        wants, so it is not an error. The name goes into the path percent-encoded.
+        """
+        path = f"/repos/{self._repo}/issues/{pr}/labels/{quote(label, safe=':')}"
+        response = self._call("DELETE", path)
         if response.status_code != 404:
             _raise_for(response)
+
+    def mark_ready(self, pr: int) -> None:
+        """Mark a draft PR ready for review.
+
+        Why GraphQL: the REST API cannot change a PR's draft state; the GraphQL mutation
+        markPullRequestReadyForReview can, with the same token.
+
+        How: read the PR's node id over REST, send the mutation, and raise GitHubError when the
+        answer carries GraphQL errors, which come back with status 200.
+        """
+        node = self._send("GET", f"/repos/{self._repo}/pulls/{pr}", None).get("node_id")
+        payload = {"query": READY_MUTATION, "variables": {"id": node}}
+        answer = self._send("POST", "/graphql", payload)
+        errors = cast(list[dict[str, Any]], answer.get("errors") or [])
+        if errors:
+            messages = "; ".join(str(error.get("message", "")) for error in errors)
+            raise GitHubError(f"GitHub refused to mark PR {pr} ready: {messages}")
 
     def label_events(self, pr: int) -> list[LabelEvent]:
         """Every label change on the PR, oldest first, from the issue events list.
@@ -272,7 +301,8 @@ class GitHubClient:
         self._send("POST", f"/repos/{self._repo}/statuses/{sha}", payload)
 
     def pull_request(self, pr: int) -> PullRequest:
-        """Read the PR's head and base commits, labels, state and branch repositories."""
+        """Read the PR's head and base commits, labels, draft and open state, and the
+        repositories of its branches."""
         data = self._send("GET", f"/repos/{self._repo}/pulls/{pr}", None)
         labels = cast(list[dict[str, Any]], data.get("labels", []))
         # A deleted fork leaves head.repo empty (null), so it reads as "".

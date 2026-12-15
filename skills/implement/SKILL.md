@@ -18,4 +18,5 @@ Spec 002 AC12, AC13. `harness-step` has already checked that no blocking `T` fin
 6. Update the `docs/system/` pages the plan names. Run the project's checks and 80% changed-lines
    coverage. Fill in the PR template.
 7. Over about 400 changed lines with no reason given: post a proposed stacked split, do not mark
-   ready. Otherwise push and mark the PR ready.
+   ready. Otherwise push and mark the PR ready with `uvx --from "${CLAUDE_PLUGIN_ROOT}"
+   harness-ledger ready <pr>`; it refuses while a dispute is open, then report that and stop.

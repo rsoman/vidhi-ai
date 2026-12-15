@@ -29,6 +29,7 @@ from typing import Any, cast
 from vidhi.doctor import check_project
 from vidhi.github import GitHubClient, GitHubError, LabelEvent, PullRequest, ReviewGitHub
 from vidhi.ledger import Ledger
+from vidhi.ledgercli import DISPUTED, STUCK
 from vidhi.project import Project, ProjectConfigError, load_project
 from vidhi.rules import generic_dir as find_generic_dir
 from vidhi.runrecord import outcome_of, vidhi_version
@@ -69,6 +70,10 @@ CLAUDE_REFUSED = re.compile(
     r"invalid api key|oauth token|authentication_error|failed to authenticate|run /login|\b401\b",
     re.IGNORECASE,
 )
+# Labels harness-ledger itself sets and clears under its own rules, with the same App token as the
+# review (spec 002 AC18, AC21; spec 006 AC12). They are the harness's changes, not the reviewer's,
+# so they are never put back.
+HARNESS_LABELS = frozenset({DISPUTED, STUCK})
 # The settings folders a review takes from the default branch, never from the PR (owner decision
 # 2026-12-15, PR 43): the PR's own copies could loosen its review or add a Claude Code hook that
 # runs with the review's tokens.
@@ -402,13 +407,18 @@ def _put_back_labels(github: ReviewGitHub, pr: int, seen: int, agent_login: str)
 
     Why after the fact: GitHub gives a token that may comment the right to change labels too, so
     the review cannot be stopped from changing them; it can only have its changes undone. Changes
-    by anyone else during the run, such as the owner adding a label, stay.
+    by anyone else during the run, such as the owner adding a label, stay, and so do the labels
+    harness-ledger manages itself (HARNESS_LABELS).
 
     How: newest first, a label the agent added is taken off and one it took off is added back.
     A failure here is reported, not raised, so it never hides the review's own result.
     """
     try:
-        changes = [e for e in github.label_events(pr)[seen:] if e.actor == agent_login]
+        changes = [
+            e
+            for e in github.label_events(pr)[seen:]
+            if e.actor == agent_login and e.label not in HARNESS_LABELS
+        ]
         for event in reversed(changes):
             _undo(github, pr, event)
         if changes:

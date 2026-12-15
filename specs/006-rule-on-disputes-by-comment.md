@@ -1,10 +1,9 @@
 # 006: Rule on disputed findings by comment
 
-- **Status:** draft (awaiting the owner's approval of the ACs)
+- **Status:** approved (PR #32); built in the PR that closes issue #18
 - **Owner:** Claude-generated
 - **Phase:** v0.2.0 (milestone 1 on GitHub: everything before Vaikhari moves onto the harness)
-- **Technical plan:** `docs/plans/006-rule-on-disputes-by-comment.md` (written after the ACs are
-  approved)
+- **Technical plan:** `docs/plans/006-rule-on-disputes-by-comment.md`
 - **Source:** issue #18, spec 002 AC18, AC24, AC28 and AC42.
 
 ## Goal

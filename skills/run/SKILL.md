@@ -15,8 +15,10 @@ own guarded run through `harness-step`, which sets the role.
 4. PR: pick the next step from the pipeline (`tests`, `review-tests`, `triage`, `implement`,
    `review`, `qa`, `triage`, `fix`, `walkthrough`) and run it with `uvx --from
    "${CLAUDE_PLUGIN_ROOT}" harness-step <step> <pr>`. Repeat until a gate.
-5. Gates stop the run: the spec approval (and the design approval for screens), disputes, `ai:stuck`
+5. Gates stop the run: the spec approval (and the design approval for screens), disputes (the
+   owner rules with `/uphold <id>` or `/dismiss <id>`; the next step applies them), `ai:stuck`
    (one more fix round, take over, or close), and the owner's own merge. Say which gate and what the
    owner should do.
-6. Label `ai:ready-to-merge` only when no blocking finding or dispute is open and the
-   `harness/walkthrough` status is green.
+6. Only when no blocking finding is open and the `harness/walkthrough` status is green: `uvx --from
+   "${CLAUDE_PLUGIN_ROOT}" harness-ledger ready <pr> --label`, which adds `ai:ready-to-merge` and
+   refuses while a dispute is open.

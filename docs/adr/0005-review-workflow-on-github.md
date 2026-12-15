@@ -63,7 +63,8 @@ choices the sketch did not settle:
   release that needs it).
 - **Labels:** `harness-review` takes the re-review label off before Claude starts, and afterwards
   undoes, newest first, every label change the agent App made during the run. Changes by people
-  stay.
+  stay, and so do `ai:disputed` and `ai:stuck`, which `harness-ledger` sets under its own rules
+  with the same token.
 - **Unfinished runs:** Claude has 45 minutes (`VIDHI_STEP_TIMEOUT_MIN`), the job 60. A run stopped
   at the time limit, at the turn cap, refused by Claude, or ended without a clean result gets the
   ledger comment put back as it was (or deleted if the run created it). The time limit and turn
