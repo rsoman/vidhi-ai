@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from vidhi.adapters.git import commit_id, run_git
+from vidhi.core.commands import ALLOW_PROTECTED_CHANGE, ALLOW_TEST_CHANGE
+from vidhi.core.constants import AI_BUILT_LABEL
 from vidhi.core.github import Comment, GitHub
 from vidhi.core.owner import is_approver_comment
 from vidhi.core.paths import matches
@@ -109,11 +111,11 @@ def check_pr(  # noqa: PLR0913
        otherwise check_tests runs, with the owner's /allow-test-change as the permission.
     """
     pull = github.pull_request(pr)
-    if "owner:ai" not in pull.labels:
+    if AI_BUILT_LABEL not in pull.labels:
         return GuardResult(True, "Not an AI-built PR (no owner:ai label); not guarded.")
     comments = github.comments(pr)
     protected = _protected_changes(repo, project, base, pull.head_sha)
-    if protected and not _owner_said(comments, approvers, "/allow-protected-change"):
+    if protected and not _owner_said(comments, approvers, ALLOW_PROTECTED_CHANGE.word):
         return GuardResult(
             False,
             "AI-built PR changes protected paths: "
@@ -128,7 +130,7 @@ def check_pr(  # noqa: PLR0913
         for r in records
         if "freeze" in r.fields and r.fields["step"] in FREEZE_STEPS and r.fields["outcome"] == "ok"
     ]
-    allowed = _owner_said(comments, approvers, "/allow-test-change")
+    allowed = _owner_said(comments, approvers, ALLOW_TEST_CHANGE.word)
     if not freezes:
         if not _implementation_commits(repo, base, pull.head_sha):
             return GuardResult(True, "No implementation commits yet; nothing to guard.")

@@ -12,6 +12,7 @@ from dataclasses import MISSING, asdict, dataclass, fields, replace
 from itertools import pairwise
 from typing import Any, Literal, Protocol, cast
 
+from vidhi.core.commands import BLOCK, DISMISS, FINDING_ID, UPHOLD
 from vidhi.core.markers import read_ledger
 
 Status = Literal["open", "accepted", "deferred", "disputed", "upheld", "dismissed", "resolved"]
@@ -25,14 +26,16 @@ MOVES: dict[str, frozenset[str]] = {
 }
 # The owner's command that makes a finding blocking, as the first words of a comment: "block R3"
 # (spec 002 AC42). Shared by harness-ledger, which acts on it, and the export, which labels it.
-BLOCK_COMMAND = re.compile(r"\A\s*block\s+([RTQ]\d+)\b")
+BLOCK_COMMAND = re.compile(rf"\A\s*{BLOCK.word}\s+({FINDING_ID})\b")
 # The owner's ruling on disputed findings, as the first words of a comment: "/uphold R3" or
 # "/dismiss R3 R5: reason" (spec 006 AC1 to AC4). Group 1 is the command, group 2 the rest.
-RULING_COMMAND = re.compile(r"\A\s*/(uphold|dismiss)(?![\w-])(.*)\Z", re.DOTALL)
+RULING_COMMAND = re.compile(
+    rf"\A\s*/({UPHOLD.word[1:]}|{DISMISS.word[1:]})(?![\w-])(.*)\Z", re.DOTALL
+)
 # One finding id at the start of what is left, after any spaces or commas between ids.
 RULING_ID = re.compile(r"[\s,]*([RTQ]\d+)\b")
 # What each command does to a disputed finding.
-RULING_STATUS = {"uphold": "upheld", "dismiss": "dismissed"}
+RULING_STATUS = {UPHOLD.word[1:]: "upheld", DISMISS.word[1:]: "dismissed"}
 # Statuses a finding cannot be made blocking from: closed for good, so the owner raises a new
 # finding instead (AC42). deferred is final too, and a deferred finding may not block (move()).
 CLOSED = ("resolved", "dismissed", "deferred")

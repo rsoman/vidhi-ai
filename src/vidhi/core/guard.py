@@ -24,6 +24,8 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any
 
+from vidhi.core.commands import owner_command_pattern
+from vidhi.core.constants import READY_TO_MERGE_LABEL
 from vidhi.core.paths import matches
 from vidhi.core.project import Project
 
@@ -61,15 +63,10 @@ ROLE_CHANGE = re.compile(
     r"\bHARNESS_ROLE\s*=|\bunset\b[^;&|]*\bHARNESS_ROLE\b|(?:-u|--unset)[=\s]*HARNESS_ROLE\b"
     r"|\benv\b(?:\s+-[^\s]*)*\s+(?:-i|--ignore-environment|-)(?:\s|$)"
 )
-# Owner commands: the gates (/approve-spec, /approve-design, /fix), dispute and permission
-# decisions (/uphold, /dismiss, /allow-test-change and any other /allow-...), finding verdicts
-# (valid R3, invalid R3) and `block R3` (spec 002 AC12, AC24, AC42). No role may post one, anywhere
-# in a command, because in an approver's own session Claude posts under the approver's login
-# (vidhi.core.owner). The lookbehind keeps paths such as src/fix and words such as "unblock" out.
-OWNER_COMMAND = re.compile(
-    r"(?<![\w/.-])/(?:approve-spec|approve-design|uphold|dismiss|fix|allow-[a-z-]+)\b"
-    r"|\b(?:in)?valid\s+[RTQ]\d+\b|\bblock\s+[RTQ]\d+\b"
-)
+# Owner commands, every one in vidhi.core.commands, plus any /allow-... No role may post one,
+# anywhere in a command, because in an approver's own session Claude posts under the approver's
+# login (vidhi.core.owner).
+OWNER_COMMAND = owner_command_pattern()
 OWNER_COMMAND_REASON = (
     "No role may post an owner command such as /approve-spec, valid R3 or block R3: they are the "
     "approvers' alone. Name it without the slash or the id instead."
@@ -123,7 +120,6 @@ READY_GATE = (
     "refuses while a dispute is open."
 )
 GRAPHQL_READY = re.compile(r"\bmarkPullRequestReadyForReview\b")
-READY_LABEL = "ai:ready-to-merge"
 DEFAULT_BRANCHES = {"main", "master"}
 # Redirects: >, >>, 2>, >&, >|, &>, &>>. The & and | inside them are not separators (SEGMENT).
 REDIRECT = re.compile(r"(?:^|[^<0-9&>])(?:&>>?|\d*>>?[&|]?)\s*('[^']*'|\"[^\"]*\"|[^\s;&|]+)")
@@ -396,7 +392,7 @@ def _adds_ready_label(rest: list[str]) -> bool:
     right before the name, or a `gh api` call with the DELETE method. Any other command that names
     it counts as adding it, which errs on the side of blocking, like the rest of the guard.
     """
-    named = [index for index, word in enumerate(rest) if READY_LABEL in word]
+    named = [index for index, word in enumerate(rest) if READY_TO_MERGE_LABEL in word]
     if not named:
         return False
     if rest[:1] == ["api"]:

@@ -22,9 +22,8 @@ from vidhi.adapters.claude_cli import (
 from vidhi.adapters.transcripts import provider_of, save_transcript
 from vidhi.config.env import environment, transcripts_folder
 from vidhi.config.wiring import with_agent_token
-from vidhi.core.github import Comment, GitHub
+from vidhi.core.github import GitHub
 from vidhi.core.outcome import Outcome
-from vidhi.core.owner import is_approver_comment
 from vidhi.core.project import Project
 from vidhi.core.run_record import (
     RunDetails,
@@ -35,7 +34,7 @@ from vidhi.core.run_record import (
     read_run_records,
     step_rules_hash,
 )
-from vidhi.core.steps import FREEZE_STEPS, ISSUE_STEPS, MAX_FIX_ROUNDS, STEP_ROLES
+from vidhi.core.steps import FREEZE_STEPS, ISSUE_STEPS, STEP_ROLES
 from vidhi.services.gates import gate_refusal, open_blocking_tests
 from vidhi.services.owner_commands import apply_owner_commands
 from vidhi.services.red_check import red_check
@@ -90,15 +89,14 @@ def run_step(  # noqa: PLR0913
     How:
     1. find the step's role, and its round from the trusted run records already on the PR;
     2. on a PR, apply the owner's waiting `block R3`, `/uphold` and `/dismiss` commands
-       (apply_owner_commands), then check the gates (gate_refusal): a step that may not start
-       yet prints why and stops before Claude runs (spec 002 AC8, AC12, AC24; spec 006 AC6);
-    3. for a fix past the round cap, continue only if an approver asked with /fix, one round per
-       /fix; otherwise label the PR ai:stuck, say what the owner can do, and stop (AC21);
-    4. run `claude -p "/vidhi:<step> <pr>"` in a minimal environment with HARNESS_ROLE set, the
+       (apply_owner_commands), then check the gates (gate_refusal), the fix round cap among
+       them: a step that may not start yet prints why and stops before Claude runs
+       (spec 002 AC8, AC12, AC21, AC24; spec 006 AC6);
+    3. run `claude -p "/vidhi:<step> <pr>"` in a minimal environment with HARNESS_ROLE set, the
        project's model and the step's cap;
-    5. a clean test review with no open blocking test findings records the head as the freeze point;
-    6. post the run record. No result message from Claude means nothing is posted and the run fails;
-    7. after a clean tests step, run the red check in repo (_red_check); a bad red fails the step.
+    4. a clean test review with no open blocking test findings records the head as the freeze point;
+    5. post the run record. No result message from Claude means nothing is posted and the run fails;
+    6. after a clean tests step, run the red check in repo (_red_check); a bad red fails the step.
     """
     outcome = Outcome()
     role = STEP_ROLES.get(step)
@@ -119,11 +117,11 @@ def run_step(  # noqa: PLR0913
         if commands.code:
             outcome.code = 1
             return outcome
-    refusal = gate_refusal(step, github, project, pr, comments, approvers=approvers)
+    refusal = gate_refusal(
+        step, github, project, pr, comments, approvers=approvers, round_number=round_number
+    )
     if refusal:
         return _stop(outcome, 1, refusal)
-    if step == "fix" and _fix_rounds_used_up(github, pr, comments, round_number, approvers):
-        return _stop(outcome, 1, "Fix round cap reached; waiting for the owner's /fix.")
 
     # Plugin skills are namespaced by the plugin's name, so the step's skill is /vidhi:<step>.
     prompt = f"/vidhi:{step} {pr}"
@@ -191,35 +189,6 @@ def run_step(  # noqa: PLR0913
         outcome.include(red)
         outcome.code = red.code
     return outcome
-
-
-def _fix_rounds_used_up(
-    github: GitHub,
-    pr: int,
-    comments: list[Comment],
-    round_number: int,
-    approvers: frozenset[str],
-) -> bool:
-    """Whether this fix round is past the cap and no approver's /fix allows it; if so, label the
-    PR ai:stuck and say on it what the owner can do.
-
-    Each /fix an approver writes allows one round past the cap. approvers() never holds a bot
-    login, so only a person's own /fix counts.
-    """
-    if round_number <= MAX_FIX_ROUNDS:
-        return False
-    owner_fixes = sum(
-        1 for c in comments if is_approver_comment(c, approvers) and c.body.strip() == "/fix"
-    )
-    if round_number - MAX_FIX_ROUNDS <= owner_fixes:
-        return False
-    github.add_labels(pr, ["ai:stuck"])
-    github.create_comment(
-        pr,
-        f"Loop stopped after {MAX_FIX_ROUNDS} fix rounds. Owner: `/fix` for one more "
-        "round, take the PR over, or close it.",
-    )
-    return True
 
 
 def _stop(outcome: Outcome, code: int, message: str) -> Outcome:

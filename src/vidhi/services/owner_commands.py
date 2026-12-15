@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from vidhi.adapters.git import diff_text, hunks
+from vidhi.core.constants import DISPUTED_LABEL, READY_TO_MERGE_LABEL, STUCK_LABEL
 from vidhi.core.evidence import admit
 from vidhi.core.github import Comment, GitHub, GitHubError
 from vidhi.core.ledger import (
@@ -34,11 +35,6 @@ from vidhi.core.project import Project
 from vidhi.core.run_record import read_run_records
 from vidhi.services.fix_loop import check_regression, matches_resolved
 
-STUCK = "ai:stuck"
-# The label that shows a PR has a dispute waiting on the owner (spec 002 AC18, spec 006 AC12).
-DISPUTED = "ai:disputed"
-# The label the owner's /vidhi:run adds when the PR is ready to merge (spec 002 AC27).
-READY_TO_MERGE = "ai:ready-to-merge"
 # Moves only the owner may make: deciding a dispute (spec 002 AC24). Agents run with HARNESS_ROLE.
 OWNER_MOVES = frozenset({"upheld", "dismissed"})
 
@@ -91,7 +87,7 @@ def add_findings(  # noqa: PLR0913
             round_number = 1 + sum(1 for r in records if r.fields["step"] == finding.step)
             repeat = matches_resolved(ledger, finding)
             if repeat:
-                github.add_labels(pr, [STUCK])
+                github.add_labels(pr, [STUCK_LABEL])
                 github.create_comment(
                     pr, f"Loop stopped: {repeat} Owner: `/fix` for one more round."
                 )
@@ -332,12 +328,12 @@ def sync_disputed_label(github: GitHub, pr: int, ledger: Ledger, outcome: Outcom
     """
     try:
         labels = github.pull_request(pr).labels
-        if ledger.disputed_ids() and DISPUTED not in labels:
-            github.add_labels(pr, [DISPUTED])
-        elif not ledger.disputed_ids() and DISPUTED in labels:
-            github.remove_label(pr, DISPUTED)
+        if ledger.disputed_ids() and DISPUTED_LABEL not in labels:
+            github.add_labels(pr, [DISPUTED_LABEL])
+        elif not ledger.disputed_ids() and DISPUTED_LABEL in labels:
+            github.remove_label(pr, DISPUTED_LABEL)
     except GitHubError as error:
-        outcome.warn(f"The {DISPUTED} label was not updated: {error}")
+        outcome.warn(f"The {DISPUTED_LABEL} label was not updated: {error}")
 
 
 def mark_ready(github: GitHub, project: Project, *, pr: int, label: bool) -> Outcome:
@@ -363,7 +359,7 @@ def mark_ready(github: GitHub, project: Project, *, pr: int, label: bool) -> Out
         if github.pull_request(pr).draft:
             github.mark_ready(pr)
         if label:
-            github.add_labels(pr, [READY_TO_MERGE])
+            github.add_labels(pr, [READY_TO_MERGE_LABEL])
     except (LedgerError, GitHubError) as error:
         return _refused(f"Not marked ready: {error}")
     outcome = Outcome()
