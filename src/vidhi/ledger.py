@@ -26,6 +26,13 @@ MOVES: dict[str, frozenset[str]] = {
 # The owner's command that makes a finding blocking, as the first words of a comment: "block R3"
 # (spec 002 AC42). Shared by harness-ledger, which acts on it, and the export, which labels it.
 BLOCK_COMMAND = re.compile(r"\A\s*block\s+([RTQ]\d+)\b")
+# The owner's ruling on disputed findings, as the first words of a comment: "/uphold R3" or
+# "/dismiss R3 R5: reason" (spec 006 AC1 to AC4). Group 1 is the command, group 2 the rest.
+RULING_COMMAND = re.compile(r"\A\s*/(uphold|dismiss)(?![\w-])(.*)\Z", re.DOTALL)
+# One finding id at the start of what is left, after any spaces or commas between ids.
+RULING_ID = re.compile(r"[\s,]*([RTQ]\d+)\b")
+# What each command does to a disputed finding.
+RULING_STATUS = {"uphold": "upheld", "dismiss": "dismissed"}
 # Statuses a finding cannot be made blocking from: closed for good, so the owner raises a new
 # finding instead (AC42). deferred is final too, and a deferred finding may not block (move()).
 CLOSED = ("resolved", "dismissed", "deferred")
@@ -36,6 +43,44 @@ JSON_BLOCK = re.compile(r"```json\r?\n(.*?)\r?\n```", re.DOTALL)
 
 class LedgerError(Exception):
     """A change the ledger refuses."""
+
+
+@dataclass(frozen=True)
+class Ruling:
+    """One `/uphold` or `/dismiss` comment, read (spec 006): the status it asks for (upheld or
+    dismissed), the finding ids it names in order without repeats, and the owner's reason (the
+    text after the last id, "" when there is none)."""
+
+    status: str
+    ids: tuple[str, ...]
+    reason: str
+
+
+def parse_ruling(body: str) -> Ruling | None:
+    """The ruling in a comment, or None when the comment does not start with /uphold or /dismiss.
+
+    Why the first words only: "I will /uphold R3 tomorrow" must not rule, the same rule as the gate
+    comments and `block R3`.
+
+    How:
+    1. match the command at the start; "/upholding" or "/uphold-x" is not the command;
+    2. take ids one by one from the start of the rest, each after spaces or commas, so
+       "R3 R5" and "R3, R5" both work; an id named twice counts once (spec 006 AC4);
+    3. the rest is the reason, with spaces and a leading ":" or "-" taken off (AC3).
+    A command with no id gives an empty ids tuple; the caller says how to write one.
+    """
+    match = RULING_COMMAND.match(body)
+    if match is None:
+        return None
+    rest = match.group(2)
+    ids: list[str] = []
+    position = 0
+    while (found := RULING_ID.match(rest, position)) is not None:
+        if found.group(1) not in ids:
+            ids.append(found.group(1))
+        position = found.end()
+    reason = rest[position:].strip().lstrip(":-").strip()
+    return Ruling(status=RULING_STATUS[match.group(1)], ids=tuple(ids), reason=reason)
 
 
 @dataclass(frozen=True)
@@ -269,6 +314,41 @@ class Ledger:
         # The note keeps the harness's earlier remark (for example why it was downgraded).
         made = replace(finding, blocking=True, note=f"{finding.note} {remark}".strip())
         return Ledger(tuple(made if item.id == finding_id else item for item in self.findings))
+
+    def rule(self, finding_id: str, status: str, *, by: str, reason: str) -> "Ledger":
+        """A new ledger with the owner's ruling on one disputed finding (spec 006 AC1 to AC3, AC8).
+
+        Why its own method: only a disputed finding can be ruled on, and the reply to the owner
+        must say so in words they can act on, which move()'s general refusal does not.
+
+        How: get() finds the finding (or raises LedgerError); a status other than upheld or
+        dismissed is refused; a finding that is not disputed is refused with its current status
+        and the pointer to a new issue (AC8); otherwise move() makes the change, so the history
+        records the dispute for the metrics and the export (AC14), and the note gains
+        "Upheld by the owner (<login>)" with the reason, when there is one, after a colon.
+        """
+        finding = self.get(finding_id)
+        if status not in RULING_STATUS.values():
+            raise LedgerError(f"A ruling is upheld or dismissed, not {status}")
+        if finding.status != "disputed":
+            raise LedgerError(
+                f"It is {finding.status}, not disputed, and only disputed findings can be ruled "
+                "on. To change the team's decision on it, open a new issue."
+            )
+        moved = self.move(finding_id, status).get(finding_id)
+        remark = f"{status.capitalize()} by the owner ({by})"
+        remark += f": {reason}." if reason else "."
+        # The note keeps the harness's earlier remarks, such as a downgrade or "made blocking".
+        ruled = replace(moved, note=f"{finding.note} {remark}".strip())
+        return Ledger(tuple(ruled if item.id == finding_id else item for item in self.findings))
+
+    def disputed_ids(self) -> list[str]:
+        """The ids of the findings still waiting on the owner's ruling, in ledger order.
+
+        Why: an open dispute keeps the PR showing as disputed, refuses marking it ready and holds
+        back the fix round (spec 006 AC12, AC15); an unknown id's reply lists them (AC9).
+        """
+        return [finding.id for finding in self.findings if finding.status == "disputed"]
 
     def to_comment(self, project: str) -> str:
         """The ledger as the body of its single PR comment: a marker line that names the project, a

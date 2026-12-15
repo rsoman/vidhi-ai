@@ -24,7 +24,7 @@ import httpx
 from vidhi.apptoken import AppTokenError, mint_agent_token
 from vidhi.github import Comment, GitHub, GitHubClient, GitHubError
 from vidhi.ledger import Ledger
-from vidhi.ledgercli import apply_owner_commands
+from vidhi.ledgercli import apply_owner_commands, load_ledger
 from vidhi.owner import is_approver_comment, not_approver_reason
 from vidhi.project import Project, ProjectConfigError, load_project
 from vidhi.redcheck import red_check
@@ -129,9 +129,9 @@ def run_step(
 
     How:
     1. find the step's role, and its round from the trusted run records already on the PR;
-    2. on a PR, apply the owner's waiting `block R3` commands (apply_owner_commands), then check
-       the gates (_gate_refusal): a step that may not start yet prints why and stops before
-       Claude runs (spec 002 AC8, AC12, AC24);
+    2. on a PR, apply the owner's waiting `block R3`, `/uphold` and `/dismiss` commands
+       (apply_owner_commands), then check the gates (_gate_refusal): a step that may not start
+       yet prints why and stops before Claude runs (spec 002 AC8, AC12, AC24; spec 006 AC6);
     3. for a fix past the round cap, continue only if an approver asked with /fix, one round per
        /fix; otherwise label the PR ai:stuck, say what the owner can do, and stop (AC21);
     4. run `claude -p "/vidhi:<step> <pr>"` in a minimal environment with HARNESS_ROLE set, the
@@ -148,8 +148,9 @@ def run_step(
     earlier = read_run_records(comments, project=project.id, trusted=trusted)
     round_number = 1 + sum(1 for record in earlier if record.fields["step"] == step)
     head = "" if step in ISSUE_STEPS else github.pull_request(pr).head_sha
-    # On a PR, the owner's `block R3` comments first, so the gates below see the findings they
-    # made blocking (spec 002 AC42). A ledger that cannot be read stops the step.
+    # On a PR, the owner's `block R3` and ruling comments first, so the gates below see the
+    # findings they changed (spec 002 AC42, spec 006 AC6). A ledger that cannot be read or saved
+    # stops the step (spec 006 AC13).
     commands_failed = step not in ISSUE_STEPS and apply_owner_commands(
         github, project, pr=pr, approvers=approvers, trusted=trusted
     )
@@ -290,7 +291,10 @@ def _gate_refusal(
        (AC24, spec 001 AC13);
     2. implement: refused while the ledger has an open blocking test finding (T...), naming them
        (AC12);
-    3. every other step has no gate here.
+    3. fix: refused while any finding is disputed, naming them, so the owner can rule in as
+       many comments as they like and pay for one round (spec 006 AC15). The waiting rulings were
+       applied just before this check (run_step step 2);
+    4. every other step has no gate here.
     """
     if step == "tests":
         if not approvers:
@@ -309,6 +313,14 @@ def _gate_refusal(
         open_ids = _open_blocking_tests(github, project, pr)
         if open_ids:
             return f"Blocking test findings still open: {', '.join(open_ids)}. Triage them first."
+    if step == "fix":
+        disputed = load_ledger(github, project, pr).disputed_ids()
+        if disputed:
+            return (
+                f"Disputes still open on PR {pr}: {', '.join(disputed)}. The fix round waits until "
+                "an approver rules on each (/uphold <id> or /dismiss <id>), so every upheld "
+                "finding is fixed in one round."
+            )
     return None
 
 

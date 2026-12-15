@@ -14,7 +14,7 @@ from tests.fakes import FakeGitHub
 from vidhi.github import GitHubClient, GitHubError
 from vidhi.guard import decide
 from vidhi.ledger import Finding, Ledger, LedgerError, parse_ruling, save_ledger
-from vidhi.ledgercli import load_ledger, move_finding
+from vidhi.ledgercli import load_ledger, mark_ready, move_finding
 from vidhi.project import load_project
 
 
@@ -190,3 +190,37 @@ def test_a_move_to_disputed_labels_the_pr_and_the_last_ruling_unlabels_it(
     assert code == 0
     assert load_ledger(github, project, 7).get("R1").status == "dismissed"
     assert "ai:disputed" not in github.labels
+
+
+class _RefusingLabels(FakeGitHub):
+    """A fake GitHub that refuses every label change and marking ready."""
+
+    def add_labels(self, pr: int, labels: list[str]) -> None:
+        raise GitHubError("GitHub answered 403 for /repos/acme/example/issues/7/labels")
+
+    def mark_ready(self, pr: int) -> None:
+        raise GitHubError("GitHub refused to mark PR 7 ready: Resource not accessible")
+
+
+def test_a_refused_label_change_never_undoes_a_saved_ruling(
+    example_repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """spec 006 AC12: the label is retried at the next run; the move itself still counts."""
+    project = load_project(example_repo)
+    github = _RefusingLabels(viewer="the-owner")
+    save_ledger(github, pr=7, ledger=Ledger((_finding("R1", "open"),)), project="example")
+    assert move_finding(github, project, pr=7, finding_id="R1", status="disputed", reply="") == 0
+    assert load_ledger(github, project, 7).get("R1").status == "disputed"
+    assert "ai:disputed label was not updated" in capsys.readouterr().err
+
+
+def test_a_ready_refused_by_github_fails_and_says_why(
+    example_repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    project = load_project(example_repo)
+    github = _RefusingLabels(draft=True)
+    save_ledger(
+        github, pr=7, ledger=Ledger((_finding("R1", "accepted", ("open",)),)), project="example"
+    )
+    assert mark_ready(github, project, pr=7, label=False) == 1
+    assert "Not marked ready: GitHub refused" in capsys.readouterr().err

@@ -173,7 +173,9 @@ def shows_moved(github: FakeGitHub, finding_id: str, status: str, before: str) -
     assert finding.reply == "the engineer's answer"
 
 
-@then(parsers.re(r'the saved ledger shows "(?P<finding_id>[^"]+)" with status "(?P<status>[^"]+)"$'))
+@then(
+    parsers.re(r'the saved ledger shows "(?P<finding_id>[^"]+)" with status "(?P<status>[^"]+)"$')
+)
 def shows_unchanged(github: FakeGitHub, finding_id: str, status: str) -> None:
     """The finding still has this status."""
     assert _saved(github).get(finding_id).status == status
@@ -221,7 +223,11 @@ def command_succeeds(state: dict[str, object]) -> None:
     assert state["exit"] == 0, state.get("stderr")
 
 
-@then(parsers.parse('the export labels "{first}" as "{first_label}" and "{second}" as "{second_label}"'))
+@then(
+    parsers.parse(
+        'the export labels "{first}" as "{first_label}" and "{second}" as "{second_label}"'
+    )
+)
 def export_labels(
     github: FakeGitHub, first: str, first_label: str, second: str, second_label: str
 ) -> None:
@@ -255,4 +261,3 @@ def metrics_count(github: FakeGitHub, upheld: int, dismissed: int) -> None:
     # R4 was dismissed before these rulings, so it counts too.
     assert counts["disputes_upheld"] == str(upheld)
     assert counts["disputes_dismissed"] == str(dismissed + 1)
-
