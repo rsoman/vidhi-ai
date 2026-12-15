@@ -2,14 +2,16 @@
 
 - **Status:** draft (awaiting the owner's approval of the ACs)
 - **Owner:** Claude-generated
-- **Phase:** v0.2.0 (milestone 1 on GitHub: everything before Vaikhari adopts the harness)
+- **Phase:** v0.2.0 (milestone 1 on GitHub: everything before Vaikhari moves onto the harness)
 - **Technical plan:** `docs/plans/003-setup-guide-and-command.md` (written after the ACs are approved)
 - **Source:** issue #2, the owner's answers in its thread (2026-12-15), issue #28.
 
 ## Goal
 
-A developer who wants the AI delivery team on their own project can go from a repository with no
-harness files to a first team run on a small issue by following one guide, with a command that
+A developer who wants the AI delivery team on their project can set the harness up and reach a
+first team run, whether the project is new (an empty repository, built from scratch with the team)
+or already exists and moves onto the harness (as Vaikhari does). They get from no harness files to
+that first run on a small issue by following one guide, with a command that
 does the routine parts. They never need to read the harness's source, and no step puts a private
 key or token into a log, a commit or a chat.
 
@@ -53,7 +55,7 @@ once in [docs/product: Words used](../docs/product/README.md#words-used).
 
 ## Assumptions
 
-- The Vaikhari adoption is the first real run of the guide. What trips there is fixed in the guide
+- Moving Vaikhari onto the harness is the first real run of the guide. What trips there is fixed in the guide
   before v0.2.0 is released, and the time it took is recorded there (owner, answer 6, 2026-12-15).
   "Under an hour" is measured that way, not by a test.
 - One harness version per computer, as spec 001 assumes, until the check in issue #28 shows
@@ -81,7 +83,7 @@ issue 2 thread (numbered 1 to 6 below), issue #28.
 - **AC5** The guide says what happens when one computer has more than one project on the harness,
   as found by the check in issue #28, and gives only install steps that check showed to be safe.
   (issue #28)
-- **AC6** The release notes' adoption steps point to the guide instead of repeating them, so the
+- **AC6** The release notes' setup steps point to the guide instead of repeating them, so the
   two cannot disagree. (found in drafting: the v0.1.0 notes ask for a secret no workflow uses)
 
 ### The setup command
@@ -91,8 +93,9 @@ issue 2 thread (numbered 1 to 6 below), issue #28.
   version names that same version. (issue #2, answer 2)
 - **AC8** The command suggests the project's stack from what the repository holds, and asks for
   the test folders, the protected areas and the approvers, offering what it found as the default.
-  It takes the repository's name from its GitHub remote, and asks when there is none. (issue #2,
-  answer 3)
+  In a new, empty repository it has nothing to suggest and asks without a default. It takes the
+  repository's name from its GitHub remote, and asks when there is none. (issue #2, answer 3;
+  new projects, owner, 2026-12-15)
 - **AC9** Before writing, the command lists every file it will add. It writes nothing unless the
   owner confirms. Declining leaves the folder exactly as it was. (issue #2 draft criteria,
   answer 3)
@@ -144,7 +147,7 @@ issue 2 thread (numbered 1 to 6 below), issue #28.
   4. It can apply the GitHub settings, after asking whether the owner would rather do them by
      hand from the guide.
   5. The health check can also check GitHub.
-  6. This spec goes first in its own PR; the Vaikhari adoption is the guide's first real run.
+  6. This spec goes first in its own PR; moving Vaikhari onto the harness is the guide's first real run.
 - Issue #28: one version per computer, and a new ADR correcting ADR 0001 section 7.
 - An ADR for how the command reads and changes GitHub settings, if the plan needs anything beyond
   what ADR 0001 and ADR 0003 already allow.

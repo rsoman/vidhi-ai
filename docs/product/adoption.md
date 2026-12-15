@@ -1,6 +1,6 @@
-# Adopting and upgrading
+# Setting up and upgrading
 
-A project uses the harness without copying it, pins a version, and upgrades in one PR.
+A project, new or existing, uses the harness without copying it, pins a version, and upgrades in one PR.
 
 ## Users
 
@@ -27,9 +27,9 @@ The project owner, who sets the harness up in the project, approves at the gates
 | ADOPT-9 | The guide keeps the agent App's private key on the owner's computer only. It says to add a secret to GitHub only when a harness workflow of the version in use needs it, and names that workflow. | [spec 003 AC3](../../specs/003-setup-guide-and-command.md#acceptance-criteria) | planned |
 | ADOPT-10 | The guide lists every GitHub setting the harness version needs, with its name and what goes in it. A setting that a harness workflow of that version reads and the guide does not list fails the harness's own checks. | [spec 003 AC4](../../specs/003-setup-guide-and-command.md#acceptance-criteria) | planned |
 | ADOPT-11 | The guide says what happens when one computer has more than one project on the harness, as found by the check in issue #28, and gives only install steps that check showed to be safe. | [spec 003 AC5](../../specs/003-setup-guide-and-command.md#acceptance-criteria) | planned |
-| ADOPT-12 | The release notes' adoption steps point to the guide instead of repeating them, so the two cannot disagree. | [spec 003 AC6](../../specs/003-setup-guide-and-command.md#acceptance-criteria) | planned |
+| ADOPT-12 | The release notes' setup steps point to the guide instead of repeating them, so the two cannot disagree. | [spec 003 AC6](../../specs/003-setup-guide-and-command.md#acceptance-criteria) | planned |
 | ADOPT-13 | The owner runs the setup command of the version they want from the project folder, without installing the harness first. Every place in the written files that names the harness version names that same version. | [spec 003 AC7](../../specs/003-setup-guide-and-command.md#acceptance-criteria) | planned |
-| ADOPT-14 | The command suggests the project's stack from what the repository holds, and asks for the test folders, the protected areas and the approvers, offering what it found as the default. It takes the repository's name from its GitHub remote, and asks when there is none. | [spec 003 AC8](../../specs/003-setup-guide-and-command.md#acceptance-criteria) | planned |
+| ADOPT-14 | The command suggests the project's stack from what the repository holds, and asks for the test folders, the protected areas and the approvers, offering what it found as the default. In a new, empty repository it has nothing to suggest and asks without a default. It takes the repository's name from its GitHub remote, and asks when there is none. | [spec 003 AC8](../../specs/003-setup-guide-and-command.md#acceptance-criteria) | planned |
 | ADOPT-15 | Before writing, the command lists every file it will add. It writes nothing unless the owner confirms. Declining leaves the folder exactly as it was. | [spec 003 AC9](../../specs/003-setup-guide-and-command.md#acceptance-criteria) | planned |
 | ADOPT-16 | The command never changes or replaces a file that already exists. It names each one it left alone, so the owner can compare by hand. Run again after a partial setup, it adds only what is missing. | [spec 003 AC10](../../specs/003-setup-guide-and-command.md#acceptance-criteria) | planned |
 | ADOPT-17 | After writing, the command runs the health check and shows its result. The files it writes pass the health check as written. | [spec 003 AC11](../../specs/003-setup-guide-and-command.md#acceptance-criteria) | planned |
