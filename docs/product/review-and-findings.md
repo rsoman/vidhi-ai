@@ -10,6 +10,7 @@ The project owner, who approves at the gates and merges; later, other approvers 
 
 - **Settle findings.** Review and QA report findings. The engineer fixes or rejects each with evidence. Rejections come to the owner, who upholds or dismisses them. The loop has a hard limit and stops early if it goes round in circles. ([spec 002 journey 5](../../specs/002-harness-v1.md#journeys))
 - **Reviewed on GitHub.** A PR that is ready gets the independent review on its own, under the agent App's name. The owner asks for another look with the re-review label, and can switch automatic review off with one setting. ([spec 004 journeys](../../specs/004-review-on-github.md#journeys))
+- **Rule on a dispute.** The owner comments `/uphold R3` or `/dismiss R3` on the PR, optionally with a reason. The ruling applies before the next step runs, and the harness replies saying what changed. ([spec 006 journeys](../../specs/006-rule-on-disputes-by-comment.md#journeys))
 
 ## Current criteria
 
@@ -42,6 +43,16 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | REV-25 | When GitHub refuses the team's access or Claude refuses the token, the run says which failed and leaves recorded findings as they were. | [spec 004 AC15](../../specs/004-review-on-github.md#acceptance-criteria) | planned |
 | REV-26 | A project adds automatic review with one small caller file holding no review logic; the release adds its settings to the setup guide and upgrade notes. | [spec 004 AC16](../../specs/004-review-on-github.md#acceptance-criteria) | planned |
 | REV-27 | A review run on GitHub posts the same run record as a local run, saying it ran on GitHub with a link to the run. | [spec 004 AC17](../../specs/004-review-on-github.md#acceptance-criteria) | planned |
+| REV-28 | An approver rules on a disputed finding with a `/uphold <id>` comment (the finding stands and is fixed) or `/dismiss <id>` (the finding is closed). | [spec 006 AC1, AC2](../../specs/006-rule-on-disputes-by-comment.md#acceptance-criteria) | planned |
+| REV-29 | Text after the id is kept as the owner's reason; one comment can rule on several ids, each applied or refused on its own. | [spec 006 AC3, AC4](../../specs/006-rule-on-disputes-by-comment.md#acceptance-criteria) | planned |
+| REV-30 | A ruling from anyone who is not an approver, from the agent App, or written by Claude in an approver's session changes nothing and gets a reply. | [spec 006 AC5](../../specs/006-rule-on-disputes-by-comment.md#acceptance-criteria) | planned |
+| REV-31 | A ruling takes effect before the next step on the PR runs, or when the owner asks the harness to apply waiting commands, and gets one reply saying what changed. | [spec 006 AC6, AC7](../../specs/006-rule-on-disputes-by-comment.md#acceptance-criteria) | planned |
+| REV-32 | A ruling on a finding that is not disputed, or on an unknown id, changes nothing; the reply gives the status and points to a new issue, or lists the open disputed ids. | [spec 006 AC8, AC9](../../specs/006-rule-on-disputes-by-comment.md#acceptance-criteria) | planned |
+| REV-33 | Each ruling is applied once; editing it later changes nothing; of several waiting rulings on one finding, the latest wins and the others get a reply. | [spec 006 AC10, AC11](../../specs/006-rule-on-disputes-by-comment.md#acceptance-criteria) | planned |
+| REV-34 | When the last dispute is ruled on, the PR stops showing as disputed; while one is open, the harness itself refuses to mark the PR ready. | [spec 006 AC12](../../specs/006-rule-on-disputes-by-comment.md#acceptance-criteria) | planned |
+| REV-35 | When the findings record cannot be read or saved, no ruling is applied or answered, and the step stops so they apply next time. | [spec 006 AC13](../../specs/006-rule-on-disputes-by-comment.md#acceptance-criteria) | planned |
+| REV-36 | Rulings made by comment reach the metrics and the export as upheld and dismissed. | [spec 006 AC14](../../specs/006-rule-on-disputes-by-comment.md#acceptance-criteria) | planned |
+| REV-37 | All rulings waiting when the next step runs are applied together and their upheld findings fixed in one round; no fix round starts while a dispute is still open. | [spec 006 AC15](../../specs/006-rule-on-disputes-by-comment.md#acceptance-criteria) | planned |
 
 ## History
 
