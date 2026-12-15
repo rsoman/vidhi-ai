@@ -43,6 +43,14 @@ list) instead.
 | SAFE-20 | Each run's record names the model the step ran on and whether it came from the step's setting or the project's. | [spec 008 AC5](../../specs/008-model-per-step.md#acceptance-criteria) | planned |
 | SAFE-21 | A step with two roles runs both on the step's model; no team member can change the step models. | [spec 008 AC6, AC7](../../specs/008-model-per-step.md#acceptance-criteria) | planned |
 | SAFE-22 | The setup guide and the template show the setting and say stronger models use the subscription limits faster. | [spec 008 AC8](../../specs/008-model-per-step.md#acceptance-criteria) | planned |
+| SAFE-23 | An approver's ready label starts the pipeline on an issue; their `/approve-spec`, `/approve-design` and `/fix` continue it, and their rulings start one fix round once no dispute is left open. | [spec 011 AC1, AC2, AC3](../../specs/011-pipeline-on-github.md#acceptance-criteria) | planned |
+| SAFE-24 | The same label or comments from anyone else, the team, or Claude in an approver's session start nothing and use no Claude work. | [spec 011 AC4](../../specs/011-pipeline-on-github.md#acceptance-criteria) | planned |
+| SAFE-25 | Each step runs as its own run, exactly as by hand, until the next gate, where one comment says what the owner needs to do; it never passes a gate. | [spec 011 AC5, AC6](../../specs/011-pipeline-on-github.md#acceptance-criteria) | planned |
+| SAFE-26 | One feature at a time per project; others wait in order and say what they are queued behind. | [spec 011 AC7](../../specs/011-pipeline-on-github.md#acceptance-criteria) | planned |
+| SAFE-27 | A PR the pipeline is working on is not also reviewed by the automatic review. | [spec 011 AC8](../../specs/011-pipeline-on-github.md#acceptance-criteria) | planned |
+| SAFE-28 | A failed or refused step stops that feature and says why; a refused token or reached limit stops all further steps until the owner restarts. | [spec 011 AC9, AC10](../../specs/011-pipeline-on-github.md#acceptance-criteria) | planned |
+| SAFE-29 | Closed or refused work runs nothing and leaves the queue; the owner restarts a stopped feature by re-labelling or by the awaited gate comment. | [spec 011 AC11, AC12](../../specs/011-pipeline-on-github.md#acceptance-criteria) | planned |
+| SAFE-30 | One setting turns the pipeline off and on, off by default in a new project; turning it on does not replay missed events. | [spec 011 AC13, AC14](../../specs/011-pipeline-on-github.md#acceptance-criteria) | planned |
 
 ## History
 
