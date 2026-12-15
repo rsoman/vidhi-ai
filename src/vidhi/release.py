@@ -73,11 +73,20 @@ def bump(root: Path, version: str) -> list[str]:
     for stamp in STAMPS:
         for path in sorted(root.glob(stamp.glob)):
             text = path.read_text(encoding="utf-8")
-            new = stamp.pattern.sub(lambda m: _with_version(m, version), text)
+            new = restamp(text, stamp.pattern, version)
             if new != text:
                 path.write_text(new, encoding="utf-8", newline="\n")
                 changed.append(path.relative_to(root).as_posix())
     return changed
+
+
+def restamp(text: str, pattern: re.Pattern[str], version: str) -> str:
+    """text with every match of pattern carrying version in place of its group 1.
+
+    Shared by bump and by harness-init, which writes the project template at its own version
+    whatever the template file holds (spec 003 AC7).
+    """
+    return pattern.sub(lambda m: _with_version(m, version), text)
 
 
 def _with_version(match: re.Match[str], version: str) -> str:

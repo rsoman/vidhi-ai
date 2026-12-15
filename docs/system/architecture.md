@@ -37,13 +37,14 @@ One repository, released under one tag `vX.Y.Z`, holds four parts:
 | Python CLI: `harness-step`, `harness-ledger`, `harness-secret-scan` | `src/vidhi/` | as above | built (port PR 4); called by the skills (port PR 7) |
 | Python CLI: `harness-metrics`, `harness-export` | `src/vidhi/` | as above | built (port PR 5); not yet wired into a workflow |
 | Python CLI: `harness-walkthrough-check`; agent App token minting (`vidhi.apptoken`) | `src/vidhi/` | as above | built (port PR 6) |
-| Python CLI: `harness-doctor` | `src/vidhi/` | as above; run by `test-guard.yml` | built (port PR 7) |
+| Python CLI: `harness-doctor` | `src/vidhi/` | as above; run by `test-guard.yml` | built (port PR 7); `--github` (spec 003) |
+| Python CLI: `harness-init`, the setup command (`vidhi.setupcmd`, `vidhi.setupfiles`, `vidhi.ghsettings`) | `src/vidhi/` | `uvx --from git+https://github.com/rsoman/vidhi-ai@vX.Y.Z` in the project folder, before the plugin is installed; the wheel bundles `project-template/` as `vidhi/_template` | built (spec 003) |
 | Reusable workflows: `test-guard`, `walkthrough` | `.github/workflows/` | `uses: rsoman/vidhi-ai/.github/workflows/<x>.yml@vX.Y.Z` from thin callers | built (port PRs 4 and 6) |
 | Reusable workflows: `review`, `step`, `metrics` | `.github/workflows/` | as above | planned |
 | Release: `vidhi.release` (version stamps, bump, notes) and `release.yml` | `src/vidhi/release.py`, `.github/workflows/release.yml`, `CHANGELOG.md` | vidhi-ai's own; tags `vX.Y.Z` when a new version reaches `main` | built (port PR 8) |
 | Rule resolution (`vidhi.rules`) | `src/vidhi/rules.py` | `harness-rules show <role>` | built (port PR 2) |
 | Generic rule files: always-on, core, per role, per stack entry (language or framework) | `rules/` (also bundled in the package as `vidhi/_rules`) | resolved with the project's `.harness/rules/` | built (port PR 7) |
-| Project template and document templates | `project-template/`, `templates/` | copied by a project when it adopts | built (port PR 7) |
+| Project template and document templates | `project-template/`, `templates/` | written into a project by `harness-init` (spec 003) | built (port PR 7) |
 
 The repository root is both the marketplace and the plugin, so one checkout at one tag holds
 everything (ADR 0001 section 1).
@@ -52,8 +53,10 @@ everything (ADR 0001 section 1).
 
 `.claude/settings.json` (marketplace pin, `enabledPlugins`), `.harness/project.toml` (paths, roles,
 owner-only areas, extra secret files, caps, `[rules] stack`, `vidhi_version`), `.harness/rules/`, workflow callers, issue
-forms, secrets (`CLAUDE_CODE_OAUTH_TOKEN`, `VIDHI_AGENT_KEY`), variables (`HARNESS_OWNER` as the
-approver list, `VIDHI_AGENT_APP_ID`), and all data: ledger and run records on PRs, metrics file.
+forms, repository variables (`HARNESS_OWNER` as the approver list, `VIDHI_AGENT_SLUG`), the
+default branch's ruleset, and all data: ledger and run records on PRs, metrics file. No secret:
+no workflow of this version reads one. The agent App's private key stays on the owner's computer
+(`VIDHI_AGENT_KEY_FILE`, `VIDHI_AGENT_APP_ID`, spec 003 AC3) until a workflow needs it.
 Run transcripts are the exception: they stay on the machine that ran the step, outside the
 repository (`VIDHI_TRANSCRIPTS_DIR`, default `~/.vidhi/transcripts`), named by project, and never
 go on GitHub (spec 002 AC44).

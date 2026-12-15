@@ -169,3 +169,25 @@ def test_a_slug_the_owner_set_is_kept(key_file: Path, example_repo: Path) -> Non
     }
     out = with_agent_token(env, load_project(example_repo), transport=_github([]), now=NOW)
     assert out["VIDHI_AGENT_SLUG"] == "owner-set"
+
+
+@pytest.mark.spec003_AC19
+def test_the_installed_app_slug_signs_in_as_the_app_and_mints_no_token(key_file: Path) -> None:
+    """harness-doctor --github asks GitHub whether the App is installed, and nothing more."""
+    seen: list[httpx.Request] = []
+    environ = {"VIDHI_AGENT_KEY_FILE": str(key_file), "VIDHI_AGENT_APP_ID": "123"}
+    slug = apptoken.installed_app_slug(environ, "acme/example", transport=_github(seen), now=NOW)
+    assert slug == "acme-team"
+    assert [request.url.path for request in seen] == ["/repos/acme/example/installation", "/app"]
+
+
+@pytest.mark.spec003_AC20
+def test_the_installed_app_slug_is_none_without_a_key_and_an_error_when_not_installed(
+    key_file: Path,
+) -> None:
+    assert apptoken.installed_app_slug({}, "acme/example") is None
+    environ = {"VIDHI_AGENT_KEY_FILE": str(key_file), "VIDHI_AGENT_APP_ID": "123"}
+    with pytest.raises(apptoken.AppTokenError, match="not installed on acme/example"):
+        apptoken.installed_app_slug(
+            environ, "acme/example", transport=_github([], installation=404), now=NOW
+        )

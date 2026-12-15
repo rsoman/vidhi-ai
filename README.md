@@ -2,15 +2,15 @@
 
 A harness for AI-assisted software development: a small AI delivery team (product owner, designer,
 engineer, lead engineer, QA) with human gates, enforced guardrails and per-project metrics, that
-any project can adopt and extend.
+any project can set up and extend.
 
 It ships as a Claude Code plugin, GitHub reusable workflows and a Python CLI, all released under
 one version tag. A project pins a version, keeps its own settings, secrets and data, and replaces
 or extends the generic rules where it needs to.
 
 Status: [v0.1.0](https://github.com/rsoman/vidhi-ai/releases/tag/v0.1.0) is released
-(2026-12-14). What changed and how to adopt: [`CHANGELOG.md`](CHANGELOG.md). First consumer:
-Vaikhari (`rsoman/vaikhari-ai`), not yet adopted.
+(2026-12-14). What changed: [`CHANGELOG.md`](CHANGELOG.md). First project: Vaikhari
+(`rsoman/vaikhari-ai`), not yet moved onto the harness.
 
 ## How a feature flows
 
@@ -35,19 +35,23 @@ Disputes are ruled with `harness-ledger move` today; ruling by PR comment is pla
 full pipeline, with every step, label and gate, is in
 [`docs/system/technical-design.md`](docs/system/technical-design.md#pipeline).
 
-## Adopt it in a project
+## Set it up in a project
 
-Copy `project-template/` into the project and fill in `.harness/project.toml`. The committed
-`.claude/settings.json` adds the `vidhi` marketplace at the pinned tag and enables the plugin, so
-every contributor's Claude Code gets the same version. To install it by hand instead:
+Follow the setup guide, [`docs/setup-guide.md`](docs/setup-guide.md), from a repository with no
+harness files to a first team run. Its setup command adds the files after showing them:
 
 ```
-/plugin install vidhi --marketplace rsoman/vidhi-ai
+uvx --from git+https://github.com/rsoman/vidhi-ai@vX.Y.Z harness-init
 ```
 
-Then run `harness-doctor` in the project (the test guard workflow also runs it), and
-`harness-rules show <role>` to see the rules each team member follows. The hooks need `uv` on
-PATH: the first session installs vidhi into the plugin's data folder.
+The guide's step 1 shortens this to `vidhi harness-init`, with the version kept in one user
+variable, `VIDHI_VERSION`.
 
-- What adoption must do: [`specs/001-adopt-the-harness.md`](specs/001-adopt-the-harness.md)
+The committed `.claude/settings.json` adds the `vidhi` marketplace at the pinned tag and enables
+the plugin, so every contributor's Claude Code gets the same version. `harness-doctor` checks the
+files (the test guard workflow also runs it), `harness-doctor --github` the GitHub settings, and
+`harness-rules show <role>` shows the rules each team member follows.
+
+- What setting up must do: [`specs/001-adopt-the-harness.md`](specs/001-adopt-the-harness.md),
+  [`specs/003-setup-guide-and-command.md`](specs/003-setup-guide-and-command.md)
 - How it is built: [`docs/adr/0001-plugin-and-reusable-workflows.md`](docs/adr/0001-plugin-and-reusable-workflows.md)

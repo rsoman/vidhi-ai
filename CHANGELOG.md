@@ -4,6 +4,26 @@ One version covers the plugin, the reusable workflows and the CLI (ADR 0001 sect
 a minor bump is a breaking change. Each section says what changed and what a project must do to
 upgrade; `release.yml` publishes it as the GitHub release notes.
 
+## Unreleased
+
+### What changed
+
+- **`harness-init`**, the setup command (spec 003): run from the project folder with
+  `uvx --from git+https://github.com/rsoman/vidhi-ai@vX.Y.Z harness-init`. It suggests the
+  settings, shows every file before writing, merges into an existing `.claude/settings.json`,
+  never overwrites, runs the health check, and can apply the GitHub settings through `gh` after
+  asking each time (ADR 0004).
+- **`harness-doctor --github`** also checks the project's GitHub variables, secrets by name, the
+  default branch's ruleset, the required checks and the agent App.
+- **Setup guide**, [`docs/setup-guide.md`](docs/setup-guide.md): from no harness files to a first
+  team run. It sets up a short `vidhi` command (a shell function over `uvx`) with the computer's
+  version in the user variable `VIDHI_VERSION`.
+
+### Upgrade
+
+Nothing to do for a project already set up. To set one up, follow
+[`docs/setup-guide.md`](docs/setup-guide.md).
+
 ## 0.1.0
 
 The first release: the harness v1 from Vaikhari, carried into its own repository (spec 001,
@@ -29,14 +49,7 @@ ADR 0001 section 9, port PRs 2 to 8).
 
 ### Upgrade
 
-There is nothing to upgrade from. To adopt:
-
-1. Copy `project-template/` into the project and fill in `.harness/project.toml`.
-2. Set the repository variable `HARNESS_OWNER` to the approvers' GitHub logins, comma-separated.
-3. Create the project's agent GitHub App (Contents, Issues and Pull requests read and write, no
-   Workflows), install it on the project, store its key as the secret `VIDHI_AGENT_KEY` and its
-   App ID as the variable `VIDHI_AGENT_APP_ID`, and set `VIDHI_AGENT_SLUG`.
-4. Make sure `uv` is on PATH for everyone who runs Claude Code in the project.
-5. Mark `harness/walkthrough` and the test guard as required checks, and protect the default
-   branch (changes only through a PR, one approval, only the owner on the bypass list).
-6. Run `harness-doctor` in the project.
+There is nothing to upgrade from. To set the harness up in a project, follow the setup guide,
+[`docs/setup-guide.md`](docs/setup-guide.md), read at the tag you set up. (These notes first listed
+the steps here and asked for the agent App's key as a GitHub secret; no workflow of this version
+needs it, and the key stays on the owner's computer. The guide replaces that list.)
