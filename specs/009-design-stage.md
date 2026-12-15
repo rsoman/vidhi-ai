@@ -65,7 +65,7 @@ decision** with the recommended answer written into the AC.
 ### Design starts after the ACs are approved
 
 - **AC3** The design step refuses a spec until an approver has approved its ACs, and the refusal
-  says what is missing. Approvals from anyone else, the team's identity included, do not count and
+  says what is missing. Approvals from anyone else, the agent App included, do not count and
   are named as ignored. (issue #23 scope 1, spec 002 AC8)
 - **AC4** The design step refuses a spec that says it changes no screens, and says so. (edge case)
 
@@ -86,7 +86,7 @@ decision** with the recommended answer written into the AC.
 - **AC8** For a spec that changes screens, the test step refuses until an approver has commented
   `/approve-design` on the spec PR. The refusal says the design is not approved yet. (issue #17,
   spec 002 AC8)
-- **AC9** `/approve-design` from anyone who is not an approver, from the team's identity, or written
+- **AC9** `/approve-design` from anyone who is not an approver, from the agent App, or written
   by Claude in an approver's session does not count; the refusal names it as ignored. (issue #17,
   spec 001 AC13, spec 002 AC24)
 - **AC10** An approval counts for the latest design posted before it. When the designer posts a
@@ -109,5 +109,5 @@ decision** with the recommended answer written into the AC.
 - **Owner decision needed on AC1.** Options: (a) a statement in the spec, filled in by the product
   owner and approved with the ACs (recommended, written in); (b) a label on the spec PR; (c) worked
   out from which files the code changes. (a) is approved at gate 1 and visible to every reader. A
-  label can be changed by anyone who can label, the team's identity included, and nobody approves
+  label can be changed by anyone who can label, the agent App included, and nobody approves
   it. Files are only known after the code exists, which is too late.
