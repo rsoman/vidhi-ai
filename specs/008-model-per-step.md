@@ -2,7 +2,7 @@
 
 - **Status:** draft (awaiting the owner's approval of the ACs)
 - **Owner:** Claude-generated
-- **Phase:** v0.2.0 (milestone 1 on GitHub: everything before Vaikhari adopts the harness)
+- **Phase:** v0.2.0 (milestone 1 on GitHub: everything before Vaikhari moves onto the harness)
 - **Technical plan:** `docs/plans/008-model-per-step.md` (written after the ACs are approved)
 - **Source:** issue #27, spec 001 AC4 and AC12, spec 002 AC43, ADR 0002.
 
