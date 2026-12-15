@@ -8,11 +8,11 @@ The project owner, who approves at the gates and merges; later, other approvers 
 
 ## Journeys
 
-- **Run the team.** The owner runs a step or the whole pipeline, by hand first and later from GitHub, as spec 002 describes. Everything the team posts shows up under the team's own identity, never the owner's. ([spec 001 journey 3](../../specs/001-adopt-the-harness.md#journeys))
+- **Run the team.** The owner runs a step or the whole pipeline, by hand first and later from GitHub, as spec 002 describes. Everything the team posts shows up under the project's agent App, never the owner's. ([spec 001 journey 3](../../specs/001-adopt-the-harness.md#journeys))
 - **Approve.** The owner passes a gate with a short comment. Only people named as approvers for that project can pass one. ([spec 001 journey 4](../../specs/001-adopt-the-harness.md#journeys))
 
 A project run by one person works the same way. That person is the only approver: they pass gates
-with their own comments and merge. The team's pull requests come from the team's own identity, not
+with their own comments and merge. The team's pull requests come from the project's agent App, not
 from that person, so GitHub lets them approve and merge their own project's work. Pull requests the
 person opens by hand are their own, and GitHub never lets an author approve their own pull request,
 so the project's branch rule lets that person merge without a second approval (owner on the bypass
@@ -24,7 +24,7 @@ list) instead.
 |---|---|---|---|
 | SAFE-1 | Each project names its own protected areas, owner-only areas and test folders. | [spec 001 AC11](../../specs/001-adopt-the-harness.md#acceptance-criteria) | planned |
 | SAFE-2 | The harness always protects its own settings, the project's harness settings and the project's workflows from the team, whatever the project's settings say. A project can add protected areas but cannot remove these. | [spec 001 AC12](../../specs/001-adopt-the-harness.md#acceptance-criteria) | planned |
-| SAFE-3 | A gate passes only on a comment from a person the project names as an approver. Agent runs post under the team's own identity, so nothing they post can count as an approval. | [spec 001 AC13](../../specs/001-adopt-the-harness.md#acceptance-criteria) | built |
+| SAFE-3 | A gate passes only on a comment from a person the project names as an approver. Agent runs post under the project's agent App, so nothing they post can count as an approval. | [spec 001 AC13](../../specs/001-adopt-the-harness.md#acceptance-criteria) | built |
 | SAFE-4 | When the project names no approver, no gate passes and the harness says what to set. | [spec 001 AC14](../../specs/001-adopt-the-harness.md#acceptance-criteria) | built |
 | SAFE-5 | A project can name more than one approver without any change to the harness. | [spec 001 AC15](../../specs/001-adopt-the-harness.md#acceptance-criteria) | built |
 | SAFE-7 | The owner can run any single step, or run all steps up to the next gate, which says what the owner needs to do. Closed PRs and refused issues run nothing. | [spec 002 AC27](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
@@ -38,6 +38,11 @@ list) instead.
 | SAFE-15 | Anything the harness posts (comments, findings, run records) has values that look like secrets masked. | [spec 001 AC28](../../specs/001-adopt-the-harness.md#acceptance-criteria) | planned |
 | SAFE-16 | A team step started without a team role, however it was started, refuses to run and says how to start it properly. A person's own session, with no team step, is not limited. | [spec 001 AC29](../../specs/001-adopt-the-harness.md#acceptance-criteria) | built |
 | SAFE-17 | The team role of a run is always set by the harness for that step, never taken from the person's environment. | [spec 001 AC30](../../specs/001-adopt-the-harness.md#acceptance-criteria) | built |
+| SAFE-18 | A project can name a model for any step, which then always runs on it; steps not named use the project's model, and a project that names none runs as before. | [spec 008 AC1, AC2](../../specs/008-model-per-step.md#acceptance-criteria) | planned |
+| SAFE-19 | An unknown step or empty model in the step models stops the harness, naming the setting and the valid steps; a model Claude refuses fails the step before any work, naming step, model and setting. | [spec 008 AC3, AC4](../../specs/008-model-per-step.md#acceptance-criteria) | planned |
+| SAFE-20 | Each run's record names the model the step ran on and whether it came from the step's setting or the project's. | [spec 008 AC5](../../specs/008-model-per-step.md#acceptance-criteria) | planned |
+| SAFE-21 | A step with two roles runs both on the step's model; no team member can change the step models. | [spec 008 AC6, AC7](../../specs/008-model-per-step.md#acceptance-criteria) | planned |
+| SAFE-22 | The setup guide and the template show the setting and say stronger models use the subscription limits faster. | [spec 008 AC8](../../specs/008-model-per-step.md#acceptance-criteria) | planned |
 | SAFE-23 | An approver's ready label starts the pipeline on an issue; their `/approve-spec`, `/approve-design` and `/fix` continue it, and their rulings start one fix round once no dispute is left open. | [spec 011 AC1, AC2, AC3](../../specs/011-pipeline-on-github.md#acceptance-criteria) | planned |
 | SAFE-24 | The same label or comments from anyone else, the team, or Claude in an approver's session start nothing and use no Claude work. | [spec 011 AC4](../../specs/011-pipeline-on-github.md#acceptance-criteria) | planned |
 | SAFE-25 | Each step runs as its own run, exactly as by hand, until the next gate, where one comment says what the owner needs to do; it never passes a gate. | [spec 011 AC5, AC6](../../specs/011-pipeline-on-github.md#acceptance-criteria) | planned |

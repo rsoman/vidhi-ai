@@ -1,0 +1,253 @@
+# Set the harness up in a project
+
+This guide takes you from a repository with no harness files to a first team run on a small issue.
+It works for a new, empty repository and for a project that already exists. Follow the steps in
+order. Each one says what it is for and how to tell that it worked.
+
+"Project" here means your application repository, never the harness repository
+(`rsoman/vidhi-ai`). Other words are defined in [Words used](product/README.md#words-used).
+
+Read this guide at the version you set up: on GitHub, switch the branch picker to the tag, for
+example `v0.2.0`. The setup command and `harness-doctor --github` exist from the first release
+after v0.1.0. Step 1 sets up a short `vidhi` command that runs the harness's tools at the version
+this computer uses.
+
+> **One version per computer.** For now,
+> every project on this computer must use the same harness version,
+> and moving one project to another version means moving them all.
+> Claude Code keeps one copy of the harness's marketplace per computer, so two projects pinned to
+> different versions would keep switching it (issue #28 may relax this later).
+
+Time to set up: not measured yet. Vaikhari's setup is the guide's first real run, and the time it
+took will be recorded here.
+
+## Step 1: Install the tools
+
+**What it is for:** the harness runs inside Claude Code, and its command-line tools run through
+`uv`. You install nothing from the harness itself: Claude Code fetches the plugin, and `uvx` runs
+the tools from the version's tag.
+
+1. Claude Code 2.1.295 or later, signed in with your Claude subscription.
+2. `uv` on PATH ([install guide](https://docs.astral.sh/uv/getting-started/installation/)).
+   It brings its own Python.
+3. `git` on PATH.
+4. GitHub CLI `gh`, signed in as you with `gh auth login`. You need admin rights on the project to
+   apply its GitHub settings.
+
+5. The `vidhi` command: one user variable that holds this computer's harness version, and a
+   short function that runs the harness's tools at that version through `uvx`, so you never
+   install them. Replace `0.2.0` with the version you set up.
+
+   On Windows, in PowerShell:
+
+   ```
+   setx VIDHI_VERSION "0.2.0"
+   notepad $PROFILE
+   ```
+
+   and add this line to the profile (create the file if Notepad asks):
+
+   ```
+   function vidhi { uvx --from "git+https://github.com/rsoman/vidhi-ai@v$env:VIDHI_VERSION" @args }
+   ```
+
+   On macOS or Linux, add these two lines to your shell's profile (`~/.zshrc` or `~/.bashrc`):
+
+   ```
+   export VIDHI_VERSION="0.2.0"
+   vidhi() { uvx --from "git+https://github.com/rsoman/vidhi-ai@v$VIDHI_VERSION" "$@"; }
+   ```
+
+   Moving this computer to another version is one change: set `VIDHI_VERSION` to it, open a new
+   terminal, then upgrade each project's files. If a project still names the old version,
+   `vidhi harness-doctor` says so instead of checking it with the wrong version.
+
+**It worked when:** `claude --version`, `uv --version`, `git --version` and `gh auth status` each
+answer in a new terminal (PowerShell on Windows), and `vidhi harness-init --help` prints the setup
+command's help (the first run takes a few seconds while `uv` fetches the version).
+
+## Step 2: Create your own agent App
+
+**What it is for:** the team posts and pushes under your own agent App, never under your login,
+so its comments can never pass a gate meant for you. You create your own agent App; it is not
+shared with anyone else's projects.
+
+1. On GitHub, open **Settings > Developer settings > GitHub Apps > New GitHub App**.
+2. Name it (for example `yourname-team`). The name in its URL is its **slug**; write it down.
+3. Homepage URL: your project's URL. **Webhook**: untick **Active**. The harness needs no webhook.
+4. Repository permissions:
+   - **Contents**: read and write
+   - **Issues**: read and write
+   - **Pull requests**: read and write
+   - **Workflows**: no access
+   - Metadata: read (GitHub sets it)
+5. "Where can this GitHub App be installed?": **Only on this account**.
+6. Create it. Write down its **App ID**. Under **Private keys**, generate a key: a `.pem` file
+   downloads.
+7. **Install App**, choose **Only select repositories** and pick the project.
+   Install it only on your own projects.
+
+**It worked when:** the App's page shows the App ID, one private key, and under **Install App**
+the project as an installed repository.
+
+## Step 3: Keep the private key on your computer
+
+**What it is for:** the private key lets anyone act as your agent App.
+The private key stays on your computer, outside every repository. No workflow of this version needs a secret, so nothing
+goes into GitHub's secrets. When a later version adds a workflow that needs the key, its release
+notes and this guide name that workflow and the secret to add.
+
+1. Move the `.pem` file to a folder outside any repository, for example `~/.vidhi/` (on Windows
+   `C:\Users\<you>\.vidhi\`).
+2. Set these for your user, so every terminal and Claude Code session gets them:
+
+| Variable | What goes in it |
+|---|---|
+| `VIDHI_AGENT_KEY_FILE` | the full path of the `.pem` file |
+| `VIDHI_AGENT_APP_ID` | the App ID from step 2 |
+| `HARNESS_OWNER` | your GitHub login (and other approvers', comma-separated) |
+
+On Windows (PowerShell), for example:
+
+```
+setx VIDHI_AGENT_KEY_FILE "C:\Users\you\.vidhi\yourname-team.pem"
+setx VIDHI_AGENT_APP_ID "1234567"
+setx HARNESS_OWNER "your-login"
+```
+
+On macOS or Linux, add `export` lines to your shell's profile. Open a new terminal afterwards.
+
+**It worked when:** a new terminal prints the three values (`echo $env:VIDHI_AGENT_APP_ID` in
+PowerShell, `echo $VIDHI_AGENT_APP_ID` elsewhere), and `git status` in the project does not list
+the `.pem` file.
+
+## Step 4: Run the setup command
+
+**What it is for:** it adds the harness's files to the project: the version pin, the project's
+settings and the workflows that call the harness. It copies no harness code.
+
+In the project folder (a git repository, new or existing), run:
+
+```
+vidhi harness-init
+```
+
+Without the `vidhi` command from step 1, the same is
+`uvx --from git+https://github.com/rsoman/vidhi-ai@vX.Y.Z harness-init`, with your version's tag.
+
+It then:
+
+1. reads the repository name from the GitHub remote (it asks when there is none);
+2. suggests the stack, the test folders, the protected areas and the approvers from what the
+   repository holds, as defaults you accept with Enter. In a new, empty repository there is
+   nothing to suggest, so it asks without defaults; `none` answers "nothing";
+3. lists every file it will add. A file the project already has is never overwritten: it adds the
+   harness's entries to `.claude/settings.json` and shows the merged file, and any other file
+   that exists is left as it is and named;
+4. writes only after you say yes, then runs the health check.
+
+To run it without questions (for example to repeat a setup), give every answer as a flag:
+`harness-init --help` lists them, and `--no-input` stops before writing if one is missing.
+
+**It worked when:** it ends with `Wrote N files.` and the health check line
+`vidhi X.Y.Z everywhere`. `git status` shows the new files, for example `.harness/project.toml`.
+
+## Step 5: Check the files
+
+**What it is for:** the setup command fills in sensible defaults, but you know the project. The
+settings decide what the team may write and what it must never touch.
+
+Open `.harness/project.toml` and check:
+
+- `[paths] forbidden`: folders no team member may change, added to the harness's own list.
+- `[paths] tests`: where the tests live; the test guard freezes them after the test gate.
+- `[roles.engineer] write`: the folders the engineer may change; add any code folder missing.
+- `[rules] stack`: the languages and frameworks whose rules load.
+
+After any change, run the health check again:
+
+```
+vidhi harness-doctor
+```
+
+**It worked when:** `harness-doctor` prints `vidhi X.Y.Z everywhere` and exits without problems.
+
+## Step 6: Set up GitHub
+
+**What it is for:** the harness's checks read the approvers and the agent App's slug from the
+project's GitHub variables, and the default branch's ruleset makes sure nothing merges without a
+PR, your approval and the harness checks.
+
+The setup command asks, after the files, whether to apply these settings now with `gh` or by hand
+from this guide. If you choose now, it shows each change (the value today and the new value) and
+asks before each one; it never sets or prints a key or token. If GitHub refuses a change, it says
+which and why, keeps what it already made, and you can run it again to finish.
+
+### GitHub settings this version needs
+
+| Setting | Kind | Name | What goes in it |
+|---|---|---|---|
+| Approvers | repository variable | `HARNESS_OWNER` (the `owner_variable` in `.harness/project.toml`) | the approvers' GitHub logins, comma-separated |
+| Agent App | repository variable | `VIDHI_AGENT_SLUG` | the agent App's slug from step 2 |
+| Default branch | repository ruleset | `vidhi: default branch` | target the default branch; require a pull request with 1 approval; require the status checks `harness/walkthrough` and `test-guard / test-guard`; bypass list: Repository admin only |
+| Secrets | | none | No workflow of this version needs a secret |
+
+By hand:
+
+1. **Settings > Secrets and variables > Actions > Variables > New repository variable**, once for
+   each variable above.
+2. **Settings > Rules > Rulesets > New ruleset > New branch ruleset**: name it, set
+   **Enforcement status** to Active, add **Repository admin** to the bypass list, add the target
+   **Include default branch**, tick **Require a pull request before merging** with 1 required
+   approval and **Require status checks to pass** with the two checks above. GitHub suggests a
+   check's name only after it has run once; type it in if the list is empty.
+
+Rulesets on a private repository need a paid GitHub plan.
+
+**It worked when:** this prints only `ok:` lines:
+
+```
+vidhi harness-doctor --github
+```
+
+It checks the variables, the secrets by name, the ruleset, the required checks, and, with your
+local key from step 3, that the agent App is installed. A line that starts with `not checked:`
+names what it could not read; fix the cause and run it again.
+
+## Step 7: Open and merge the setup PR
+
+**What it is for:** the harness's files reach the default branch through a PR, like every later
+change.
+
+1. Commit the new files on a branch and open a PR.
+2. The `vidhi test guard` and `vidhi walkthrough` checks run on it.
+3. Merge it. You cannot approve your own PR, so as the repository admin you merge it through the
+   ruleset's bypass.
+
+**It worked when:** the PR is merged and `.harness/project.toml` is on the default branch.
+
+## Step 8: Your first team run on a small issue
+
+**What it is for:** it proves the whole chain: the plugin loads, the hooks guard each step, and the
+team posts under your agent App.
+
+1. Open the project in Claude Code and trust the folder. Claude Code offers to install the
+   `vidhi` plugin from the project's marketplace: accept. The first session installs the harness's
+   tools into the plugin's data folder; this takes a few seconds once per version.
+2. In that terminal, make your GitHub sign-in available to `harness-step` for this session only:
+   `$env:GITHUB_TOKEN = (gh auth token)` in PowerShell, `export GITHUB_TOKEN=$(gh auth token)`
+   elsewhere. Team runs never receive it.
+3. Open a small issue in the project, for example a one-line text change.
+4. In Claude Code, run `/vidhi:run <issue number>`.
+
+**It worked when:** a PR appears on the issue, opened by your agent App (`<slug>[bot]`), with a
+spec for you to approve. The run stops there, at your first gate.
+
+## When something goes wrong
+
+- **The command says the folder is not inside a git repository:** run `git init` or clone the
+  project first.
+- **Every tool call is blocked after the first session:** the plugin could not install its tools.
+  Check that `uv` is on PATH and the network is up, then start a new session.
+- **`harness-doctor` names a version mismatch:** every place must name the same version. Upgrades
+  are a separate command (issue #40); until then, change all of them together.

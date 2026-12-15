@@ -4,7 +4,7 @@
 - **Owner:** Claude-generated
 - **Phase:** v0.2.0 (milestone 1 on GitHub: everything before Vaikhari moves onto the harness)
 - **Technical plan:** `docs/plans/011-pipeline-on-github.md` (written after the ACs are approved)
-- **Source:** issue #20, spec 002 AC27 and AC30, ADR 0001 section 5, specs 004, 006 and 009 (drafts).
+- **Source:** issue #20, spec 002 AC27 and AC30, ADR 0001 section 5, specs 004, 006 and 009.
 
 ## Goal
 
