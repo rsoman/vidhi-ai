@@ -8,9 +8,27 @@ in the same PR and the old wording moves to the page's History.
 **Status today (2026-12-14):** partly built, per criterion below. Every criterion is `planned` until the PR
 that delivers it merges; then it becomes `built`. v0.1.0 was released on 14 Dec 2026 (spec 001).
 
+## Words used
+
+These words mean one thing each, in every spec, page and decision record of the harness.
+
+| Word | Means | Never means |
+|---|---|---|
+| **harness** (vidhi-ai) | The product this repository builds: the plugin, the reusable workflows and the command-line tools, released together under one version. | A project. |
+| **harness repository** | `rsoman/vidhi-ai`, where the harness is changed and released. | A project, even when it later runs the harness on itself. |
+| **project** | An application repository that uses the harness: a new one built from scratch with the team, or an existing one moved onto the harness, such as Vaikhari (`rsoman/vaikhari-ai`). Its code, settings, secrets and data are its own. | The harness or the harness repository. |
+| **owner** | The person who sets the harness up in a project, approves at its gates and merges its PRs. One per project. Setting up the GitHub side needs admin rights on the repository. | The harness maintainer, unless that person is also the project's owner. |
+| **maintainer** | The person who changes the harness and releases versions. | |
+| **approver** | A person a project names as able to pass its gates. The owner is one. | An AI agent. |
+| **team** | The AI roles that work on a project: product owner, designer, engineer, lead engineer, QA. | People. |
+| **agent App** | The project's own GitHub App, under whose name the team posts. Each project's owner creates one. | One App shared by all projects. |
+| **version** | A release of the harness, such as v0.1.0, that a project pins. | The project's own version. |
+
+## Capabilities
+
 | Capability | What it covers |
 |---|---|
-| [Adopting and upgrading](adoption.md) | A project uses the harness without copying it, pins a version, and upgrades in one PR. |
+| [Setting up and upgrading](adoption.md) | A project, new or existing, uses the harness without copying it, pins a version, and upgrades in one PR. |
 | [Rules](rules.md) | Generic rules for each role, language and framework, which a project can replace or extend. |
 | [Safety and control](safety.md) | What the team may and may not touch, who passes gates, and how the owner stays in control. |
 | [Project isolation](isolation.md) | Each project keeps its own secrets, identity and data. |

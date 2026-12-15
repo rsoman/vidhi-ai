@@ -21,6 +21,7 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | MET-5 | Every team run also records the model provider, the models used, the exact command and prompt, and its start and end times; every provider records the same fields. | [spec 002 AC43](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
 | MET-6 | Every team run keeps its full transcript, secrets masked, for at least 90 days; the run record says where it is; it is never posted as a PR comment. | [spec 002 AC44](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
 | MET-7 | One read-only command exports run records and findings, with the owner's judgements, as JSON Lines for evals and dashboards. | [spec 002 AC45](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
+| MET-8 | A run on GitHub keeps its masked transcript for 90 days only when the project's repository is private; in a public repository none is kept and the run record says so and why. Narrows MET-6 for GitHub runs. | [spec 004 AC18](../../specs/004-review-on-github.md#acceptance-criteria) | planned |
 
 ## History
 
