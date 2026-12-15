@@ -12,7 +12,9 @@ from vidhi.core.project import Project
 from vidhi.services.owner_commands import load_ledger
 
 
-def gate_refusal(
+# Exempt from the argument limit: until the run context object lands, the GitHub client,
+# project and comments travel separately; approvers are named at every call.
+def gate_refusal(  # noqa: PLR0913
     step: str,
     github: GitHub,
     project: Project,

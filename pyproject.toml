@@ -52,12 +52,28 @@ line-length = 100
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "S"]
+# T20: no print outside the cli layer. C901, PLR0912, PLR0915: functions small enough to read.
+# PLR0913: at most 5 arguments in all. PLR0917: at most 5 positional arguments; more must be
+# keyword-only, so every call names them.
+select = [
+    "E", "F", "I", "B", "UP", "SIM", "RUF", "S",
+    "T20", "C901", "PLR0912", "PLR0913", "PLR0915", "PLR0917",
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
 
 [tool.ruff.lint.per-file-ignores]
 # Tests use plain assert (S101), call git in temp repositories (S603, S607) and pass dummy
-# tokens to clients with mocked transports (S106).
-"tests/**" = ["S101", "S106", "S603", "S607"]
+# tokens to clients with mocked transports (S106). pytest passes fixtures by name, so a test
+# with many fixtures has many positional arguments that no call site ever lists (PLR0917).
+"tests/**" = ["S101", "S106", "S603", "S607", "PLR0913", "PLR0917"]
+# The fake gh answers one request per branch, like a small router; splitting it would hide the
+# list of endpoints it fakes.
+"tests/ghfake.py" = ["C901", "PLR0912"]
+# Only the cli layer prints (ADR 0006); release.py is vidhi-ai's own release script.
+"src/vidhi/cli/**" = ["T20"]
+"src/vidhi/release.py" = ["T20"]
 
 [tool.pyright]
 include = ["src", "tests"]
@@ -71,6 +87,24 @@ venv = ".venv"
 testpaths = ["tests"]
 addopts = "-q"
 bdd_features_base_dir = "tests/features"
+# A warning fails the run, so a deprecation or a resource leak is fixed when it first appears.
+filterwarnings = ["error"]
+
+# Source files longer than `limit` lines fail tests/test_file_size.py unless listed here with the
+# reason they are still long. The list only shrinks: a listed file that is gone or back under the
+# limit fails the test too, so its entry is removed in the same PR.
+[tool.vidhi.file-size]
+limit = 300
+
+[tool.vidhi.file-size.allowed]
+"src/vidhi/core/guard.py" = "About 180 lines are the module docstring listing every rule of the tool guard in order. The rest is the shell, gh and secret checks; the owner-command check moves to the command registry."
+"src/vidhi/cli/setup.py" = "The interactive setup: questions, the files step and the GitHub step. The questions (Asker, gather) can move to a module of their own."
+"src/vidhi/services/review.py" = "The review run on GitHub with its clean-up (labels and ledger put back on failure). Splitting the clean-up from the run is a candidate."
+"src/vidhi/services/metrics.py" = "One CSV row per PR from many sources (markers, ledger, CI, comments). The marker readers can move to a module of their own."
+"src/vidhi/services/github_settings.py" = "Plans, applies and checks the GitHub settings; the doctor checks (Check, github_checks) can move to a module of their own."
+"src/vidhi/core/ledger.py" = "The finding ledger with its validation; Finding and its checks can move to a module of their own."
+"src/vidhi/services/owner_commands.py" = "The owner's commands on a PR; shrinks when the commands become one registry."
+"src/vidhi/services/setup_files.py" = "Finds the project's defaults and writes the setup files; the settings merge can move to a module of their own."
 
 # The package layers of ADR 0006, checked in CI by import-linter (`uv run lint-imports`).
 # A layer may import only from the layers below it. There are no exceptions; never add an

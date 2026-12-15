@@ -16,7 +16,9 @@ USAGE = "usage: harness-rules show <role> [--step]\n"
 STEP_FLAG = "--step"
 
 
-def run_cli(
+# Exempt from the argument limit: the streams and folders are passed in so tests can run the
+# command without a real process; the folders are named at every call.
+def run_cli(  # noqa: PLR0913
     argv: list[str],
     out: TextIO,
     err: TextIO,

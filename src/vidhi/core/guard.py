@@ -256,7 +256,10 @@ def _check_write(role: str, target: Path, project: Project) -> Decision:
     return ALLOW
 
 
-def _check_command(role: str, command: str, project: Project) -> Decision:
+# Exempt from the complexity limit: one rule after another, in the order the docstring lists
+# them, so a reader can check the guard against its rules top to bottom; split across
+# functions it would hide the order.
+def _check_command(role: str, command: str, project: Project) -> Decision:  # noqa: C901, PLR0912
     """Best-effort shell check; when in doubt it blocks (AC29).
 
     Each segment (split on ;, &&, ||, |, & and newlines) is checked from the folder the earlier

@@ -55,6 +55,13 @@ everything (ADR 0001 section 1).
 Status: phases 1 and 2 built (ADR 0006, [plan](../plans/package-layers.md)). A layer imports
 only from the layers below it, and `uv run lint-imports` checks this in CI with no exceptions.
 
+Size and shape checks in CI: ruff fails a function with complexity over 10, too many branches or
+statements, or more than 5 arguments (more than 5 positional ones in any case), and `print`
+outside `cli/`; each exception is a per-line `noqa` with a comment saying why.
+`tests/test_file_size.py` fails a file in `src/` over 300 lines unless `[tool.vidhi.file-size]`
+in `pyproject.toml` lists it with a reason, and the list only shrinks. pytest turns every warning
+into an error.
+
 How output and exit codes travel: a service returns a `core/outcome.Outcome` (the lines to print,
 each marked for stdout or stderr, and the exit code) instead of calling `print` or `sys.exit`.
 Only `cli/` prints, through `cli/output.py`, and only `cli/` exits. Adapters report problems they

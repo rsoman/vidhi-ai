@@ -72,7 +72,9 @@ OWNER_COMMANDS = {"vidhi:run"}
 ALWAYS_ON = "always-on.md"
 
 
-def run_event(
+# Exempt from the argument limit: the three streams and the run's settings are passed in so
+# tests can drive one hook event without a real process; the settings are named at every call.
+def run_event(  # noqa: PLR0913
     stdin: TextIO,
     stdout: TextIO,
     stderr: TextIO,

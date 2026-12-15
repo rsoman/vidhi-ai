@@ -31,7 +31,12 @@ The layers of the architecture rule, as packages under `src/<package>/`:
   (`uv run lint-imports`). Contracts live in `pyproject.toml`.
 - **B** No import inside a function to avoid a cycle.
 - **B** ruff selects `T20` (no `print` outside `cli/`), `C901` (complexity at most 10),
-  `PLR0912`, `PLR0913` and `PLR0915`. An exception is a per-line `noqa` with a reason.
+  `PLR0912`, `PLR0913`, `PLR0915` and `PLR0917` (at most 5 arguments, and at most 5 positional;
+  more must be keyword-only, so every call names them). An exception is a per-line `noqa` with a comment saying why.
+- **B** A source file over 300 lines fails a test unless `pyproject.toml` lists it with the reason
+  it is still long. The list only shrinks.
+- **B** pytest turns warnings into errors (`filterwarnings = ["error"]`): fix the warning, do not
+  filter it, unless a comment names the outside library that raises it.
 
 ## Code
 
