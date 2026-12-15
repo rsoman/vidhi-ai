@@ -15,8 +15,10 @@ key or token into a log, a commit or a chat.
 
 ## Who it is for
 
-- **A new adopter**: a developer with a GitHub repository, Claude Code and a Claude subscription,
-  on Windows, macOS or Linux. The first one is the owner, adopting the harness in Vaikhari.
+- **A new adopter**: a person, not a piece of software. A developer who owns a GitHub repository
+  and wants the harness's team to work on it, with Claude Code and a Claude subscription, on
+  Windows, macOS or Linux. The first one is the owner, adopting the harness in Vaikhari. (Not to
+  be confused with an adapter for another agent runtime, issue #26.)
 - **The harness maintainer**, who keeps the guide true for each release.
 
 ## Out of scope
