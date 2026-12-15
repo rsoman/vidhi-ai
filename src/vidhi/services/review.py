@@ -206,7 +206,9 @@ class TimedClaude:
         return self.last.stdout
 
 
-def review_on_github(
+# Exempt from the argument limit: until the run context object lands, each dependency of a
+# review run travels separately; all but the PR number are named at every call.
+def review_on_github(  # noqa: PLR0913
     pr: int,
     *,
     project: Project,

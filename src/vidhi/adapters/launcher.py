@@ -42,7 +42,9 @@ def launcher_path(data_dir: Path, version: str) -> Path:
     return _venv(data_dir, version) / "Scripts" / "harness-hook.exe"
 
 
-def ensure_launcher(
+# Exempt from the argument limit: the runner and the platform are passed in so tests can
+# fake them; all but the first three are named at every call.
+def ensure_launcher(  # noqa: PLR0913
     plugin_root: Path,
     data_dir: Path,
     version: str,

@@ -75,6 +75,9 @@ exceptions, so CI is green and the list can only shrink.
 - Owner commands as a registry: one table of command, who may give it, and its handler, used by
   the gates, the ledger, the test guard and the guard's blocked-text check.
 - Gates as a chain: a list of small functions, each returning a refusal or nothing.
+- A run context object: the project, GitHub client, Claude, approvers, trusted accounts and
+  folders that a step, a review and the test guard all take today as separate arguments. Most
+  per-line exceptions to the argument limit go with it.
 - Labels and variable names from `core/constants.py`.
 - Docstring sweep (owner's decision, 2026-12-15): remove spec, AC, plan and ADR numbers from
   docstrings and comments; keep what the code does, why, and how. Traceability stays in the test
@@ -94,6 +97,10 @@ exceptions, so CI is green and the list can only shrink.
   are listed per line with a reason or fixed.
 - A file-size check in `ci.yml`: a Python file in `src/` over 300 lines fails unless
   `pyproject.toml` lists it with a reason.
+- As built in phase 3: the size check is a test (`tests/test_file_size.py`) that CI already runs,
+  reading `[tool.vidhi.file-size]`; a listed file that is gone or back under the limit also fails,
+  so the list only shrinks. ruff also selects `PLR0917` (at most 5 positional arguments) next to
+  `PLR0913`. pytest turns warnings into errors (`filterwarnings = ["error"]`).
 
 ## Checks
 

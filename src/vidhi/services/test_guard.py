@@ -83,7 +83,9 @@ def _only_appended(repo: Path, freeze: str, head: str, path: str) -> bool:
     return whole_lines and len(after) > len(before) and after.startswith(before)
 
 
-def check_pr(
+# Exempt from the argument limit: until the run context object lands, the repository, project
+# and GitHub client travel separately; the rest are named at every call.
+def check_pr(  # noqa: PLR0913
     repo: Path,
     project: Project,
     github: GitHub,

@@ -55,7 +55,9 @@ def load_ledger(github: GitHub, project: Project, pr: int) -> Ledger:
     return Ledger()
 
 
-def add_findings(
+# Exempt from the argument limit: until the run context object lands, the GitHub client
+# and project travel separately; the rest are named at every call.
+def add_findings(  # noqa: PLR0913
     github: GitHub,
     project: Project,
     *,
@@ -102,7 +104,9 @@ def add_findings(
     return Outcome()
 
 
-def move_finding(
+# Exempt from the argument limit: until the run context object lands, the GitHub client
+# and project travel separately; the rest are named at every call.
+def move_finding(  # noqa: PLR0913
     github: GitHub,
     project: Project,
     *,

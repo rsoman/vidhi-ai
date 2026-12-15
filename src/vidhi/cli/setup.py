@@ -34,6 +34,7 @@ from vidhi.services.github_settings import (
     REQUIRED_VARIABLES,
     SLUG,
     SLUG_VARIABLE,
+    Change,
     GitHubUnreachable,
     apply,
     planned_changes,
@@ -144,7 +145,9 @@ def _joined(items: tuple[str, ...], empty: bool) -> str | None:
     return ", ".join(items) if items else NONE
 
 
-def run(
+# Exempt from the argument limit: every outside dependency of setup (folder, terminal, gh,
+# environment, templates) is passed in so tests can run the whole conversation; all named.
+def run(  # noqa: PLR0913
     argv: list[str],
     *,
     cwd: Path,
@@ -194,11 +197,19 @@ def run(
         out.write(f"{error}\nNothing written.\n")
         return 2
     out.write("\n" + ONE_VERSION.format(version=version) + "\n\n")
-    code = _files_step(asker, args, root, changes, rules_dir, version)
+    code = _files_step(asker, args, root, changes=changes, rules_dir=rules_dir, version=version)
     if code is None:
         return 0
     try:
-        github_code = _github_step(asker, args, gh, answers.repository, root, approvers, version)
+        github_code = _github_step(
+            asker,
+            args,
+            gh,
+            repository=answers.repository,
+            root=root,
+            approvers=approvers,
+            version=version,
+        )
     except MissingAnswer as missing:
         out.write(f"{missing}\n")
         return 2
@@ -278,10 +289,13 @@ def _check_github_answers(args: argparse.Namespace) -> None:
         raise MissingAnswer("Missing answer: give --agent-slug.")
 
 
-def _files_step(
+# Exempt from the argument limit: the step needs the answers, the planned files and the
+# version; all but the first three are named at every call.
+def _files_step(  # noqa: PLR0913
     asker: Asker,
     args: argparse.Namespace,
     root: Path,
+    *,
     changes: list[FileChange],
     rules_dir: Path,
     version: str,
@@ -316,24 +330,65 @@ def _files_step(
     return 1 if problems else 0
 
 
-def _github_step(
+# Exempt from the argument limit: the step needs gh, the answers and what the repository
+# should be set to; all but the first three are named at every call.
+def _github_step(  # noqa: PLR0913
     asker: Asker,
     args: argparse.Namespace,
     gh: Gh,
+    *,
     repository: str,
     root: Path,
     approvers: tuple[str, ...],
     version: str,
 ) -> int:
-    """Ask now or by hand; by hand changes nothing (AC14); now shows and asks per change (AC15).
+    """Ask now or by hand; by hand changes nothing; now shows and asks per change.
 
     Returns 1 when any change was refused or GitHub could not be read, so a script notices;
-    running the command again finishes the rest (AC18).
+    running the command again finishes the rest.
+
+    How:
+    1. ask whether to apply the settings now or by hand (_github_choice);
+    2. by hand: print the values to set and the guide, change nothing;
+    3. now: get a valid agent App slug (_agent_slug), read what the repository has, and walk
+       through each change, asking before each one (_apply_changes);
+    4. sum up what was made, skipped and refused.
     """
     out = asker.out
     # The guide at the command's own tag, so the steps match the version being set up.
     guide = f"https://github.com/rsoman/vidhi-ai/blob/v{version}/{GUIDE_SECTION}"
     out.write("\n")
+    owner_variable = _owner_variable(root)
+    if _github_choice(asker, args) == "manual":
+        out.write(f"Nothing changed on GitHub. Follow the guide: {guide}\n")
+        out.write(f"  {owner_variable} = {', '.join(approvers) or '<approvers>'}\n")
+        out.write(f"  {SLUG_VARIABLE} = {args.agent_slug or '<your agent App slug>'}\n")
+        _by_hand(out, guide)
+        return 0
+    slug = _agent_slug(asker, args)
+    if slug is None:
+        return 2
+    try:
+        changes = planned_changes(
+            gh, repository, owner_variable=owner_variable, approvers=approvers, agent_slug=slug
+        )
+    except GitHubUnreachable as error:
+        out.write(f"Could not read {repository} on GitHub: {error}\n")
+        out.write(f"Nothing changed on GitHub. Run again, or follow the guide: {guide}\n")
+        return 1
+    made, skipped, refused = _apply_changes(asker, args, gh, changes)
+    out.write(
+        f"\nMade: {len(made)}{_names(made)}. Skipped: {len(skipped)}{_names(skipped)}. "
+        f"Refused: {len(refused)}{_names(refused)}.\n"
+    )
+    if refused or skipped:
+        out.write(f"Run harness-init again to finish, or follow the guide: {guide}\n")
+    _by_hand(out, guide)
+    return 1 if refused else 0
+
+
+def _github_choice(asker: Asker, args: argparse.Namespace) -> str:
+    """ "now" or "manual": the --github flag, else asked until one of the two is typed."""
     choice = args.github
     while choice not in ("now", "manual"):
         if asker.no_input:
@@ -345,28 +400,31 @@ def _github_step(
             .strip()
             .lower()
         )
-    owner_variable = _owner_variable(root)
-    if choice == "manual":
-        out.write(f"Nothing changed on GitHub. Follow the guide: {guide}\n")
-        out.write(f"  {owner_variable} = {', '.join(approvers) or '<approvers>'}\n")
-        out.write(f"  {SLUG_VARIABLE} = {args.agent_slug or '<your agent App slug>'}\n")
-        _by_hand(out, guide)
-        return 0
+    return choice
+
+
+def _agent_slug(asker: Asker, args: argparse.Namespace) -> str | None:
+    """A valid agent App slug: from --agent-slug or asked again until valid. None when the flag
+    itself holds an invalid slug, since asking again would only repeat the same flag."""
     slug = args.agent_slug or ""
     while not SLUG.fullmatch(slug):
         slug = asker.text("Agent App slug", "--agent-slug", args.agent_slug, None)
         if not SLUG.fullmatch(slug):
-            out.write(f"'{slug}' is not a GitHub App slug (lower-case letters, digits, -).\n")
+            asker.out.write(f"'{slug}' is not a GitHub App slug (lower-case letters, digits, -).\n")
             if args.agent_slug is not None:
-                return 2
-    try:
-        changes = planned_changes(
-            gh, repository, owner_variable=owner_variable, approvers=approvers, agent_slug=slug
-        )
-    except GitHubUnreachable as error:
-        out.write(f"Could not read {repository} on GitHub: {error}\n")
-        out.write(f"Nothing changed on GitHub. Run again, or follow the guide: {guide}\n")
-        return 1
+                return None
+    return slug
+
+
+def _apply_changes(
+    asker: Asker, args: argparse.Namespace, gh: Gh, changes: list[Change]
+) -> tuple[list[str], list[str], list[str]]:
+    """Show each change not already made and apply it if the owner agrees.
+
+    Returns the names made, skipped (the owner said no) and refused (GitHub said no, with the
+    reason printed).
+    """
+    out = asker.out
     made: list[str] = []
     skipped: list[str] = []
     refused: list[str] = []
@@ -384,14 +442,7 @@ def _github_step(
         else:
             refused.append(change.name)
             out.write(f"Refused: {change.name}: {refusal}\n")
-    out.write(
-        f"\nMade: {len(made)}{_names(made)}. Skipped: {len(skipped)}{_names(skipped)}. "
-        f"Refused: {len(refused)}{_names(refused)}.\n"
-    )
-    if refused or skipped:
-        out.write(f"Run harness-init again to finish, or follow the guide: {guide}\n")
-    _by_hand(out, guide)
-    return 1 if refused else 0
+    return made, skipped, refused
 
 
 def _by_hand(out: TextIO, guide: str) -> None:

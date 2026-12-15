@@ -22,7 +22,7 @@ from vidhi.adapters.claude_cli import (
 from vidhi.adapters.transcripts import provider_of, save_transcript
 from vidhi.config.env import environment, transcripts_folder
 from vidhi.config.wiring import with_agent_token
-from vidhi.core.github import GitHub
+from vidhi.core.github import Comment, GitHub
 from vidhi.core.outcome import Outcome
 from vidhi.core.owner import is_approver_comment
 from vidhi.core.project import Project
@@ -62,7 +62,9 @@ class RunPlace:
 LOCAL = RunPlace()
 
 
-def run_step(
+# Exempt from the argument limit: until the run context object lands, each dependency of a
+# step travels separately; all but the step and PR number are named at every call.
+def run_step(  # noqa: PLR0913
     step: str,
     pr: int,
     *,
@@ -120,19 +122,8 @@ def run_step(
     refusal = gate_refusal(step, github, project, pr, comments, approvers=approvers)
     if refusal:
         return _stop(outcome, 1, refusal)
-    if step == "fix" and round_number > MAX_FIX_ROUNDS:
-        # approvers() never holds a bot login, so only a person's own /fix counts.
-        owner_fixes = sum(
-            1 for c in comments if is_approver_comment(c, approvers) and c.body.strip() == "/fix"
-        )
-        if round_number - MAX_FIX_ROUNDS > owner_fixes:
-            github.add_labels(pr, ["ai:stuck"])
-            github.create_comment(
-                pr,
-                f"Loop stopped after {MAX_FIX_ROUNDS} fix rounds. Owner: `/fix` for one more "
-                "round, take the PR over, or close it.",
-            )
-            return _stop(outcome, 1, "Fix round cap reached; waiting for the owner's /fix.")
+    if step == "fix" and _fix_rounds_used_up(github, pr, comments, round_number, approvers):
+        return _stop(outcome, 1, "Fix round cap reached; waiting for the owner's /fix.")
 
     # Plugin skills are namespaced by the plugin's name, so the step's skill is /vidhi:<step>.
     prompt = f"/vidhi:{step} {pr}"
@@ -200,6 +191,35 @@ def run_step(
         outcome.include(red)
         outcome.code = red.code
     return outcome
+
+
+def _fix_rounds_used_up(
+    github: GitHub,
+    pr: int,
+    comments: list[Comment],
+    round_number: int,
+    approvers: frozenset[str],
+) -> bool:
+    """Whether this fix round is past the cap and no approver's /fix allows it; if so, label the
+    PR ai:stuck and say on it what the owner can do.
+
+    Each /fix an approver writes allows one round past the cap. approvers() never holds a bot
+    login, so only a person's own /fix counts.
+    """
+    if round_number <= MAX_FIX_ROUNDS:
+        return False
+    owner_fixes = sum(
+        1 for c in comments if is_approver_comment(c, approvers) and c.body.strip() == "/fix"
+    )
+    if round_number - MAX_FIX_ROUNDS <= owner_fixes:
+        return False
+    github.add_labels(pr, ["ai:stuck"])
+    github.create_comment(
+        pr,
+        f"Loop stopped after {MAX_FIX_ROUNDS} fix rounds. Owner: `/fix` for one more "
+        "round, take the PR over, or close it.",
+    )
+    return True
 
 
 def _stop(outcome: Outcome, code: int, message: str) -> Outcome:

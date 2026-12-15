@@ -26,4 +26,5 @@ The project owner, who approves at the gates and merges; later, other approvers 
 
 | Date | Change | Source |
 |---|---|---|
+| 2026-12-15 | The review rule gains a check on cost over growing data (time and space judged from the code, the assumed size stated, non-blocking unless the spec has a performance criterion). The Python rule now names the checks CI runs: at most 5 positional arguments, a 300-line file limit with listed exceptions, and warnings as errors. | owner's decision; [plan package-layers](../plans/package-layers.md) |
 | 2026-12-15 | New generic rule `core/architecture.md`: code in layers, one adapter per outside system, the layer direction checked in CI, an architecture page kept current. Python and TypeScript rules say how each stack enforces it; the review rule checks it. The readable-code rule now asks for plain-word explanations and no spec, AC, plan or ADR numbers in comments. | owner's decision; [ADR 0006](../adr/0006-package-layers-and-import-check.md) |

@@ -23,12 +23,18 @@ never blocks). A finding without a source is a nit.
    function to dodge a cycle. Consistency with the ADRs, anti-patterns, duplication of logic that
    already exists elsewhere, and style rules the linters cannot catch. Every function and class
    explained in plain words (the readable-code rule).
-4. **Tests.** Red evidence is present. Positive, negative and edge cases. No skipped tests.
+4. **Cost on growing data.** For a loop, query or data structure whose input grows (PRs,
+   comments, files, findings), judge the time and space cost from reading the code: nested loops
+   over the same data, a call to GitHub or the disk inside a loop, a whole file or list held in
+   memory when a stream would do. State the data size you assumed. Non-blocking, unless the spec
+   has a performance criterion that the code would miss. Judged from the code alone; never time a
+   run.
+5. **Tests.** Red evidence is present. Positive, negative and edge cases. No skipped tests.
    Changed-lines coverage at least 80%.
-5. **Checks.** Lint, format, types, build and tests passed in CI. Read the report, not the tick.
-6. **Security.** The security rule: secrets, auth on new endpoints, output rendering.
-7. **Ownership.** The project's owner-only areas untouched unless the spec allows it.
-8. **Docs.** The product and system pages match the change in the same PR.
+6. **Checks.** Lint, format, types, build and tests passed in CI. Read the report, not the tick.
+7. **Security.** The security rule: secrets, auth on new endpoints, output rendering.
+8. **Ownership.** The project's owner-only areas untouched unless the spec allows it.
+9. **Docs.** The product and system pages match the change in the same PR.
 
 ## Output
 

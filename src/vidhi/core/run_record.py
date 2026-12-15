@@ -148,7 +148,9 @@ class RunDetails:
         return text
 
 
-def format_record(
+# Exempt from the argument limit: one argument per field of the run record, each named at
+# every call.
+def format_record(  # noqa: PLR0913
     project: Project,
     *,
     role: str,

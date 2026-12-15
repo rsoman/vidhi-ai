@@ -28,7 +28,12 @@ class CheckResult:
     message: str
 
 
-def check_regression(repo: Path, project: Project, *, fix_sha: str, test_path: str) -> CheckResult:
+# Exempt from the complexity limit: the five numbered steps of the docstring, each with its
+# own refusal; kept as one sequence so the safety checks before each write stay next to the
+# write they protect.
+def check_regression(  # noqa: C901
+    repo: Path, project: Project, *, fix_sha: str, test_path: str
+) -> CheckResult:
     """Prove a bug fix with its test: it must fail before the fix and pass after it (C69, AC20).
 
     Why: a test written after the fix can pass whether or not it tests the bug; only a test that
