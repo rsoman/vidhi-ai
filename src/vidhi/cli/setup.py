@@ -1,4 +1,4 @@
-"""`harness-init`: sets the harness up in a project, new or existing (spec 003 AC5, AC7 to AC18).
+"""`harness-init`: sets the harness up in a project, new or existing.
 
 Run from the project folder with the version wanted, without installing anything first:
 
@@ -9,12 +9,12 @@ merging into a settings file the project already has, setting the GitHub variabl
 ruleset) are easy to get slightly wrong by hand. The command shows everything before it changes
 anything, never overwrites, and checks its own work with the health check.
 
-The conversation lives here; what it finds and writes is vidhi.services.setup_files, and what it
-changes on GitHub is vidhi.adapters.github_cli.
+Why it lives in the cli layer: it is a conversation with the owner (questions, answers, a
+confirmation before each change), written to the `out` and `ask` it is given. What it finds and
+writes is vidhi.services.setup_files, and what it changes on GitHub is vidhi.adapters.github_cli.
 """
 
 import argparse
-import os
 import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -34,7 +34,7 @@ from vidhi.adapters.github_cli import (
     apply,
     planned_changes,
 )
-from vidhi.config.env import generic_dir
+from vidhi.config.env import environment, generic_dir
 from vidhi.core.project import ProjectConfigError, load_project
 from vidhi.core.run_record import vidhi_version
 from vidhi.services.doctor import check_project
@@ -430,7 +430,7 @@ def main() -> None:
             out=sys.stdout,
             ask=input,
             gh=GhCli(),
-            environ=os.environ,
+            environ=environment(),
             template_dir=template_dir(),
             rules_dir=generic_dir(),
             version=vidhi_version(),

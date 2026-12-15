@@ -7,6 +7,7 @@ instead of each reading the environment their own way.
 
 import os
 import re
+from collections.abc import Mapping
 from pathlib import Path
 
 from vidhi.core.constants import ACTIONS_BOT, AGENT_SLUG_VARIABLE
@@ -96,3 +97,9 @@ def project_dir() -> Path:
 def run_role() -> str | None:
     """The role of the team run this process belongs to (HARNESS_ROLE), or None outside one."""
     return os.environ.get("HARNESS_ROLE") or None
+
+
+def environment() -> Mapping[str, str]:
+    """The whole process environment, for code that passes it on (a child process's environment,
+    or a check of several variables at once). Everything else asks for one named value above."""
+    return os.environ

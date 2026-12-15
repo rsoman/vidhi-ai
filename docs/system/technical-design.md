@@ -494,7 +494,7 @@ a tag made with that token starts no other workflow.
 
 ## Setup command and GitHub check (spec 003)
 
-**harness-init** (`vidhi.services.setup`, plan 003). Run with `uvx --from git+...@vX.Y.Z harness-init`
+**harness-init** (`vidhi.cli.setup`, plan 003). Run with `uvx --from git+...@vX.Y.Z harness-init`
 in the project folder, or `vidhi harness-init` through the shell function the setup guide's step 1
 adds (it runs `uvx` at the tag in the user variable `VIDHI_VERSION`; no harness code involved). It refuses when `HARNESS_ROLE` is set (a team run's `gh` calls would get past
 the guard's path checks) and outside a git repository; it works from the top folder that
