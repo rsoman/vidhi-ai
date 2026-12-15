@@ -1,13 +1,13 @@
-"""The agent App's installation token, minted on the owner's machine (ADR 0001 section 6).
+"""The agent App's installation token, minted on the owner's machine.
 
-A team run posts and pushes as the project's agent GitHub App, never as the owner (spec 001 AC13,
-AC26). In Actions the workflow mints the token with actions/create-github-app-token and sets
-VIDHI_AGENT_TOKEN. On the owner's machine harness-step mints it here from:
+A team run posts and pushes as the project's agent GitHub App, never as the owner. In Actions the
+workflow mints the token with actions/create-github-app-token and sets VIDHI_AGENT_TOKEN. On the
+owner's machine harness-step mints it here from:
 - VIDHI_AGENT_KEY_FILE: the path of the App's private key (.pem), kept outside any repository;
 - VIDHI_AGENT_APP_ID: the App's numeric ID.
-The key is read only in this module, never logged, never put in an error message, and never
-passed to the run (vidhi.adapters.claude_cli.minimal_env leaves both variables out). PyJWT[crypto]
-signs the JWT: the standard library cannot sign RS256 (owner's OK 2026-12-07, style section in
+The key is read only in this module, never logged, never put in an error message, and never passed
+to the run (vidhi.adapters.claude_cli.minimal_env leaves both variables out). PyJWT[crypto] signs
+the JWT: the standard library cannot sign RS256 (owner's OK 2026-12-07, style section in
 docs/system).
 """
 
@@ -92,10 +92,10 @@ def installed_app_slug(
 ) -> str | None:
     """The slug of the agent App, when it is installed on repository; None when no key is set.
 
-    Used by `harness-doctor --github` (spec 003 AC19): only the App itself can ask GitHub whether
-    it is installed on a repository, so the check signs in as the App with the owner's local key,
-    exactly as mint_agent_token does, and mints no installation token. A missing installation
-    raises AppTokenError naming the repository.
+    Used by `harness-doctor --github`: only the App itself can ask GitHub whether it is installed on
+    a repository, so the check signs in as the App with the owner's local key, exactly as
+    mint_agent_token does, and mints no installation token. A missing installation raises
+    AppTokenError naming the repository.
     """
     if not environ.get(KEY_FILE_VARIABLE):
         return None

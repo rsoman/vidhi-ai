@@ -1,1 +1,1 @@
-"""services layer of vidhi (ADR 0006)."""
+"""services layer of vidhi."""

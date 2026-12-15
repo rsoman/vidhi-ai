@@ -1,4 +1,4 @@
-"""Small GitHub REST client (plan "Metrics script"): only what the harness needs.
+"""Small GitHub REST client: only what the harness needs.
 
 Every list is read page by page (100 per page) until a short page, because GitHub's `--paginate`
 style helpers can stop early. Errors are turned into one GitHubError with a plain message.
@@ -100,8 +100,8 @@ class GitHubClient:
         return [(comment.id, comment.body) for comment in self.comments(pr)]
 
     def create_comment(self, pr: int, body: str) -> int:
-        """Post a comment on the PR and return its id. Secret-looking values are masked first
-        (spec 001 AC28): every post the harness makes goes through here or update_comment.
+        """Post a comment on the PR and return its id. Secret-looking values are masked first: every
+        post the harness makes goes through here or update_comment.
         """
         data = self._send(
             "POST",
@@ -169,7 +169,7 @@ class GitHubClient:
 
     def delete_comment(self, comment_id: int) -> None:
         """Delete one comment (the review removes a ledger that a review that did not finish
-        created, spec 004 AC12)."""
+        created)."""
         response = self._call("DELETE", f"/repos/{self._repo}/issues/comments/{comment_id}")
         _raise_for(response)
 

@@ -1,1 +1,1 @@
-"""adapters layer of vidhi (ADR 0006)."""
+"""adapters layer of vidhi."""

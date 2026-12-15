@@ -24,15 +24,15 @@ Claude = Callable[[list[str], dict[str, str]], str]
 # up, Python shows warnings on stderr as plain text, so the person running the command sees them.
 log = logging.getLogger(__name__)
 
-# The only names a project's settings may pass into a team run through `keep`: a variable named
-# as an owner login (HARNESS_OWNER by default). An allowlist, because a list of names that hold a
-# sign-in (tokens, APPDATA, SSH_AUTH_SOCK...) can never be complete (spec 001 AC26).
+# The only names a project's settings may pass into a team run through `keep`: a variable named as
+# an owner login (HARNESS_OWNER by default). An allowlist, because a list of names that hold a
+# sign-in (tokens, APPDATA, SSH_AUTH_SOCK...) can never be complete.
 KEEPABLE = re.compile(r"[A-Z][A-Z0-9_]*OWNER")
 
 
-# The only variables a team run inherits (spec 001 AC26, ADR 0003): what a program needs
-# to start on Linux, macOS and Windows (path, home, temp, locale), nothing that holds a secret.
-# APPDATA is left out on purpose: the GitHub CLI keeps the owner's sign-in there on Windows.
+# The only variables a team run inherits: what a program needs to start on Linux, macOS and Windows
+# (path, home, temp, locale), nothing that holds a secret. APPDATA is left out on purpose: the
+# GitHub CLI keeps the owner's sign-in there on Windows.
 BASICS = (
     "PATH",
     "HOME",
@@ -65,7 +65,7 @@ TOKEN_HELPER = (
 @dataclass(frozen=True)
 class ClaudeOutput:
     """What one Claude Code process left behind: its output (the transcript, one JSON message per
-    line), its error text, and whether it was stopped at its time limit (spec 004 AC12)."""
+    line), its error text, and whether it was stopped at its time limit."""
 
     stdout: str
     stderr: str = ""
@@ -130,28 +130,26 @@ def minimal_env(
     """The whole environment a team run gets, built from source (normally os.environ).
 
     Why: an agent can print its environment, so anything in it could leak, and a stored sign-in on
-    the machine would let it act as the owner. The run gets the basics, the agent App's
-    short-lived token as GH_TOKEN, the Claude token, its role, and the two names that say whom to
-    trust (the agent App's slug and the owner's login). Never the owner's GITHUB_TOKEN, the agent
-    App's key (VIDHI_AGENT_KEY, VIDHI_AGENT_KEY_FILE) or any other variable of the owner's (spec
-    001 AC26). Commands inside the run that try to undo this are blocked best effort by
-    vidhi.core.guard (SIGN_IN_CHANGE); this is a strong default on a person's machine, not a
-    sandbox.
+    the machine would let it act as the owner. The run gets the basics, the agent App's short-lived
+    token as GH_TOKEN, the Claude token, its role, and the two names that say whom to trust (the
+    agent App's slug and the owner's login). Never the owner's GITHUB_TOKEN, the agent App's key
+    (VIDHI_AGENT_KEY, VIDHI_AGENT_KEY_FILE) or any other variable of the owner's. Commands inside
+    the run that try to undo this are blocked best effort by vidhi.core.guard (SIGN_IN_CHANGE); this
+    is a strong default on a person's machine, not a sandbox.
 
     How:
     1. copy only the BASICS that exist;
     2. pass VIDHI_AGENT_TOKEN on as GH_TOKEN (the name the gh CLI reads), and nothing else as it;
     3. copy CLAUDE_CODE_OAUTH_TOKEN if present;
     4. point the GitHub CLI at gh_config, an empty folder, and switch off git's credential helpers
-       through GIT_CONFIG_COUNT (an empty credential.helper resets the list), so neither gh's
-       stored sign-in nor a credential helper is used;
-    5. copy the agent App's slug and the names in keep (the variable that holds the owner's
-       login), so harness-ledger inside the run knows whose comments to trust; a keep name that
-       is not an owner name (KEEPABLE) raises ValueError instead of being copied;
-    6. set HARNESS_ROLE from the step, overwriting any value left in the person's environment
-       (spec 001 AC30);
-    7. with home (harness-step always gives one, port 6), the run gets that empty folder as HOME
-       and USERPROFILE, so git cannot use the owner's SSH keys or .netrc (_own_home).
+       through GIT_CONFIG_COUNT (an empty credential.helper resets the list), so neither gh's stored
+       sign-in nor a credential helper is used;
+    5. copy the agent App's slug and the names in keep (the variable that holds the owner's login),
+       so harness-ledger inside the run knows whose comments to trust; a keep name that is not an
+       owner name (KEEPABLE) raises ValueError instead of being copied;
+    6. set HARNESS_ROLE from the step, overwriting any value left in the person's environment;
+    7. with home (harness-step always gives one, port 6), the run gets that empty folder as HOME and
+       USERPROFILE, so git cannot use the owner's SSH keys or .netrc (_own_home).
     """
     env = {name: source[name] for name in BASICS if name in source}
     if AGENT_TOKEN_VARIABLE in source:
@@ -177,8 +175,8 @@ def minimal_env(
 def _own_home(env: dict[str, str], source: dict[str, str], home: Path) -> None:
     """Give the run its own empty home folder, and name what it still needs from the owner's.
 
-    Why: the owner's home holds SSH keys, .netrc and other sign-ins that git and other tools
-    would use silently (spec 001 AC26, the known limit carried from port 4).
+    Why: the owner's home holds SSH keys, .netrc and other sign-ins that git and other tools would
+    use silently (the known limit carried from port 4).
 
     How, changing env in place:
     1. HOME and USERPROFILE (Windows) become home;
@@ -222,9 +220,9 @@ def run_claude_process(
 ) -> ClaudeOutput:
     """Run the Claude Code command with exactly env (see minimal_env) and return what it left.
 
-    timeout_s stops the process after that many seconds (the review on GitHub, spec 004 AC12);
-    None waits for it to end. Its error text is printed with the run's own tokens masked, and is
-    also returned, so a caller can tell why it failed (spec 004 AC15).
+    timeout_s stops the process after that many seconds (the review on GitHub); None waits for it to
+    end. Its error text is printed with the run's own tokens masked, and is also returned, so a
+    caller can tell why it failed.
 
     How:
     1. run it without a shell, capturing both outputs as text;

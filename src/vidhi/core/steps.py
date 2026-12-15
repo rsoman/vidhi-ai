@@ -21,7 +21,7 @@ STEP_ROLES = {
 }
 
 
-# Steps whose clean run sets the test freeze point (plan check C51, C62).
+# Steps whose clean run sets the test freeze point.
 FREEZE_STEPS = {"review-tests", "bug-check"}
 
 
@@ -29,5 +29,5 @@ FREEZE_STEPS = {"review-tests", "bug-check"}
 ISSUE_STEPS = {"issue", "spec", "bug"}
 
 
-# After this many fix rounds the loop stops; each further round needs the owner's /fix (AC21).
+# After this many fix rounds the loop stops; each further round needs the owner's /fix.
 MAX_FIX_ROUNDS = 2

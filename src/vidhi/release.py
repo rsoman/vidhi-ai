@@ -1,5 +1,4 @@
-"""Release helpers: one version in every stamped place, a bump, and release notes (spec 001 AC18;
-ADR 0001 section 7).
+"""Release helpers: one version in every stamped place, a bump, and release notes.
 
 Why stamps: no GitHub or Claude Code context gives a reusable workflow or a plugin hook the
 version it belongs to, so the version is written as a literal wherever it is needed. One release
@@ -14,7 +13,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-# A plain X.Y.Z version (ADR 0001 section 7: one semver tag vX.Y.Z).
+# A plain X.Y.Z version (one semver tag vX.Y.Z).
 SEMVER = re.compile(r"\d+\.\d+\.\d+")
 V = r"(\d+\.\d+\.\d+)"
 
@@ -33,7 +32,7 @@ STAMPS = (
     Stamp(".claude-plugin/plugin.json", re.compile(rf'"version": "{V}"')),
     # The launcher path names the version: each version has its own venv (vidhi.adapters.launcher).
     Stamp("hooks/hooks.json", re.compile(rf"/venv-{V}/")),
-    # Reusable workflows check vidhi out at their own version (ADR 0001 section 5).
+    # Reusable workflows check vidhi out at their own version.
     Stamp(".github/workflows/*.yml", re.compile(rf"(?m)^\s*ref: v{V}$")),
     Stamp("project-template/.harness/project.toml", re.compile(rf'(?m)^vidhi_version = "{V}"$')),
     Stamp("project-template/.claude/settings.json", re.compile(rf'"ref": "v{V}"')),
@@ -84,7 +83,7 @@ def restamp(text: str, pattern: re.Pattern[str], version: str) -> str:
     """text with every match of pattern carrying version in place of its group 1.
 
     Shared by bump and by harness-init, which writes the project template at its own version
-    whatever the template file holds (spec 003 AC7).
+    whatever the template file holds.
     """
     return pattern.sub(lambda m: _with_version(m, version), text)
 
@@ -100,7 +99,7 @@ def _with_version(match: re.Match[str], version: str) -> str:
 def notes(changelog: str, version: str) -> str:
     """The changelog section for version: the lines under `## X.Y.Z ...` up to the next `## `
     heading, trimmed. Without one the release stops, because every release must say what changed
-    and how to upgrade (spec 001 AC18)."""
+    and how to upgrade."""
     heading = re.compile(rf"(?m)^## v?{re.escape(version)}\b.*$")
     found = heading.search(changelog)
     if found is None:

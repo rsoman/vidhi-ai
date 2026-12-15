@@ -1,4 +1,4 @@
-"""What harness-init finds in a repository and the files it would write (spec 003 AC7 to AC10).
+"""What harness-init finds in a repository and the files it would write.
 
 Why a module of its own: everything here is a plain function of a folder and the owner's answers,
 with no questions and no GitHub, so the rules about defaults, merging and never overwriting can be
@@ -41,7 +41,7 @@ class SetupError(Exception):
 
 @dataclass(frozen=True)
 class Found:
-    """What the command found in the repository, offered as defaults (AC8).
+    """What the command found in the repository, offered as defaults.
 
     empty means the repository holds nothing but .git: a new project, with nothing to suggest.
     sources are folders that hold code, used for the engineer's write areas.
@@ -84,7 +84,7 @@ class FileChange:
 
 
 def git_toplevel(folder: Path) -> Path | None:
-    """The top folder of the git repository folder is in, or None outside one (AC12, check C5).
+    """The top folder of the git repository folder is in, or None outside one.
 
     git prints forward slashes on Windows too (C:/Users/...), which Path reads correctly.
     """
@@ -106,7 +106,7 @@ def remote_repository(root: Path) -> str:
 
 
 def find_defaults(root: Path) -> Found:
-    """Look at the repository and work out the defaults to offer (AC8).
+    """Look at the repository and work out the defaults to offer.
 
     How:
     1. a repository with nothing but .git is new and empty: only the remote is read, nothing else
@@ -201,7 +201,7 @@ def available_stacks(rules_dir: Path, root: Path) -> tuple[str, ...]:
     """Every stack a project can name: the generic stack rules and the project's own.
 
     An answer outside this list is refused, so the written settings always resolve and pass the
-    health check (AC11). .extra.md files extend a rule and are not stacks of their own.
+    health check. .extra.md files extend a rule and are not stacks of their own.
     """
     names: set[str] = set()
     for folder in (rules_dir / "stack", root / ".harness" / "rules" / "stack"):
@@ -223,11 +223,11 @@ def template_dir() -> Path | None:
 
 
 def plan_files(root: Path, template: Path, answers: Answers, version: str) -> list[FileChange]:
-    """One FileChange per template file, in path order, without writing anything (AC9, AC10).
+    """One FileChange per template file, in path order, without writing anything.
 
     How:
-    1. read each template file and write the running version into its version stamps, so every
-       place names the version of the command that runs (AC7, check C1);
+    1. read each template file and write the running version into its version stamps, so every place
+       names the version of the command that runs;
     2. fill the project settings from the answers;
     3. a file that does not exist is added; .claude/settings.json that exists is merged
        (merge_settings), or kept when it already has the harness's entries; any other file that
@@ -353,9 +353,9 @@ def merge_settings(text: str, version: str) -> tuple[str, list[str]]:
     How:
     1. parse the file to learn what is there; anything but a JSON object stops with SetupError;
     2. for each missing entry, insert its text into the right object (insert_member), never
-       re-serialising the file, so every byte the project wrote stays (check C3);
-    3. parse the result and compare it with the old data plus the new entries; any difference
-       means the insert went wrong, and the merge stops instead of writing a broken file.
+       re-serialising the file, so every byte the project wrote stays;
+    3. parse the result and compare it with the old data plus the new entries; any difference means
+       the insert went wrong, and the merge stops instead of writing a broken file.
     """
     try:
         return _merge(text, version)

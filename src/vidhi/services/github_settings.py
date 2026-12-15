@@ -14,8 +14,8 @@ from vidhi.adapters.github_cli import AppCheckError, Gh, reason
 from vidhi.core.project import Project
 from vidhi.core.secret_scan import mask
 
-# Repository variables the version's workflows read, with what goes in each (AC4). The approvers'
-# variable is named by the project (owner_variable); HARNESS_OWNER is the template's name.
+# Repository variables the version's workflows read, with what goes in each. The approvers' variable
+# is named by the project (owner_variable); HARNESS_OWNER is the template's name.
 REQUIRED_VARIABLES: dict[str, str] = {
     "HARNESS_OWNER": "the approvers' GitHub logins, comma-separated",
     "VIDHI_AGENT_SLUG": "the agent App's slug (the name in its URL)",
@@ -25,9 +25,9 @@ REQUIRED_VARIABLES: dict[str, str] = {
 OPTIONAL_VARIABLES: dict[str, str] = {
     "VIDHI_AUTO_REVIEW": "off switches automatic review off; unset or on keeps it on (review.yml)",
 }
-# Secrets the version's workflows read, each naming the workflow that needs it (spec 003 AC3).
-# review.yml is the first (spec 004 AC16): it runs Claude on the owner's subscription and posts
-# as the agent App, so it needs the subscription token and the App's private key.
+# Secrets the version's workflows read, each naming the workflow that needs it. review.yml is the
+# first: it runs Claude on the owner's subscription and posts as the agent App, so it needs the
+# subscription token and the App's private key.
 REQUIRED_SECRETS: dict[str, str] = {
     "CLAUDE_CODE_OAUTH_TOKEN": "the owner's Claude subscription token, read by review.yml",
     "VIDHI_AGENT_KEY": "the agent App's private key (the .pem contents), read by review.yml",
@@ -38,9 +38,8 @@ APP_ID_VARIABLE = "VIDHI_AGENT_APP_ID"
 REQUIRED_CHECKS: tuple[str, ...] = ("harness/walkthrough", "test-guard / test-guard")
 SLUG_VARIABLE = "VIDHI_AGENT_SLUG"
 RULESET_NAME = "vidhi: default branch"
-# The repository admin role in a ruleset's bypass list (actor type RepositoryRole, id 5). Read
-# from the owner's own ruleset on rsoman/vidhi-ai (plan 003). On a personal repository the admin
-# is the owner.
+# The repository admin role in a ruleset's bypass list (actor type RepositoryRole, id 5). Read from
+# the owner's own ruleset on rsoman/vidhi-ai. On a personal repository the admin is the owner.
 ADMIN_BYPASS: dict[str, Any] = {
     "actor_id": 5,
     "actor_type": "RepositoryRole",
@@ -50,7 +49,7 @@ GUIDE_SECTION = "docs/setup-guide.md#step-6-set-up-github"
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]*")
 
 
-# Changes the setup command can make (AC15, AC16) ------------------------------------------------
+# Changes the setup command can make ------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -72,8 +71,8 @@ class GitHubUnreachable(Exception):
 
 
 def wanted_ruleset() -> dict[str, Any]:
-    """The ruleset the command creates (AC16): changes to the default branch only through a PR
-    with one approval, the harness checks required, and only the repository admin may bypass."""
+    """The ruleset the command creates: changes to the default branch only through a PR with one
+    approval, the harness checks required, and only the repository admin may bypass."""
     return {
         "name": RULESET_NAME,
         "target": "branch",
@@ -105,7 +104,8 @@ def wanted_ruleset() -> dict[str, Any]:
 def planned_changes(
     gh: Gh, repository: str, *, owner_variable: str, approvers: tuple[str, ...], agent_slug: str
 ) -> list[Change]:
-    """The three settings of AC16, each with its value today, in the order they are asked.
+    """The three settings setup offers to make, each with its value today, in the order they are
+    asked.
 
     How:
     1. read the repository first; if that fails, nothing else can be read, so raise
@@ -195,7 +195,7 @@ def _ruleset_id(gh: Gh, repository: str, name: str) -> int | None:
 
 
 def apply(gh: Gh, change: Change) -> str | None:
-    """Make one change; None when GitHub took it, else the reason it refused (masked, AC18)."""
+    """Make one change; None when GitHub took it, else the reason it refused (masked)."""
     result = gh.api(change.method, change.path, change.body)
     return None if result.ok else reason(result)
 
@@ -226,7 +226,7 @@ class Protection:
 
     @property
     def complete(self) -> bool:
-        """Whether the protection already meets AC16."""
+        """Whether the protection already is what setup asks for: pull requests only, checks on."""
         return self.readable and self.pull_request and not self.missing_checks
 
     @property
@@ -245,15 +245,15 @@ class Protection:
 
 
 def protection_state(gh: Gh, repository: str, branch: str) -> Protection:
-    """Read the rules on branch and the rulesets they come from (AC19).
+    """Read the rules on branch and the rulesets they come from.
 
     How:
     1. GET rules/branches/<branch> lists every active rule on the branch with its ruleset id;
     2. GET each ruleset for its bypass list; GitHub shows it only to someone who can edit the
-       ruleset, so a missing list or a refused read makes the state unreadable (AC20);
+       ruleset, so a missing list or a refused read makes the state unreadable;
     3. keep the rules of rulesets that only the admin may bypass, and read the PR rule and the
        required checks from them.
-    Classic branch protection is not read (ADR 0004).
+    Classic branch protection is not read.
     """
     rules = gh.api("GET", f"repos/{repository}/rules/branches/{branch}")
     if not rules.ok:
@@ -294,7 +294,7 @@ def _is_admin(actor: Any) -> bool:
     return entry.get("actor_type") == "RepositoryRole" and entry.get("actor_id") == 5
 
 
-# The doctor's checks (AC19, AC20) ---------------------------------------------------------------
+# The doctor's checks ---------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -311,7 +311,7 @@ class Check:
 
 
 def github_checks(gh: Gh, project: Project, *, app_slug: Callable[[], str]) -> list[Check]:
-    """Every GitHub check for the project's repository, in a fixed order (AC19, AC20).
+    """Every GitHub check for the project's repository, in a fixed order.
 
     app_slug returns the slug of the App installed under the owner's local key, or raises
     AppCheckError when it cannot tell. A check that cannot read what it needs is "not checked",

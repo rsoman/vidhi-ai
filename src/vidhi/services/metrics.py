@@ -1,16 +1,16 @@
-"""harness-metrics: the weekly metrics file (spec 002 AC32 to AC35, plan "Metrics script").
+"""harness-metrics: the weekly metrics file.
 
     GITHUB_TOKEN=$(gh auth token) HARNESS_OWNER=<login> VIDHI_AGENT_SLUG=<slug> harness-metrics
 
 Reads every PR of the project's repository and writes `.harness/metrics/prs.csv`, one row per PR,
-sorted by number. The old file is replaced only when the whole run succeeds (AC33). Afterwards it
-lists finding kinds (the rule cited) seen on 3 or more PRs, for the monthly ratchet (AC34).
+sorted by number. The old file is replaced only when the whole run succeeds. Afterwards it lists
+finding kinds (the rule cited) seen on 3 or more PRs, for the monthly ratchet.
 
-Only markers of this project count (AC35), and only from the trusted accounts: the owner, the
-project's agent App ("<VIDHI_AGENT_SLUG>[bot]") and GitHub Actions
-(vidhi.config.env.trusted_accounts). Findings are judged from the ledger: valid if the engineer
-accepted or the owner upheld them, invalid if the owner dismissed them, otherwise by an owner
-comment starting `valid R3` or `invalid R3`.
+Only markers of this project count, and only from the trusted accounts: the owner, the project's
+agent App ("<VIDHI_AGENT_SLUG>[bot]") and GitHub Actions (vidhi.config.env.trusted_accounts).
+Findings are judged from the ledger: valid if the engineer accepted or the owner upheld them,
+invalid if the owner dismissed them, otherwise by an owner comment starting `valid R3` or `invalid
+R3`.
 """
 
 import csv
@@ -64,7 +64,7 @@ STEP_COLUMNS = {
     "bug": "tokens_bug",
     "bug-check": "tokens_bug",
 }
-# Steps whose second and later rounds are rework (plan "Run records and token usage").
+# Steps whose second and later rounds are rework.
 CHECK_STEPS = frozenset({"triage", "review-tests", "review", "qa"})
 TOKEN_FIELDS = ("in", "out", "cache_read", "cache_write")
 PASSING_CHECKS = frozenset({"success", "skipped", "neutral"})
@@ -89,10 +89,10 @@ def run_metrics(
 ) -> Outcome:
     """Write the metrics file and list recurring finding kinds. Code 0 on success, 1 on failure.
 
-    Why all or nothing: a half-written file would look like real numbers (AC33). How: read every
-    PR and escaped defect, build all rows in memory, and only then replace the file; any GitHub,
-    data or ledger error on the way leaves the old file and says why. trusted is the set of
-    logins whose markers count (the owner, the project's agent App, GitHub Actions).
+    Why all or nothing: a half-written file would look like real numbers. How: read every PR and
+    escaped defect, build all rows in memory, and only then replace the file; any GitHub, data or
+    ledger error on the way leaves the old file and says why. trusted is the set of logins whose
+    markers count (the owner, the project's agent App, GitHub Actions).
     """
     try:
         prs = sorted(source.metric_prs(), key=lambda pr: pr.number)
@@ -211,7 +211,7 @@ def write_csv(out: Path, rows: list[dict[str, str]]) -> None:
 
 def _owner(pr: PrRecord) -> str:
     """Who built the PR, from its owner label: "ai", "human" or "". Both labels raise
-    MetricsError, because the row would otherwise have to guess (AC33)."""
+    MetricsError, because the row would otherwise have to guess."""
     ai, human = AI_BUILT_LABEL in pr.labels, HUMAN_BUILT_LABEL in pr.labels
     if ai and human:
         raise MetricsError(f"PR {pr.number} has both owner:ai and owner:human; remove one")
@@ -303,8 +303,8 @@ def _finding_counts(
 
 def _owner_judgements(comments: tuple[Comment, ...], approvers: frozenset[str]) -> dict[str, str]:
     """The approvers' latest `valid R3` or `invalid R3` per finding; nobody else's counts. With
-    several approvers the latest verdict of any of them wins (spec 001 AC15). A verdict Claude
-    posted under an approver's login (its footer) does not count (vidhi.core.owner)."""
+    several approvers the latest verdict of any of them wins. A verdict Claude posted under an
+    approver's login (its footer) does not count (vidhi.core.owner)."""
     judged: dict[str, str] = {}
     for comment in comments:
         match = JUDGEMENT.match(comment.body)

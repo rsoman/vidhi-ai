@@ -36,7 +36,7 @@ from vidhi.core.project import Project
 from vidhi.core.run_record import read_run_records
 from vidhi.services.fix_loop import check_regression, matches_resolved
 
-# Moves only the owner may make: deciding a dispute (spec 002 AC24). Agents run with HARNESS_ROLE.
+# Moves only the owner may make: deciding a dispute. Agents run with HARNESS_ROLE.
 OWNER_MOVES = frozenset({"upheld", "dismissed"})
 
 
@@ -66,8 +66,8 @@ def add_findings(
     How, for each finding in the JSON list:
     1. validate it (Finding.from_dict);
     2. take its round from the trusted run records, never from the agent's own claim;
-    3. if it repeats a resolved finding, label the PR ai:stuck, say so, and stop (AC21);
-    4. run the evidence check (admit), which may post it as non-blocking with the reason (AC19).
+    3. if it repeats a resolved finding, label the PR ai:stuck, say so, and stop;
+    4. run the evidence check (admit), which may post it as non-blocking with the reason.
     All findings are saved together at the end, so a refusal leaves the ledger unchanged.
     """
     github, project = context.github, context.project
@@ -120,12 +120,11 @@ def move_finding(
 ) -> Outcome:
     """Move one finding to a new status; code 0 if saved, 1 if refused.
 
-    How: upheld and dismissed need an approver (only the owner decides disputes, AC24; any of the
-    project's approvers counts as the owner, spec 001 AC15; see
-    _require_owner); a bug is resolved only after check_regression proves the fix with its test
-    (AC20); then Ledger.move applies the allowed status moves, the result is saved and the
-    ai:disputed label follows it (sync_disputed_label). role is the run's team role, None in
-    the owner's own session.
+    How: upheld and dismissed need an approver (only the owner decides disputes, and any of the
+    project's approvers counts as the owner; see _require_owner); a bug is resolved only after
+    check_regression proves the fix with its test; then Ledger.move applies the allowed status
+    moves, the result is saved and the ai:disputed label follows it (sync_disputed_label). role is
+    the run's team role, None in the owner's own session.
     """
     github, project = context.github, context.project
     ledger = load_ledger(github, project, pr)
@@ -157,24 +156,23 @@ def apply_owner_commands(context: PrContext[GitHub], *, pr: int) -> Outcome:
     """Act on the owner's commands not answered yet: `block R3` and the rulings `/uphold R3`,
     `/dismiss R3`. Code 0 done, 1 when nothing could be applied.
 
-    Why answered once: every harness-step runs this, so a command must not be applied or replied
-    to twice. The harness's reply carries a marker naming the command's comment id, and only
-    replies from trusted accounts count, so nobody can silence a command by forging an answer.
-    Why all at once: the rulings waiting when a step runs are applied together, before its gates,
-    so one fix round covers them all (spec 006 AC6, AC15).
+    Why answered once: every harness-step runs this, so a command must not be applied or replied to
+    twice. The harness's reply carries a marker naming the command's comment id, and only replies
+    from trusted accounts count, so nobody can silence a command by forging an answer. Why all at
+    once: the rulings waiting when a step runs are applied together, before its gates, so one fix
+    round covers them all.
 
     How:
-    1. read the comments and the ledger; a failure stops here with a message, nothing applied
-       (spec 006 AC13);
+    1. read the comments and the ledger; a failure stops here with a message, nothing applied;
     2. collect the ids already answered: harness-command markers in trusted comments;
     3. find, for each finding id, the newest waiting ruling from an approver (_latest_rulings), so
-       an older one is replaced instead of applied (spec 006 AC11);
+       an older one is replaced instead of applied;
     4. for each unanswered command, oldest first, build its reply and apply it to the ledger in
        memory: `block <id>` through _block_reply, a ruling through _ruling_reply;
     5. save the ledger once, if anything changed; a save GitHub refuses stops here with a message
-       and posts nothing, so every command stays unanswered and the next run tries again (AC13);
+       and posts nothing, so every command stays unanswered and the next run tries again;
     6. post the replies, then bring the ai:disputed label in line with the ledger
-       (sync_disputed_label, AC12).
+       (sync_disputed_label).
     """
     github, project = context.github, context.project
     approvers, trusted = context.approvers, context.trusted
@@ -221,9 +219,9 @@ def apply_owner_commands(context: PrContext[GitHub], *, pr: int) -> Outcome:
 def _latest_rulings(comments: list[Comment], approvers: frozenset[str]) -> dict[str, int]:
     """For each finding id, the comment id of the newest waiting ruling an approver wrote.
 
-    Why: when the owner changes their mind before the next step runs, the latest ruling wins and
-    the older ones are only answered (spec 006 AC11). Rulings from anyone else never win, so they
-    cannot replace an approver's.
+    Why: when the owner changes their mind before the next step runs, the latest ruling wins and the
+    older ones are only answered. Rulings from anyone else never win, so they cannot replace an
+    approver's.
 
     How: walk the comments oldest first; each approver ruling overwrites the entry of every id it
     names, so the last one seen stays.
@@ -240,7 +238,7 @@ def _latest_rulings(comments: list[Comment], approvers: frozenset[str]) -> dict[
 def _block_reply(
     ledger: Ledger, comment: Comment, finding_id: str, approvers: frozenset[str]
 ) -> tuple[Ledger, str]:
-    """The ledger after one `block <id>` comment, and the reply to it (spec 002 AC42).
+    """The ledger after one `block <id>` comment, and the reply to it.
 
     From anyone but an approver writing themselves (the agent App, or Claude under an approver's
     login, vidhi.core.owner) it changes nothing and says which of the two it was. From an approver,
@@ -269,18 +267,18 @@ def _ruling_reply(
     approvers: frozenset[str],
     latest: dict[str, int],
 ) -> tuple[Ledger, str]:
-    """The ledger after one `/uphold` or `/dismiss` comment, and the reply to it (spec 006).
+    """The ledger after one `/uphold` or `/dismiss` comment, and the reply to it.
 
     How:
-    1. from anyone but an approver writing themselves: nothing changes, and the reply says why
-       and that only an approver can rule (AC5);
+    1. from anyone but an approver writing themselves: nothing changes, and the reply says why and
+       that only an approver can rule;
     2. no id named: the reply shows how to write one;
-    3. otherwise one line per id, each on its own (AC4, AC7):
-       - a newer waiting ruling names the same id: "replaced", naming that comment (AC11);
-       - an id the PR does not have: the open disputed ids (AC9);
-       - Ledger.rule refuses a finding that is not disputed with its status and the pointer to
-         a new issue (AC8);
-       - otherwise the change, old status and new, and the reason goes in the note (AC1 to AC3).
+    3. otherwise one line per id, each on its own:
+       - a newer waiting ruling names the same id: "replaced", naming that comment;
+       - an id the PR does not have: the open disputed ids;
+       - Ledger.rule refuses a finding that is not disputed with its status and the pointer to a new
+         issue;
+       - otherwise the change, old status and new, and the reason goes in the note.
     """
     command = "/uphold" if ruling.status == "upheld" else "/dismiss"
     if not is_approver_comment(comment, approvers):
@@ -398,8 +396,8 @@ def _require_owner(
 
 
 def changed_since(repo: Path, base: str | None) -> dict[str, list[tuple[int, int]]]:
-    """Line ranges changed in each file since base (the head of the previous review), as the
-    round 2 "untouched code" rule needs them (spec 002 AC16).
+    """Line ranges changed in each file since base (the head of the previous review), as the round 2
+    "untouched code" rule needs them.
 
     How: vidhi.adapters.git resolves base first (an unknown commit or an option-looking value raises
     ValueError) and reads the diff in a fixed format; each hunk that adds lines becomes one

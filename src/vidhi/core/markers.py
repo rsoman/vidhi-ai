@@ -1,8 +1,8 @@
-"""Machine-readable markers in PR comments (plan "Run records", "Review", "QA").
+"""Machine-readable markers in PR comments.
 
-Format: <!-- harness-<kind> v1 project=<id> key=value ... -->
-A marker is used only if it belongs to the given project and every field its kind requires is
-present and well formed. Anything else is ignored, never guessed (AC35, C91).
+Format: <!-- harness-<kind> v1 project=<id> key=value ... --> A marker is used only if it belongs to
+the given project and every field its kind requires is present and well formed. Anything else is
+ignored, never guessed.
 """
 
 import re
@@ -18,7 +18,7 @@ SCHEMAS: dict[str, dict[str, type]] = {
     "test-review": {"blocking": int, "nonblocking": int},
     "walkthrough": {"head": str},
     "run": {"role": str, "step": str, "round": int, "outcome": str},
-    # The harness's reply to an owner command names the comment it answered (spec 002 AC42).
+    # The harness's reply to an owner command names the comment it answered.
     "command": {"comment": int},
 }
 # Fields that may be missing (records written before they existed), but must be whole numbers
@@ -58,7 +58,7 @@ def _typed(
     """The marker's fields with the schema's numbers converted, or None if any is missing or bad.
 
     None, not an exception: a malformed marker is skipped by the caller instead of guessed at or
-    crashing the metrics run (AC35).
+    crashing the metrics run.
 
     How: optional whole-number fields are converted first when present; then every required field
     must be present, and int fields must be all ASCII digits (str.isdigit alone accepts "²",
@@ -89,7 +89,7 @@ def _whole_number(text: str) -> bool:
 def read_ledger(text: str, *, project: str) -> Marker | None:
     """The ledger marker of this project in the text, if there is one.
 
-    A PR holds one ledger comment per project (plan "Finding ledger"); the first valid one wins.
+    A PR holds one ledger comment per project; the first valid one wins.
     """
     markers = read_markers(text, kind="ledger", project=project)
     return markers[0] if markers else None

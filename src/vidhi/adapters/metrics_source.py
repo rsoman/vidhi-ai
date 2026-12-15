@@ -1,4 +1,4 @@
-"""Reads what harness-metrics needs from GitHub (plan "Metrics script").
+"""Reads what harness-metrics needs from GitHub.
 
 Per PR: the PR itself (for additions and deletions), its comments, its commits, the check runs on
 the first commit CI ran on, and its spec. About five requests per PR, all reads.

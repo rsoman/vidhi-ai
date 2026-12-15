@@ -1,4 +1,4 @@
-"""Keeping each team run's transcript, and naming the provider it ran on (spec 002 AC43, AC44).
+"""Keeping each team run's transcript, and naming the provider it ran on.
 
 Why: evals and model comparisons need the whole run, not only its result, and a run record must
 say which provider and models produced it. The transcript stays on the machine that ran the step

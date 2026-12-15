@@ -53,7 +53,7 @@ from vidhi.services.setup_files import (
     write_files,
 )
 
-# AC5: said by the command as well as the guide, in the same words.
+# Said by the command as well as the guide, in the same words, so the owner reads it once.
 ONE_VERSION = (
     "Note: every project on this computer must use the same harness version (vidhi {version}). "
     "Moving one project to another version means moving them all."
@@ -106,7 +106,7 @@ class Asker:
 
 
 def _parser() -> argparse.ArgumentParser:
-    """The command's flags: one per question (AC13), plus --yes and --no-input."""
+    """The command's flags: one per question, plus --yes and --no-input."""
     parser = argparse.ArgumentParser(
         prog="harness-init",
         description="Set the vidhi harness up in this project (spec 003). Every question can be "
@@ -138,7 +138,7 @@ def _folders(items: tuple[str, ...]) -> tuple[str, ...]:
 
 
 def _joined(items: tuple[str, ...], empty: bool) -> str | None:
-    """A found list as a default: None in a new, empty repository (no default, AC8), "none" when
+    """A found list as a default: None in a new, empty repository (no default), "none" when
     nothing was found in an existing one, else the items comma-separated."""
     if empty:
         return None
@@ -164,11 +164,11 @@ def run(  # noqa: PLR0913
 
     How:
     1. refuse inside a team run (HARNESS_ROLE set): its gh calls would get past the guard;
-    2. outside a git repository, stop (AC12);
-    3. gather every answer before anything is written, so --no-input stops early (AC13);
-    4. show the one-version note, every file and every merged file, and ask (AC5, AC9, AC10);
-    5. write, then run the health check and show it (AC11);
-    6. the GitHub part (AC14 to AC18).
+    2. outside a git repository, stop;
+    3. gather every answer before anything is written, so --no-input stops early;
+    4. show the one-version note, every file and every merged file, and ask;
+    5. write, then run the health check and show it;
+    6. the GitHub part.
     """
     try:
         args = _parser().parse_args(argv)
@@ -221,7 +221,7 @@ def _gather(
 ) -> tuple[Answers, tuple[str, ...]]:
     """Every answer for the files, plus the approvers (they go to GitHub, not to a file)."""
     found: Found = find_defaults(root)
-    # Taken from the git remote when it is on GitHub, asked only when there is none (AC8).
+    # Taken from the git remote when it is on GitHub, asked only when there is none.
     repository = args.repository or found.repository
     if repository and args.repository is None:
         asker.out.write(f"Repository: {repository} (from the git remote)\n")
@@ -265,7 +265,7 @@ def _gather(
 def _stack_answer(
     asker: Asker, args: argparse.Namespace, found: Found, stacks: tuple[str, ...]
 ) -> tuple[str, ...]:
-    """The stack, refused and asked again while it names a stack with no rules (AC11)."""
+    """The stack, refused and asked again while it names a stack with no rules."""
     label = f"Stack (comma-separated; available: {', '.join(stacks)})"
     given = args.stack
     while True:
@@ -447,10 +447,10 @@ def _apply_changes(
 
 def _by_hand(out: TextIO, guide: str) -> None:
     """Name what the owner adds by hand: the agent App's ID and the secrets the review workflow
-    reads (spec 004 AC16).
+    reads.
 
-    Why by hand: the command never handles a secret's value (spec 003 AC17), and it does not ask
-    for the App ID, which the owner already has from setting the App up.
+    Why by hand: the command never handles a secret's value, and it does not ask for the App ID,
+    which the owner already has from setting the App up.
     """
     out.write(
         f"Set by hand (the guide shows how): variable {APP_ID_VARIABLE}; secrets "

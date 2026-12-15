@@ -40,14 +40,14 @@ from vidhi.services.gates import GateInput, gate_refusal, open_blocking_tests
 from vidhi.services.owner_commands import apply_owner_commands
 from vidhi.services.red_check import red_check
 
-# The run record's transcript pointer when a run on GitHub keeps none: the repository is public,
-# and GitHub lets every signed-in user download a public repository's run files (spec 004 AC18).
+# The run record's transcript pointer when a run on GitHub keeps none: the repository is public, and
+# GitHub lets every signed-in user download a public repository's run files.
 NOT_KEPT_PUBLIC = "not-kept:public-repository"
 
 
 @dataclass(frozen=True)
 class RunPlace:
-    """Where a step runs, for its run record and its transcript (spec 004 AC17, AC18).
+    """Where a step runs, for its run record and its transcript.
 
     ran_on is "local" (the owner's computer, the default) or "github"; run_url links the
     Actions run. keep_transcript is False for a run on GitHub in a public repository: no
@@ -90,9 +90,8 @@ def run_step(step: str, pr: int, context: PrContext[GitHub], run: ClaudeRun[Clau
     How:
     1. find the step's role, and its round from the trusted run records already on the PR;
     2. on a PR, apply the owner's waiting `block R3`, `/uphold` and `/dismiss` commands
-       (apply_owner_commands), then check the gates (gate_refusal), the fix round cap among
-       them: a step that may not start yet prints why and stops before Claude runs
-       (spec 002 AC8, AC12, AC21, AC24; spec 006 AC6);
+       (apply_owner_commands), then check the gates (gate_refusal), the fix round cap among them: a
+       step that may not start yet prints why and stops before Claude runs;
     3. run `claude -p "/vidhi:<step> <pr>"` in a minimal environment with HARNESS_ROLE set, the
        project's model and the step's cap;
     4. a clean test review with no open blocking test findings records the head as the freeze point;
@@ -109,9 +108,8 @@ def run_step(step: str, pr: int, context: PrContext[GitHub], run: ClaudeRun[Clau
     earlier = read_run_records(comments, project=project.id, trusted=context.trusted)
     round_number = 1 + sum(1 for record in earlier if record.fields["step"] == step)
     head = "" if step in ISSUE_STEPS else github.pull_request(pr).head_sha
-    # On a PR, the owner's `block R3` and ruling comments first, so the gates below see the
-    # findings they changed (spec 002 AC42, spec 006 AC6). A ledger that cannot be read or saved
-    # stops the step (spec 006 AC13).
+    # On a PR, the owner's `block R3` and ruling comments first, so the gates below see the findings
+    # they changed. A ledger that cannot be read or saved stops the step.
     if step not in ISSUE_STEPS:
         commands = apply_owner_commands(context, pr=pr)
         outcome.include(commands)
@@ -203,10 +201,10 @@ def _keep_transcript(place: RunPlace, name: str, output: str, known: tuple[str, 
     Why here, before the result is read: a run that crashed still leaves its transcript.
 
     How:
-    1. a place that keeps no transcript (a public repository on GitHub) writes nothing and
-       returns NOT_KEPT_PUBLIC, so the record says so (spec 004 AC18);
-    2. otherwise save it (save_transcript masks it); on GitHub the workflow uploads the folder
-       with the run, so the pointer says "artifact:<file>" instead of "local:<file>".
+    1. a place that keeps no transcript (a public repository on GitHub) writes nothing and returns
+       NOT_KEPT_PUBLIC, so the record says so;
+    2. otherwise save it (save_transcript masks it); on GitHub the workflow uploads the folder with
+       the run, so the pointer says "artifact:<file>" instead of "local:<file>".
     """
     if not place.keep_transcript:
         return NOT_KEPT_PUBLIC
@@ -217,8 +215,7 @@ def _keep_transcript(place: RunPlace, name: str, output: str, known: tuple[str, 
 
 
 def _red_check(github: GitHub, project: Project, pr: int, repo: Path) -> Outcome:
-    """Fail the step when a new test fails for the wrong reason (spec 002 AC10), before anyone
-    reviews the tests.
+    """Fail the step when a new test fails for the wrong reason, before anyone reviews the tests.
 
     How: run the red check from the PR's base commit to the checkout's HEAD; on problems, post
     them on the PR (so the engineer's next run and the owner see them), and return them as an

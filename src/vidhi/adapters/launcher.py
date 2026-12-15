@@ -1,5 +1,5 @@
-"""The hook launcher: vidhi installed once per version into the plugin's data folder (ADR 0003,
-section 2 amendments; the owner chose it for port 7 on 2026-12-14).
+"""The hook launcher: vidhi installed once per version into the plugin's data folder (the owner
+chose this on 2026-12-14).
 
 Why: the guard hook runs before every tool call. Started through `uvx`, a cached call still takes
 about 0.67 s on Windows (owner's measurement, 2026-12-07). A console script in a venv starts at

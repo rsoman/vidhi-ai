@@ -1,4 +1,4 @@
-"""Owner commands: the human gates only an approver may pass (spec 002 AC12, AC24; spec 001 AC13).
+"""Owner commands: the human gates only an approver may pass.
 
 Why a second check after the login: team runs post as the project's agent App, so their comments
 never carry an approver's login. But when Claude works in an approver's own session, it posts with

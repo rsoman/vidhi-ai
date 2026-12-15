@@ -1,13 +1,13 @@
-"""`harness-hook`: the plugin's hook command for every event it handles (ADR 0001 section 2).
+"""`harness-hook`: the plugin's hook command for every event it handles.
 
-- PreToolUse (plan "Guardrails"): reads the tool call, asks guard.decide, and exits 0 (allow) or
-  2 (block, with the reason on stderr).
-- UserPromptExpansion: a vidhi: team step typed without a role is refused (spec 001 AC29).
-- SessionStart: an agent run gets the always-on rules as context (spec 001 AC9).
+- PreToolUse: reads the tool call, asks guard.decide, and exits 0 (allow) or 2 (block, with the
+  reason on stderr).
+- UserPromptExpansion: a vidhi: team step typed without a role is refused.
+- SessionStart: an agent run gets the always-on rules as context.
 
 Claude Code treats exit code 1 as non-blocking, so every error path in a team run exits 2: when in
-doubt, block (spec 002 AC29). The plugin's hooks.json also sets onFailure "block" on the guard, so
-a hook that cannot start blocks the call too.
+doubt, block. The plugin's hooks.json also sets onFailure "block" on the guard, so a hook that
+cannot start blocks the call too.
 """
 
 import io
@@ -39,7 +39,7 @@ def run_hook(stdin: TextIO, stderr: TextIO, *, role: str | None, project_dir: Pa
     How: no role means a person's own session, so allow at once. Then read the JSON Claude Code
     sends ({"tool_name": ..., "tool_input": {...}}), load the project's settings, and ask
     guard.decide. Every failure on the way (bad JSON, missing settings) blocks with a reason, never
-    allows (AC29).
+    allows.
     """
     if role is None:
         return ALLOW
@@ -64,11 +64,11 @@ def run_hook(stdin: TextIO, stderr: TextIO, *, role: str | None, project_dir: Pa
     return BLOCK
 
 
-# The plugin's commands are namespaced "vidhi:<step>" (ADR 0001 section 2).
+# The plugin's commands are namespaced "vidhi:<step>".
 COMMAND_PREFIX = "vidhi:"
 # The one command that belongs to a person's own session: it starts harness-step runs itself.
 OWNER_COMMANDS = {"vidhi:run"}
-# The rule file a SessionStart hook prints into every agent run (spec 001 AC9).
+# The rule file a SessionStart hook prints into every agent run.
 ALWAYS_ON = "always-on.md"
 
 
@@ -84,7 +84,7 @@ def run_event(  # noqa: PLR0913
     rules_dir: Path | None,
     ensure_launcher: Callable[[], str | None] = lambda: None,
 ) -> int:
-    """Handle one plugin hook event and return the process exit code (ADR 0001 section 2).
+    """Handle one plugin hook event and return the process exit code.
 
     Why one entry point for three events: the plugin's hooks.json calls the same command for
     PreToolUse, UserPromptExpansion and SessionStart, and Claude Code names the event in the JSON
@@ -92,9 +92,9 @@ def run_event(  # noqa: PLR0913
 
     How:
     1. read the event JSON. If it cannot be read: with no role (a person's own session, which is
-       never limited, spec 001 AC29) allow; with a role, block, as the guard always has;
-    2. UserPromptExpansion goes to _expansion. SessionStart first makes sure the hook launcher
-       is installed (ensure_launcher returns a problem or None; a problem is reported with exit 2,
+       never limited) allow; with a role, block, as the guard always has;
+    2. UserPromptExpansion goes to _expansion. SessionStart first makes sure the hook launcher is
+       installed (ensure_launcher returns a problem or None; a problem is reported with exit 2,
        because without the launcher every later hook fails and blocks), then _session_start;
     3. anything else, including an event with no name, is a tool call for the guard (run_hook's
        rules), so the hook keeps working however Claude Code labels PreToolUse.
@@ -127,7 +127,7 @@ def run_event(  # noqa: PLR0913
 
 
 def _expansion(event: dict[str, Any], stderr: TextIO, *, role: str | None) -> int:
-    """Allow or block one slash command before it expands (spec 001 AC29, AC30).
+    """Allow or block one slash command before it expands.
 
     Why: an unset role means a person's own session, where the guard lets everything through. A
     team step started there would run unguarded, so it is refused, with the harness-step command
@@ -137,7 +137,7 @@ def _expansion(event: dict[str, Any], stderr: TextIO, *, role: str | None) -> in
     How: commands from other plugins or the person's own are not the harness's business. For a
     vidhi: command, block (exit 2, reason on stderr, which Claude Code shows) when a step has no
     role or when vidhi:run has one; otherwise allow. The skill's own first line checks the role
-    again, in case this hook does not fire (ADR 0003, section 2 amendments).
+    again, in case this hook does not fire.
     """
     command = str(event.get("command_name") or "")
     if not command.startswith(COMMAND_PREFIX):
@@ -161,14 +161,13 @@ def _expansion(event: dict[str, Any], stderr: TextIO, *, role: str | None) -> in
 def _session_start(
     stdout: TextIO, stderr: TextIO, *, role: str | None, project_dir: Path, rules_dir: Path | None
 ) -> int:
-    """Print the always-on rules into an agent run's context (spec 001 AC9).
+    """Print the always-on rules into an agent run's context.
 
     Why only with a role: the rules are for the team, never for the owner's own sessions. Why the
-    same layering as every rule: a project can replace always-on.md or add an always-on.extra.md
-    (spec 001 AC6). How: resolve the rule; print it (Claude Code adds a SessionStart hook's output
-    to the context). If it cannot be resolved, say so on stderr and exit 2: a SessionStart hook
-    cannot stop the session, but the error is shown instead of the run starting quietly without
-    its rules.
+    same layering as every rule: a project can replace always-on.md or add an always-on.extra.md.
+    How: resolve the rule; print it (Claude Code adds a SessionStart hook's output to the context).
+    If it cannot be resolved, say so on stderr and exit 2: a SessionStart hook cannot stop the
+    session, but the error is shown instead of the run starting quietly without its rules.
     """
     if role is None:
         return ALLOW

@@ -92,6 +92,11 @@ exceptions, so CI is green and the list can only shrink.
   docstrings and comments; keep what the code does, why, and how. Traceability stays in the test
   tags (`@AC3`), the plans and the PRs.
 - `release.py` to `tools/`.
+- As built: the docstring sweep covers `src/` only. Tests keep their AC references, because the
+  tests are grouped by criterion and the references are the traceability the plan keeps. `release.py`
+  did not move: `setup_files` uses its stamp patterns at run time, so it needs a split
+  (stamp patterns to `core/`, the release command to `cli/`) rather than a move; it stays listed
+  as a T20 exception until then.
 - Turn on the size and complexity checks with today's offenders listed; each listed file has a
   reason.
 

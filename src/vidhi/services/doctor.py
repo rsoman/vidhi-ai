@@ -7,9 +7,9 @@ agents, the workflows and the CLI run different harness versions without anyone 
 project's CI runs this check (test-guard.yml), so drift fails before merge and each place is named
 with the version found there.
 
-With --github (spec 003 AC19, AC20) it also checks the project's GitHub settings through the
-owner's gh: variables, secrets by name, the default branch's ruleset, the required checks and the
-agent App (vidhi.services.github_settings, ADR 0004).
+With --github it also checks the project's GitHub settings through the owner's gh: variables,
+secrets by name, the default branch's ruleset, the required checks and the agent App
+(vidhi.services.github_settings).
 """
 
 import json
@@ -24,7 +24,7 @@ from vidhi.core.project import SETTINGS_FILE, Project, ProjectConfigError, load_
 from vidhi.core.rules import RulesError, resolve_rule, resolve_rules
 from vidhi.services.github_settings import github_checks
 
-# The plugin's marketplace name and its repository (ADR 0001 section 7).
+# The plugin's marketplace name and its repository.
 MARKETPLACE = "vidhi"
 REPOSITORY = "rsoman/vidhi-ai"
 CLAUDE_SETTINGS = Path(".claude") / "settings.json"
@@ -37,13 +37,13 @@ def check_project(root: Path, *, generic_dir: Path | None, running_version: str)
     """Every problem found in the project at root, as sentences; an empty list means it passes.
 
     How:
-    1. load the settings; if they are invalid, report that alone, since nothing else can be
-       checked against them (AC4);
+    1. load the settings; if they are invalid, report that alone, since nothing else can be checked
+       against them;
     2. vidhi_version must be set; without it the other places have nothing to agree with;
     3. this doctor must be that version, or it might judge by another version's rules;
-    4. the plugin pin and every vidhi workflow must name v<vidhi_version> (AC3);
-    5. every role's rules, and the always-on rules, must resolve (AC7: replaced and extended at
-       once is named).
+    4. the plugin pin and every vidhi workflow must name v<vidhi_version>;
+    5. every role's rules, and the always-on rules, must resolve (replaced and extended at once is
+       named).
     All problems are listed together, so one run shows everything to fix.
     """
     settings = SETTINGS_FILE.as_posix()
@@ -67,9 +67,9 @@ def check_project(root: Path, *, generic_dir: Path | None, running_version: str)
 
 
 def _plugin_pin(root: Path, version: str) -> list[str]:
-    """The plugin pin in .claude/settings.json: the vidhi marketplace from this repository at
-    ref v<version>. A missing or unreadable pin is a problem too, since the plugin then follows
-    whatever the marketplace serves (AC2)."""
+    """The plugin pin in .claude/settings.json: the vidhi marketplace from this repository at ref
+    v<version>. A missing or unreadable pin is a problem too, since the plugin then follows
+    whatever the marketplace serves."""
     path = root / CLAUDE_SETTINGS
     missing = (
         f"{CLAUDE_SETTINGS.as_posix()} does not add the {MARKETPLACE} marketplace from "
@@ -109,7 +109,7 @@ def _workflow_refs(root: Path, version: str) -> list[str]:
 
 
 def _rule_problems(project: Project, rules_dir: Path | None) -> list[str]:
-    """Rule conflicts and missing rules for every role and the always-on rules (AC7)."""
+    """Rule conflicts and missing rules for every role and the always-on rules."""
     if rules_dir is None:
         return ["Cannot find the generic rules: set CLAUDE_PLUGIN_ROOT or VIDHI_RULES_DIR."]
     problems: set[str] = set()
