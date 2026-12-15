@@ -11,7 +11,7 @@ dependencies = [
 [project.scripts]
 harness-hook = "vidhi.cli.hook:main"
 harness-test-guard = "vidhi.cli.test_guard:main"
-harness-rules = "vidhi.core.rules:main"
+harness-rules = "vidhi.cli.rules:main"
 harness-step = "vidhi.services.run_step:main"
 harness-ledger = "vidhi.services.owner_commands:main"
 harness-secret-scan = "vidhi.cli.secret_scan:main"

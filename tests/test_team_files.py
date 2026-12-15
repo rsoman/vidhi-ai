@@ -15,8 +15,9 @@ from pathlib import Path
 
 import pytest
 
+from vidhi.cli.rules import run_cli
 from vidhi.core.project import load_project
-from vidhi.core.rules import resolve_rules, run_cli
+from vidhi.core.rules import resolve_rules
 from vidhi.core.steps import STEP_ROLES
 
 ROOT = Path(__file__).resolve().parents[1]

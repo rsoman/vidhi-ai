@@ -28,13 +28,13 @@ from vidhi.adapters.claude_cli import (
 )
 from vidhi.adapters.transcripts import provider_of, save_transcript, transcripts_folder
 from vidhi.config.env import approvers, trusted_accounts
+from vidhi.config.env import generic_dir as find_generic_dir
 from vidhi.config.wiring import MissingTokenError, client_for
 from vidhi.core.constants import AGENT_SLUG_VARIABLE, AGENT_TOKEN_VARIABLE
 from vidhi.core.github import Comment, GitHub, GitHubError
 from vidhi.core.ledger import Ledger
 from vidhi.core.owner import is_approver_comment, not_approver_reason
 from vidhi.core.project import Project, ProjectConfigError, load_project
-from vidhi.core.rules import generic_dir as find_generic_dir
 from vidhi.core.run_record import (
     RunDetails,
     Usage,

@@ -1,4 +1,4 @@
-"""Every account list the harness reads from the environment: approvers and trusted accounts.
+"""What the harness reads from the environment: approvers, trusted accounts, the rules folder.
 
 Why one module: the rule is that only the configuration layer reads environment variables, so the
 step runner, the ledger command, the metrics and the test guard all get these lists from here
@@ -7,6 +7,7 @@ instead of each reading the environment their own way.
 
 import os
 import re
+from pathlib import Path
 
 from vidhi.core.constants import ACTIONS_BOT, AGENT_SLUG_VARIABLE
 from vidhi.core.project import Project
@@ -62,3 +63,36 @@ def approvers(project: Project) -> frozenset[str]:
                 )
             stripped_names.append(stripped)
     return frozenset(stripped_names)
+
+
+def generic_dir() -> Path | None:
+    """Where the generic rules are, or None (the caller says what to set).
+
+    In order: VIDHI_RULES_DIR (tests, or a maintainer trying a rules change); the plugin's own
+    rules/ folder from CLAUDE_PLUGIN_ROOT (set for hooks); the copy built into the package (the
+    wheel bundles rules/ as vidhi/_rules, see pyproject.toml), which a Bash call inside a skill
+    uses, since Claude Code may not set CLAUDE_PLUGIN_ROOT there; and in a development checkout,
+    where the package is installed in place without that copy, the repository's own rules/.
+    All of them hold the same files for one version.
+    """
+    if os.environ.get("VIDHI_RULES_DIR"):
+        return Path(os.environ["VIDHI_RULES_DIR"])
+    if os.environ.get("CLAUDE_PLUGIN_ROOT"):
+        return Path(os.environ["CLAUDE_PLUGIN_ROOT"]) / "rules"
+    # This module sits one folder below the package root (vidhi/<layer>/), so go up twice.
+    package = Path(__file__).resolve().parents[1]
+    for folder in (package / "_rules", package.parents[1] / "rules"):
+        if folder.is_dir():
+            return folder
+    return None
+
+
+def project_dir() -> Path:
+    """The project's root: CLAUDE_PROJECT_DIR when Claude Code runs the command, else the
+    current folder."""
+    return Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd())
+
+
+def run_role() -> str | None:
+    """The role of the team run this process belongs to (HARNESS_ROLE), or None outside one."""
+    return os.environ.get("HARNESS_ROLE") or None

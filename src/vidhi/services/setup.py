@@ -34,8 +34,8 @@ from vidhi.adapters.github_cli import (
     apply,
     planned_changes,
 )
+from vidhi.config.env import generic_dir
 from vidhi.core.project import ProjectConfigError, load_project
-from vidhi.core.rules import generic_dir
 from vidhi.core.run_record import vidhi_version
 from vidhi.services.doctor import check_project
 from vidhi.services.setup_files import (

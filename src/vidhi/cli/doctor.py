@@ -11,9 +11,9 @@ from pathlib import Path
 
 from vidhi.adapters.github_cli import Gh, GhCli
 from vidhi.cli.output import finish
+from vidhi.config.env import generic_dir
 from vidhi.config.wiring import local_app_slug
 from vidhi.core.project import ProjectConfigError, load_project
-from vidhi.core.rules import generic_dir
 from vidhi.core.run_record import vidhi_version
 from vidhi.services.doctor import diagnose
 

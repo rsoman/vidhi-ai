@@ -7,13 +7,8 @@ is added after it. Both at once is an error, never a guess.
 """
 
 import hashlib
-import os
-import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TextIO
-
-from vidhi.core.project import ProjectConfigError, load_project
 
 PROJECT_RULES = Path(".harness") / "rules"
 EXTRA = ".extra.md"
@@ -121,95 +116,3 @@ def rules_hash(rules: list[Rule]) -> str:
         digest.update(rule.text.encode())
         digest.update(b"\0")
     return digest.hexdigest()[:12]
-
-
-USAGE = "usage: harness-rules show <role> [--step]\n"
-# The flag each step skill passes: the rules load only inside that step's own role (AC29).
-STEP_FLAG = "--step"
-
-
-def run_cli(
-    argv: list[str],
-    out: TextIO,
-    err: TextIO,
-    *,
-    generic_dir: Path | None,
-    project_root: Path,
-    role: str | None = None,
-) -> int:
-    """The `harness-rules show <role> [--step]` command, with its streams and the run's role
-    (HARNESS_ROLE) passed in so tests can set them.
-
-    Why --step: every step skill's first command is `harness-rules show <its role> --step`. It
-    loads the agent's rules and, in the same call, refuses when the run's role is not that role,
-    so a step started without harness-step stops even if the plugin's hook did not fire (spec 001
-    AC29). Without the flag the owner can list any role's rules from their own session (AC8).
-
-    Exit codes: 2 for a usage error, 1 for the wrong role, a missing generic folder, an unknown
-    role, bad settings or a rule conflict, 0 with the rules and their hash. An unknown role is an
-    error, not an empty set, so a typo cannot quietly give an agent only the core rules.
-    """
-    if len(argv) not in (2, 3) or argv[0] != "show" or argv[2:] not in ([], [STEP_FLAG]):
-        err.write(USAGE)
-        return 2
-    if argv[2:] == [STEP_FLAG] and role != argv[1]:
-        err.write(
-            f"This is a team step for the {argv[1]} role, but the run's role is "
-            f"{role or 'not set'}. Start this step with harness-step, which sets the role and "
-            "the guard.\n"
-        )
-        return 1
-    if generic_dir is None:
-        err.write("Cannot find the generic rules: set CLAUDE_PLUGIN_ROOT or VIDHI_RULES_DIR.\n")
-        return 1
-    try:
-        project = load_project(project_root)
-        if argv[1] not in project.role_writes:
-            known = ", ".join(sorted(project.role_writes))
-            raise RulesError(f"Unknown role '{argv[1]}'. Roles in this project: {known}.")
-        rules = resolve_rules(generic_dir, project_root, project.stack, argv[1])
-    except (ProjectConfigError, RulesError) as error:
-        err.write(f"{error}\n")
-        return 1
-    out.write(render(rules))
-    out.write(f"\nrules-hash: {rules_hash(rules)}\n")
-    return 0
-
-
-def generic_dir() -> Path | None:
-    """Where the generic rules are, or None (the caller says what to set).
-
-    In order: VIDHI_RULES_DIR (tests, or a maintainer trying a rules change); the plugin's own
-    rules/ folder from CLAUDE_PLUGIN_ROOT (set for hooks); the copy built into the package (the
-    wheel bundles rules/ as vidhi/_rules, see pyproject.toml), which a Bash call inside a skill
-    uses, since Claude Code may not set CLAUDE_PLUGIN_ROOT there; and in a development checkout,
-    where the package is installed in place without that copy, the repository's own rules/.
-    All of them hold the same files for one version.
-    """
-    if os.environ.get("VIDHI_RULES_DIR"):
-        return Path(os.environ["VIDHI_RULES_DIR"])
-    if os.environ.get("CLAUDE_PLUGIN_ROOT"):
-        return Path(os.environ["CLAUDE_PLUGIN_ROOT"]) / "rules"
-    # This module sits one folder below the package root (vidhi/<layer>/), so go up twice.
-    package = Path(__file__).resolve().parents[1]
-    for folder in (package / "_rules", package.parents[1] / "rules"):
-        if folder.is_dir():
-            return folder
-    return None
-
-
-def main() -> None:
-    """Console entry point `harness-rules`. The project is CLAUDE_PROJECT_DIR when Claude Code runs
-    it, else the current folder.
-    """
-    project_root = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd())
-    sys.exit(
-        run_cli(
-            sys.argv[1:],
-            sys.stdout,
-            sys.stderr,
-            generic_dir=generic_dir(),
-            project_root=project_root,
-            role=os.environ.get("HARNESS_ROLE") or None,
-        )
-    )

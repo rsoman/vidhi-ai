@@ -29,10 +29,10 @@ from typing import Any, cast
 from vidhi.adapters.claude_cli import ClaudeOutput, result_message, run_claude_process
 from vidhi.adapters.github_rest import GitHubClient
 from vidhi.config.env import approvers, trusted_accounts
+from vidhi.config.env import generic_dir as find_generic_dir
 from vidhi.core.github import GitHubError, LabelEvent, PullRequest, ReviewGitHub
 from vidhi.core.ledger import Ledger
 from vidhi.core.project import Project, ProjectConfigError, load_project
-from vidhi.core.rules import generic_dir as find_generic_dir
 from vidhi.core.run_record import outcome_of, vidhi_version
 from vidhi.services.doctor import check_project
 from vidhi.services.owner_commands import DISPUTED, STUCK
