@@ -2,7 +2,7 @@
 
 - **Status:** draft (awaiting the owner's approval of the ACs)
 - **Owner:** Claude-generated
-- **Phase:** v0.2.0 (milestone 1 on GitHub: everything before Vaikhari adopts the harness)
+- **Phase:** v0.2.0 (milestone 1 on GitHub: everything before Vaikhari moves onto the harness)
 - **Technical plan:** `docs/plans/005-requirement-interview-and-cross-spec-check.md` (written after
   the ACs are approved)
 - **Source:** issue #22, spec 002 AC1 and AC4, ADR 0002 (owner time is the scarcest resource).
