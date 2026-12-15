@@ -13,9 +13,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
-import httpx
-
-from vidhi.adapters.app_token import mint_agent_token
 from vidhi.adapters.claude_cli import (
     Claude,
     claude_command,
@@ -24,11 +21,10 @@ from vidhi.adapters.claude_cli import (
 )
 from vidhi.adapters.transcripts import provider_of, save_transcript
 from vidhi.config.env import environment, transcripts_folder
-from vidhi.core.constants import AGENT_SLUG_VARIABLE, AGENT_TOKEN_VARIABLE
-from vidhi.core.github import Comment, GitHub
-from vidhi.core.ledger import Ledger
+from vidhi.config.wiring import with_agent_token
+from vidhi.core.github import GitHub
 from vidhi.core.outcome import Outcome
-from vidhi.core.owner import is_approver_comment, not_approver_reason
+from vidhi.core.owner import is_approver_comment
 from vidhi.core.project import Project
 from vidhi.core.run_record import (
     RunDetails,
@@ -40,7 +36,8 @@ from vidhi.core.run_record import (
     step_rules_hash,
 )
 from vidhi.core.steps import FREEZE_STEPS, ISSUE_STEPS, MAX_FIX_ROUNDS, STEP_ROLES
-from vidhi.services.owner_commands import apply_owner_commands, load_ledger
+from vidhi.services.gates import gate_refusal, open_blocking_tests
+from vidhi.services.owner_commands import apply_owner_commands
 from vidhi.services.red_check import red_check
 
 # The run record's transcript pointer when a run on GitHub keeps none: the repository is public,
@@ -91,7 +88,7 @@ def run_step(
     How:
     1. find the step's role, and its round from the trusted run records already on the PR;
     2. on a PR, apply the owner's waiting `block R3`, `/uphold` and `/dismiss` commands
-       (apply_owner_commands), then check the gates (_gate_refusal): a step that may not start
+       (apply_owner_commands), then check the gates (gate_refusal): a step that may not start
        yet prints why and stops before Claude runs (spec 002 AC8, AC12, AC24; spec 006 AC6);
     3. for a fix past the round cap, continue only if an approver asked with /fix, one round per
        /fix; otherwise label the PR ai:stuck, say what the owner can do, and stop (AC21);
@@ -120,7 +117,7 @@ def run_step(
         if commands.code:
             outcome.code = 1
             return outcome
-    refusal = _gate_refusal(step, github, project, pr, comments, approvers=approvers)
+    refusal = gate_refusal(step, github, project, pr, comments, approvers=approvers)
     if refusal:
         return _stop(outcome, 1, refusal)
     if step == "fix" and round_number > MAX_FIX_ROUNDS:
@@ -181,7 +178,7 @@ def run_step(
     freeze = None
     if step in FREEZE_STEPS and outcome_of(result) == "ok":
         # Any open blocking test finding keeps the tests unfrozen.
-        freeze = None if _open_blocking_tests(github, project, pr) else head
+        freeze = None if open_blocking_tests(github, project, pr) else head
     record = format_record(
         project,
         role=role,
@@ -247,117 +244,6 @@ def _red_check(github: GitHub, project: Project, pr: int, repo: Path) -> Outcome
     return _stop(Outcome(), 1, f"Red check failed:\n{lines}")
 
 
-def _gate_refusal(
-    step: str,
-    github: GitHub,
-    project: Project,
-    pr: int,
-    comments: list[Comment],
-    *,
-    approvers: frozenset[str],
-) -> str | None:
-    """Why the step may not start yet, or None if it may (spec 002 AC8, AC12, AC24).
-
-    Why here: harness-step checks before Claude runs, so no agent can skip a gate, and the same
-    check holds on the owner's machine and in Actions.
-
-    How:
-    1. tests: needs an approver's /approve-spec. With no approver named, refuse and name the
-       variable to set (spec 001 AC14). Otherwise look for comments whose first line is exactly
-       /approve-spec; one an approver wrote themselves passes (vidhi.core.owner: their login and no
-       Claude footer). Every other approval, the agent App's or one Claude posted under an
-       approver's login, is listed in the refusal as ignored with the reason, so the owner sees why
-       (AC24, spec 001 AC13);
-    2. implement: refused while the ledger has an open blocking test finding (T...), naming them
-       (AC12);
-    3. fix: refused while any finding is disputed, naming them, so the owner can rule in as
-       many comments as they like and pay for one round (spec 006 AC15). The waiting rulings were
-       applied just before this check (run_step step 2);
-    4. every other step has no gate here.
-    """
-    if step == "tests":
-        if not approvers:
-            return (
-                f"No approver is named, so no gate can pass. Set {project.owner_variable} to the "
-                "approvers' GitHub logins, separated by commas."
-            )
-        approvals = [c for c in comments if _is_command(c.body, "/approve-spec")]
-        if not any(is_approver_comment(c, approvers) for c in approvals):
-            ignored = "".join(
-                f" (ignored /approve-spec from {c.author}: {not_approver_reason(c)})"
-                for c in approvals
-            )
-            return f"Waiting for an approver's /approve-spec on PR {pr}.{ignored}"
-    if step == "implement":
-        open_ids = _open_blocking_tests(github, project, pr)
-        if open_ids:
-            return f"Blocking test findings still open: {', '.join(open_ids)}. Triage them first."
-    if step == "fix":
-        disputed = load_ledger(github, project, pr).disputed_ids()
-        if disputed:
-            return (
-                f"Disputes still open on PR {pr}: {', '.join(disputed)}. The fix round waits until "
-                "an approver rules on each (/uphold <id> or /dismiss <id>), so every upheld "
-                "finding is fixed in one round."
-            )
-    return None
-
-
-def _is_command(body: str, command: str) -> bool:
-    """Whether the comment's first line is exactly this command, spaces around it aside.
-
-    Why the whole first line: "I will /approve-spec tomorrow" must not pass a gate, and a command
-    followed by a note on later lines still counts.
-    """
-    lines = body.strip().splitlines()
-    return bool(lines) and lines[0].strip() == command
-
-
 def _utc_now() -> str:
     """The time now in UTC, to the second, as 2026-12-07T13:20:00Z."""
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def _open_blocking_tests(github: GitHub, project: Project, pr: int) -> list[str]:
-    """The ids of the ledger's open blocking test findings (T...), in ledger order.
-
-    Why: any of them blocks the freeze point (spec 002 AC12) and the implement gate, which names
-    them. Only this project's ledger comment counts; no ledger means none.
-    """
-    for _, body in github.list_comments(pr):
-        ledger = Ledger.from_comment(body, project=project.id)
-        if ledger is not None:
-            return [
-                f.id
-                for f in ledger.findings
-                if f.id.startswith("T")
-                and f.blocking
-                and f.status not in ("resolved", "dismissed", "deferred")
-            ]
-    return []
-
-
-def with_agent_token(
-    source: dict[str, str],
-    project: Project,
-    *,
-    transport: httpx.BaseTransport | None = None,
-    now: float | None = None,
-) -> dict[str, str]:
-    """source with the agent App's token added, when the owner's machine can mint one.
-
-    Why: on the owner's machine nothing else gives the team run its own GitHub identity; without
-    it a local run could not post or push at all (ADR 0001 section 6, spec 001 AC26).
-
-    How: mint_agent_token returns VIDHI_AGENT_TOKEN and the App's slug, or None (Actions already
-    set the token, or no key file is set). The token is added; the slug only when the owner set
-    none, since an explicit VIDHI_AGENT_SLUG is the owner's choice. minimal_env then passes the
-    token on as GH_TOKEN and leaves the key's variables out. transport and now are for tests.
-    """
-    minted = mint_agent_token(source, project.repository, transport=transport, now=now)
-    if minted is None:
-        return source
-    added = dict(source)
-    added[AGENT_TOKEN_VARIABLE] = minted[AGENT_TOKEN_VARIABLE]
-    added.setdefault(AGENT_SLUG_VARIABLE, minted[AGENT_SLUG_VARIABLE])
-    return added

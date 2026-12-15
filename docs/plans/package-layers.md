@@ -60,7 +60,8 @@ exceptions, so CI is green and the list can only shrink.
 - `review.py`, `metrics.py`, `export.py`, `walkthrough.py`, `doctor.py`, `testguard.py`,
   `setupcmd.py`, `secretscan.py`, `rules.py`: the `main()` and argument parsing to `cli/`, the rest
   to `services/` or `core/`.
-- `setupfiles.py`: the JSON editor to `adapters/settings_json.py`; the rest to `services/setup.py`.
+- `setupfiles.py`: the JSON editor to `core/json_text.py` (pure string functions, no I/O, so core
+  rather than an adapter); the conversation to `cli/setup.py`.
 - `ghsettings.py`: the `gh` runner stays an adapter; the wanted ruleset and the checks go to
   `services/`.
 - Every `print` and `sys.exit` outside `cli/` becomes a return value or a domain error that the

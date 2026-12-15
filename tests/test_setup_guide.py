@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from vidhi.adapters.github_cli import OPTIONAL_VARIABLES, REQUIRED_SECRETS, REQUIRED_VARIABLES
+from vidhi.services.github_settings import OPTIONAL_VARIABLES, REQUIRED_SECRETS, REQUIRED_VARIABLES
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "setup-guide.md"
