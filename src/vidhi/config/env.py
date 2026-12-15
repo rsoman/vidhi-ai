@@ -103,3 +103,12 @@ def environment() -> Mapping[str, str]:
     """The whole process environment, for code that passes it on (a child process's environment,
     or a check of several variables at once). Everything else asks for one named value above."""
     return os.environ
+
+
+def set_default(name: str, value: str) -> None:
+    """Set an environment variable for this process and its children, unless it is already set.
+
+    Used where a workflow hands a value over under one name and the project's settings expect it
+    under another.
+    """
+    os.environ.setdefault(name, value)

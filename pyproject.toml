@@ -12,15 +12,15 @@ dependencies = [
 harness-hook = "vidhi.cli.hook:main"
 harness-test-guard = "vidhi.cli.test_guard:main"
 harness-rules = "vidhi.cli.rules:main"
-harness-step = "vidhi.services.run_step:main"
-harness-ledger = "vidhi.services.owner_commands:main"
+harness-step = "vidhi.cli.step:main"
+harness-ledger = "vidhi.cli.ledger:main"
 harness-secret-scan = "vidhi.cli.secret_scan:main"
 harness-metrics = "vidhi.cli.metrics:main"
 harness-export = "vidhi.cli.export:main"
 harness-walkthrough-check = "vidhi.cli.walkthrough:main"
 harness-doctor = "vidhi.cli.doctor:main"
 harness-init = "vidhi.cli.setup:main"
-harness-review = "vidhi.services.review:main"
+harness-review = "vidhi.cli.review:main"
 
 [dependency-groups]
 dev = [

@@ -109,7 +109,7 @@ def test_a_second_approver_can_uphold_a_disputed_finding(example_repo: Path) -> 
         status="upheld",
         reply="",
         approvers=APPROVERS,
-    )
+    ).code
     assert code == 0
 
 
@@ -126,7 +126,7 @@ def test_an_owner_only_move_signed_in_as_anyone_else_is_refused(example_repo: Pa
         status="upheld",
         reply="",
         approvers=APPROVERS,
-    )
+    ).code
     assert code == 1
 
 

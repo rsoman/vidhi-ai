@@ -59,7 +59,7 @@ def _add(github: FakeGitHub, state: dict[str, object], finding: dict[str, object
         findings_json=json.dumps([finding]),
         trusted=TRUSTED,
         changed={},
-    )
+    ).code
 
 
 @when(parsers.parse('the reviewer adds a blocking finding "{finding_id}" citing no rule'))
@@ -141,7 +141,7 @@ def _move(
         reply="done",
         role=role,
         approvers=frozenset({"the-owner"}),
-    )
+    ).code
 
 
 def _saved(github: FakeGitHub) -> Ledger:

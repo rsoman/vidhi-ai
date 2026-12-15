@@ -10,7 +10,9 @@ import pytest
 
 from tests.fakes import BOT, FakeGitHub
 from vidhi.adapters.claude_cli import run_claude_process
-from vidhi.services import review
+from vidhi.cli import review
+from vidhi.core.outcome import Outcome
+from vidhi.services import review as review_service
 
 
 @pytest.fixture
@@ -78,7 +80,9 @@ def test_run_is_refused_when_the_doctor_finds_a_problem(
     monkeypatch.setenv("VIDHI_AGENT_SLUG", BOT.removesuffix("[bot]"))
     monkeypatch.setenv("VIDHI_DEFAULT_BRANCH", "main")
     monkeypatch.setattr(review, "use_default_branch_settings", lambda repo, ref: None)  # pyright: ignore[reportUnknownLambdaType]
-    monkeypatch.setattr(review, "run_claude_process", lambda *a, **k: pytest.fail("Claude ran"))  # pyright: ignore[reportUnknownLambdaType]
+    monkeypatch.setattr(
+        review_service, "run_claude_process", lambda *a, **k: pytest.fail("Claude ran")
+    )  # pyright: ignore[reportUnknownLambdaType]
     assert _main(monkeypatch, "run", "--pr", "7") == 1
     [note] = github.stored
     assert "vidhi_version" in note.body
@@ -114,9 +118,9 @@ def test_run_hands_the_approvers_over_under_the_projects_own_variable(
     monkeypatch.delenv("SHOP_OWNER")
     seen: dict[str, object] = {}
 
-    def capture(pr: int, **kwargs: object) -> int:
+    def capture(pr: int, **kwargs: object) -> Outcome:
         seen.update(kwargs)
-        return 0
+        return Outcome()
 
     monkeypatch.setattr(review, "review_on_github", capture)
     assert _main(monkeypatch, "run", "--pr", "7") == 0

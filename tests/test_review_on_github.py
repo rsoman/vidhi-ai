@@ -19,6 +19,7 @@ from vidhi.adapters.claude_cli import ClaudeOutput
 from vidhi.core.github import Comment, GitHubError
 from vidhi.core.ledger import Finding, Ledger
 from vidhi.core.markers import Marker, read_markers
+from vidhi.core.outcome import Outcome
 from vidhi.core.project import Project, load_project
 from vidhi.services.review import (
     RE_REVIEW,
@@ -100,7 +101,7 @@ def project(example_repo: Path) -> Project:
     return load_project(example_repo)
 
 
-def _review(
+def _review_outcome(
     project: Project,
     github: FakeGitHub,
     runner: Runner,
@@ -108,7 +109,7 @@ def _review(
     place: RunPlace = ON_GITHUB_PRIVATE,
     problems: tuple[str, ...] = (),
     timeout_s: float = 2700,
-) -> int:
+) -> Outcome:
     """Run the GitHub review of PR 7 the way `harness-review run` does."""
     return review_on_github(
         7,
@@ -124,6 +125,21 @@ def _review(
         plugin_dir=Path("/runner/temp/vidhi"),
         problems=list(problems),
     )
+
+
+def _review(
+    project: Project,
+    github: FakeGitHub,
+    runner: Runner,
+    *,
+    place: RunPlace = ON_GITHUB_PRIVATE,
+    problems: tuple[str, ...] = (),
+    timeout_s: float = 2700,
+) -> int:
+    """The exit code of _review_outcome."""
+    return _review_outcome(
+        project, github, runner, place=place, problems=problems, timeout_s=timeout_s
+    ).code
 
 
 def _records(github: FakeGitHub) -> list[Marker]:
@@ -364,7 +380,7 @@ def test_an_app_id_that_is_not_a_number_is_named_without_its_value() -> None:
 def test_the_settings_command_never_prints_a_secret_value(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from vidhi.services.review import main
+    from vidhi.cli.review import main
 
     for name, value in ALL_SETTINGS.items():
         monkeypatch.setenv(name, value)
@@ -586,30 +602,30 @@ def test_a_pr_closed_before_the_review_starts_gets_the_reason_and_no_claude(
     ],
 )
 def test_claude_refusing_the_token_is_named_and_findings_stay(
-    project: Project, output: ClaudeOutput, capsys: pytest.CaptureFixture[str]
+    project: Project, output: ClaudeOutput
 ) -> None:
     github = FakeGitHub()
     github.create_comment(7, _ledger("R1"))
     ledger = github.stored[0].body
-    assert (
-        _review(project, github, Runner(output, during=lambda: github.update_comment(1, "x"))) == 1
+    outcome = _review_outcome(
+        project, github, Runner(output, during=lambda: github.update_comment(1, "x"))
     )
-    err = capsys.readouterr().err
+    assert outcome.code == 1
+    err = outcome.stderr
     assert "Claude refused the subscription token" in err
     assert "CLAUDE_CODE_OAUTH_TOKEN" in err
     assert github.stored[0].body == ledger
 
 
 @pytest.mark.spec004_AC15
-def test_github_refusing_the_teams_access_is_named(
-    project: Project, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_github_refusing_the_teams_access_is_named(project: Project) -> None:
     class Refusing(FakeGitHub):
         def comments(self, pr: int) -> list[Comment]:
             raise GitHubError("GitHub refused the token (401). Check GITHUB_TOKEN.", status=401)
 
-    assert _review(project, Refusing(), Runner(_ok())) == 1
-    err = capsys.readouterr().err
+    outcome = _review_outcome(project, Refusing(), Runner(_ok()))
+    assert outcome.code == 1
+    err = outcome.stderr
     assert "GitHub refused the team's access" in err
     assert "VIDHI_AGENT_KEY" in err
 

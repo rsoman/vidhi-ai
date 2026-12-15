@@ -35,6 +35,14 @@ class Outcome:
         """Add an error or warning line, for stderr."""
         self.lines.append(Line(text, error=True))
 
+    def include(self, other: "Outcome") -> None:
+        """Add another outcome's lines after these, keeping this outcome's code.
+
+        Used when one service runs another (a step applies the owner's commands first) and both
+        have something to say.
+        """
+        self.lines.extend(other.lines)
+
     @property
     def stdout(self) -> str:
         """The normal lines as print would write them, each ending in a newline."""

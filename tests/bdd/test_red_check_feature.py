@@ -187,12 +187,10 @@ def approved(state: dict[str, object]) -> FakeGitHub:
 
 
 @when(parsers.parse('the owner runs "harness-step tests {pr:d}" in the repository'))
-def step_in_repo(
-    github: FakeGitHub, state: dict[str, object], capsys: pytest.CaptureFixture[str], pr: int
-) -> None:
+def step_in_repo(github: FakeGitHub, state: dict[str, object], pr: int) -> None:
     """Run the tests step in the scenario's repository and keep its exit code and stderr."""
     repo = _repo(state)
-    state["exit"] = run_step(
+    outcome = run_step(
         "tests",
         pr,
         project=load_project(repo),
@@ -202,7 +200,7 @@ def step_in_repo(
         approvers=frozenset({"the-owner"}),
         repo=repo,
     )
-    state["stderr"] = capsys.readouterr().err
+    state["exit"], state["stderr"] = outcome.code, outcome.stderr
 
 
 @then(parsers.parse('the step fails, naming "{text}"'))

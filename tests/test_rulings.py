@@ -177,7 +177,10 @@ def test_a_move_to_disputed_labels_the_pr_and_the_last_ruling_unlabels_it(
     project = load_project(example_repo)
     github = FakeGitHub(viewer="the-owner")
     save_ledger(github, pr=7, ledger=Ledger((_finding("R1", "open"),)), project="example")
-    assert move_finding(github, project, pr=7, finding_id="R1", status="disputed", reply="no") == 0
+    assert (
+        move_finding(github, project, pr=7, finding_id="R1", status="disputed", reply="no").code
+        == 0
+    )
     assert "ai:disputed" in github.labels
     code = move_finding(
         github,
@@ -187,7 +190,7 @@ def test_a_move_to_disputed_labels_the_pr_and_the_last_ruling_unlabels_it(
         status="dismissed",
         reply="",
         approvers=frozenset({"the-owner"}),
-    )
+    ).code
     assert code == 0
     assert load_ledger(github, project, 7).get("R1").status == "dismissed"
     assert "ai:disputed" not in github.labels
@@ -203,25 +206,23 @@ class _RefusingLabels(FakeGitHub):
         raise GitHubError("GitHub refused to mark PR 7 ready: Resource not accessible")
 
 
-def test_a_refused_label_change_never_undoes_a_saved_ruling(
-    example_repo: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_a_refused_label_change_never_undoes_a_saved_ruling(example_repo: Path) -> None:
     """spec 006 AC12: the label is retried at the next run; the move itself still counts."""
     project = load_project(example_repo)
     github = _RefusingLabels(viewer="the-owner")
     save_ledger(github, pr=7, ledger=Ledger((_finding("R1", "open"),)), project="example")
-    assert move_finding(github, project, pr=7, finding_id="R1", status="disputed", reply="") == 0
+    outcome = move_finding(github, project, pr=7, finding_id="R1", status="disputed", reply="")
+    assert outcome.code == 0
     assert load_ledger(github, project, 7).get("R1").status == "disputed"
-    assert "ai:disputed label was not updated" in capsys.readouterr().err
+    assert "ai:disputed label was not updated" in outcome.stderr
 
 
-def test_a_ready_refused_by_github_fails_and_says_why(
-    example_repo: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_a_ready_refused_by_github_fails_and_says_why(example_repo: Path) -> None:
     project = load_project(example_repo)
     github = _RefusingLabels(draft=True)
     save_ledger(
         github, pr=7, ledger=Ledger((_finding("R1", "accepted", ("open",)),)), project="example"
     )
-    assert mark_ready(github, project, pr=7, label=False) == 1
-    assert "Not marked ready: GitHub refused" in capsys.readouterr().err
+    outcome = mark_ready(github, project, pr=7, label=False)
+    assert outcome.code == 1
+    assert "Not marked ready: GitHub refused" in outcome.stderr
