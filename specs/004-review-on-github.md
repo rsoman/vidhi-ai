@@ -2,7 +2,7 @@
 
 - **Status:** draft (awaiting the owner's approval of the ACs)
 - **Owner:** Claude-generated
-- **Phase:** v0.2.0 (milestone 1 on GitHub: everything before Vaikhari adopts the harness)
+- **Phase:** v0.2.0 (milestone 1 on GitHub: everything before Vaikhari moves onto the harness)
 - **Technical plan:** `docs/plans/004-review-on-github.md` (written after the ACs are approved)
 - **Source:** issue #19, ADR 0001 sections 5 and 8, spec 001 AC17 and AC23, spec 002 AC14, AC16
   and AC44.
@@ -13,13 +13,13 @@ Every pull request in a project gets the harness's independent review on GitHub 
 starting it by hand, under the project's pinned harness version and with the same rules and
 safety limits as a review started on the owner's computer. A project gets this by adding one small
 caller file, not its own copy of the review, which is what lets Vaikhari drop its own review
-workflow when it adopts the harness.
+workflow when it moves onto the harness.
 
 ## Who it is for
 
 - **The owner**, who wants every PR reviewed before reading it, and who pays for the review out of
   their Claude subscription.
-- **A project adopting the harness**, starting with Vaikhari, which today keeps its own review
+- **A project setting up the harness**, starting with Vaikhari, which today keeps its own review
   workflow.
 
 ## Out of scope
