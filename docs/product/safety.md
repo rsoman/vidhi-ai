@@ -8,11 +8,11 @@ The project owner, who approves at the gates and merges; later, other approvers 
 
 ## Journeys
 
-- **Run the team.** The owner runs a step or the whole pipeline, by hand first and later from GitHub, as spec 002 describes. Everything the team posts shows up under the agent App, never the owner's. ([spec 001 journey 3](../../specs/001-adopt-the-harness.md#journeys))
+- **Run the team.** The owner runs a step or the whole pipeline, by hand first and later from GitHub, as spec 002 describes. Everything the team posts shows up under the team's own identity, never the owner's. ([spec 001 journey 3](../../specs/001-adopt-the-harness.md#journeys))
 - **Approve.** The owner passes a gate with a short comment. Only people named as approvers for that project can pass one. ([spec 001 journey 4](../../specs/001-adopt-the-harness.md#journeys))
 
 A project run by one person works the same way. That person is the only approver: they pass gates
-with their own comments and merge. The team's pull requests come from the agent App, not
+with their own comments and merge. The team's pull requests come from the team's own identity, not
 from that person, so GitHub lets them approve and merge their own project's work. Pull requests the
 person opens by hand are their own, and GitHub never lets an author approve their own pull request,
 so the project's branch rule lets that person merge without a second approval (owner on the bypass
@@ -24,7 +24,7 @@ list) instead.
 |---|---|---|---|
 | SAFE-1 | Each project names its own protected areas, owner-only areas and test folders. | [spec 001 AC11](../../specs/001-adopt-the-harness.md#acceptance-criteria) | planned |
 | SAFE-2 | The harness always protects its own settings, the project's harness settings and the project's workflows from the team, whatever the project's settings say. A project can add protected areas but cannot remove these. | [spec 001 AC12](../../specs/001-adopt-the-harness.md#acceptance-criteria) | planned |
-| SAFE-3 | A gate passes only on a comment from a person the project names as an approver. Agent runs post under the agent App, so nothing they post can count as an approval. | [spec 001 AC13](../../specs/001-adopt-the-harness.md#acceptance-criteria) | built |
+| SAFE-3 | A gate passes only on a comment from a person the project names as an approver. Agent runs post under the team's own identity, so nothing they post can count as an approval. | [spec 001 AC13](../../specs/001-adopt-the-harness.md#acceptance-criteria) | built |
 | SAFE-4 | When the project names no approver, no gate passes and the harness says what to set. | [spec 001 AC14](../../specs/001-adopt-the-harness.md#acceptance-criteria) | built |
 | SAFE-5 | A project can name more than one approver without any change to the harness. | [spec 001 AC15](../../specs/001-adopt-the-harness.md#acceptance-criteria) | built |
 | SAFE-7 | The owner can run any single step, or run all steps up to the next gate, which says what the owner needs to do. Closed PRs and refused issues run nothing. | [spec 002 AC27](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
