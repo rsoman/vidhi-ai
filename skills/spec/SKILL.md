@@ -1,25 +1,53 @@
 ---
 name: spec
-description: Write a functional spec with numbered ACs from a ready issue and open it as a draft PR for the owner's approval. Usage /vidhi:spec <issue>.
+description: Write a functional spec with numbered ACs from a ready issue, after checking it against every existing spec, and open it as a draft PR for the owner's approval. Usage /vidhi:spec <issue>.
 disable-model-invocation: true
 ---
 
-Spec 002 AC3 to AC5.
+Spec 002 AC3 to AC5, with the cross-spec check of spec 005 AC9 to AC16.
 
 1. Check the role and load your rules: run `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-rules show
    product-owner --step`. If it fails, stop and report its message: this step runs only inside
    `harness-step`, which sets the role and the guard. Then read
    `${CLAUDE_PLUGIN_ROOT}/agents/product-owner.md` and act as the product-owner.
-2. Read the issue, the roadmap if the project has one, `docs/adr/`, any design records, existing
-   `specs/` and `docs/product/`.
+2. Read the issue and its comments (earlier answers, including the interview's decisions), the
+   roadmap if the project has one, `docs/adr/`, any design records, existing `specs/` and
+   `docs/product/`.
 3. Owner-only work (`[paths] owner_only` in `.harness/project.toml`)? Comment why, label the issue
    `ai:needs-human`, stop.
-4. Gaps the issue leaves open, or conflicts with an accepted ADR or design record: post numbered
-   questions on the issue, each with a recommended answer and naming any conflict, label it
-   `ai:needs-human`, stop. One round before drafting; a second only if the answers open new gaps.
-5. Write `specs/NNN-name.md` with the next free number, from `specs/_template.md` if the project has
+4. Cross-spec check. Compare the requirement with every existing spec in `specs/` and every product
+   page in `docs/product/` (list both folders; skip only `_template.md` and the pages' README).
+   Note for the spec PR which files you compared. A project with no specs yet still gets the check:
+   it then has nothing to compare, and says so. Find:
+   - **Overlaps**: behaviour another spec already covers. Name each with the spec and AC. Do not
+     restate it in the new spec: point to the existing AC instead.
+   - **Contradictions**: an approved AC the requirement would break or reverse. Name each with the
+     spec and AC. A contradiction with an approved AC stops the spec until the owner answers which
+     should hold; ask it in step 5 with a recommendation. Never change or override an approved AC
+     without the owner's answer.
+   - **Blind spots**: cases the issue does not cover: bad input, missing access, another user's
+     data, failure upstream, empty, longest, repeats, boundaries. Each becomes a question with a
+     recommended answer.
+   - **Enhancements**: at most three enhancements beyond the original ask, each an optional
+     question with a recommendation and its cost to the owner (time, money, or a later gate). None
+     is required.
+5. Questions. Contradictions, blind spots and enhancements, together with the gaps the issue leaves
+   open and any conflict with an accepted ADR or design record, go out in one round of numbered
+   questions on the issue, each with a recommended answer and naming the spec, AC, ADR or record
+   it concerns. Label the issue `ai:needs-human` and stop. A second round only when the answers open
+   new gaps. Never ask what the issue, its comments or an earlier answer already answer. Nothing
+   to ask: go on.
+6. Write `specs/NNN-name.md` with the next free number, from `specs/_template.md` if the project has
    one, else `${CLAUDE_PLUGIN_ROOT}/templates/spec.md`: goal, out of scope, journeys, assumptions
-   (possibly empty), ACs with a source each. Update or add the capability page in `docs/product/`.
-6. Branch `spec-NNN-name`, commit, push, open a draft PR labelled `owner:ai` and `ai:spec-review`
-   that closes the issue. Say in the PR that it waits for an approver's spec approval; never write
-   the approval command itself.
+   (possibly empty), ACs with a source each, citing the owner's answers. An enhancement becomes an
+   AC only when the owner said yes; one declined or left unanswered goes into out of scope as
+   offered and not taken. Where an answer changes an approved AC, the new spec names the AC it
+   replaces; never edit the older spec.
+7. Update or add the capability page in `docs/product/`. A criterion the new spec replaces moves to
+   the page's History table with its old wording, its source and what replaced it.
+8. Branch `spec-NNN-name`, commit, push, open a draft PR labelled `owner:ai` and `ai:spec-review`
+   that closes the issue. The PR body has a `## Cross-spec check` section: what was compared (each
+   spec and product page, or "nothing to compare: the project has no specs yet"), then what was
+   found: overlaps, contradictions, blind spots and enhancements, each with the owner's answer or
+   "not answered". A kind with no finding says "Nothing found"; never leave one out. Say in the PR
+   that it waits for an approver's spec approval; never write the approval command itself.
