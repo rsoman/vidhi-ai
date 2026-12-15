@@ -3,7 +3,7 @@ No network."""
 
 from dataclasses import dataclass, field, replace
 
-from vidhi.github import Comment, PullRequest
+from vidhi.github import Comment, GitHubError, PullRequest
 from vidhi.ledger import Ledger
 from vidhi.metrics import PrRecord
 
@@ -26,6 +26,10 @@ class FakeGitHub:
     statuses: list[tuple[str, str, str, str]] = field(
         default_factory=list[tuple[str, str, str, str]]
     )
+    # Whether the PR is a draft; mark_ready turns it off.
+    draft: bool = False
+    # When True, every comment edit fails, as when GitHub refuses the save (spec 006 AC13).
+    refuse_updates: bool = False
 
     def comments(self, pr: int) -> list[Comment]:
         """Every stored comment, oldest first."""
@@ -42,7 +46,10 @@ class FakeGitHub:
         return new_id
 
     def update_comment(self, comment_id: int, body: str) -> None:
-        """Replace the text of one stored comment, keeping its author."""
+        """Replace the text of one stored comment, keeping its author; fails when refuse_updates
+        is set."""
+        if self.refuse_updates:
+            raise GitHubError("GitHub answered 403 for /repos/acme/example/issues/comments")
         self.stored = [
             Comment(id=c.id, body=body, author=c.author) if c.id == comment_id else c
             for c in self.stored
@@ -52,10 +59,22 @@ class FakeGitHub:
         """Add labels the PR does not have yet."""
         self.labels.extend(label for label in labels if label not in self.labels)
 
+    def remove_label(self, pr: int, label: str) -> None:
+        """Take one label off the PR; a label it does not have is fine."""
+        self.labels = [name for name in self.labels if name != label]
+
+    def mark_ready(self, pr: int) -> None:
+        """Mark the draft PR ready for review."""
+        self.draft = False
+
     def pull_request(self, pr: int) -> PullRequest:
-        """The PR with the configured head and base commits and labels."""
+        """The PR with the configured head and base commits, labels and draft state."""
         return PullRequest(
-            number=pr, head_sha=self.head_sha, labels=tuple(self.labels), base_sha=self.base_sha
+            number=pr,
+            head_sha=self.head_sha,
+            labels=tuple(self.labels),
+            base_sha=self.base_sha,
+            draft=self.draft,
         )
 
     def viewer_login(self) -> str:

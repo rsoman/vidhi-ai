@@ -3,14 +3,17 @@
     uv run harness-ledger show <pr>
     uv run harness-ledger add <pr> < findings.json      (reviewer, QA)
     uv run harness-ledger move <pr> <id> <status> [--reply TEXT] [--fix SHA --test PATH]
-    uv run harness-ledger commands <pr>                 (applies the owner's `block R3`)
+    uv run harness-ledger commands <pr>                 (applies `block R3`, `/uphold`, `/dismiss`)
+    uv run harness-ledger ready <pr> [--label]          (refused while a dispute is open)
 
 `upheld` and `dismissed` are the owner's decisions: refused when HARNESS_ROLE is set.
 
 `add` runs every finding through the evidence check and stops the loop (label ai:stuck) when a
 finding repeats a resolved one. `move` to resolved on a bug runs the regression check first.
-`commands` applies the owner's `block R3` comments that have no answer yet (spec 002 AC42);
-harness-step runs it before every PR step too.
+`commands` applies the owner's `block R3`, `/uphold R3` and `/dismiss R3` comments that have no
+answer yet (spec 002 AC42, spec 006); harness-step runs it before every PR step too. `ready` marks
+the PR ready, and with --label adds ai:ready-to-merge, only while no dispute is open (spec 006
+AC12).
 """
 
 import argparse
@@ -23,8 +26,16 @@ from typing import Any, cast
 
 from vidhi.evidence import admit
 from vidhi.gitdiff import diff_text, hunks
-from vidhi.github import GitHub, GitHubError
-from vidhi.ledger import BLOCK_COMMAND, Finding, Ledger, LedgerError, save_ledger
+from vidhi.github import Comment, GitHub, GitHubError
+from vidhi.ledger import (
+    BLOCK_COMMAND,
+    Finding,
+    Ledger,
+    LedgerError,
+    Ruling,
+    parse_ruling,
+    save_ledger,
+)
 from vidhi.loopstop import check_regression, matches_resolved
 from vidhi.markers import read_markers
 from vidhi.owner import is_approver_comment, not_approver_reason
@@ -32,6 +43,10 @@ from vidhi.project import Project, ProjectConfigError, load_project
 from vidhi.runrecord import read_run_records
 
 STUCK = "ai:stuck"
+# The label that shows a PR has a dispute waiting on the owner (spec 002 AC18, spec 006 AC12).
+DISPUTED = "ai:disputed"
+# The label the owner's /vidhi:run adds when the PR is ready to merge (spec 002 AC27).
+READY_TO_MERGE = "ai:ready-to-merge"
 # Moves only the owner may make: deciding a dispute (spec 002 AC24). Agents run with HARNESS_ROLE.
 OWNER_MOVES = frozenset({"upheld", "dismissed"})
 
@@ -115,7 +130,8 @@ def move_finding(
     How: upheld and dismissed need an approver (only the owner decides disputes, AC24; any of the
     project's approvers counts as the owner, spec 001 AC15; see
     _require_owner); a bug is resolved only after check_regression proves the fix with its test
-    (AC20); then Ledger.move applies the allowed status moves and the result is saved.
+    (AC20); then Ledger.move applies the allowed status moves, the result is saved and the
+    ai:disputed label follows it (sync_disputed_label).
     """
     ledger = load_ledger(github, project, pr)
     checked = False
@@ -135,6 +151,8 @@ def move_finding(
         print(f"Ledger unchanged: {error}", file=sys.stderr)
         return 1
     save_ledger(github, pr=pr, ledger=ledger, project=project.id)
+    # A dispute opened or settled here shows on the PR the same way as by comment (spec 006 AC12).
+    sync_disputed_label(github, pr, ledger)
     return 0
 
 
@@ -146,63 +164,218 @@ def apply_owner_commands(
     approvers: frozenset[str],
     trusted: frozenset[str],
 ) -> int:
-    """Act on the owner's `block R3` comments not answered yet (spec 002 AC42); 0 done, 1 refused.
+    """Act on the owner's commands not answered yet: `block R3` (spec 002 AC42) and the rulings
+    `/uphold R3`, `/dismiss R3` (spec 006). 0 done, 1 when nothing could be applied.
 
     Why answered once: every harness-step runs this, so a command must not be applied or replied
     to twice. The harness's reply carries a marker naming the command's comment id, and only
     replies from trusted accounts count, so nobody can silence a command by forging an answer.
+    Why all at once: the rulings waiting when a step runs are applied together, before its gates,
+    so one fix round covers them all (spec 006 AC6, AC15).
 
     How:
-    1. collect the ids already answered: harness-command markers in trusted comments;
-    2. for each comment that starts with `block <id>` and has no answer, oldest first:
-       - from anyone but an approver writing themselves (the agent App, or Claude under an
-         approver's login, vidhi.owner): reply that only the owner can use it, say which of the
-         two it was, and change nothing;
-       - from an approver: Ledger.make_blocking, which refuses a closed finding or an unknown id
-         (the reply then says why, with the open ids); otherwise the finding now blocks;
-    3. save the ledger once, if anything changed, then post the replies, so a failed save leaves
-       every command unanswered and the next run tries again.
+    1. read the comments and the ledger; a failure stops here with a message, nothing applied
+       (spec 006 AC13);
+    2. collect the ids already answered: harness-command markers in trusted comments;
+    3. find, for each finding id, the newest waiting ruling from an approver (_latest_rulings), so
+       an older one is replaced instead of applied (spec 006 AC11);
+    4. for each unanswered command, oldest first, build its reply and apply it to the ledger in
+       memory: `block <id>` through _block_reply, a ruling through _ruling_reply;
+    5. save the ledger once, if anything changed; a save GitHub refuses stops here with a message
+       and posts nothing, so every command stays unanswered and the next run tries again (AC13);
+    6. post the replies, then bring the ai:disputed label in line with the ledger
+       (sync_disputed_label, AC12).
     """
-    comments = github.comments(pr)
+    try:
+        comments = github.comments(pr)
+        ledger = load_ledger(github, project, pr)
+    except (LedgerError, GitHubError) as error:
+        print(f"Owner commands not applied: {error}", file=sys.stderr)
+        return 1
     answered = {
         int(marker.fields["comment"])
         for comment in comments
         if comment.author in trusted
         for marker in read_markers(comment.body, kind="command", project=project.id)
     }
-    try:
-        ledger = load_ledger(github, project, pr)
-    except LedgerError as error:
-        print(f"Owner commands not applied: {error}", file=sys.stderr)
-        return 1
-    changed = False
+    waiting = [comment for comment in comments if comment.id not in answered]
+    latest = _latest_rulings(waiting, approvers)
+    before = ledger
     replies: list[str] = []
-    for comment in comments:
-        match = BLOCK_COMMAND.match(comment.body)
-        if match is None or comment.id in answered:
+    for comment in waiting:
+        block = BLOCK_COMMAND.match(comment.body)
+        ruling = parse_ruling(comment.body)
+        if block is not None:
+            ledger, text = _block_reply(ledger, comment, block.group(1), approvers)
+        elif ruling is not None:
+            ledger, text = _ruling_reply(ledger, comment, ruling, approvers, latest)
+        else:
             continue
-        finding_id = match.group(1)
-        if not is_approver_comment(comment, approvers):
-            text = (
-                f"Ignored `block {finding_id}` from {comment.author} "
-                f"({not_approver_reason(comment)}): only the owner can make a finding blocking."
+        marker = f"<!-- harness-command v1 project={project.id} comment={comment.id} -->"
+        replies.append(f"{text}\n{marker}")
+    if ledger != before:
+        try:
+            save_ledger(github, pr=pr, ledger=ledger, project=project.id)
+        except GitHubError as error:
+            print(
+                f"Owner commands not applied: could not save the findings record: {error}",
+                file=sys.stderr,
+            )
+            return 1
+    for reply in replies:
+        github.create_comment(pr, reply)
+    sync_disputed_label(github, pr, ledger)
+    return 0
+
+
+def _latest_rulings(comments: list[Comment], approvers: frozenset[str]) -> dict[str, int]:
+    """For each finding id, the comment id of the newest waiting ruling an approver wrote.
+
+    Why: when the owner changes their mind before the next step runs, the latest ruling wins and
+    the older ones are only answered (spec 006 AC11). Rulings from anyone else never win, so they
+    cannot replace an approver's.
+
+    How: walk the comments oldest first; each approver ruling overwrites the entry of every id it
+    names, so the last one seen stays.
+    """
+    latest: dict[str, int] = {}
+    for comment in comments:
+        ruling = parse_ruling(comment.body)
+        if ruling is not None and is_approver_comment(comment, approvers):
+            for finding_id in ruling.ids:
+                latest[finding_id] = comment.id
+    return latest
+
+
+def _block_reply(
+    ledger: Ledger, comment: Comment, finding_id: str, approvers: frozenset[str]
+) -> tuple[Ledger, str]:
+    """The ledger after one `block <id>` comment, and the reply to it (spec 002 AC42).
+
+    From anyone but an approver writing themselves (the agent App, or Claude under an approver's
+    login, vidhi.owner) it changes nothing and says which of the two it was. From an approver,
+    Ledger.make_blocking either makes the finding blocking or refuses (a closed finding, an
+    unknown id) with the reason, which the reply repeats.
+    """
+    if not is_approver_comment(comment, approvers):
+        return ledger, (
+            f"Ignored `block {finding_id}` from {comment.author} "
+            f"({not_approver_reason(comment)}): only the owner can make a finding blocking."
+        )
+    try:
+        ledger = ledger.make_blocking(finding_id, by=comment.author)
+    except LedgerError as error:
+        return ledger, f"`block {finding_id}` changed nothing: {error}"
+    return ledger, (
+        f"{finding_id} is now blocking, raised by the owner ({comment.author}). It "
+        "goes through the loop like any blocking finding."
+    )
+
+
+def _ruling_reply(
+    ledger: Ledger,
+    comment: Comment,
+    ruling: Ruling,
+    approvers: frozenset[str],
+    latest: dict[str, int],
+) -> tuple[Ledger, str]:
+    """The ledger after one `/uphold` or `/dismiss` comment, and the reply to it (spec 006).
+
+    How:
+    1. from anyone but an approver writing themselves: nothing changes, and the reply says why
+       and that only an approver can rule (AC5);
+    2. no id named: the reply shows how to write one;
+    3. otherwise one line per id, each on its own (AC4, AC7):
+       - a newer waiting ruling names the same id: "replaced", naming that comment (AC11);
+       - an id the PR does not have: the open disputed ids (AC9);
+       - Ledger.rule refuses a finding that is not disputed with its status and the pointer to
+         a new issue (AC8);
+       - otherwise the change, old status and new, and the reason goes in the note (AC1 to AC3).
+    """
+    command = "/uphold" if ruling.status == "upheld" else "/dismiss"
+    if not is_approver_comment(comment, approvers):
+        return ledger, (
+            f"Ignored `{command}` from {comment.author} ({not_approver_reason(comment)}): "
+            "only an approver can rule on a disputed finding."
+        )
+    if not ruling.ids:
+        return (
+            ledger,
+            f"`{command}` changed nothing: name the findings, for example `{command} R3`.",
+        )
+    known = {finding.id for finding in ledger.findings}
+    lines: list[str] = []
+    for finding_id in ruling.ids:
+        if latest.get(finding_id, comment.id) != comment.id:
+            lines.append(
+                f"- {finding_id}: changed nothing. A later ruling (comment "
+                f"{latest[finding_id]}) replaced this one."
+            )
+        elif finding_id not in known:
+            open_ids = ", ".join(ledger.disputed_ids()) or "none"
+            lines.append(
+                f"- {finding_id}: changed nothing. This PR has no finding {finding_id}. "
+                f"Open disputed ids: {open_ids}"
             )
         else:
             try:
-                ledger = ledger.make_blocking(finding_id, by=comment.author)
-                changed = True
-                text = (
-                    f"{finding_id} is now blocking, raised by the owner ({comment.author}). It "
-                    "goes through the loop like any blocking finding."
+                ledger = ledger.rule(
+                    finding_id, ruling.status, by=comment.author, reason=ruling.reason
                 )
+                lines.append(f"- {finding_id}: disputed, now {ruling.status}.")
             except LedgerError as error:
-                text = f"`block {finding_id}` changed nothing: {error}"
-        marker = f"<!-- harness-command v1 project={project.id} comment={comment.id} -->"
-        replies.append(f"{text}\n{marker}")
-    if changed:
-        save_ledger(github, pr=pr, ledger=ledger, project=project.id)
-    for reply in replies:
-        github.create_comment(pr, reply)
+                lines.append(f"- {finding_id}: changed nothing. {error}")
+    return ledger, f"Ruling by {comment.author}:\n" + "\n".join(lines)
+
+
+def sync_disputed_label(github: GitHub, pr: int, ledger: Ledger) -> None:
+    """Make the ai:disputed label match the ledger: on while a finding is disputed, off when none
+    is (spec 006 AC12).
+
+    Why best effort: the label only shows the state; the ledger is the record, and the ready check
+    and the fix gate read the ledger. A label change GitHub refuses is printed and made again at
+    the next run; it never undoes a saved ruling.
+    """
+    try:
+        labels = github.pull_request(pr).labels
+        if ledger.disputed_ids() and DISPUTED not in labels:
+            github.add_labels(pr, [DISPUTED])
+        elif not ledger.disputed_ids() and DISPUTED in labels:
+            github.remove_label(pr, DISPUTED)
+    except GitHubError as error:
+        print(f"The {DISPUTED} label was not updated: {error}", file=sys.stderr)
+
+
+def mark_ready(github: GitHub, project: Project, *, pr: int, label: bool) -> int:
+    """`harness-ledger ready <pr> [--label]`: mark the PR ready, unless a dispute is open (spec
+    006 AC12). 0 marked ready, 1 refused or failed.
+
+    Why in code: an open dispute must stop the PR from being marked ready whoever asks, so the
+    harness checks the ledger itself instead of trusting an instruction to the team. The guard
+    stops every role from marking ready any other way (vidhi.guard, best effort).
+
+    How: read the ledger; with a disputed finding, print the ids and what the owner can do, and
+    change nothing. Otherwise mark a draft ready for review, add ai:ready-to-merge when label is
+    asked for (the owner's /vidhi:run), and bring the ai:disputed label in line.
+    """
+    try:
+        ledger = load_ledger(github, project, pr)
+        disputed = ledger.disputed_ids()
+        if disputed:
+            print(
+                f"Not marked ready: disputes still open on PR {pr}: {', '.join(disputed)}. "
+                "An approver rules on each with /uphold <id> or /dismiss <id>.",
+                file=sys.stderr,
+            )
+            return 1
+        if github.pull_request(pr).draft:
+            github.mark_ready(pr)
+        if label:
+            github.add_labels(pr, [READY_TO_MERGE])
+    except (LedgerError, GitHubError) as error:
+        print(f"Not marked ready: {error}", file=sys.stderr)
+        return 1
+    sync_disputed_label(github, pr, ledger)
     return 0
 
 
@@ -246,7 +419,8 @@ def changed_since(repo: Path, base: str | None) -> dict[str, list[tuple[int, int
 
 
 def main() -> None:
-    """Console entry point `harness-ledger show|add|move`, used by agents during a step.
+    """Console entry point `harness-ledger show|add|move|commands|ready`, used by agents during a
+    step and by the owner.
 
     For add, the changed lines are counted from the head of the latest review or QA run record,
     so the round 2 untouched-code rule compares against what the fixes changed since then.
@@ -268,6 +442,9 @@ def main() -> None:
     move.add_argument("--test")
     owner_commands = commands.add_parser("commands")
     owner_commands.add_argument("pr", type=int)
+    ready = commands.add_parser("ready")
+    ready.add_argument("pr", type=int)
+    ready.add_argument("--label", action="store_true")
     args = parser.parse_args()
     root = Path.cwd()
     try:
@@ -300,6 +477,8 @@ def main() -> None:
                 approvers=approvers(project),
                 trusted=trusted_accounts(project),
             )
+        elif args.command == "ready":
+            code = mark_ready(github, project, pr=args.pr, label=args.label)
         else:
             code = move_finding(
                 github,

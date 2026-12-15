@@ -7,12 +7,18 @@ style helpers can stop early. Errors are turned into one GitHubError with a plai
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Protocol, cast
+from urllib.parse import quote
 
 import httpx
 
 from vidhi.secretscan import mask
 
 PAGE_SIZE = 100
+# The GraphQL mutation that turns a draft PR into one ready for review ($id is the PR's node id).
+READY_MUTATION = (
+    "mutation($id: ID!) { markPullRequestReadyForReview(input: {pullRequestId: $id}) "
+    "{ pullRequest { isDraft } } }"
+)
 
 
 class GitHubError(Exception):
@@ -32,13 +38,15 @@ class Comment:
 
 @dataclass(frozen=True)
 class PullRequest:
-    """The parts of a PR the harness reads: its number, head commit, label names and the base
-    commit (the red check compares the PR's tests with it, spec 002 AC10)."""
+    """The parts of a PR the harness reads: its number, head commit, label names, the base
+    commit (the red check compares the PR's tests with it, spec 002 AC10) and whether it is still
+    a draft (the ready check marks it ready, spec 006 AC12)."""
 
     number: int
     head_sha: str
     labels: tuple[str, ...]
     base_sha: str = ""
+    draft: bool = False
 
 
 class GitHub(Protocol):
@@ -62,6 +70,14 @@ class GitHub(Protocol):
 
     def add_labels(self, pr: int, labels: list[str]) -> None:
         """Add labels to the PR, keeping the ones it has."""
+        ...
+
+    def remove_label(self, pr: int, label: str) -> None:
+        """Take one label off the PR; a label it does not carry is not an error."""
+        ...
+
+    def mark_ready(self, pr: int) -> None:
+        """Mark a draft PR ready for review."""
         ...
 
     def create_status(self, sha: str, *, state: str, context: str, description: str) -> None:
@@ -178,6 +194,34 @@ class GitHubClient:
         """Add labels to the PR (for example ai:stuck); GitHub keeps the existing ones."""
         self._send("POST", f"/repos/{self._repo}/issues/{pr}/labels", {"labels": labels})
 
+    def remove_label(self, pr: int, label: str) -> None:
+        """Take one label off the PR (for example ai:disputed once no dispute is open).
+
+        GitHub answers 404 when the PR does not carry the label; that is the state the caller
+        wants, so it is not an error. The name goes into the path percent-encoded.
+        """
+        path = f"/repos/{self._repo}/issues/{pr}/labels/{quote(label, safe=':')}"
+        response = self._call("DELETE", path)
+        if response.status_code != 404:
+            _raise_for(response)
+
+    def mark_ready(self, pr: int) -> None:
+        """Mark a draft PR ready for review.
+
+        Why GraphQL: the REST API cannot change a PR's draft state; the GraphQL mutation
+        markPullRequestReadyForReview can, with the same token.
+
+        How: read the PR's node id over REST, send the mutation, and raise GitHubError when the
+        answer carries GraphQL errors, which come back with status 200.
+        """
+        node = self._send("GET", f"/repos/{self._repo}/pulls/{pr}", None).get("node_id")
+        payload = {"query": READY_MUTATION, "variables": {"id": node}}
+        answer = self._send("POST", "/graphql", payload)
+        errors = cast(list[dict[str, Any]], answer.get("errors") or [])
+        if errors:
+            messages = "; ".join(str(error.get("message", "")) for error in errors)
+            raise GitHubError(f"GitHub refused to mark PR {pr} ready: {messages}")
+
     def create_status(self, sha: str, *, state: str, context: str, description: str) -> None:
         """Set the commit status `context` on sha to state (success, failure, pending, error).
 
@@ -189,7 +233,7 @@ class GitHubClient:
         self._send("POST", f"/repos/{self._repo}/statuses/{sha}", payload)
 
     def pull_request(self, pr: int) -> PullRequest:
-        """Read the PR's head commit, base commit and label names."""
+        """Read the PR's head commit, base commit, label names and draft state."""
         data = self._send("GET", f"/repos/{self._repo}/pulls/{pr}", None)
         labels = cast(list[dict[str, Any]], data.get("labels", []))
         return PullRequest(
@@ -197,6 +241,7 @@ class GitHubClient:
             head_sha=str(data["head"]["sha"]),
             base_sha=str(data["base"]["sha"]),
             labels=tuple(str(label["name"]) for label in labels),
+            draft=bool(data.get("draft", False)),
         )
 
     def viewer_login(self) -> str:
