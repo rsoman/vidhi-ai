@@ -38,9 +38,9 @@ One repository, released under one tag `vX.Y.Z`, holds four parts:
 | Python CLI: `harness-metrics`, `harness-export` | `src/vidhi/` | as above | built (port PR 5); not yet wired into a workflow |
 | Python CLI: `harness-walkthrough-check`; agent App token minting (`vidhi.adapters.app_token`) | `src/vidhi/` | as above | built (port PR 6) |
 | Python CLI: `harness-doctor` | `src/vidhi/` | as above; run by `test-guard.yml` | built (port PR 7); `--github` (spec 003) |
-| Python CLI: `harness-init`, the setup command (`vidhi.services.setup`, `vidhi.services.setup_files`, `vidhi.adapters.github_cli`) | `src/vidhi/` | `uvx --from git+https://github.com/rsoman/vidhi-ai@vX.Y.Z` in the project folder, before the plugin is installed; the wheel bundles `project-template/` as `vidhi/_template` | built (spec 003) |
+| Python CLI: `harness-init`, the setup command (`vidhi.cli.setup`, `vidhi.services.setup_files`, `vidhi.adapters.github_cli`) | `src/vidhi/` | `uvx --from git+https://github.com/rsoman/vidhi-ai@vX.Y.Z` in the project folder, before the plugin is installed; the wheel bundles `project-template/` as `vidhi/_template` | built (spec 003) |
 | Reusable workflows: `test-guard`, `walkthrough` | `.github/workflows/` | `uses: rsoman/vidhi-ai/.github/workflows/<x>.yml@vX.Y.Z` from thin callers | built (port PRs 4 and 6) |
-| Reusable workflow `review` and `harness-review` (`vidhi.services.review`) | `.github/workflows/review.yml`, `src/vidhi/services/review.py` | the caller `vidhi-review.yml` on `pull_request_target` and by hand (ADR 0005) | built (spec 004); not yet run in a project |
+| Reusable workflow `review` and `harness-review` (`vidhi.cli.review`, `vidhi.services.review`) | `.github/workflows/review.yml`, `src/vidhi/cli/review.py`, `src/vidhi/services/review.py` | the caller `vidhi-review.yml` on `pull_request_target` and by hand (ADR 0005) | built (spec 004); not yet run in a project |
 | Reusable workflows: `step`, `metrics` | `.github/workflows/` | as above | planned |
 | Release: `vidhi.release` (version stamps, bump, notes) and `release.yml` | `src/vidhi/release.py`, `.github/workflows/release.yml`, `CHANGELOG.md` | vidhi-ai's own; tags `vX.Y.Z` when a new version reaches `main` | built (port PR 8) |
 | Rule resolution (`vidhi.core.rules`) | `src/vidhi/core/rules.py` | `harness-rules show <role>` | built (port PR 2) |
@@ -52,17 +52,22 @@ everything (ADR 0001 section 1).
 
 ## Python package layers
 
-Status: phase 1 built (ADR 0006, [plan](../plans/package-layers.md)). A layer imports only from
-the layers below it, and `uv run lint-imports` checks this in CI with no exceptions. Phase 2 moves
-each `main()` out of `services/` into `cli/`, and the `print` and `sys.exit` calls with it.
+Status: phases 1 and 2 built (ADR 0006, [plan](../plans/package-layers.md)). A layer imports
+only from the layers below it, and `uv run lint-imports` checks this in CI with no exceptions.
+
+How output and exit codes travel: a service returns a `core/outcome.Outcome` (the lines to print,
+each marked for stdout or stderr, and the exit code) instead of calling `print` or `sys.exit`.
+Only `cli/` prints, through `cli/output.py`, and only `cli/` exits. Adapters report problems they
+cannot fix (a transcript that could not be saved, Claude's own error text) as `logging` warnings,
+which Python shows on stderr when nothing else is set up. Only `config/` reads the environment.
 
 | Layer | Folder | Modules today | Outside systems |
 |---|---|---|---|
-| Entry points | `cli/` | `hook` (the plugin's hook command). The other `harness-*` entry points still sit in their service module until phase 2. | the terminal |
-| Use cases | `services/` | `run_step` (harness-step), `review`, `owner_commands` (harness-ledger, owner commands, mark ready), `fix_loop`, `red_check`, `test_guard`, `metrics`, `export`, `walkthrough`, `doctor`, `setup` (harness-init), `setup_files`, `secret_scan` (the PR scan) | only through adapters |
-| Wiring | `config/` | `env` (approvers, trusted accounts), `wiring` (`client_for`, the one place a `GitHubClient` is built for the commands) | the environment |
-| Adapters | `adapters/` | `github_rest` (GitHub REST over httpx), `github_cli` (`gh`, used by setup and the doctor), `app_token` (the agent App's token), `git` (`run_git` and the fixed-format diff reader), `claude_cli` (`claude -p`: its command line, locked-down environment and output), `transcripts`, `launcher`, `metrics_source` | GitHub, git, Claude Code, the file system |
-| Core | `core/` | `github` (comment and PR types, the `GitHub` protocols), `project`, `steps` (step to role table, limits), `constants` (shared variable names), `ledger`, `markers`, `run_record`, `pr_record`, `guard`, `rules`, `owner`, `evidence`, `paths`, `secret_scan` (patterns and masking) | none |
+| Entry points | `cli/` | one module per command: `hook`, `step` (harness-step), `review`, `ledger`, `rules`, `test_guard`, `secret_scan`, `walkthrough`, `doctor`, `metrics` (with the setup shared with `export`), `export`, `setup` (harness-init, the conversation with the owner); `output` (prints an Outcome, exits) | the terminal |
+| Use cases | `services/` | `run_step`, `review`, `owner_commands` (ledger changes, owner commands, mark ready), `fix_loop`, `red_check`, `test_guard`, `metrics`, `export`, `walkthrough`, `doctor`, `setup_files`, `secret_scan` (the PR scan) | only through adapters |
+| Wiring | `config/` | `env` (approvers, trusted accounts, rules folder, project folder, run role, transcripts folder, the environment for child processes), `wiring` (`client_for`, the one place a `GitHubClient` is built; the local App check) | the environment |
+| Adapters | `adapters/` | `github_rest` (GitHub REST over httpx), `github_cli` (`gh`, used by setup and the doctor), `app_token` (the agent App's token), `git` (`run_git`, the fixed-format diff reader, replacing a folder from another commit), `claude_cli` (`claude -p`: its command line, locked-down environment and output), `transcripts`, `launcher`, `metrics_source` | GitHub, git, Claude Code, the file system |
+| Core | `core/` | `github` (comment and PR types, the `GitHub` protocols), `project`, `steps` (step to role table, limits), `constants` (shared variable names), `outcome`, `ledger`, `markers`, `run_record`, `pr_record`, `guard`, `rules`, `owner`, `evidence`, `paths`, `secret_scan` (patterns and masking) | none |
 
 `release.py` (vidhi-ai's own release script) stays at the package root until phase 3 moves it
 out of the shipped package.
