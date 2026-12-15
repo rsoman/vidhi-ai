@@ -99,9 +99,11 @@ issue 2 thread (numbered 1 to 6 below), issue #28.
 - **AC9** Before writing, the command lists every file it will add. It writes nothing unless the
   owner confirms. Declining leaves the folder exactly as it was. (issue #2 draft criteria,
   answer 3)
-- **AC10** The command never changes or replaces a file that already exists. It names each one it
-  left alone, so the owner can compare by hand. Run again after a partial setup, it adds only
-  what is missing. (answer 3)
+- **AC10** When a file the command needs already exists, it adds the harness's entries to it and
+  keeps every entry the project already had, unchanged. It shows the merged file before writing,
+  as part of AC9, so the owner never has to merge by hand. A file the harness owns whole that
+  already exists is left as it is and named. Run again after a partial setup, it adds only what is
+  missing. (answer 3; owner, 2026-12-15: the command does the edits, not the owner)
 - **AC11** After writing, the command runs the health check and shows its result. The files it
   writes pass the health check as written. (issue #2 draft criteria)
 - **AC12** Outside a git repository, the command stops, says why and writes nothing. (edge case)
