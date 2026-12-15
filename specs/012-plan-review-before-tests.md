@@ -75,7 +75,7 @@ owner are marked **Owner decision** with the recommended answer written into the
   #38: "ask question before it happens")
 - **AC7** For a spec that needs a plan review, the test step refuses until an approver has commented
   `/approve-plan`, and the refusal says so. (issue #38)
-- **AC8** `/approve-plan` from anyone who is not an approver, from the team's identity, or written by
+- **AC8** `/approve-plan` from anyone who is not an approver, from the agent App, or written by
   Claude in an approver's session does not count, and the refusal names it as ignored. (spec 001
   AC13, spec 002 AC24)
 - **AC9** An approval counts for the latest plan before it. A plan revised after an approval needs a
