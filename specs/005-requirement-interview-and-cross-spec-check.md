@@ -1,10 +1,9 @@
 # 005: Requirement interview and cross-spec check
 
-- **Status:** draft (awaiting the owner's approval of the ACs)
+- **Status:** approved (spec PR #31 merged 2026-12-15); built in the PR for issue #22
 - **Owner:** Claude-generated
 - **Phase:** v0.2.0 (milestone 1 on GitHub: everything before Vaikhari moves onto the harness)
-- **Technical plan:** `docs/plans/005-requirement-interview-and-cross-spec-check.md` (written after
-  the ACs are approved)
+- **Technical plan:** `docs/plans/005-requirement-interview-and-cross-spec-check.md`
 - **Source:** issue #22, spec 002 AC1 and AC4, ADR 0002 (owner time is the scarcest resource).
 
 ## Goal

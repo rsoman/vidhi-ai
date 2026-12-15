@@ -41,8 +41,8 @@ passes a gate.
 
 | Step | Role | Reads | Writes |
 |---|---|---|---|
-| `/vidhi:issue` (interactive) | product-owner | the owner's answers, open issues, specs | a GitHub issue, after the owner's OK |
-| `/vidhi:spec` | product-owner | the issue, specs, design records, ADRs | spec with numbered ACs, product pages, draft PR |
+| `/vidhi:issue` (interactive) | product-owner | the owner's answers, open issues, specs, product pages, ADRs, design records | a GitHub issue with the interview's decisions, after the owner's OK |
+| `/vidhi:spec` | product-owner | the issue and its comments, specs, product pages, design records, ADRs | cross-spec questions on the issue, or a spec with numbered ACs, product pages, draft PR with a cross-spec check section |
 | `/vidhi:design` (screens only) | designer | approved ACs, visual language record, design canvas | artboards in the canvas, the approved version in the spec |
 | `/vidhi:tests` | engineer | approved spec, system pages | plan (contract), Gherkin scenarios tagged `@ACn`, failing tests |
 | `/vidhi:review-tests` | lead-engineer | ACs, plan, scenarios, red output | AC coverage table, findings `T1`... |
@@ -53,6 +53,19 @@ passes a gate.
 | `/vidhi:fix` | engineer | accepted and upheld findings | fixes, system pages if they change |
 | `/vidhi:bug` | lead-engineer, then engineer | bug issue, specs, code | triage comment, reproduction test, fix |
 | `/vidhi:walkthrough` | engineer | final diff, spec, plan | walkthrough PR comment, a copy in the owner's local learning folder |
+
+**Requirement interview and cross-spec check (spec 005, plan 005).** Both live only in the
+plugin's prompts: `skills/issue/SKILL.md`, `skills/spec/SKILL.md`, the product-owner role rule and
+agent. No code runs them. `/vidhi:issue` reads the project first, says what it knows and how many
+open decisions it sees, then asks one question at a time, each with a recommended answer, in an
+order where no question depends on an unanswered one, until nothing is open or the owner stops it.
+Questions that need something to look at become decisions for the design step. The issue keeps
+the decisions and what was left open in two optional fields of the project template's issue forms
+(`decisions`, `open_decisions`). `--short` gives the v0.1.0 few-at-a-time Q&A. `/vidhi:spec` first
+compares the requirement with every file in `specs/` and `docs/product/` and posts overlaps,
+contradictions, blind spots and at most three enhancements, with the usual gaps, in one round of
+questions; the spec PR body has a `## Cross-spec check` section. `tests/test_requirement_interview.py`
+pins that each instruction is present; whether a model follows them is checked on real runs.
 
 Each role writes in its own register: product-owner functional and plain, engineer technical,
 lead-engineer and QA short and evidenced. The rules each role loads come from
@@ -427,7 +440,8 @@ every role and the always-on rules. Exit 1 with the problems on stderr, else 0 w
 
 **Project template.** `.claude/settings.json` (marketplace `vidhi` from `rsoman/vidhi-ai` at
 `v0.1.0`, `vidhi@vidhi` enabled), `.harness/project.toml`, `.harness/rules/README.md`, callers
-`vidhi-test-guard.yml` and `vidhi-walkthrough.yml`, and the issue forms. `tests/test_team_files.py`
+`vidhi-test-guard.yml` and `vidhi-walkthrough.yml`, and the issue forms (with the interview's
+`decisions` and `open_decisions` fields, spec 005). `tests/test_team_files.py`
 checks it loads and that `harness-rules show` works for every role on it.
 
 ## Release (port PR 8)
