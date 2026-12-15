@@ -26,4 +26,9 @@ repository until the MVP (spec 001), so these rules are followed by hand.
    that says what it does and why. A non-trivial one also says how, step by step, and tricky lines
    get their own comment. Anyone, person or AI, must be able to understand the code without asking
    an AI to explain it. A missing or stale explanation is a blocking review finding (owner,
-   2026-12-07).
+   2026-12-07). Explain in plain words: no spec, AC, plan or ADR numbers in docstrings or comments
+   (owner, 2026-12-15).
+10. vidhi-ai follows its own generic rules, `rules/core/architecture.md` included. Python code
+   keeps the layers of ADR 0006 (`cli/`, `services/`, `config/`, `adapters/`, `core/`); CI checks
+   the direction with import-linter. A new module, layer or outside system updates
+   `docs/system/architecture.md` in the same PR.

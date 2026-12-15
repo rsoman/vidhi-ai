@@ -18,8 +18,11 @@ never blocks). A finding without a source is a nit.
    was added. Check against the spec as approved on the default branch, not a copy in the PR.
 2. **Functional.** The code does what the scenarios say, including negative and edge cases. Look
    for wrong conditions, missing error handling, off-by-one, races.
-3. **Technical.** Layering, consistency with the ADRs, anti-patterns, and style rules the linters
-   cannot catch. Every function and class explained (the readable-code rule).
+3. **Technical.** The architecture rule: each new or moved module is in the layer of its job, the
+   project's architecture page still describes the code, and no import was moved inside a
+   function to dodge a cycle. Consistency with the ADRs, anti-patterns, duplication of logic that
+   already exists elsewhere, and style rules the linters cannot catch. Every function and class
+   explained in plain words (the readable-code rule).
 4. **Tests.** Red evidence is present. Positive, negative and edge cases. No skipped tests.
    Changed-lines coverage at least 80%.
 5. **Checks.** Lint, format, types, build and tests passed in CI. Read the report, not the tick.

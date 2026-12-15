@@ -11,3 +11,4 @@ Only the old record's status line changes, to name the new one.
 | 0003 | [Amendments to ADR 0001 made during the port](0003-amendments-to-adr-0001.md) | proposed (accepted by merging PR #16) |
 | 0004 | [The setup command reads and changes GitHub through the owner's gh](0004-setup-command-changes-github-through-gh.md) | proposed |
 | 0005 | [The review workflow on GitHub: trigger, token, limits and clean-up](0005-review-workflow-on-github.md) | proposed |
+| 0006 | [Package layers for vidhi's Python code, enforced in CI](0006-package-layers-and-import-check.md) | proposed |

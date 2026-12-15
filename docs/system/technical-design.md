@@ -458,7 +458,7 @@ into a file with the Write tool and post the file; with team runs posting as the
 comment still never counts.
 
 **Rules.** `rules/always-on.md`; `core/` writing, readable-code (vidhi-ai `CLAUDE.md` rule 9, for
-every stack), code-style, testing, review, delivery, adr-and-design, security; `roles/<role>.md`;
+every stack), architecture (layers, ADR 0006), code-style, testing, review, delivery, adr-and-design, security; `roles/<role>.md`;
 `stack/python.md` and `stack/typescript-react.md`, generalised from the Vaikhari conventions. The
 wheel bundles `rules/` as `vidhi/_rules`, so `harness-rules` finds them in a skill's Bash call,
 where `CLAUDE_PLUGIN_ROOT` may be unset.
