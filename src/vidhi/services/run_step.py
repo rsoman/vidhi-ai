@@ -22,8 +22,8 @@ from vidhi.adapters.claude_cli import (
     minimal_env,
     result_message,
 )
-from vidhi.adapters.transcripts import provider_of, save_transcript, transcripts_folder
-from vidhi.config.env import environment
+from vidhi.adapters.transcripts import provider_of, save_transcript
+from vidhi.config.env import environment, transcripts_folder
 from vidhi.core.constants import AGENT_SLUG_VARIABLE, AGENT_TOKEN_VARIABLE
 from vidhi.core.github import Comment, GitHub
 from vidhi.core.ledger import Ledger

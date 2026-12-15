@@ -12,7 +12,6 @@ project's [[runners]] (the owner's settings), never from an agent, and run in th
 environment as a team run, because the tests were written by an agent (spec 001 AC26).
 """
 
-import os
 import re
 import subprocess
 import tempfile
@@ -23,6 +22,7 @@ from xml.etree import ElementTree
 
 from vidhi.adapters.claude_cli import minimal_env
 from vidhi.adapters.git import run_git
+from vidhi.config.env import environment
 from vidhi.core.project import Project, Runner
 
 # Exception types that mean "the code is not there yet": the right reason to fail.
@@ -86,7 +86,7 @@ def red_check(
 
 def _team_env(gh_config: Path) -> dict[str, str]:
     """A team run's minimal environment, built from this process's own (role engineer)."""
-    return minimal_env(dict(os.environ), role="engineer", gh_config=gh_config)
+    return minimal_env(dict(environment()), role="engineer", gh_config=gh_config)
 
 
 def changed_test_files(repo: Path, base: str) -> list[tuple[str, str]]:

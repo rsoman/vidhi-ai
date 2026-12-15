@@ -10,6 +10,7 @@ import re
 from collections.abc import Mapping
 from pathlib import Path
 
+from vidhi.adapters.transcripts import DEFAULT_FOLDER, FOLDER_VARIABLE
 from vidhi.core.constants import ACTIONS_BOT, AGENT_SLUG_VARIABLE
 from vidhi.core.project import Project
 
@@ -112,3 +113,10 @@ def set_default(name: str, value: str) -> None:
     under another.
     """
     os.environ.setdefault(name, value)
+
+
+def transcripts_folder() -> Path:
+    """The folder transcripts are saved in: VIDHI_TRANSCRIPTS_DIR if set, else the default
+    (~/.vidhi/transcripts)."""
+    chosen = os.environ.get(FOLDER_VARIABLE)
+    return Path(chosen) if chosen else DEFAULT_FOLDER
