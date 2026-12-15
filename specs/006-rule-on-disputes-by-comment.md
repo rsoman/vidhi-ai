@@ -2,7 +2,7 @@
 
 - **Status:** draft (awaiting the owner's approval of the ACs)
 - **Owner:** Claude-generated
-- **Phase:** v0.2.0 (milestone 1 on GitHub: everything before Vaikhari adopts the harness)
+- **Phase:** v0.2.0 (milestone 1 on GitHub: everything before Vaikhari moves onto the harness)
 - **Technical plan:** `docs/plans/006-rule-on-disputes-by-comment.md` (written after the ACs are
   approved)
 - **Source:** issue #18, spec 002 AC18, AC24, AC28 and AC42.
