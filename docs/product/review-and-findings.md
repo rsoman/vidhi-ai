@@ -53,6 +53,13 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | REV-35 | When the findings record cannot be read or saved, no ruling is applied or answered, and the step stops so they apply next time. | [spec 006 AC13](../../specs/006-rule-on-disputes-by-comment.md#acceptance-criteria) | built |
 | REV-36 | Rulings made by comment reach the metrics and the export as upheld and dismissed. | [spec 006 AC14](../../specs/006-rule-on-disputes-by-comment.md#acceptance-criteria) | built |
 | REV-37 | All rulings waiting when the next step runs are applied together and their upheld findings fixed in one round; no fix round starts while a dispute is still open. | [spec 006 AC15](../../specs/006-rule-on-disputes-by-comment.md#acceptance-criteria) | built |
+| REV-38 | An approver can start an independent architecture review of the whole codebase at any time; anyone else is refused. | [spec 014 AC1, AC2](../../specs/014-architecture-review.md#acceptance-criteria) | planned |
+| REV-39 | The review changes nothing in the project; its only outputs are a report and the issues the owner asks for. | [spec 014 AC3](../../specs/014-architecture-review.md#acceptance-criteria) | planned |
+| REV-40 | The owner is reminded once that a review is due after 10 merged pull requests (the project can change the number) or before a release with no review since the last one. | [spec 014 AC4](../../specs/014-architecture-review.md#acceptance-criteria) | planned |
+| REV-41 | The review checks every source file against the architecture page, the rules and the accepted decision records, reads the project's own check results, and says which parts it did not read when it could not read them all; a missing architecture page is the first finding, with a draft. | [spec 014 AC5 to AC8](../../specs/014-architecture-review.md#acceptance-criteria) | planned |
+| REV-42 | The report gives a verdict first, what each part of the code is for and its layer, the findings ranked biggest first with evidence, rule and rough cost, and what to keep. | [spec 014 AC9 to AC12](../../specs/014-architecture-review.md#acceptance-criteria) | planned |
+| REV-43 | From the second review on, the report says which earlier findings are fixed, still open or new; the owner turns any finding into its own linked issue in one step. | [spec 014 AC13, AC15](../../specs/014-architecture-review.md#acceptance-criteria) | planned |
+| REV-44 | The review is advice and blocks no merge or release; it leaves a run record, and a review that did not finish says so instead of posting a partial report. | [spec 014 AC14, AC16, AC17](../../specs/014-architecture-review.md#acceptance-criteria) | planned |
 
 ## History
 
