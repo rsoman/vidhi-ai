@@ -78,8 +78,15 @@ def apply_commands(github: FakeGitHub, state: dict[str, object], pr: int) -> Non
     """Run apply_owner_commands as harness-ledger commands would, posting as the agent App."""
     project = state["project"]
     assert isinstance(project, Project)
+    # A scenario may name other approvers ("the approvers are ..."); the owner alone otherwise.
+    approvers = state.get("approvers", APPROVERS)
+    assert isinstance(approvers, frozenset)
     state["exit"] = ledgercli.apply_owner_commands(
-        github, project, pr=pr, approvers=APPROVERS, trusted=TRUSTED
+        github,
+        project,
+        pr=pr,
+        approvers=approvers,  # pyright: ignore[reportUnknownArgumentType]
+        trusted=TRUSTED,
     )
 
 
