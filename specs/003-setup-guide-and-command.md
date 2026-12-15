@@ -58,8 +58,8 @@ once in [docs/product: Words used](../docs/product/README.md#words-used).
 - Moving Vaikhari onto the harness is the first real run of the guide. What trips there is fixed in the guide
   before v0.2.0 is released, and the time it took is recorded there (owner, answer 6, 2026-12-15).
   "Under an hour" is measured that way, not by a test.
-- One harness version per computer, as spec 001 assumes, until the check in issue #28 shows
-  otherwise.
+- One harness version per computer, as spec 001 assumes. If issue #28 later shows that projects
+  can run different versions side by side, the guide changes then (owner, 2026-12-15).
 
 ## Acceptance criteria
 
@@ -80,9 +80,10 @@ issue 2 thread (numbered 1 to 6 below), issue #28.
 - **AC4** The guide lists every GitHub setting the harness version needs, with its name and what
   goes in it. A setting that a harness workflow of that version reads and the guide does not list
   fails the harness's own checks. (issue #2 step 3)
-- **AC5** The guide says what happens when one computer has more than one project on the harness,
-  as found by the check in issue #28, and gives only install steps that check showed to be safe.
-  (issue #28)
+- **AC5** The guide and the setup command both tell the owner that every project on one computer
+  must use the same harness version, and that moving one project to another version means moving
+  them all. Issue #28 may relax this later; this spec does not wait for it. (owner, 2026-12-15;
+  spec 001 assumption)
 - **AC6** The release notes' setup steps point to the guide instead of repeating them, so the
   two cannot disagree. (found in drafting: the v0.1.0 notes ask for a secret no workflow uses)
 
@@ -150,6 +151,7 @@ issue 2 thread (numbered 1 to 6 below), issue #28.
      hand from the guide.
   5. The health check can also check GitHub.
   6. This spec goes first in its own PR; moving Vaikhari onto the harness is the guide's first real run.
-- Issue #28: one version per computer, and a new ADR correcting ADR 0001 section 7.
+- Owner, 2026-12-15: one version per computer for now, stated in the guide and by the command;
+  issue #28 does not block this spec.
 - An ADR for how the command reads and changes GitHub settings, if the plan needs anything beyond
   what ADR 0001 and ADR 0003 already allow.
