@@ -98,9 +98,10 @@ the team still writes the scenarios and tests. A project with none has no hand-w
 
 A gate comment counts only from a login in the project's approver list and never from the agent
 App. `harness-step` checks gate 1 and the absence of open blocking `T` findings in code before
-Claude runs (built, port PR 6; see "Gates, red check, walkthrough, App token and run home"). The
-design gate (`/approve-design`) and `/uphold`, `/dismiss` as comments are not built yet: disputes
-are decided with `harness-ledger move <pr> <id> upheld|dismissed` under an approver's sign-in.
+Claude runs (built, port PR 6; see "Gates, red check, walkthrough, App token and run home").
+Disputes are decided by an approver's `/uphold <id>` or `/dismiss <id>` comment (built, spec 006;
+see "Rulings on disputes by comment"), or with `harness-ledger move <pr> <id> upheld|dismissed`
+under an approver's sign-in. The design gate (`/approve-design`) is not built yet.
 
 ## Labels
 
@@ -329,6 +330,7 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   `<!-- harness-command v1 project=<id> comment=<comment id> -->`, and a command with a trusted
   reply is never applied again; a reply from anyone else does not count. The ledger is saved
   before the replies are posted, so a failed save leaves every command unanswered.
+- Rulings on disputes by comment (spec 006, plan 006): see "Rulings on disputes by comment" below.
 - Red check (spec 002 AC10): `vidhi.redcheck`, run by `harness-step` after a clean `tests` step
   in the current checkout. Each test file added or changed since the PR's base (`PullRequest
   .base_sha`) runs once with the project's runner and its `junit` arguments (`[[runners]] junit`,
@@ -361,6 +363,35 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   limits: tools that keep caches or settings in the home (uv, npm, pnpm) start cold in every run
   and download again; `.claude.json` placement with `CLAUDE_CONFIG_DIR` is inferred from Claude
   Code's documentation, not yet checked in a real run; not yet run on Windows.
+
+
+## Rulings on disputes by comment (spec 006)
+
+- `vidhi.ledger.parse_ruling` reads a comment whose first words are `/uphold` or `/dismiss`, then
+  finding ids separated by spaces or commas (a repeat counts once); the rest, without a leading
+  `:` or `-`, is the reason. `Ledger.rule` accepts only a `disputed` finding and moves it through
+  `Ledger.move`, so `history` records the dispute and the metrics and export see `upheld` or
+  `dismissed`; the note gains `Upheld by the owner (<login>)` with `: <reason>` when there is one.
+  Any other status is refused with the status and a pointer to a new issue.
+- `apply_owner_commands` handles rulings with `block R3`, oldest comment first, in the same pass
+  that `harness-step` runs before its gates and `harness-ledger commands <pr>` runs on demand.
+  Only an approver writing themselves counts (`vidhi.owner`). One reply per comment, one line per
+  id, with the same `harness-command` marker; answered comments are never read again, so an edit
+  after the reply changes nothing. For each id only the newest waiting approver ruling applies;
+  older ones get a line naming the comment that replaced them. A ledger that cannot be read, or a
+  save GitHub refuses, applies and answers nothing and fails the step ("Owner commands not
+  applied").
+- `sync_disputed_label` keeps `ai:disputed` in step with the ledger after every apply and every
+  `harness-ledger move`; a refused label change is printed and retried at the next run.
+- Ready check: `harness-ledger ready <pr> [--label]` (`mark_ready`) refuses, naming the open
+  disputes, while any finding is disputed; otherwise it marks a draft ready
+  (`GitHubClient.mark_ready`, the GraphQL mutation `markPullRequestReadyForReview`, because REST
+  cannot change a draft) and with `--label` adds `ai:ready-to-merge`. The guard sends every role
+  there: `gh pr ready` (not `--undo`), that mutation through `gh api`, and any gh command that
+  adds `ai:ready-to-merge` are blocked. Best effort like every shell check; the owner's own
+  session is not guarded, and `/vidhi:run` uses the same command.
+- Fix gate: `_gate_refusal` refuses `fix` while any finding is disputed, so all upheld findings
+  are fixed in one round once the owner has ruled on every dispute.
 
 ## Plugin, hooks, launcher, rules and doctor (port PR 7)
 

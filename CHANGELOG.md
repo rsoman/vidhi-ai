@@ -19,6 +19,14 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
   team run. It sets up a short `vidhi` command (a shell function over `uvx`) with the computer's
   version in the user variable `VIDHI_VERSION`.
 
+- **Rulings by comment** (spec 006): an approver settles a disputed finding with `/uphold R3` or
+  `/dismiss R3 R5: reason` on the PR. The next step applies every waiting ruling before its gates
+  and replies on the PR; the latest ruling on a finding wins. `fix` waits until no dispute is open,
+  so upheld findings are fixed in one round. `ai:disputed` now follows the ledger.
+- **`harness-ledger ready <pr> [--label]`** marks a PR ready, and adds `ai:ready-to-merge` with
+  `--label`, only while no dispute is open. The guard blocks every role from `gh pr ready` and
+  from adding `ai:ready-to-merge` directly.
+
 ### Upgrade
 
 Nothing to do for a project already set up. To set one up, follow

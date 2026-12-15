@@ -17,6 +17,7 @@ Spec 002 AC17, AC18.
    rule, AC or ADR.
 4. Record each answer: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger move <pr> <id>
    accepted|deferred|disputed --reply "..."`.
-5. Any rejected: label the PR `ai:disputed`. Fix the accepted ones now; disputes do not wait.
+5. Any rejected: the harness labels the PR `ai:disputed` when the move is saved. Fix the accepted
+   ones now; disputes do not wait. The owner rules with `/uphold <id>` or `/dismiss <id>`.
 6. After fixing, `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger move <pr> <id> resolved` (a bug
    needs `--fix <sha> --test <path>`).
