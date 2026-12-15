@@ -13,7 +13,6 @@ environment as a team run, because the tests were written by an agent (spec 001 
 """
 
 import re
-import subprocess
 import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -22,6 +21,7 @@ from xml.etree import ElementTree
 
 from vidhi.adapters.claude_cli import minimal_env
 from vidhi.adapters.git import run_git
+from vidhi.adapters.processes import run_command
 from vidhi.config.env import environment
 from vidhi.core.project import Project, Runner
 
@@ -134,9 +134,7 @@ def _report(checkout: Path, runner: Runner, path: str, env: Mapping[str, str]) -
         report = Path(folder) / "report.xml"
         command = [part.replace("{path}", relative) for part in runner.command]
         command += [part.replace("{junit}", str(report)) for part in runner.junit]
-        subprocess.run(  # noqa: S603 (the owner's runner command, no shell)
-            command, cwd=cwd, env=dict(env), capture_output=True, text=True, check=False
-        )
+        run_command(command, cwd=cwd, env=env)
         return report.read_text(encoding="utf-8") if report.exists() else None
 
 

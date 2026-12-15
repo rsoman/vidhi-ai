@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from vidhi.adapters.git import commit_id, diff_text, lines, run_git
+from vidhi.adapters.processes import run_command
 from vidhi.core.ledger import Finding, Ledger
 from vidhi.core.project import Project, Runner
 
@@ -148,8 +149,7 @@ def _run(runner: Runner, checkout: Path, test_path: str) -> bool:
     cwd = checkout / runner.cwd
     relative = (checkout / test_path).relative_to(cwd).as_posix()
     command = [part.replace("{path}", relative) for part in runner.command]
-    result = subprocess.run(command, cwd=cwd, capture_output=True, text=True, check=False)  # noqa: S603
-    return result.returncode == 0
+    return run_command(command, cwd=cwd) == 0
 
 
 def find_reverts(repo: Path, fix_shas: list[str]) -> str | None:
