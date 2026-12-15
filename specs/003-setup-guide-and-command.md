@@ -15,21 +15,21 @@ key or token into a log, a commit or a chat.
 
 ## Words used
 
-"Project" always means the adopter's application repository (for example Vaikhari), never the
-harness or the harness repository. "Adopter", "owner", "agent App" and the other words used here
-are defined once in [docs/product: Words used](../docs/product/README.md#words-used).
+"Project" always means the owner's application repository (for example Vaikhari), never the
+harness or the harness repository. "Owner", "agent App" and the other words used here are defined
+once in [docs/product: Words used](../docs/product/README.md#words-used).
 
 ## Who it is for
 
-- **A new adopter**: a person, not a piece of software. A developer who owns a GitHub repository
-  and wants the harness's team to work on it, with Claude Code and a Claude subscription, on
-  Windows, macOS or Linux. The first one is the owner, adopting the harness in Vaikhari. (Not to
-  be confused with an adapter for another agent runtime, issue #26.)
+- **An owner setting the harness up for the first time**: the person who owns a project on GitHub
+  and will approve and merge its PRs, with Claude Code and a Claude subscription, on Windows, macOS
+  or Linux. Applying the GitHub settings needs admin rights on the repository. The first one is
+  Ravi, setting the harness up in Vaikhari.
 - **The harness maintainer**, who keeps the guide true for each release.
 
 ## Out of scope
 
-- Creating the adopter's agent GitHub App. The guide explains it step by step; GitHub's own pages
+- Creating the owner's agent GitHub App. The guide explains it step by step; GitHub's own pages
   do it. Scripting it can come later.
 - Workflows that run the team from GitHub (issues #19, #20, #21). When one ships, its release adds
   its own setup step to the guide.
@@ -39,16 +39,16 @@ are defined once in [docs/product: Words used](../docs/product/README.md#words-u
 
 ## Journeys
 
-1. **Prepare.** The adopter reads the guide, installs what it lists, creates their own agent App,
+1. **Prepare.** The owner reads the guide, installs what it lists, creates their own agent App,
    installs it on the project and keeps its private key on their computer.
-2. **Set up the files.** In the project folder, the adopter runs the setup command of the harness
+2. **Set up the files.** In the project folder, the owner runs the setup command of the harness
    version they want. It looks at the repository, suggests the stack and the folders, asks what it
-   cannot guess, and shows every file it will add. Nothing is written until the adopter says yes.
+   cannot guess, and shows every file it will add. Nothing is written until the owner says yes.
 3. **Set up GitHub.** The command asks whether to apply the GitHub settings now or by hand from
    the guide. If now, it shows each change and asks before making it.
 4. **Check.** The health check confirms that the files agree with each other and, when asked, that
    GitHub has every setting the version needs. It names whatever is missing.
-5. **Review and run.** The adopter opens a PR with the new files, merges it, then runs the team on
+5. **Review and run.** The owner opens a PR with the new files, merges it, then runs the team on
    a small issue.
 
 ## Assumptions
@@ -66,13 +66,13 @@ issue 2 thread (numbered 1 to 6 below), issue #28.
 
 ### The guide
 
-- **AC1** The guide takes a new adopter, in order, from a repository with no harness files to a
+- **AC1** The guide takes an owner new to the harness, in order, from a repository with no harness files to a
   first team run on a small issue. Each step says what it is for and how to tell that it worked.
   (issue #2)
-- **AC2** The guide says that each adopter creates their own agent App, which permissions it needs
+- **AC2** The guide says that each owner creates their own agent App, which permissions it needs
   (repository contents, issues and pull requests, read and write; no workflows; no webhook), and
-  that it is installed only on the adopter's own projects. (issue #2, gap found in drafting)
-- **AC3** The guide keeps the agent App's private key on the adopter's computer only. It says to
+  that it is installed only on the owner's own projects. (issue #2, gap found in drafting)
+- **AC3** The guide keeps the agent App's private key on the owner's computer only. It says to
   add a secret to GitHub only when a harness workflow of the version in use needs it, and names
   that workflow. (answer 1)
 - **AC4** The guide lists every GitHub setting the harness version needs, with its name and what
@@ -86,7 +86,7 @@ issue 2 thread (numbered 1 to 6 below), issue #28.
 
 ### The setup command
 
-- **AC7** The adopter runs the setup command of the version they want from the project folder,
+- **AC7** The owner runs the setup command of the version they want from the project folder,
   without installing the harness first. Every place in the written files that names the harness
   version names that same version. (issue #2, answer 2)
 - **AC8** The command suggests the project's stack from what the repository holds, and asks for
@@ -94,10 +94,10 @@ issue 2 thread (numbered 1 to 6 below), issue #28.
   It takes the repository's name from its GitHub remote, and asks when there is none. (issue #2,
   answer 3)
 - **AC9** Before writing, the command lists every file it will add. It writes nothing unless the
-  adopter confirms. Declining leaves the folder exactly as it was. (issue #2 draft criteria,
+  owner confirms. Declining leaves the folder exactly as it was. (issue #2 draft criteria,
   answer 3)
 - **AC10** The command never changes or replaces a file that already exists. It names each one it
-  left alone, so the adopter can compare by hand. Run again after a partial setup, it adds only
+  left alone, so the owner can compare by hand. Run again after a partial setup, it adds only
   what is missing. (answer 3)
 - **AC11** After writing, the command runs the health check and shows its result. The files it
   writes pass the health check as written. (issue #2 draft criteria)
@@ -112,14 +112,14 @@ issue 2 thread (numbered 1 to 6 below), issue #28.
   from the guide. Choosing by hand changes nothing on GitHub and names the guide section to follow.
   (answer 4)
 - **AC15** When applying, the command shows each change (the setting, its value today and its new
-  value) and asks before each one. It makes only the changes the adopter confirms, and ends by
+  value) and asks before each one. It makes only the changes the owner confirms, and ends by
   saying which were made and which were skipped. (issue #2, answer 4)
 - **AC16** The settings the command can apply are the approvers, the agent App's name, and the
   default branch's protection: changes only through a PR, one approval, the harness checks must
   pass, and only the owner may bypass. (issue #2 steps 3 and 8)
 - **AC17** The command never sets, reads, prints or stores a private key or token. None reaches a
   file, a log, a commit or the screen. (issue #2 draft criteria)
-- **AC18** When GitHub refuses a change, for example because the adopter is not signed in or lacks
+- **AC18** When GitHub refuses a change, for example because the owner is not signed in or lacks
   the right, the command names the change and the reason, keeps the changes already made, and can
   be run again to finish. (edge case)
 
@@ -135,13 +135,13 @@ issue 2 thread (numbered 1 to 6 below), issue #28.
 ## Decisions
 
 - Issue #2 and the owner's answers of 2026-12-15 in its thread:
-  1. The private key stays on the adopter's computer; GitHub gets a secret only when a workflow
+  1. The private key stays on the owner's computer; GitHub gets a secret only when a workflow
      needs it.
   2. The setup command is a command of the harness's own tools, run from the released version
      before the plugin is installed, not a Claude Code command.
-  3. It writes files only after the adopter confirms, never overwrites, then runs the health
+  3. It writes files only after the owner confirms, never overwrites, then runs the health
      check.
-  4. It can apply the GitHub settings, after asking whether the adopter would rather do them by
+  4. It can apply the GitHub settings, after asking whether the owner would rather do them by
      hand from the guide.
   5. The health check can also check GitHub.
   6. This spec goes first in its own PR; the Vaikhari adoption is the guide's first real run.
