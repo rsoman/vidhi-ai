@@ -22,7 +22,7 @@ These words mean one thing each, in every spec, page and decision record of the 
 | **approver** | A person a project names as able to pass its gates. The owner is one. | An AI agent. |
 | **team** | The AI roles that work on a project: product owner, designer, engineer, lead engineer, QA. | People. |
 | **agent App** | The project's own GitHub App, under whose name the team posts. Each project's owner creates one. | One App shared by all projects. |
-| **requirements document** | An optional Markdown document in a project, such as a PRD, that says what the owner wants the product to do. The product owner turns it into issues and keeps it in step with the specs. | The product pages, which say what the product does today. |
+| **requirements document** | An optional Markdown document in a project, such as a PRD, that says what the owner wants the product to do. The product owner turns it into issues; after that, the specs and product pages describe the product. | The product pages, which say what the product does today. |
 | **version** | A release of the harness, such as v0.1.0, that a project pins. | The project's own version. |
 
 ## Capabilities
