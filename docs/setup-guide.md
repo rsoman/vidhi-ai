@@ -8,8 +8,9 @@ order. Each one says what it is for and how to tell that it worked.
 (`rsoman/vidhi-ai`). Other words are defined in [Words used](product/README.md#words-used).
 
 Read this guide at the version you set up: on GitHub, switch the branch picker to the tag, for
-example `v0.2.0`. The commands below write `vX.Y.Z`: put that tag in their place. The setup
-command and `harness-doctor --github` exist from the first release after v0.1.0.
+example `v0.2.0`. The setup command and `harness-doctor --github` exist from the first release
+after v0.1.0. Step 1 sets up a short `vidhi` command that runs the harness's tools at the version
+this computer uses.
 
 > **One version per computer.** For now,
 > every project on this computer must use the same harness version,
@@ -33,8 +34,37 @@ the tools from the version's tag.
 4. GitHub CLI `gh`, signed in as you with `gh auth login`. You need admin rights on the project to
    apply its GitHub settings.
 
+5. The `vidhi` command: one user variable that holds this computer's harness version, and a
+   short function that runs the harness's tools at that version through `uvx`, so you never
+   install them. Replace `0.2.0` with the version you set up.
+
+   On Windows, in PowerShell:
+
+   ```
+   setx VIDHI_VERSION "0.2.0"
+   notepad $PROFILE
+   ```
+
+   and add this line to the profile (create the file if Notepad asks):
+
+   ```
+   function vidhi { uvx --from "git+https://github.com/rsoman/vidhi-ai@v$env:VIDHI_VERSION" @args }
+   ```
+
+   On macOS or Linux, add these two lines to your shell's profile (`~/.zshrc` or `~/.bashrc`):
+
+   ```
+   export VIDHI_VERSION="0.2.0"
+   vidhi() { uvx --from "git+https://github.com/rsoman/vidhi-ai@v$VIDHI_VERSION" "$@"; }
+   ```
+
+   Moving this computer to another version is one change: set `VIDHI_VERSION` to it, open a new
+   terminal, then upgrade each project's files. If a project still names the old version,
+   `vidhi harness-doctor` says so instead of checking it with the wrong version.
+
 **It worked when:** `claude --version`, `uv --version`, `git --version` and `gh auth status` each
-answer in a new terminal (PowerShell on Windows).
+answer in a new terminal (PowerShell on Windows), and `vidhi harness-init --help` prints the setup
+command's help (the first run takes a few seconds while `uv` fetches the version).
 
 ## Step 2: Create your own agent App
 
@@ -96,12 +126,14 @@ the `.pem` file.
 **What it is for:** it adds the harness's files to the project: the version pin, the project's
 settings and the workflows that call the harness. It copies no harness code.
 
-In the project folder (a git repository, new or existing), run the command of the version you
-want:
+In the project folder (a git repository, new or existing), run:
 
 ```
-uvx --from git+https://github.com/rsoman/vidhi-ai@vX.Y.Z harness-init
+vidhi harness-init
 ```
+
+Without the `vidhi` command from step 1, the same is
+`uvx --from git+https://github.com/rsoman/vidhi-ai@vX.Y.Z harness-init`, with your version's tag.
 
 It then:
 
@@ -135,7 +167,7 @@ Open `.harness/project.toml` and check:
 After any change, run the health check again:
 
 ```
-uvx --from git+https://github.com/rsoman/vidhi-ai@vX.Y.Z harness-doctor
+vidhi harness-doctor
 ```
 
 **It worked when:** `harness-doctor` prints `vidhi X.Y.Z everywhere` and exits without problems.
@@ -175,7 +207,7 @@ Rulesets on a private repository need a paid GitHub plan.
 **It worked when:** this prints only `ok:` lines:
 
 ```
-uvx --from git+https://github.com/rsoman/vidhi-ai@vX.Y.Z harness-doctor --github
+vidhi harness-doctor --github
 ```
 
 It checks the variables, the secrets by name, the ruleset, the required checks, and, with your

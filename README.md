@@ -21,6 +21,9 @@ harness files to a first team run. Its setup command adds the files after showin
 uvx --from git+https://github.com/rsoman/vidhi-ai@vX.Y.Z harness-init
 ```
 
+The guide's step 1 shortens this to `vidhi harness-init`, with the version kept in one user
+variable, `VIDHI_VERSION`.
+
 The committed `.claude/settings.json` adds the `vidhi` marketplace at the pinned tag and enables
 the plugin, so every contributor's Claude Code gets the same version. `harness-doctor` checks the
 files (the test guard workflow also runs it), `harness-doctor --github` the GitHub settings, and

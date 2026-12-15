@@ -16,7 +16,8 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 - **`harness-doctor --github`** also checks the project's GitHub variables, secrets by name, the
   default branch's ruleset, the required checks and the agent App.
 - **Setup guide**, [`docs/setup-guide.md`](docs/setup-guide.md): from no harness files to a first
-  team run.
+  team run. It sets up a short `vidhi` command (a shell function over `uvx`) with the computer's
+  version in the user variable `VIDHI_VERSION`.
 
 ### Upgrade
 

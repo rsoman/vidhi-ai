@@ -449,7 +449,8 @@ a tag made with that token starts no other workflow.
 ## Setup command and GitHub check (spec 003)
 
 **harness-init** (`vidhi.setupcmd`, plan 003). Run with `uvx --from git+...@vX.Y.Z harness-init`
-in the project folder. It refuses when `HARNESS_ROLE` is set (a team run's `gh` calls would get past
+in the project folder, or `vidhi harness-init` through the shell function the setup guide's step 1
+adds (it runs `uvx` at the tag in the user variable `VIDHI_VERSION`; no harness code involved). It refuses when `HARNESS_ROLE` is set (a team run's `gh` calls would get past
 the guard's path checks) and outside a git repository; it works from the top folder that
 `git rev-parse --show-toplevel` names. Every answer is gathered first, from flags or questions, so
 `--no-input` stops before writing when one is missing (a found default counts as an answer and is
