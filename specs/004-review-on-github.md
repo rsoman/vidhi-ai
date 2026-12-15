@@ -28,13 +28,13 @@ workflow when it adopts the harness.
 - QA, the test review and the fix loop on GitHub (issue #20).
 - Reviews on an API key or another model provider (issue #8).
 - What the review checks and how findings are judged: unchanged from spec 002 AC14, AC16 and AC19.
-- Reviewing changes to vidhi-ai itself: the harness does not run on its own repository until the
-  MVP (CLAUDE.md).
+- Reviewing changes in the harness repository: the harness does not run on itself until the MVP
+  (CLAUDE.md).
 
 ## Journeys
 
 1. **A PR is ready.** Someone opens a pull request that is not a draft, or marks a draft ready.
-   Within minutes the review appears on the PR under the team's own identity: a summary, findings
+   Within minutes the review appears on the PR under the agent App's name: a summary, findings
    with ids and confidence, inline comments, and the findings record updated.
 2. **Ask for another look.** After new commits, the owner adds the re-review label. The review
    looks only at what changed since the last review and says which earlier findings are resolved.
@@ -83,7 +83,7 @@ owner are marked **Owner decision** with the recommended answer written into the
   do instead. (public repositories: anyone can open a PR, and a fork's PR must not spend the owner's
   subscription or receive the project's secrets)
 - **AC7** Adding the re-review label starts a review only when a person with the right to add labels
-  in the repository adds it. The team's own identity adding it starts nothing. (edge case: the team
+  in the repository adds it. The agent App adding it starts nothing. (edge case: the team
   must not be able to start its own reviews in a loop)
 
 ### How it runs
@@ -94,7 +94,7 @@ owner are marked **Owner decision** with the recommended answer written into the
 - **AC9** The review uses exactly the harness version the project pins. A project that pins two
   different versions in its files has its review refused, naming each place and version, before
   any Claude work. (spec 001 AC2, AC3, AC17)
-- **AC10** Everything the review posts shows under the team's own identity, never the owner's, and
+- **AC10** Everything the review posts shows under the agent App's name, never the owner's, and
   can never count as an approval. (spec 001 AC13, ADR 0001 section 6)
 - **AC11** The review can read the pull request and post comments, findings and its run record.
   It cannot push commits, change labels other than the re-review label, change files, approve or
@@ -140,7 +140,7 @@ owner are marked **Owner decision** with the recommended answer written into the
   are signed into GitHub and have read access to a repository can download workflow artifacts"
   (https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts). In
   a public repository every signed-in user has read access, so a transcript saved with the run
-  would be public. Vaikhari and vidhi-ai are both public. Options were (a) keep transcripts only for
+  would be public. Vaikhari and the harness repository are both public. Options were (a) keep transcripts only for
   private repositories, (b) never keep them from GitHub runs, (c) keep them encrypted for the owner.
   The owner chose (a). It narrows spec 002 AC44 for public repositories.
 - **Owner decision needed on AC5.** Recommended yes: an off switch protects the subscription

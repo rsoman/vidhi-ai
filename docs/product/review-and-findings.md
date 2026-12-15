@@ -9,7 +9,7 @@ The project owner, who approves at the gates and merges; later, other approvers 
 ## Journeys
 
 - **Settle findings.** Review and QA report findings. The engineer fixes or rejects each with evidence. Rejections come to the owner, who upholds or dismisses them. The loop has a hard limit and stops early if it goes round in circles. ([spec 002 journey 5](../../specs/002-harness-v1.md#journeys))
-- **Reviewed on GitHub.** A PR that is ready gets the independent review on its own, under the team's identity. The owner asks for another look with the re-review label, and can switch automatic review off with one setting. ([spec 004 journeys](../../specs/004-review-on-github.md#journeys))
+- **Reviewed on GitHub.** A PR that is ready gets the independent review on its own, under the agent App's name. The owner asks for another look with the re-review label, and can switch automatic review off with one setting. ([spec 004 journeys](../../specs/004-review-on-github.md#journeys))
 
 ## Current criteria
 
@@ -31,10 +31,10 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | REV-14 | The re-review label is taken off when the review it asked for starts, so it can be added again. | [spec 004 AC4](../../specs/004-review-on-github.md#acceptance-criteria) | planned |
 | REV-15 | One project setting turns automatic review off and on; reviews by hand still run while it is off. | [spec 004 AC5](../../specs/004-review-on-github.md#acceptance-criteria) | planned |
 | REV-16 | A PR from a fork gets no review run and no Claude work, only a note saying why and what the owner can do. | [spec 004 AC6](../../specs/004-review-on-github.md#acceptance-criteria) | planned |
-| REV-17 | The re-review label starts a review only when a person adds it, never the team's own identity. | [spec 004 AC7](../../specs/004-review-on-github.md#acceptance-criteria) | planned |
+| REV-17 | The re-review label starts a review only when a person adds it, never the agent App. | [spec 004 AC7](../../specs/004-review-on-github.md#acceptance-criteria) | planned |
 | REV-18 | A review on GitHub runs the same step, rules, safety limits, turn cap and model as one on the owner's computer, always through the harness's step runner. | [spec 004 AC8](../../specs/004-review-on-github.md#acceptance-criteria) | planned |
 | REV-19 | A review uses exactly the pinned harness version; mismatched pins refuse the review, naming each place and version. | [spec 004 AC9](../../specs/004-review-on-github.md#acceptance-criteria) | planned |
-| REV-20 | Everything the review posts shows under the team's identity and never counts as an approval. | [spec 004 AC10](../../specs/004-review-on-github.md#acceptance-criteria) | planned |
+| REV-20 | Everything the review posts shows under the agent App's name and never counts as an approval. | [spec 004 AC10](../../specs/004-review-on-github.md#acceptance-criteria) | planned |
 | REV-21 | The review can read the PR and post comments, findings and its run record; it cannot push, change files or labels (except the re-review label), approve or merge. | [spec 004 AC11](../../specs/004-review-on-github.md#acceptance-criteria) | planned |
 | REV-22 | A review that runs past its time limit or turn cap records no findings and leaves a note saying it did not finish and how to ask again. | [spec 004 AC12](../../specs/004-review-on-github.md#acceptance-criteria) | planned |
 | REV-23 | A review the harness refuses posts the reason as a note and runs no Claude work. | [spec 004 AC13](../../specs/004-review-on-github.md#acceptance-criteria) | planned |
