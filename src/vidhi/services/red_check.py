@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from xml.etree import ElementTree
 
-from vidhi.project import Project, Runner
+from vidhi.core.project import Project, Runner
 
 # Exception types that mean "the code is not there yet": the right reason to fail.
 GOOD_FAILURES = ("AssertionError", "NotImplementedError")
@@ -46,7 +46,7 @@ def red_check(
     """Run the PR's changed test files and judge how each new test fails (spec 002 AC10).
 
     env is the whole environment the test commands get; None builds a team run's minimal
-    environment from this process's own (vidhi.step.minimal_env), so the owner's tokens never
+    environment from this process's own (vidhi.services.run_step.minimal_env), so the owner's tokens never
     reach code an agent wrote.
 
     How:
@@ -85,9 +85,9 @@ def red_check(
 def _team_env(gh_config: Path) -> dict[str, str]:
     """A team run's minimal environment, built from this process's own (role engineer).
 
-    Imported here because vidhi.step imports this module; a top-level import would be circular.
+    Imported here because vidhi.services.run_step imports this module; a top-level import would be circular.
     """
-    from vidhi.step import minimal_env
+    from vidhi.services.run_step import minimal_env
 
     return minimal_env(dict(os.environ), role="engineer", gh_config=gh_config)
 

@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from vidhi.guard import decide
-from vidhi.project import load_project
+from vidhi.core.guard import decide
+from vidhi.core.project import load_project
 
 
 @pytest.mark.parametrize(

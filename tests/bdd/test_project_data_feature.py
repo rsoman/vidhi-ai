@@ -5,8 +5,8 @@ from pathlib import Path
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
-from vidhi.markers import Marker, read_markers
-from vidhi.project import Project, ProjectConfigError, load_project
+from vidhi.core.markers import Marker, read_markers
+from vidhi.core.project import Project, ProjectConfigError, load_project
 
 scenarios("project_data.feature")
 

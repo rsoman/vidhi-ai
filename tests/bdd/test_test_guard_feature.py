@@ -6,8 +6,8 @@ import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
 from tests.conftest import git
-from vidhi.project import load_project
-from vidhi.testguard import GuardResult, check_tests
+from vidhi.core.project import load_project
+from vidhi.services.test_guard import GuardResult, check_tests
 
 scenarios("test_guard.feature")
 

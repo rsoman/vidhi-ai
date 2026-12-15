@@ -5,8 +5,8 @@ from dataclasses import dataclass, field
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
-from vidhi.ledger import Finding, Ledger, LedgerError, save_ledger
-from vidhi.markers import read_ledger
+from vidhi.core.ledger import Finding, Ledger, LedgerError, save_ledger
+from vidhi.core.markers import read_ledger
 
 scenarios("ledger.feature")
 

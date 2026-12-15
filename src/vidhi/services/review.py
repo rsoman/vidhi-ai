@@ -26,14 +26,20 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
-from vidhi.doctor import check_project
-from vidhi.github import GitHubClient, GitHubError, LabelEvent, PullRequest, ReviewGitHub
-from vidhi.ledger import Ledger
-from vidhi.ledgercli import DISPUTED, STUCK
-from vidhi.project import Project, ProjectConfigError, load_project
-from vidhi.rules import generic_dir as find_generic_dir
-from vidhi.runrecord import outcome_of, vidhi_version
-from vidhi.step import (
+from vidhi.adapters.github_rest import (
+    GitHubClient,
+    GitHubError,
+    LabelEvent,
+    PullRequest,
+    ReviewGitHub,
+)
+from vidhi.core.ledger import Ledger
+from vidhi.core.project import Project, ProjectConfigError, load_project
+from vidhi.core.rules import generic_dir as find_generic_dir
+from vidhi.core.run_record import outcome_of, vidhi_version
+from vidhi.services.doctor import check_project
+from vidhi.services.owner_commands import DISPUTED, STUCK
+from vidhi.services.run_step import (
     ClaudeOutput,
     RunPlace,
     approvers,

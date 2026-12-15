@@ -9,7 +9,7 @@ with the version found there.
 
 With --github (spec 003 AC19, AC20) it also checks the project's GitHub settings through the
 owner's gh: variables, secrets by name, the default branch's ruleset, the required checks and the
-agent App (vidhi.ghsettings, ADR 0004).
+agent App (vidhi.adapters.github_cli, ADR 0004).
 """
 
 import argparse
@@ -21,11 +21,11 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, TextIO
 
-from vidhi.apptoken import AppTokenError, installed_app_slug
-from vidhi.ghsettings import AppCheckError, Gh, GhCli, github_checks
-from vidhi.project import SETTINGS_FILE, Project, ProjectConfigError, load_project
-from vidhi.rules import RulesError, generic_dir, resolve_rule, resolve_rules
-from vidhi.runrecord import vidhi_version
+from vidhi.adapters.app_token import AppTokenError, installed_app_slug
+from vidhi.adapters.github_cli import AppCheckError, Gh, GhCli, github_checks
+from vidhi.core.project import SETTINGS_FILE, Project, ProjectConfigError, load_project
+from vidhi.core.rules import RulesError, generic_dir, resolve_rule, resolve_rules
+from vidhi.core.run_record import vidhi_version
 
 # The plugin's marketplace name and its repository (ADR 0001 section 7).
 MARKETPLACE = "vidhi"

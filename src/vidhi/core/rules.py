@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO
 
-from vidhi.project import ProjectConfigError, load_project
+from vidhi.core.project import ProjectConfigError, load_project
 
 PROJECT_RULES = Path(".harness") / "rules"
 EXTRA = ".extra.md"
@@ -190,7 +190,8 @@ def generic_dir() -> Path | None:
         return Path(os.environ["VIDHI_RULES_DIR"])
     if os.environ.get("CLAUDE_PLUGIN_ROOT"):
         return Path(os.environ["CLAUDE_PLUGIN_ROOT"]) / "rules"
-    package = Path(__file__).resolve().parent
+    # This module sits one folder below the package root (vidhi/<layer>/), so go up twice.
+    package = Path(__file__).resolve().parents[1]
     for folder in (package / "_rules", package.parents[1] / "rules"):
         if folder.is_dir():
             return folder

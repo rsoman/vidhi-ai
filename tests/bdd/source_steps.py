@@ -13,8 +13,8 @@ import pytest
 from pytest_bdd import given, parsers
 
 from tests.fakes import OPENED, FakeSource
-from vidhi.ledger import Finding, Ledger
-from vidhi.project import Project, load_project
+from vidhi.core.ledger import Finding, Ledger
+from vidhi.core.project import Project, load_project
 
 # The text of a metrics or export file that a failed run must leave as it was.
 EXISTING = "number,title\n1,old row\n"
@@ -180,7 +180,7 @@ def summary_other(
 )
 def run_record(source: FakeSource, number: int, fields: str) -> None:
     """A run record by the agent App, shaped as harness-step posts it."""
-    # The shape harness-step posts: one summary line, then the marker (vidhi.runrecord).
+    # The shape harness-step posts: one summary line, then the marker (vidhi.core.run_record).
     source.comment(number, f"Run record: test.\n<!-- harness-run v1 project=example {fields} -->")
 
 
@@ -275,7 +275,7 @@ def existing_file(state: dict[str, object]) -> None:
 
 @given("no GITHUB_TOKEN is set")
 def no_token(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Neither token name is set: GH_TOKEN would also do (vidhi.step.client_for)."""
+    """Neither token name is set: GH_TOKEN would also do (vidhi.services.run_step.client_for)."""
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     monkeypatch.delenv("GH_TOKEN", raising=False)
 

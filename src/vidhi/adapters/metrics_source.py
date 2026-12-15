@@ -7,8 +7,8 @@ the first commit CI ran on, and its spec. About five requests per PR, all reads.
 import re
 from typing import Any, cast
 
-from vidhi.github import GitHubClient
-from vidhi.metrics import PrRecord
+from vidhi.adapters.github_rest import GitHubClient
+from vidhi.services.metrics import PrRecord
 
 SPEC_PATH = re.compile(r"specs/\d{3}-[\w-]+\.md")
 

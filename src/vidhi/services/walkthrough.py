@@ -15,9 +15,9 @@ import argparse
 import sys
 from pathlib import Path
 
-from vidhi.github import GitHub, GitHubError
-from vidhi.markers import read_markers
-from vidhi.project import ProjectConfigError, load_project
+from vidhi.adapters.github_rest import GitHub, GitHubError
+from vidhi.core.markers import read_markers
+from vidhi.core.project import ProjectConfigError, load_project
 
 AI_LABEL = "owner:ai"
 CONTEXT = "harness/walkthrough"
@@ -67,7 +67,7 @@ def main() -> None:
     when the settings, the approvers or GitHub fail, so a broken check is never silent.
     """
     # Imported here: step pulls in the Claude runner, which this check does not need.
-    from vidhi.step import client_for, trusted_accounts
+    from vidhi.services.run_step import client_for, trusted_accounts
 
     parser = argparse.ArgumentParser(prog="harness-walkthrough-check")
     parser.add_argument("--pr", type=int, required=True)

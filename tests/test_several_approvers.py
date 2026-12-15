@@ -11,13 +11,13 @@ import pytest
 
 from tests.conftest import git
 from tests.fakes import BOT, FakeGitHub
-from vidhi.export import judgements
-from vidhi.github import Comment
-from vidhi.ledger import Finding, Ledger, save_ledger
-from vidhi.ledgercli import move_finding
-from vidhi.metrics import command_setup
-from vidhi.project import load_project
-from vidhi.testguard import check_pr
+from vidhi.adapters.github_rest import Comment
+from vidhi.core.ledger import Finding, Ledger, save_ledger
+from vidhi.core.project import load_project
+from vidhi.services.export import judgements
+from vidhi.services.metrics import command_setup
+from vidhi.services.owner_commands import move_finding
+from vidhi.services.test_guard import check_pr
 
 APPROVERS = frozenset({"the-owner", "second-owner"})
 

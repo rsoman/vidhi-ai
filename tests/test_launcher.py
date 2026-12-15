@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from vidhi.launcher import LauncherError, ensure_launcher, launcher_path
+from vidhi.adapters.launcher import LauncherError, ensure_launcher, launcher_path
 
 VERSION = "0.1.0"
 

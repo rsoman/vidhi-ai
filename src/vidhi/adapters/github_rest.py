@@ -11,7 +11,7 @@ from urllib.parse import quote
 
 import httpx
 
-from vidhi.secretscan import mask
+from vidhi.core.secret_scan import mask
 
 PAGE_SIZE = 100
 # The GraphQL mutation that turns a draft PR into one ready for review ($id is the PR's node id).

@@ -12,9 +12,9 @@ import re
 from pytest_bdd import given, parsers, then, when
 
 from tests.fakes import BOT, FakeGitHub
-from vidhi import ledgercli
-from vidhi.ledger import Finding, Ledger, save_ledger
-from vidhi.project import Project
+from vidhi.core.ledger import Finding, Ledger, save_ledger
+from vidhi.core.project import Project
+from vidhi.services import owner_commands as ledgercli
 
 # The same accounts as in test_run_records_feature.py: the agent App, the owner and GitHub Actions
 # are trusted; the owner alone approves.

@@ -3,8 +3,8 @@
 from pathlib import Path
 
 from tests.conftest import git
-from vidhi.project import load_project
-from vidhi.testguard import check_tests
+from vidhi.core.project import load_project
+from vidhi.services.test_guard import check_tests
 
 
 def test_text_added_to_a_last_line_without_newline_fails_the_guard(git_repo: Path) -> None:

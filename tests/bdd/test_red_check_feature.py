@@ -2,7 +2,7 @@
 
 Ported from Vaikhari's test_red_check_feature.py. Each scenario builds a git repository with the
 example settings plus a pytest runner, commits a base, then commits the PR's tests on top.
-vidhi.redcheck is looked up when a step runs, so a missing module fails each scenario on its own.
+vidhi.services.red_check is looked up when a step runs, so a missing module fails each scenario on its own.
 """
 
 import importlib
@@ -16,8 +16,8 @@ from pytest_bdd import given, parsers, scenarios, then, when
 
 from tests.conftest import git
 from tests.fakes import BOT, FakeGitHub
-from vidhi.project import load_project
-from vidhi.step import run_step
+from vidhi.core.project import load_project
+from vidhi.services.run_step import run_step
 
 scenarios("red_check.feature")
 
@@ -51,8 +51,8 @@ BODIES = {
 
 
 def _red_check(*args: Any, **kwargs: Any) -> Any:
-    """vidhi.redcheck.red_check, imported when called (see the module docstring)."""
-    return importlib.import_module("vidhi.redcheck").red_check(*args, **kwargs)
+    """vidhi.services.red_check.red_check, imported when called (see the module docstring)."""
+    return importlib.import_module("vidhi.services.red_check").red_check(*args, **kwargs)
 
 
 @pytest.fixture

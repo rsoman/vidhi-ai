@@ -22,15 +22,14 @@ from typing import Any, cast
 
 import httpx
 
-from vidhi.apptoken import AppTokenError, mint_agent_token
-from vidhi.github import Comment, GitHub, GitHubClient, GitHubError
-from vidhi.ledger import Ledger
-from vidhi.ledgercli import apply_owner_commands, load_ledger
-from vidhi.owner import is_approver_comment, not_approver_reason
-from vidhi.project import Project, ProjectConfigError, load_project
-from vidhi.redcheck import red_check
-from vidhi.rules import generic_dir as find_generic_dir
-from vidhi.runrecord import (
+from vidhi.adapters.app_token import AppTokenError, mint_agent_token
+from vidhi.adapters.github_rest import Comment, GitHub, GitHubClient, GitHubError
+from vidhi.adapters.transcripts import provider_of, save_transcript, transcripts_folder
+from vidhi.core.ledger import Ledger
+from vidhi.core.owner import is_approver_comment, not_approver_reason
+from vidhi.core.project import Project, ProjectConfigError, load_project
+from vidhi.core.rules import generic_dir as find_generic_dir
+from vidhi.core.run_record import (
     RunDetails,
     Usage,
     format_record,
@@ -39,8 +38,9 @@ from vidhi.runrecord import (
     read_run_records,
     step_rules_hash,
 )
-from vidhi.secretscan import mask
-from vidhi.transcript import provider_of, save_transcript, transcripts_folder
+from vidhi.core.secret_scan import mask
+from vidhi.services.owner_commands import apply_owner_commands, load_ledger
+from vidhi.services.red_check import red_check
 
 Claude = Callable[[list[str], dict[str, str]], str]
 
@@ -96,7 +96,7 @@ BASICS = (
 )
 # The agent's own GitHub token: the agent App's installation token, never the owner's sign-in.
 # Actions sets it from create-github-app-token; on the owner's machine harness-step mints it from
-# the App key (with_agent_token, vidhi.apptoken). Without either, a team run has no GitHub token.
+# the App key (with_agent_token, vidhi.adapters.app_token). Without either, a team run has no GitHub token.
 AGENT_TOKEN_VARIABLE = "VIDHI_AGENT_TOKEN"  # noqa: S105 (a variable name, not a token)
 # The one git credential helper a team run has (with home set): a shell function that answers
 # git's "get" with the agent App's token from $GH_TOKEN at the moment git asks, so the token is
@@ -343,7 +343,7 @@ def _gate_refusal(
     How:
     1. tests: needs an approver's /approve-spec. With no approver named, refuse and name the
        variable to set (spec 001 AC14). Otherwise look for comments whose first line is exactly
-       /approve-spec; one an approver wrote themselves passes (vidhi.owner: their login and no
+       /approve-spec; one an approver wrote themselves passes (vidhi.core.owner: their login and no
        Claude footer). Every other approval, the agent App's or one Claude posted under an
        approver's login, is listed in the refusal as ignored with the reason, so the owner sees why
        (AC24, spec 001 AC13);
@@ -477,7 +477,7 @@ def minimal_env(
     trust (the agent App's slug and the owner's login). Never the owner's GITHUB_TOKEN, the agent
     App's key (VIDHI_AGENT_KEY, VIDHI_AGENT_KEY_FILE) or any other variable of the owner's (spec
     001 AC26). Commands inside the run that try to undo this are blocked best effort by
-    vidhi.guard (SIGN_IN_CHANGE); this is a strong default on a person's machine, not a sandbox.
+    vidhi.core.guard (SIGN_IN_CHANGE); this is a strong default on a person's machine, not a sandbox.
 
     How:
     1. copy only the BASICS that exist;

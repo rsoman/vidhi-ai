@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from vidhi.doctor import check_project, run_cli
+from vidhi.services.doctor import check_project, run_cli
 
 ROOT = Path(__file__).resolve().parents[1]
 RULES = ROOT / "rules"

@@ -2,7 +2,7 @@
 
 Why a module of its own: everything here is a plain function of a folder and the owner's answers,
 with no questions and no GitHub, so the rules about defaults, merging and never overwriting can be
-tested without a terminal. vidhi.setupcmd holds the conversation around it.
+tested without a terminal. vidhi.services.setup holds the conversation around it.
 """
 
 import json
@@ -224,7 +224,8 @@ def template_dir() -> Path | None:
     """Where the project template is: bundled in the wheel as vidhi/_template (what uvx runs,
     see pyproject.toml), or the repository's project-template/ in a development checkout. None if
     neither exists; the command then says the package is broken."""
-    package = Path(__file__).resolve().parent
+    # This module sits one folder below the package root (vidhi/<layer>/), so go up twice.
+    package = Path(__file__).resolve().parents[1]
     for folder in (package / "_template", package.parents[1] / "project-template"):
         if folder.is_dir():
             return folder

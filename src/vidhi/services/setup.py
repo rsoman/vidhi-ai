@@ -9,8 +9,8 @@ merging into a settings file the project already has, setting the GitHub variabl
 ruleset) are easy to get slightly wrong by hand. The command shows everything before it changes
 anything, never overwrites, and checks its own work with the health check.
 
-The conversation lives here; what it finds and writes is vidhi.setupfiles, and what it changes on
-GitHub is vidhi.ghsettings.
+The conversation lives here; what it finds and writes is vidhi.services.setup_files, and what it changes on
+GitHub is vidhi.adapters.github_cli.
 """
 
 import argparse
@@ -21,8 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO
 
-from vidhi.doctor import check_project
-from vidhi.ghsettings import (
+from vidhi.adapters.github_cli import (
     APP_ID_VARIABLE,
     GUIDE_SECTION,
     REQUIRED_SECRETS,
@@ -35,10 +34,11 @@ from vidhi.ghsettings import (
     apply,
     planned_changes,
 )
-from vidhi.project import ProjectConfigError, load_project
-from vidhi.rules import generic_dir
-from vidhi.runrecord import vidhi_version
-from vidhi.setupfiles import (
+from vidhi.core.project import ProjectConfigError, load_project
+from vidhi.core.rules import generic_dir
+from vidhi.core.run_record import vidhi_version
+from vidhi.services.doctor import check_project
+from vidhi.services.setup_files import (
     REPOSITORY,
     Answers,
     FileChange,

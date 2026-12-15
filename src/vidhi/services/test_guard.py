@@ -12,13 +12,13 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from vidhi.gitdiff import commit_id
-from vidhi.github import Comment, GitHub, GitHubError
-from vidhi.owner import is_approver_comment
-from vidhi.paths import matches
-from vidhi.project import Project, ProjectConfigError, load_project
-from vidhi.runrecord import read_run_records
-from vidhi.step import FREEZE_STEPS
+from vidhi.adapters.git import commit_id
+from vidhi.adapters.github_rest import Comment, GitHub, GitHubError
+from vidhi.core.owner import is_approver_comment
+from vidhi.core.paths import matches
+from vidhi.core.project import Project, ProjectConfigError, load_project
+from vidhi.core.run_record import read_run_records
+from vidhi.services.run_step import FREEZE_STEPS
 
 
 @dataclass(frozen=True)
@@ -112,7 +112,7 @@ def check_pr(
     trusted: frozenset[str],
 ) -> GuardResult:
     """Guard an AI-built PR in CI: freeze point from trusted run records, permission from an
-    approver (vidhi.step.approvers; any of them, spec 001 AC15).
+    approver (vidhi.services.run_step.approvers; any of them, spec 001 AC15).
 
     Why: CI cannot trust a freeze point or an /allow comment that anyone could post, so both are
     read from the PR's comments and kept only from trusted authors.
@@ -156,7 +156,7 @@ def _owner_said(comments: list[Comment], approvers: frozenset[str], command: str
     """Whether an approver posted this command, as the first word of a comment.
 
     Why: /allow-test-change and /allow-protected-change lift a guard, so only the owner's own
-    comment may do it. How: keep comments an approver wrote themselves (vidhi.owner: one of the
+    comment may do it. How: keep comments an approver wrote themselves (vidhi.core.owner: one of the
     approvers' logins and no Claude footer) whose first word is exactly the command. No approvers
     (the variable is unset) match nobody, not even an author with no login, and
     "/allow-test-changes" is not "/allow-test-change".
@@ -197,7 +197,7 @@ def main() -> None:
     they are given as --freeze and --allow (by hand).
     """
     # Imported here: step pulls in the Claude runner, which the by-hand mode does not need.
-    from vidhi.step import approvers, client_for, trusted_accounts
+    from vidhi.services.run_step import approvers, client_for, trusted_accounts
 
     parser = argparse.ArgumentParser(description="Fail if frozen tests changed (spec 002 AC12).")
     parser.add_argument("--pr", type=int, help="guard this PR: freeze point and permission from it")

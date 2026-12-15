@@ -5,7 +5,7 @@ from pathlib import Path
 from pytest_bdd import given, parsers, scenarios
 
 from tests.conftest import EXAMPLE_SETTINGS
-from vidhi.project import Project, load_project
+from vidhi.core.project import Project, load_project
 
 scenarios("floor.feature")
 

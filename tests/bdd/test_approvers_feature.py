@@ -1,6 +1,6 @@
 """Step definitions for features/approvers.feature (spec 001 AC13, AC14, AC15).
 
-The functions under test live in vidhi.step and are looked up when a step runs, not when this
+The functions under test live in vidhi.services.run_step and are looked up when a step runs, not when this
 module is imported, so a missing function fails each scenario on its own instead of failing the
 whole module at collection.
 """
@@ -8,8 +8,8 @@ whole module at collection.
 import pytest
 from pytest_bdd import given, parsers, scenarios, then
 
-from vidhi import step
-from vidhi.project import Project
+from vidhi.core.project import Project
+from vidhi.services import run_step as step
 
 scenarios("approvers.feature")
 

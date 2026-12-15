@@ -16,8 +16,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol, cast
 
-from vidhi.project import Project
-from vidhi.secretscan import mask
+from vidhi.core.project import Project
+from vidhi.core.secret_scan import mask
 
 # Repository variables the version's workflows read, with what goes in each (AC4). The approvers'
 # variable is named by the project (owner_variable); HARNESS_OWNER is the template's name.

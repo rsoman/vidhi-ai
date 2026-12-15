@@ -7,7 +7,7 @@ agents, make this call, so the same finding always gets the same answer.
 
 from dataclasses import replace
 
-from vidhi.ledger import Finding
+from vidhi.core.ledger import Finding
 
 
 def admit(

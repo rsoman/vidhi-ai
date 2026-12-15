@@ -2,8 +2,8 @@
 
 import httpx
 
-from vidhi.github import GitHubClient
-from vidhi.metricsource import GitHubMetricsSource
+from vidhi.adapters.github_rest import GitHubClient
+from vidhi.adapters.metrics_source import GitHubMetricsSource
 
 SPEC = "- **AC1** One.\n- **AC2** Two.\n"
 

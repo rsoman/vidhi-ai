@@ -24,8 +24,8 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any
 
-from vidhi.paths import matches
-from vidhi.project import Project
+from vidhi.core.paths import matches
+from vidhi.core.project import Project
 
 FILE_WRITE_TOOLS = {
     "Write": "file_path",
@@ -65,7 +65,7 @@ ROLE_CHANGE = re.compile(
 # decisions (/uphold, /dismiss, /allow-test-change and any other /allow-...), finding verdicts
 # (valid R3, invalid R3) and `block R3` (spec 002 AC12, AC24, AC42). No role may post one, anywhere
 # in a command, because in an approver's own session Claude posts under the approver's login
-# (vidhi.owner). The lookbehind keeps paths such as src/fix and words such as "unblock" out.
+# (vidhi.core.owner). The lookbehind keeps paths such as src/fix and words such as "unblock" out.
 OWNER_COMMAND = re.compile(
     r"(?<![\w/.-])/(?:approve-spec|approve-design|uphold|dismiss|fix|allow-[a-z-]+)\b"
     r"|\b(?:in)?valid\s+[RTQ]\d+\b|\bblock\s+[RTQ]\d+\b"
@@ -274,7 +274,7 @@ def _check_command(role: str, command: str, project: Project) -> Decision:
       out of the run (SIGN_IN_CHANGE).
     Both are best effort, like the rest of this check: a command can still be written in a way
     these patterns miss (for example through a script file the agent wrote). The owner-only
-    ledger moves also check that the token in use belongs to the owner (vidhi.ledgercli), which
+    ledger moves also check that the token in use belongs to the owner (vidhi.services.owner_commands), which
     catches a run that reached the owner's sign-in anyway, but only for those moves.
     """
     if role not in project.role_writes:

@@ -11,7 +11,7 @@ import re
 import sys
 from pathlib import Path
 
-from vidhi.secretscan import mask
+from vidhi.core.secret_scan import mask
 
 # Where transcripts go when the person has not chosen a folder: under their home folder, outside
 # every repository, so a transcript is never committed by accident.

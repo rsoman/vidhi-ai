@@ -8,10 +8,12 @@ import pytest
 
 from tests.conftest import git
 from tests.fakes import FakeGitHub
-from vidhi import ledgercli, step, testguard
-from vidhi.ledger import Finding, Ledger, save_ledger
-from vidhi.ledgercli import add_findings, changed_since, load_ledger, move_finding
-from vidhi.project import load_project
+from vidhi.core.ledger import Finding, Ledger, save_ledger
+from vidhi.core.project import load_project
+from vidhi.services import owner_commands as ledgercli
+from vidhi.services import run_step as step
+from vidhi.services import test_guard as testguard
+from vidhi.services.owner_commands import add_findings, changed_since, load_ledger, move_finding
 
 
 def _bug(finding_id: str = "Q1") -> Finding:

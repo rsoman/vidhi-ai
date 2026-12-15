@@ -17,7 +17,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from vidhi.gitdiff import diff_text, lines
+from vidhi.adapters.git import diff_text, lines
 
 # Each pattern matches the whole secret, so mask() can replace exactly that span. Token prefixes
 # are not tied to a word boundary, because a token glued to other text (tok_ghp_..., xghp_...) is
@@ -73,7 +73,7 @@ def scan_added_lines(repo: Path, *, base: str, head: str) -> list[SecretHit]:
     """Every line the PR adds (from where it left base, to head) that holds a secret-looking value
     (AC27).
 
-    How: read the diff through vidhi.gitdiff, which resolves both commits first (so a value such
+    How: read the diff through vidhi.adapters.git, which resolves both commits first (so a value such
     as "--output=x" is refused) and reads any file name and any line correctly; test each added
     line against the patterns, and keep the file, line and kind only. Removed lines are skipped:
     taking a secret out is the fix, not the problem.

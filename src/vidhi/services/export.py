@@ -5,7 +5,7 @@
 Writes `.harness/metrics/export.jsonl`: one line per run record and one per finding, PR by PR,
 with the owner's judgements on each finding. Why a file of its own: evals and dashboards can read
 it without GitHub, a token or this package. It only reads from GitHub, through the same source as
-the metrics (vidhi.metricsource). The old file is replaced only when the whole run succeeds.
+the metrics (vidhi.adapters.metrics_source). The old file is replaced only when the whole run succeeds.
 
 What counts is what the metrics trust: this project's records, from the owner, the agent App or
 GitHub Actions, run records only as whole comments. A record that looks like this project's but
@@ -19,19 +19,19 @@ from dataclasses import asdict
 from pathlib import Path
 from urllib.parse import unquote
 
-from vidhi.github import Comment, GitHubError
-from vidhi.ledger import BLOCK_COMMAND, Finding, Ledger, LedgerError
-from vidhi.markers import Marker
-from vidhi.metrics import MetricsSource, PrRecord, command_setup
-from vidhi.owner import is_approver_comment
-from vidhi.project import Project
-from vidhi.runrecord import WHOLE_RECORD, read_run_records
+from vidhi.adapters.github_rest import Comment, GitHubError
+from vidhi.core.ledger import BLOCK_COMMAND, Finding, Ledger, LedgerError
+from vidhi.core.markers import Marker
+from vidhi.core.owner import is_approver_comment
+from vidhi.core.project import Project
+from vidhi.core.run_record import WHOLE_RECORD, read_run_records
+from vidhi.services.metrics import MetricsSource, PrRecord, command_setup
 
-# Run record fields that harness-step percent-encodes (vidhi.runrecord.RunDetails); the export
+# Run record fields that harness-step percent-encodes (vidhi.core.run_record.RunDetails); the export
 # decodes them, so a reader gets the plain values.
 ENCODED = ("models", "command", "prompt", "transcript")
 # The owner's word on a finding, as the first words of a comment: "valid R3", "invalid R3", and
-# "block R3" (spec 002 AC42, vidhi.ledger.BLOCK_COMMAND), which makes a finding blocking.
+# "block R3" (spec 002 AC42, vidhi.core.ledger.BLOCK_COMMAND), which makes a finding blocking.
 VERDICT = re.compile(r"\A\s*(valid|invalid)\s+([RTQ]\d+)\b")
 # Ledger statuses that are the owner's decisions on a disputed finding.
 OWNER_STATUSES = ("upheld", "dismissed")
@@ -141,7 +141,7 @@ def judgements(
     Why only the owner's: these are the labels an eval learns from, and anyone with access can
     comment on a PR. How: walk the finding's statuses for the owner's dispute decisions; walk the
     comments in order, keeping only those an approver wrote themselves (any approver counts as
-    the owner, spec 001 AC15; Claude's footer disqualifies, vidhi.owner), so a later verdict
+    the owner, spec 001 AC15; Claude's footer disqualifies, vidhi.core.owner), so a later verdict
     replaces an earlier one.
     """
     found = [status for status in (*finding.history, finding.status) if status in OWNER_STATUSES]

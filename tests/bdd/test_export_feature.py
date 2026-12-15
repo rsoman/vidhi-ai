@@ -11,9 +11,9 @@ from pytest_bdd import given, parsers, scenarios, then, when
 
 from tests.bdd.source_steps import EXISTING, project_of
 from tests.fakes import BOT, FakeSource
-from vidhi.export import run_export
-from vidhi.github import GitHubClient
-from vidhi.metricsource import GitHubMetricsSource
+from vidhi.adapters.github_rest import GitHubClient
+from vidhi.adapters.metrics_source import GitHubMetricsSource
+from vidhi.services.export import run_export
 
 scenarios("export.feature")
 

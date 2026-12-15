@@ -3,9 +3,9 @@ No network."""
 
 from dataclasses import dataclass, field, replace
 
-from vidhi.github import Comment, GitHubError, LabelEvent, PullRequest
-from vidhi.ledger import Ledger
-from vidhi.metrics import PrRecord
+from vidhi.adapters.github_rest import Comment, GitHubError, LabelEvent, PullRequest
+from vidhi.core.ledger import Ledger
+from vidhi.services.metrics import PrRecord
 
 # Any agent App works; the name is the project's choice (owner review of PR 6).
 BOT = "acme-team[bot]"

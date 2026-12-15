@@ -24,10 +24,10 @@ from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any, cast
 
-from vidhi.evidence import admit
-from vidhi.gitdiff import diff_text, hunks
-from vidhi.github import Comment, GitHub, GitHubError
-from vidhi.ledger import (
+from vidhi.adapters.git import diff_text, hunks
+from vidhi.adapters.github_rest import Comment, GitHub, GitHubError
+from vidhi.core.evidence import admit
+from vidhi.core.ledger import (
     BLOCK_COMMAND,
     Finding,
     Ledger,
@@ -36,11 +36,11 @@ from vidhi.ledger import (
     parse_ruling,
     save_ledger,
 )
-from vidhi.loopstop import check_regression, matches_resolved
-from vidhi.markers import read_markers
-from vidhi.owner import is_approver_comment, not_approver_reason
-from vidhi.project import Project, ProjectConfigError, load_project
-from vidhi.runrecord import read_run_records
+from vidhi.core.markers import read_markers
+from vidhi.core.owner import is_approver_comment, not_approver_reason
+from vidhi.core.project import Project, ProjectConfigError, load_project
+from vidhi.core.run_record import read_run_records
+from vidhi.services.fix_loop import check_regression, matches_resolved
 
 STUCK = "ai:stuck"
 # The label that shows a PR has a dispute waiting on the owner (spec 002 AC18, spec 006 AC12).
@@ -253,7 +253,7 @@ def _block_reply(
     """The ledger after one `block <id>` comment, and the reply to it (spec 002 AC42).
 
     From anyone but an approver writing themselves (the agent App, or Claude under an approver's
-    login, vidhi.owner) it changes nothing and says which of the two it was. From an approver,
+    login, vidhi.core.owner) it changes nothing and says which of the two it was. From an approver,
     Ledger.make_blocking either makes the finding blocking or refuses (a closed finding, an
     unknown id) with the reason, which the reply repeats.
     """
@@ -352,7 +352,7 @@ def mark_ready(github: GitHub, project: Project, *, pr: int, label: bool) -> int
 
     Why in code: an open dispute must stop the PR from being marked ready whoever asks, so the
     harness checks the ledger itself instead of trusting an instruction to the team. The guard
-    stops every role from marking ready any other way (vidhi.guard, best effort).
+    stops every role from marking ready any other way (vidhi.core.guard, best effort).
 
     How: read the ledger; with a disputed finding, print the ids and what the owner can do, and
     change nothing. Otherwise mark a draft ready for review, add ai:ready-to-merge when label is
@@ -387,7 +387,7 @@ def _require_owner(
     Why two checks: a team run has a role, so it is refused at once; and since an agent can try to
     drop its role, the move also needs the token to belong to the owner. A team run is not given
     the owner's token and is kept from stored sign-ins (step.minimal_env, guarded best effort by
-    vidhi.guard), so the second check stops a run that lost its role, unless it also reached the
+    vidhi.core.guard), so the second check stops a run that lost its role, unless it also reached the
     owner's sign-in by a way the guard missed.
     """
     if role:
@@ -405,7 +405,7 @@ def changed_since(repo: Path, base: str | None) -> dict[str, list[tuple[int, int
     """Line ranges changed in each file since base (the head of the previous review), as the
     round 2 "untouched code" rule needs them (spec 002 AC16).
 
-    How: vidhi.gitdiff resolves base first (an unknown commit or an option-looking value raises
+    How: vidhi.adapters.git resolves base first (an unknown commit or an option-looking value raises
     ValueError) and reads the diff in a fixed format; each hunk that adds lines becomes one
     (first, last) range in its file. No base means the first review: nothing to compare.
     """
@@ -425,7 +425,7 @@ def main() -> None:
     For add, the changed lines are counted from the head of the latest review or QA run record,
     so the round 2 untouched-code rule compares against what the fixes changed since then.
     """
-    from vidhi.step import approvers, client_for, trusted_accounts
+    from vidhi.services.run_step import approvers, client_for, trusted_accounts
 
     parser = argparse.ArgumentParser(prog="harness-ledger")
     commands = parser.add_subparsers(dest="command", required=True)

@@ -9,18 +9,18 @@ dependencies = [
 ]
 
 [project.scripts]
-harness-hook = "vidhi.hook:main"
-harness-test-guard = "vidhi.testguard:main"
-harness-rules = "vidhi.rules:main"
-harness-step = "vidhi.step:main"
-harness-ledger = "vidhi.ledgercli:main"
-harness-secret-scan = "vidhi.secretscan:main"
-harness-metrics = "vidhi.metrics:main"
-harness-export = "vidhi.export:main"
-harness-walkthrough-check = "vidhi.walkthrough:main"
-harness-doctor = "vidhi.doctor:main"
-harness-init = "vidhi.setupcmd:main"
-harness-review = "vidhi.review:main"
+harness-hook = "vidhi.cli.hook:main"
+harness-test-guard = "vidhi.services.test_guard:main"
+harness-rules = "vidhi.core.rules:main"
+harness-step = "vidhi.services.run_step:main"
+harness-ledger = "vidhi.services.owner_commands:main"
+harness-secret-scan = "vidhi.core.secret_scan:main"
+harness-metrics = "vidhi.services.metrics:main"
+harness-export = "vidhi.services.export:main"
+harness-walkthrough-check = "vidhi.services.walkthrough:main"
+harness-doctor = "vidhi.services.doctor:main"
+harness-init = "vidhi.services.setup:main"
+harness-review = "vidhi.services.review:main"
 
 [dependency-groups]
 dev = [
@@ -39,9 +39,9 @@ build-backend = "hatchling.build"
 packages = ["src/vidhi"]
 
 # The generic rules travel inside the package, so harness-rules finds them in any run, even where
-# CLAUDE_PLUGIN_ROOT is not set (vidhi.rules.generic_dir).
+# CLAUDE_PLUGIN_ROOT is not set (vidhi.core.rules.generic_dir).
 # The project template travels the same way, so harness-init finds it when run with
-# `uvx --from git+...@vX.Y.Z` (vidhi.setupfiles.template_dir, spec 003 AC7).
+# `uvx --from git+...@vX.Y.Z` (vidhi.services.setup_files.template_dir, spec 003 AC7).
 [tool.hatch.build.targets.wheel.force-include]
 "rules" = "vidhi/_rules"
 "project-template" = "vidhi/_template"

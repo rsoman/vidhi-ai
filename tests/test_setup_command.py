@@ -16,8 +16,8 @@ from pathlib import Path
 import pytest
 
 from tests.ghfake import FakeGh
-from vidhi.doctor import check_project
-from vidhi.setupcmd import run
+from vidhi.services.doctor import check_project
+from vidhi.services.setup import run
 
 ROOT = Path(__file__).resolve().parents[1]
 RULES = ROOT / "rules"
@@ -292,7 +292,7 @@ def test_the_template_ships_inside_the_package() -> None:
     """uvx runs the built wheel, so the template must be bundled like the rules (C2)."""
     text = (ROOT / "pyproject.toml").read_text("utf-8")
     assert '"project-template" = "vidhi/_template"' in text
-    assert 'harness-init = "vidhi.setupcmd:main"' in text
+    assert 'harness-init = "vidhi.services.setup:main"' in text
 
 
 # AC10 ------------------------------------------------------------------------------------------

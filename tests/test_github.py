@@ -3,7 +3,7 @@
 import httpx
 import pytest
 
-from vidhi.github import GitHubClient, GitHubError
+from vidhi.adapters.github_rest import GitHubClient, GitHubError
 
 
 def client_with(handler: httpx.MockTransport) -> GitHubClient:

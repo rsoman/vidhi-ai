@@ -7,7 +7,7 @@ sorted by number. The old file is replaced only when the whole run succeeds (AC3
 lists finding kinds (the rule cited) seen on 3 or more PRs, for the monthly ratchet (AC34).
 
 Only markers of this project count (AC35), and only from the trusted accounts: the owner, the
-project's agent App ("<VIDHI_AGENT_SLUG>[bot]") and GitHub Actions (vidhi.step.trusted_accounts).
+project's agent App ("<VIDHI_AGENT_SLUG>[bot]") and GitHub Actions (vidhi.services.run_step.trusted_accounts).
 Findings are judged from the ledger: valid if the engineer accepted or the owner upheld them,
 invalid if the owner dismissed them, otherwise by an owner comment starting `valid R3` or
 `invalid R3`.
@@ -24,16 +24,16 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
-from vidhi.github import Comment, GitHubError
-from vidhi.ledger import Finding, Ledger, LedgerError
-from vidhi.markers import Marker, read_markers
-from vidhi.owner import is_approver_comment
-from vidhi.project import Project, ProjectConfigError, load_project
-from vidhi.runrecord import read_run_records
+from vidhi.adapters.github_rest import Comment, GitHubError
+from vidhi.core.ledger import Finding, Ledger, LedgerError
+from vidhi.core.markers import Marker, read_markers
+from vidhi.core.owner import is_approver_comment
+from vidhi.core.project import Project, ProjectConfigError, load_project
+from vidhi.core.run_record import read_run_records
 
 if TYPE_CHECKING:
     # Only for the type of command_setup's answer; importing it for real here would be circular.
-    from vidhi.metricsource import GitHubMetricsSource
+    from vidhi.adapters.metrics_source import GitHubMetricsSource
 
 COLUMNS: tuple[str, ...] = (
     "number", "title", "state", "owner", "created_at", "merged_at", "lead_time_hours",
@@ -169,7 +169,7 @@ def build_row(
     reviews = _markers(trusted_comments, "review", project)
     qa = _markers(trusted_comments, "qa", project)
     test_reviews = _markers(trusted_comments, "test-review", project)
-    # Run records count only as whole comments, as everywhere else (vidhi.runrecord): a marker
+    # Run records count only as whole comments, as everywhere else (vidhi.core.run_record): a marker
     # quoted inside a ledger reply or other text could be one an agent planted.
     records = read_run_records(trusted_comments, project=project, trusted=trusted)
     row: dict[str, str] = {
@@ -337,7 +337,7 @@ def _finding_counts(
 def _owner_judgements(comments: tuple[Comment, ...], approvers: frozenset[str]) -> dict[str, str]:
     """The approvers' latest `valid R3` or `invalid R3` per finding; nobody else's counts. With
     several approvers the latest verdict of any of them wins (spec 001 AC15). A verdict Claude
-    posted under an approver's login (its footer) does not count (vidhi.owner)."""
+    posted under an approver's login (its footer) does not count (vidhi.core.owner)."""
     judged: dict[str, str] = {}
     for comment in comments:
         match = JUDGEMENT.match(comment.body)
@@ -473,7 +473,7 @@ def command_setup(
     command: str,
 ) -> tuple[Project, frozenset[str], frozenset[str], "GitHubMetricsSource"]:
     """What harness-metrics and harness-export both need before they read anything: the project,
-    the approvers' logins (vidhi.step.approvers), the trusted accounts and a GitHub source. Exits
+    the approvers' logins (vidhi.services.run_step.approvers), the trusted accounts and a GitHub source. Exits
     with a clear message when any of them is missing or unusable (1 for broken settings; 2 for a
     missing variable, no approver, an approver login that is a bot, or a slug GitHub could not
     have issued).
@@ -482,8 +482,8 @@ def command_setup(
     trust only the approvers, the agent App and GitHub Actions, so both refuse to run without an
     approver or the App's slug.
     """
-    from vidhi.metricsource import GitHubMetricsSource
-    from vidhi.step import AGENT_SLUG_VARIABLE, approvers, client_for, trusted_accounts
+    from vidhi.adapters.metrics_source import GitHubMetricsSource
+    from vidhi.services.run_step import AGENT_SLUG_VARIABLE, approvers, client_for, trusted_accounts
 
     try:
         project = load_project(Path.cwd())

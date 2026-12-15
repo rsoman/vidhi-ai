@@ -15,7 +15,7 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
-from vidhi import apptoken
+from vidhi.adapters import app_token as apptoken
 
 NOW = 1_800_000_000
 
@@ -147,8 +147,8 @@ def test_harness_step_hands_the_minted_token_to_the_team_run(
     key_file: Path, example_repo: Path
 ) -> None:
     """harness-step adds the minted token and slug to the environment it builds the run from."""
-    from vidhi.project import load_project
-    from vidhi.step import with_agent_token
+    from vidhi.core.project import load_project
+    from vidhi.services.run_step import with_agent_token
 
     env = {"VIDHI_AGENT_KEY_FILE": str(key_file), "VIDHI_AGENT_APP_ID": "12345", "PATH": "/bin"}
     out = with_agent_token(env, load_project(example_repo), transport=_github([]), now=NOW)
@@ -159,8 +159,8 @@ def test_harness_step_hands_the_minted_token_to_the_team_run(
 
 def test_a_slug_the_owner_set_is_kept(key_file: Path, example_repo: Path) -> None:
     """An explicit VIDHI_AGENT_SLUG wins over the one GitHub reports (the owner's choice)."""
-    from vidhi.project import load_project
-    from vidhi.step import with_agent_token
+    from vidhi.core.project import load_project
+    from vidhi.services.run_step import with_agent_token
 
     env = {
         "VIDHI_AGENT_KEY_FILE": str(key_file),

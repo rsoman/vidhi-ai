@@ -18,11 +18,11 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, TextIO, cast
 
-from vidhi import launcher
-from vidhi.guard import decide
-from vidhi.project import ProjectConfigError, load_project
-from vidhi.rules import RulesError, generic_dir, resolve_rule
-from vidhi.runrecord import vidhi_version
+from vidhi.adapters import launcher
+from vidhi.core.guard import decide
+from vidhi.core.project import ProjectConfigError, load_project
+from vidhi.core.rules import RulesError, generic_dir, resolve_rule
+from vidhi.core.run_record import vidhi_version
 
 # Claude Code hook exit codes: 0 lets the call through, 2 blocks it (1 would not block).
 ALLOW = 0
@@ -111,7 +111,7 @@ def run_event(
     if name == "UserPromptExpansion":
         return _expansion(event, stderr, role=role)
     if name == "SessionStart":
-        # Every session, the owner's included: the guard runs through the launcher (vidhi.launcher).
+        # Every session, the owner's included: the guard runs through the launcher (vidhi.adapters.launcher).
         problem = ensure_launcher()
         if problem:
             stderr.write(f"The vidhi hook launcher is not installed: {problem}\n")
@@ -183,7 +183,7 @@ def _session_start(
 
 
 def _installed_launcher() -> str | None:
-    """Install this version's launcher if needed (vidhi.launcher); None when ready, else why not.
+    """Install this version's launcher if needed (vidhi.adapters.launcher); None when ready, else why not.
 
     Outside a plugin (CLAUDE_PLUGIN_ROOT or CLAUDE_PLUGIN_DATA unset, as when a developer runs
     the hook by hand) there is nothing to install, so it is ready.

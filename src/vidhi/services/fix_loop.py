@@ -14,9 +14,9 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from vidhi.gitdiff import commit_id, diff_text, lines
-from vidhi.ledger import Finding, Ledger
-from vidhi.project import Project, Runner
+from vidhi.adapters.git import commit_id, diff_text, lines
+from vidhi.core.ledger import Finding, Ledger
+from vidhi.core.project import Project, Runner
 
 
 @dataclass(frozen=True)
@@ -182,7 +182,7 @@ def _changed_lines(repo: Path, sha: str) -> tuple[set[tuple[str, str]], set[tupl
 
     Why stripped: a fix that only re-indents a line still counts as the same line.
 
-    How: vidhi.gitdiff reads the commit's diff against its parent in a fixed format, whatever the
+    How: vidhi.adapters.git reads the commit's diff against its parent in a fixed format, whatever the
     person's git settings and whatever the file names; each non-blank line goes into the added or
     the removed set.
     """
@@ -218,7 +218,7 @@ def _overlap(first: Finding, second: Finding) -> bool:
 
 
 def _commit_id(repo: Path, sha: str) -> str:
-    """The full id of the commit sha names, or ValueError; see vidhi.gitdiff.commit_id."""
+    """The full id of the commit sha names, or ValueError; see vidhi.adapters.git.commit_id."""
     return commit_id(repo, sha)
 
 

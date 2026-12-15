@@ -12,7 +12,7 @@ from dataclasses import MISSING, asdict, dataclass, fields, replace
 from itertools import pairwise
 from typing import Any, Literal, Protocol, cast
 
-from vidhi.markers import read_ledger
+from vidhi.core.markers import read_ledger
 
 Status = Literal["open", "accepted", "deferred", "disputed", "upheld", "dismissed", "resolved"]
 
