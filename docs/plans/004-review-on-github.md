@@ -38,7 +38,7 @@ harness-review fork-note --pr N   # GH_TOKEN (App), VIDHI_AGENT_SLUG
 harness-review run --pr N         # in the PR's checkout: GH_TOKEN/VIDHI_AGENT_TOKEN, slug,
                                   # CLAUDE_CODE_OAUTH_TOKEN, HARNESS_OWNER, VIDHI_PLUGIN_DIR,
                                   # VIDHI_TRANSCRIPTS_DIR, VIDHI_REPO_PRIVATE,
-                                  # VIDHI_STEP_TIMEOUT_MIN
+                                  # VIDHI_STEP_TIMEOUT_MIN, VIDHI_DEFAULT_BRANCH
 ```
 
 Exit 0 ok or nothing to do, 1 refused or failed, 2 usage.
@@ -57,7 +57,8 @@ A run on GitHub adds `ran_on=github run=<encoded link>` and the summary line say
 ## Changes
 
 - `vidhi.review` (new): `decide`, `missing_settings`, `post_fork_note`, `TimedClaude`,
-  `review_on_github`, `place_from_env`, and the CLI.
+  `review_on_github`, `place_from_env`, `use_default_branch_settings` (owner decision
+  2026-12-15: `.harness/` and `.claude/` come from the default branch), and the CLI.
 - `vidhi.step`: `run_step` takes `plugin_dir` and `place` (`RunPlace`); `run_claude_process`
   returns `ClaudeOutput` (output, error text, timed out) with an optional time limit;
   `result_message` is public (was `_result`).

@@ -18,6 +18,8 @@ import argparse
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -67,6 +69,10 @@ CLAUDE_REFUSED = re.compile(
     r"invalid api key|oauth token|authentication_error|failed to authenticate|run /login|\b401\b",
     re.IGNORECASE,
 )
+# The settings folders a review takes from the default branch, never from the PR (owner decision
+# 2026-12-15, PR 43): the PR's own copies could loosen its review or add a Claude Code hook that
+# runs with the review's tokens.
+BASE_SETTINGS = (".harness", ".claude")
 # The time limit of one review, in minutes, when the workflow sets none (AC12).
 DEFAULT_MINUTES = 45
 
@@ -419,6 +425,39 @@ def _undo(github: ReviewGitHub, pr: int, event: LabelEvent) -> None:
         github.add_labels(pr, [event.label])
 
 
+def use_default_branch_settings(repo: Path, ref: str) -> None:
+    """Replace the checkout's settings folders with the default branch's (BASE_SETTINGS).
+
+    Why: the review runs in the PR's checkout, and Claude Code and the harness read their rules,
+    caps and hooks from these folders. A person with write access could otherwise weaken their own
+    PR's review or add a hook that runs with the tokens (owner decision 2026-12-15).
+
+    How, for each folder:
+    1. delete the PR's copy, tracked or not, so nothing of it is left;
+    2. if ref has the folder (`git cat-file -e ref:folder`), check it out from ref; a folder the
+       default branch lacks stays absent.
+    ref is a commit-ish the checkout knows, such as origin/main. A git failure raises
+    CalledProcessError, which stops the review before Claude.
+    """
+    for folder in BASE_SETTINGS:
+        target = repo / folder
+        if target.is_dir() and not target.is_symlink():
+            shutil.rmtree(target)
+        elif target.exists() or target.is_symlink():
+            target.unlink()
+        exists = subprocess.run(  # noqa: S603 (fixed command, ref and folder as arguments)
+            ["git", "-C", str(repo), "cat-file", "-e", f"{ref}:{folder}"],  # noqa: S607
+            capture_output=True,
+            check=False,
+        )
+        if exists.returncode == 0:
+            subprocess.run(  # noqa: S603
+                ["git", "-C", str(repo), "checkout", ref, "--", folder],  # noqa: S607
+                capture_output=True,
+                check=True,
+            )
+
+
 def place_from_env(environ: Mapping[str, str]) -> RunPlace:
     """Where this run is, from the workflow's environment (AC17, AC18).
 
@@ -498,13 +537,24 @@ def _cmd_fork_note(pr: int) -> int:
 def _cmd_run(pr: int) -> int:
     """`run`: the review itself, in the project's checkout, as the agent App.
 
-    How: load the project and the harness-doctor findings for it, then review_on_github with
-    the plugin folder, the place and the time limit the workflow set. The workflow hands the
+    How: first put the default branch's settings folders in place of the PR's
+    (use_default_branch_settings, from origin/<VIDHI_DEFAULT_BRANCH>); then load the project and
+    the harness-doctor findings for it, then review_on_github with the plugin folder, the place
+    and the time limit the workflow set. The workflow hands the
     approvers over as HARNESS_OWNER; a project whose settings name another variable gets them
     under that name too, so approvers() finds them.
     """
     rules_dir = find_generic_dir()
     root = Path.cwd()
+    branch = os.environ.get("VIDHI_DEFAULT_BRANCH", "")
+    if not branch:
+        print("The review did not start: VIDHI_DEFAULT_BRANCH is not set.", file=sys.stderr)
+        return 1
+    try:
+        use_default_branch_settings(root, f"origin/{branch}")
+    except subprocess.CalledProcessError as error:
+        print(f"The review did not start: git failed: {error}", file=sys.stderr)
+        return 1
     problems = check_project(root, generic_dir=rules_dir, running_version=vidhi_version())
     try:
         project = load_project(root)

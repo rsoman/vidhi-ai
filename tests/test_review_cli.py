@@ -76,6 +76,8 @@ def test_run_is_refused_when_the_doctor_finds_a_problem(
     refused with that reason and Claude never starts."""
     monkeypatch.chdir(example_repo)
     monkeypatch.setenv("VIDHI_AGENT_SLUG", BOT.removesuffix("[bot]"))
+    monkeypatch.setenv("VIDHI_DEFAULT_BRANCH", "main")
+    monkeypatch.setattr(review, "use_default_branch_settings", lambda repo, ref: None)  # pyright: ignore[reportUnknownLambdaType]
     monkeypatch.setattr(review, "run_claude_process", lambda *a, **k: pytest.fail("Claude ran"))  # pyright: ignore[reportUnknownLambdaType]
     assert _main(monkeypatch, "run", "--pr", "7") == 1
     [note] = github.stored
@@ -105,6 +107,8 @@ def test_run_hands_the_approvers_over_under_the_projects_own_variable(
     text = settings.read_text("utf-8").replace('"HARNESS_OWNER"', '"SHOP_OWNER"')
     settings.write_text(text, encoding="utf-8")
     monkeypatch.chdir(example_repo)
+    monkeypatch.setenv("VIDHI_DEFAULT_BRANCH", "main")
+    monkeypatch.setattr(review, "use_default_branch_settings", lambda repo, ref: None)  # pyright: ignore[reportUnknownLambdaType]
     monkeypatch.setenv("HARNESS_OWNER", "the-owner")
     monkeypatch.setenv("SHOP_OWNER", "")
     monkeypatch.delenv("SHOP_OWNER")
@@ -117,3 +121,13 @@ def test_run_hands_the_approvers_over_under_the_projects_own_variable(
     monkeypatch.setattr(review, "review_on_github", capture)
     assert _main(monkeypatch, "run", "--pr", "7") == 0
     assert seen["approvers"] == frozenset({"the-owner"})
+
+
+@pytest.mark.spec004_AC8
+def test_run_without_the_default_branch_name_does_not_start(
+    example_repo: Path, monkeypatch: pytest.MonkeyPatch, github: FakeGitHub
+) -> None:
+    monkeypatch.chdir(example_repo)
+    monkeypatch.delenv("VIDHI_DEFAULT_BRANCH", raising=False)
+    assert _main(monkeypatch, "run", "--pr", "7") == 1
+    assert github.stored == []

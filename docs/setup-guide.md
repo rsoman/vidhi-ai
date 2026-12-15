@@ -265,8 +265,12 @@ without you starting it, under your agent App's name:
 - when a person adds the `re-review` label, for example after new commits. The label is taken
   off when the review starts, so you can add it again later. New commits alone start nothing.
 - by hand: **Actions > vidhi review > Run workflow**, with the PR number. This works also while
-  automatic review is off, and from a PR's own branch for a PR that moves the project to another
-  harness version (the default branch's caller would refuse it as a version mismatch).
+  automatic review is off.
+
+The review always uses the default branch's `.harness/` and `.claude/` settings, never the PR's,
+so a PR cannot change how it is reviewed. For the same reason a PR that moves the project to
+another harness version is refused on GitHub as a version mismatch: review it on your computer
+with `harness-step review <pr>`.
 
 A PR from a fork gets a note instead of a review. To switch automatic review off, for example
 when your subscription is close to its limits, set the variable `VIDHI_AUTO_REVIEW` to `off`;

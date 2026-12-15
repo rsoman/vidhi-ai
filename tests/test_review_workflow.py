@@ -170,6 +170,15 @@ def test_transcripts_are_uploaded_only_for_private_repositories_for_90_days() ->
     assert "VIDHI_TRANSCRIPTS_DIR: ${{ runner.temp }}/vidhi-transcripts" in run
 
 
+@pytest.mark.spec004_AC8
+def test_the_review_is_told_the_default_branch_whose_settings_it_uses() -> None:
+    review = _job(_review(), "review")
+    run = next(step for step in _steps(review) if "harness-review run" in step)
+    assert "VIDHI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}" in run
+    checkout = next(step for step in _steps(review) if "refs/pull/" in step)
+    assert "fetch-depth: 0" in checkout
+
+
 def test_values_reach_the_shell_only_through_env() -> None:
     """No `${{ }}` inside a run line: event text such as a branch name cannot become a command."""
     for text in (_review(), _caller()):

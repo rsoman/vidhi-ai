@@ -68,9 +68,15 @@ choices the sketch did not settle:
   at the time limit, at the turn cap, refused by Claude, or ended without a clean result gets the
   ledger comment put back as it was (or deleted if the run created it). The time limit and turn
   cap leave a note naming the re-review label.
-- **Versions:** the review runs `harness-doctor`'s file check on the PR's checkout; any problem
-  refuses the review with a note. A PR that moves the project to another version is therefore
-  refused by the default branch's caller; the owner runs it by hand from the PR's branch.
+- **Settings from the default branch** (owner decision 2026-12-15, on PR 43): before anything
+  else, `harness-review run` replaces the checkout's `.harness/` and `.claude/` with the default
+  branch's (from `origin/<default branch>`; a folder the default branch lacks is removed). A
+  person's PR therefore cannot loosen its own review's rules or caps, or add a Claude Code hook
+  that runs with the tokens. The PR's code, tests and docs are what is reviewed.
+- **Versions:** the review then runs `harness-doctor`'s file check; any problem refuses the review
+  with a note. A PR that moves the project to another harness version is refused on GitHub
+  (its callers name the new version, the default branch's settings the old one); the owner
+  reviews it on their computer with `harness-step review <pr>`.
 - **Transcripts:** in a private repository the masked transcript is uploaded as a run artifact,
   90 days, and the record points at `artifact:<file>`. In a public one nothing is written, and the
   record says `not-kept:public-repository` (owner decision 2026-12-15, spec 004 AC18).

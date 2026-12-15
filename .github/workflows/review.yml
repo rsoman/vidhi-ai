@@ -157,7 +157,8 @@ jobs:
           echo "::error::GitHub refused the agent App's access: check the VIDHI_AGENT_APP_ID variable, the VIDHI_AGENT_KEY secret and that the App is installed on this repository."
           exit 1
       # The PR's own code, from this repository only (forks stop at decide). No token is left
-      # in the checkout's git settings for the review to find.
+      # in the checkout's git settings for the review to find. With full history, so
+      # harness-review can put the default branch's .harness/ and .claude/ in place of the PR's.
       - uses: actions/checkout@v7
         with:
           ref: refs/pull/${{ inputs.pr }}/head
@@ -180,6 +181,7 @@ jobs:
           VIDHI_TRANSCRIPTS_DIR: ${{ runner.temp }}/vidhi-transcripts
           VIDHI_REPO_PRIVATE: ${{ github.event.repository.private }}
           VIDHI_STEP_TIMEOUT_MIN: "45"
+          VIDHI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: uvx --from "$RUNNER_TEMP/vidhi" harness-review run --pr "$PR_NUMBER"
       # The masked transcript, kept 90 days, only for a private repository: in a public one every
       # signed-in GitHub user could download it (AC18, owner decision 2026-12-15).

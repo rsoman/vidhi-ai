@@ -518,7 +518,10 @@ ADR 0005 has the reasons; plan 004 the contract. A project's caller `vidhi-revie
    failure ends the job naming GitHub), the PR's head (`refs/pull/<n>/head`, no stored
    credentials), Claude Code from npm, and `harness-review run` in the checkout.
 
-`review_on_github`: a PR no longer open, or any `doctor.check_project` problem, is refused with a
+`harness-review run` first replaces the checkout's `.harness/` and `.claude/` with the default
+branch's (`use_default_branch_settings`, from `origin/$VIDHI_DEFAULT_BRANCH`; a folder the default
+branch lacks is removed), so the PR's own settings never reach its review (owner decision
+2026-12-15). `review_on_github`: a PR no longer open, or any `doctor.check_project` problem, is refused with a
 `kind=refused` note before Claude. Otherwise it takes `re-review` off, remembers the ledger
 comment and the number of label events, and calls `run_step("review", ...)` with `plugin_dir`
 (`--plugin-dir`), `place` (`RunPlace` from `place_from_env`) and a `TimedClaude` (45 minutes from
