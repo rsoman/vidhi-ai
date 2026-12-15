@@ -36,8 +36,8 @@ This is spec 002 AC30, made concrete.
    the team writes the tests, reviews them, settles test findings, implements, reviews, runs QA and
    settles findings, each as its own run, until the next gate or a clean PR with a walkthrough. For
    a spec that changes screens, it stops for design, and carries on after `/approve-design`.
-3. **Rule and continue.** When findings are disputed, the pipeline stops. The owner's `/uphold`
-   and `/dismiss` comments (spec 006) start the next fix round. After the round cap, the owner's
+3. **Rule and continue.** When findings are disputed, the pipeline stops. Once the owner's `/uphold`
+   and `/dismiss` comments (spec 006) have ruled on every dispute, one fix round starts. After the round cap, the owner's
    `/fix` grants one more.
 4. **Wait your turn.** A second issue labelled ready while a feature is running waits. The owner
    sees it is queued and behind which feature.
@@ -63,8 +63,10 @@ for the owner are marked **Owner decision** with the recommended answer written 
 - **AC2** An approver's `/approve-spec` on a spec PR continues the pipeline: to the tests for a spec
   that changes no screens, or to a stop for design for one that does. An approver's
   `/approve-design` continues it to the tests. (spec 002 AC8, spec 009)
-- **AC3** An approver's `/uphold`, `/dismiss` or `/fix` on a PR the pipeline is working on starts the
-  next fix round, within the round limits of spec 002 AC21. (issue #20, spec 006)
+- **AC3** An approver's `/fix` on a PR the pipeline is working on starts the next fix round, within the
+  round limits of spec 002 AC21. `/uphold` and `/dismiss` start a fix round only once no dispute on
+  the PR is left open, and then exactly one round, however many comments the owner ruled in.
+  (issue #20, spec 006 AC15; owner, 2026-12-15: no fix round per ruling)
 - **AC4** The same label or comments from anyone who is not an approver, from the agent App,
   or written by Claude in an approver's session start nothing and use no Claude work. A gate comment
   from them gets the same reply it gets today; a label from them is noted on the issue. (spec 002
