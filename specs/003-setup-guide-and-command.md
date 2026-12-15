@@ -13,6 +13,12 @@ harness files to a first team run on a small issue by following one guide, with 
 does the routine parts. They never need to read the harness's source, and no step puts a private
 key or token into a log, a commit or a chat.
 
+## Words used
+
+"Project" always means the adopter's application repository (for example Vaikhari), never the
+harness or the harness repository. "Adopter", "owner", "agent App" and the other words used here
+are defined once in [docs/product: Words used](../docs/product/README.md#words-used).
+
 ## Who it is for
 
 - **A new adopter**: a person, not a piece of software. A developer who owns a GitHub repository
