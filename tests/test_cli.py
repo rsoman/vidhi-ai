@@ -13,9 +13,16 @@ from vidhi.cli import step
 from vidhi.cli import test_guard as testguard
 from vidhi.config.env import trusted_accounts
 from vidhi.config.wiring import MissingTokenError, client_for
+from vidhi.core.context import PrContext
 from vidhi.core.ledger import Finding, Ledger, save_ledger
 from vidhi.core.project import load_project
-from vidhi.services.owner_commands import add_findings, changed_since, load_ledger, move_finding
+from vidhi.services.owner_commands import (
+    FindingMove,
+    add_findings,
+    changed_since,
+    load_ledger,
+    move_finding,
+)
 
 
 def _bug(finding_id: str = "Q1") -> Finding:
@@ -45,7 +52,9 @@ def test_resolving_a_bug_needs_fix_and_test(example_repo: Path) -> None:
     github = FakeGitHub()
     save_ledger(github, pr=7, ledger=Ledger().add(_bug()).move("Q1", "accepted"), project="example")
     code = move_finding(
-        github, load_project(example_repo), pr=7, finding_id="Q1", status="resolved", reply=""
+        PrContext(load_project(example_repo), github, frozenset(), frozenset()),
+        FindingMove("Q1", "resolved", ""),
+        pr=7,
     ).code
     assert code == 1
     assert load_ledger(github, load_project(example_repo), 7).get("Q1").status == "accepted"
@@ -64,15 +73,10 @@ def test_resolving_a_bug_runs_the_regression_check(git_repo: Path) -> None:
     project = load_project(git_repo)
     save_ledger(github, pr=7, ledger=Ledger().add(_bug()).move("Q1", "accepted"), project="example")
     code = move_finding(
-        github,
-        project,
+        PrContext(project, github, frozenset(), frozenset()),
+        FindingMove("Q1", "resolved", "fixed", fix_sha=fix, test_path="pkg/check_value.py"),
         pr=7,
-        finding_id="Q1",
-        status="resolved",
-        reply="fixed",
         repo=git_repo,
-        fix_sha=fix,
-        test_path="pkg/check_value.py",
     ).code
     assert code == 0
     assert load_ledger(github, project, 7).get("Q1").status == "resolved"
@@ -81,11 +85,9 @@ def test_resolving_a_bug_runs_the_regression_check(git_repo: Path) -> None:
 def test_bad_findings_json_changes_nothing(example_repo: Path) -> None:
     github = FakeGitHub()
     code = add_findings(
-        github,
-        load_project(example_repo),
+        PrContext(load_project(example_repo), github, frozenset(), frozenset()),
         pr=7,
         findings_json="{not json",
-        trusted=frozenset(),
         changed={},
     ).code
     assert code == 1

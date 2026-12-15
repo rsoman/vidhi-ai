@@ -7,9 +7,10 @@ import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
 from tests.fakes import BOT, FakeGitHub
+from vidhi.core.context import PrContext
 from vidhi.core.ledger import Finding, Ledger, save_ledger
 from vidhi.core.project import Project, load_project
-from vidhi.services.owner_commands import add_findings, move_finding
+from vidhi.services.owner_commands import FindingMove, add_findings, move_finding
 
 scenarios("ledger_command.feature")
 
@@ -53,11 +54,9 @@ def _finding(finding_id: str, rule: str | None, file: str | None = None, line: i
 
 def _add(github: FakeGitHub, state: dict[str, object], finding: dict[str, object]) -> None:
     state["exit"] = add_findings(
-        github,
-        _project(state),
+        PrContext(_project(state), github, frozenset(), TRUSTED),
         pr=7,
         findings_json=json.dumps([finding]),
-        trusted=TRUSTED,
         changed={},
     ).code
 
@@ -133,14 +132,10 @@ def _move(
     github: FakeGitHub, state: dict[str, object], finding_id: str, status: str, *, role: str | None
 ) -> None:
     state["exit"] = move_finding(
-        github,
-        _project(state),
+        PrContext(_project(state), github, frozenset({"the-owner"}), frozenset()),
+        FindingMove(finding_id, status, "done"),
         pr=7,
-        finding_id=finding_id,
-        status=status,
-        reply="done",
         role=role,
-        approvers=frozenset({"the-owner"}),
     ).code
 
 

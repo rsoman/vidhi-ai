@@ -10,6 +10,7 @@ from pathlib import Path
 
 from vidhi.config.env import approvers, trusted_accounts
 from vidhi.config.wiring import client_for
+from vidhi.core.context import PrContext
 from vidhi.core.github import GitHubError
 from vidhi.core.project import ProjectConfigError, load_project
 from vidhi.services.test_guard import check_pr, check_tests
@@ -39,15 +40,10 @@ def main() -> None:
         if not args.base:
             parser.error("--pr needs --base")
         try:
-            result = check_pr(
-                root,
-                project,
-                client_for(project),
-                pr=args.pr,
-                base=args.base,
-                approvers=approvers(project),
-                trusted=trusted_accounts(project),
+            context = PrContext(
+                project, client_for(project), approvers(project), trusted_accounts(project)
             )
+            result = check_pr(root, context, pr=args.pr, base=args.base)
         except (GitHubError, ValueError) as error:
             # GitHub unreachable or a bad agent slug: say so plainly and fail, never pass.
             print(error, file=sys.stderr)

@@ -13,13 +13,14 @@ from pathlib import Path
 import pytest
 
 from tests.fakes import BOT, FakeGitHub
+from vidhi.core.context import PrContext
 from vidhi.core.github import Comment
 from vidhi.core.guard import decide
 from vidhi.core.ledger import Finding, Ledger, save_ledger
 from vidhi.core.owner import is_approver_comment
 from vidhi.core.project import load_project
 from vidhi.services.export import judgements
-from vidhi.services.gates import gate_refusal
+from vidhi.services.gates import GateInput, gate_refusal
 from vidhi.services.metrics import _owner_judgements  # pyright: ignore[reportPrivateUsage]
 from vidhi.services.owner_commands import apply_owner_commands, load_ledger
 from vidhi.services.test_guard import _owner_said  # pyright: ignore[reportPrivateUsage]
@@ -92,7 +93,12 @@ def test_the_spec_gate_ignores_an_approval_signed_by_claude(example_repo: Path) 
     github = FakeGitHub()
     github.post_as(OWNER, "/approve-spec" + FOOTER)
     refusal = gate_refusal(
-        "tests", github, load_project(example_repo), 7, github.comments(7), approvers=APPROVERS
+        GateInput(
+            "tests",
+            PrContext(load_project(example_repo), github, APPROVERS, frozenset()),
+            7,
+            github.comments(7),
+        )
     )
     assert refusal is not None
     assert f"ignored /approve-spec from {OWNER}: posted by Claude" in refusal
@@ -103,7 +109,12 @@ def test_the_spec_gate_still_passes_on_a_plain_approval(example_repo: Path) -> N
     github.post_as(OWNER, "/approve-spec" + FOOTER)
     github.post_as("second-approver", "/approve-spec")
     refusal = gate_refusal(
-        "tests", github, load_project(example_repo), 7, github.comments(7), approvers=APPROVERS
+        GateInput(
+            "tests",
+            PrContext(load_project(example_repo), github, APPROVERS, frozenset()),
+            7,
+            github.comments(7),
+        )
     )
     assert refusal is None
 
@@ -162,11 +173,7 @@ def test_a_block_command_signed_by_claude_changes_nothing(example_repo: Path) ->
     save_ledger(github, pr=7, ledger=Ledger((finding,)), project="example")
     github.post_as(OWNER, "block R1" + FOOTER)
     code = apply_owner_commands(
-        github,
-        load_project(example_repo),
-        pr=7,
-        approvers=APPROVERS,
-        trusted=frozenset({BOT, *APPROVERS}),
+        PrContext(load_project(example_repo), github, APPROVERS, frozenset({BOT, *APPROVERS})), pr=7
     ).code
     assert code == 0
     assert not load_ledger(github, load_project(example_repo), 7).findings[0].blocking

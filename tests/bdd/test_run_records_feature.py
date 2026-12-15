@@ -18,12 +18,13 @@ from pytest_bdd import given, parsers, scenarios, then, when
 from tests.bdd.block_steps import *  # noqa: F403 (registers the block command steps)
 from tests.bdd.rule_steps import *  # noqa: F403 (registers the ruling command steps)
 from tests.fakes import BOT, FakeGitHub
+from vidhi.core.context import PrContext
 from vidhi.core.ledger import Finding, Ledger, save_ledger
 from vidhi.core.markers import Marker
 from vidhi.core.project import Project, load_project
 from vidhi.core.rules import resolve_rules, rules_hash
 from vidhi.core.run_record import harness_hash, read_run_records, vidhi_version
-from vidhi.services.run_step import run_step
+from vidhi.services.run_step import ClaudeRun, run_step
 
 scenarios("run_records.feature")
 scenarios("gates.feature")
@@ -204,11 +205,8 @@ def owner_runs(
     outcome = run_step(
         step,
         pr,
-        project=_project(state),
-        github=github,
-        claude=claude,
-        trusted=TRUSTED | approvers,
-        approvers=approvers,
+        PrContext(_project(state), github, approvers, TRUSTED | approvers),
+        ClaudeRun(claude),
     )
     state["exit"], state["stderr"] = outcome.code, outcome.stderr
 
@@ -464,12 +462,8 @@ def owner_runs_with_rules(
     state["exit"] = run_step(
         step,
         pr,
-        project=_project(state),
-        github=github,
-        claude=claude,
-        trusted=TRUSTED,
-        approvers=APPROVERS,
-        generic_dir=generic_rules,
+        PrContext(_project(state), github, APPROVERS, TRUSTED),
+        ClaudeRun(claude, generic_dir=generic_rules),
     ).code
 
 

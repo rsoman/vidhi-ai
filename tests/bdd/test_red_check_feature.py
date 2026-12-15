@@ -17,8 +17,9 @@ from pytest_bdd import given, parsers, scenarios, then, when
 
 from tests.conftest import git
 from tests.fakes import BOT, FakeGitHub
+from vidhi.core.context import PrContext
 from vidhi.core.project import load_project
-from vidhi.services.run_step import run_step
+from vidhi.services.run_step import ClaudeRun, run_step
 
 scenarios("red_check.feature")
 
@@ -193,12 +194,8 @@ def step_in_repo(github: FakeGitHub, state: dict[str, object], pr: int) -> None:
     outcome = run_step(
         "tests",
         pr,
-        project=load_project(repo),
-        github=github,
-        claude=FakeClaude(),
-        trusted=TRUSTED,
-        approvers=frozenset({"the-owner"}),
-        repo=repo,
+        PrContext(load_project(repo), github, frozenset({"the-owner"}), TRUSTED),
+        ClaudeRun(FakeClaude(), repo=repo),
     )
     state["exit"], state["stderr"] = outcome.code, outcome.stderr
 

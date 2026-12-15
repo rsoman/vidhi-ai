@@ -19,11 +19,13 @@ from pathlib import Path
 from vidhi.cli.output import fail, finish
 from vidhi.config.env import approvers, run_role, trusted_accounts
 from vidhi.config.wiring import MissingTokenError, client_for
+from vidhi.core.context import PrContext
 from vidhi.core.github import GitHubError
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import ProjectConfigError, load_project
 from vidhi.core.run_record import read_run_records
 from vidhi.services.owner_commands import (
+    FindingMove,
     add_findings,
     apply_owner_commands,
     changed_since,
@@ -77,37 +79,26 @@ def main() -> None:
             )
             reviews = [r for r in records if r.fields["step"] in ("review", "qa")]
             base = str(reviews[-1].fields.get("head", "")) if reviews else None
+            # Adding findings never reads the approvers, so they are not looked up here.
             outcome = add_findings(
-                github,
-                project,
+                PrContext(project, github, approvers=frozenset(), trusted=trusted),
                 pr=args.pr,
                 findings_json=sys.stdin.read(),
-                trusted=trusted,
                 changed=changed_since(root, base if base != "none" else None),
             )
         elif args.command == "commands":
-            outcome = apply_owner_commands(
-                github,
-                project,
-                pr=args.pr,
-                approvers=approvers(project),
-                trusted=trusted_accounts(project),
-            )
+            context = PrContext(project, github, approvers(project), trusted_accounts(project))
+            outcome = apply_owner_commands(context, pr=args.pr)
         elif args.command == "ready":
             outcome = mark_ready(github, project, pr=args.pr, label=args.label)
         else:
+            # Moving a finding never reads the trusted accounts, so they are not looked up here.
             outcome = move_finding(
-                github,
-                project,
+                PrContext(project, github, approvers=approvers(project), trusted=frozenset()),
+                FindingMove(args.finding_id, args.status, args.reply, args.fix, args.test),
                 pr=args.pr,
-                finding_id=args.finding_id,
-                status=args.status,
-                reply=args.reply,
                 repo=root,
-                fix_sha=args.fix,
-                test_path=args.test,
                 role=run_role(),
-                approvers=approvers(project),
             )
     except (ProjectConfigError, GitHubError, ValueError) as error:
         fail(error, 1)

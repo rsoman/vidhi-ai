@@ -12,6 +12,7 @@ from pathlib import Path
 from vidhi.adapters.git import commit_id, run_git
 from vidhi.core.commands import ALLOW_PROTECTED_CHANGE, ALLOW_TEST_CHANGE
 from vidhi.core.constants import AI_BUILT_LABEL
+from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, GitHub
 from vidhi.core.owner import is_approver_comment
 from vidhi.core.paths import matches
@@ -85,18 +86,7 @@ def _only_appended(repo: Path, freeze: str, head: str, path: str) -> bool:
     return whole_lines and len(after) > len(before) and after.startswith(before)
 
 
-# Exempt from the argument limit: until the run context object lands, the repository, project
-# and GitHub client travel separately; the rest are named at every call.
-def check_pr(  # noqa: PLR0913
-    repo: Path,
-    project: Project,
-    github: GitHub,
-    *,
-    pr: int,
-    base: str,
-    approvers: frozenset[str],
-    trusted: frozenset[str],
-) -> GuardResult:
+def check_pr(repo: Path, context: PrContext[GitHub], *, pr: int, base: str) -> GuardResult:
     """Guard an AI-built PR in CI: freeze point from trusted run records, permission from an
     approver (vidhi.config.env.approvers; any of them, spec 001 AC15).
 
@@ -110,6 +100,7 @@ def check_pr(  # noqa: PLR0913
     4. with no freeze point, a PR that has only scenario or red commits passes (nothing built yet);
        otherwise check_tests runs, with the owner's /allow-test-change as the permission.
     """
+    github, project, approvers = context.github, context.project, context.approvers
     pull = github.pull_request(pr)
     if AI_BUILT_LABEL not in pull.labels:
         return GuardResult(True, "Not an AI-built PR (no owner:ai label); not guarded.")
@@ -122,7 +113,7 @@ def check_pr(  # noqa: PLR0913
             + ", ".join(protected)
             + ". The owner can allow it with /allow-protected-change.",
         )
-    records = read_run_records(comments, project=project.id, trusted=trusted)
+    records = read_run_records(comments, project=project.id, trusted=context.trusted)
     # Only a clean test review (or bug check) sets a freeze point; a freeze field on any other
     # record is ignored.
     freezes = [

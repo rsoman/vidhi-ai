@@ -209,7 +209,10 @@ when the whole run succeeds.
 - `vidhi.services.run_step` (`harness-step <step> <pr>`, command in `vidhi.cli.step`): picks the step's role, counts the round from trusted
   run records, stops a fix loop past 2 rounds unless the owner posted `/fix` (label `ai:stuck`),
   runs `claude -p` with `HARNESS_ROLE`, the model and the cap, and posts the run record. A clean
-  test review with no open blocking `T` finding records the freeze point.
+  test review with no open blocking `T` finding records the freeze point. It takes a
+  `PrContext` (project, GitHub client, approvers, trusted accounts) and a `ClaudeRun` (the Claude
+  runner, rules folder, checkout, plugin folder and place); the review, the test guard's
+  `check_pr` and the ledger commands take the same `PrContext`.
 - Eval data (spec 002 AC43, AC44): `harness-step` runs Claude with `--output-format stream-json
   --verbose`, so its output is every message of the run, one JSON object per line; the last
   `result` message gives the outcome and tokens. The record adds `provider`, `models` (the
@@ -581,8 +584,8 @@ branch's (`use_default_branch_settings`, from `origin/$VIDHI_DEFAULT_BRANCH`; a 
 branch lacks is removed), so the PR's own settings never reach its review (owner decision
 2026-12-15). `review_on_github`: a PR no longer open, or any `doctor.check_project` problem, is refused with a
 `kind=refused` note before Claude. Otherwise it takes `re-review` off, remembers the ledger
-comment and the number of label events, and calls `run_step("review", ...)` with `plugin_dir`
-(`--plugin-dir`), `place` (`RunPlace` from `place_from_env`) and a `TimedClaude` (45 minutes from
+comment and the number of label events, and calls `run_step("review", ...)` with a `ClaudeRun`
+holding `plugin_dir` (`--plugin-dir`), `place` (`RunPlace` from `place_from_env`) and a `TimedClaude` (45 minutes from
 `VIDHI_STEP_TIMEOUT_MIN`; `run_claude_process` stops the process and keeps its partial output).
 After the run, `_unfinished` reads the output: timed out or turn cap means a `kind=unfinished`
 note; error text matching `CLAUDE_REFUSED` names the subscription token; any run without a clean

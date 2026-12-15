@@ -16,6 +16,7 @@ import pytest
 
 from tests.fakes import BOT, FakeGitHub
 from vidhi.adapters.claude_cli import ClaudeOutput
+from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, GitHubError
 from vidhi.core.ledger import Finding, Ledger
 from vidhi.core.markers import Marker, read_markers
@@ -30,7 +31,7 @@ from vidhi.services.review import (
     post_fork_note,
     review_on_github,
 )
-from vidhi.services.run_step import RunPlace
+from vidhi.services.run_step import ClaudeRun, RunPlace
 
 OWNER = "the-owner"
 TRUSTED = frozenset({BOT, OWNER})
@@ -113,16 +114,15 @@ def _review_outcome(
     """Run the GitHub review of PR 7 the way `harness-review run` does."""
     return review_on_github(
         7,
-        project=project,
-        github=github,
-        claude=TimedClaude(timeout_s, runner=runner),
-        trusted=TRUSTED,
-        approvers=APPROVERS,
+        PrContext(project, github, APPROVERS, TRUSTED),
+        ClaudeRun(
+            TimedClaude(timeout_s, runner=runner),
+            generic_dir=None,
+            repo=project.root,
+            plugin_dir=Path("/runner/temp/vidhi"),
+            place=place,
+        ),
         agent_login=BOT,
-        generic_dir=None,
-        repo=project.root,
-        place=place,
-        plugin_dir=Path("/runner/temp/vidhi"),
         problems=list(problems),
     )
 
@@ -437,7 +437,7 @@ def test_harness_step_on_the_owners_computer_passes_no_plugin_dir(project: Proje
         calls.append(command)
         return _result()
 
-    run_step("review", 7, project=project, github=FakeGitHub(), claude=claude, trusted=TRUSTED)
+    run_step("review", 7, PrContext(project, FakeGitHub(), frozenset(), TRUSTED), ClaudeRun(claude))
     assert "--plugin-dir" not in calls[0]
 
 
@@ -654,10 +654,8 @@ def test_a_run_on_the_owners_computer_says_nothing_about_github(project: Project
     run_step(
         "review",
         7,
-        project=project,
-        github=github,
-        claude=lambda command, env: _result(),
-        trusted=TRUSTED,
+        PrContext(project, github, frozenset(), TRUSTED),
+        ClaudeRun(lambda command, env: _result()),
     )
     [record] = _records(github)
     assert "ran_on" not in record.fields

@@ -11,6 +11,8 @@ import pytest
 from tests.fakes import BOT, FakeGitHub
 from vidhi.adapters.claude_cli import run_claude_process
 from vidhi.cli import review
+from vidhi.core.context import PrContext
+from vidhi.core.github import GitHub
 from vidhi.core.outcome import Outcome
 from vidhi.services import review as review_service
 
@@ -118,8 +120,8 @@ def test_run_hands_the_approvers_over_under_the_projects_own_variable(
     monkeypatch.delenv("SHOP_OWNER")
     seen: dict[str, object] = {}
 
-    def capture(pr: int, **kwargs: object) -> Outcome:
-        seen.update(kwargs)
+    def capture(pr: int, context: PrContext[GitHub], run: object, **kwargs: object) -> Outcome:
+        seen.update(kwargs, approvers=context.approvers)
         return Outcome()
 
     monkeypatch.setattr(review, "review_on_github", capture)

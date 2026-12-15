@@ -11,6 +11,7 @@ from tests.conftest import git
 from tests.fakes import FakeGitHub
 from vidhi.adapters.claude_cli import minimal_env
 from vidhi.config.wiring import client_for
+from vidhi.core.context import PrContext
 from vidhi.core.guard import decide
 from vidhi.core.project import Project, load_project
 from vidhi.services.owner_commands import changed_since
@@ -40,12 +41,11 @@ def test_c1_a_protected_file_with_an_odd_name_is_caught(git_repo: Path, name: st
     github = FakeGitHub(head_sha=git(git_repo, "rev-parse", "HEAD"))
     result = check_pr(
         git_repo,
-        load_project(git_repo),
-        github,
+        PrContext(
+            load_project(git_repo), github, frozenset({"the-owner"}), frozenset({"the-owner"})
+        ),
         pr=7,
         base=base,
-        approvers=frozenset({"the-owner"}),
-        trusted=frozenset({"the-owner"}),
     )
     assert not result.passed
     assert "protected" in result.message

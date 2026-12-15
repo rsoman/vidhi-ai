@@ -16,12 +16,13 @@ from typing import Any, cast
 from vidhi.adapters.claude_cli import ClaudeOutput, result_message, run_claude_process
 from vidhi.adapters.git import replace_folder_from
 from vidhi.core.constants import DISPUTED_LABEL, STUCK_LABEL
+from vidhi.core.context import PrContext
 from vidhi.core.github import GitHubError, LabelEvent, PullRequest, ReviewGitHub
 from vidhi.core.ledger import Ledger
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import Project
 from vidhi.core.run_record import outcome_of
-from vidhi.services.run_step import RunPlace, run_step
+from vidhi.services.run_step import ClaudeRun, RunPlace, run_step
 
 # The label the owner adds to ask for another review (spec 004 AC1, AC4).
 RE_REVIEW = "re-review"
@@ -206,27 +207,20 @@ class TimedClaude:
         return self.last.stdout
 
 
-# Exempt from the argument limit: until the run context object lands, each dependency of a
-# review run travels separately; all but the PR number are named at every call.
-def review_on_github(  # noqa: PLR0913
+def review_on_github(
     pr: int,
+    context: PrContext[ReviewGitHub],
+    run: ClaudeRun[TimedClaude],
     *,
-    project: Project,
-    github: ReviewGitHub,
-    claude: TimedClaude,
-    trusted: frozenset[str],
-    approvers: frozenset[str],
     agent_login: str,
-    generic_dir: Path | None,
-    repo: Path,
-    place: RunPlace,
-    plugin_dir: Path | None,
     problems: list[str],
 ) -> Outcome:
     """Run one review of pr on GitHub and clean up after it; the outcome carries the exit code.
 
-    problems are harness-doctor's findings for the checked-out project (AC9): any of them refuses
-    the review. agent_login is the agent App's bot login, whose label changes are put back.
+    context holds the project, its GitHub client and who counts; run says how Claude starts, with
+    a runner that remembers its last run (TimedClaude). problems are harness-doctor's findings for
+    the checked-out project (AC9): any of them refuses the review. agent_login is the agent App's
+    bot login, whose label changes are put back.
 
     How:
     1. refuse, with a note and no Claude work, when the PR is no longer open or the project's
@@ -242,6 +236,7 @@ def review_on_github(  # noqa: PLR0913
     7. always, put back label changes the agent made during the run (AC11).
     """
     outcome = Outcome()
+    github, project = context.github, context.project
     try:
         state = github.pull_request(pr)
         if state.state != "open":
@@ -268,22 +263,10 @@ def review_on_github(  # noqa: PLR0913
     except GitHubError as error:
         return github_refused(error)
     try:
-        step = run_step(
-            "review",
-            pr,
-            project=project,
-            github=github,
-            claude=claude,
-            trusted=trusted,
-            approvers=approvers,
-            generic_dir=generic_dir,
-            repo=repo,
-            plugin_dir=plugin_dir,
-            place=place,
-        )
+        step = run_step("review", pr, context, run)
         outcome.include(step)
         outcome.code = step.code
-        unfinished = _unfinished(claude.last)
+        unfinished = _unfinished(run.claude.last)
         if unfinished is not None:
             _restore_ledger(github, project, pr, ledger)
             if unfinished.note:
