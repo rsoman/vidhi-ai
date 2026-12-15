@@ -11,7 +11,8 @@ anything, never overwrites, and checks its own work with the health check.
 
 Why it lives in the cli layer: it is a conversation with the owner (questions, answers, a
 confirmation before each change), written to the `out` and `ask` it is given. What it finds and
-writes is vidhi.services.setup_files, and what it changes on GitHub is vidhi.adapters.github_cli.
+writes is vidhi.services.setup_files, and what it changes on GitHub is
+vidhi.services.github_settings.
 """
 
 import argparse
@@ -21,23 +22,22 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO
 
-from vidhi.adapters.github_cli import (
+from vidhi.adapters.github_cli import Gh, GhCli
+from vidhi.config.env import environment, generic_dir
+from vidhi.core.project import ProjectConfigError, load_project
+from vidhi.core.run_record import vidhi_version
+from vidhi.services.doctor import check_project
+from vidhi.services.github_settings import (
     APP_ID_VARIABLE,
     GUIDE_SECTION,
     REQUIRED_SECRETS,
     REQUIRED_VARIABLES,
     SLUG,
     SLUG_VARIABLE,
-    Gh,
-    GhCli,
     GitHubUnreachable,
     apply,
     planned_changes,
 )
-from vidhi.config.env import environment, generic_dir
-from vidhi.core.project import ProjectConfigError, load_project
-from vidhi.core.run_record import vidhi_version
-from vidhi.services.doctor import check_project
 from vidhi.services.setup_files import (
     REPOSITORY,
     Answers,

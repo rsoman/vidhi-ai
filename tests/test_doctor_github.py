@@ -11,9 +11,10 @@ from pathlib import Path
 import pytest
 
 from tests.ghfake import ADMIN_BYPASS, FakeGh, good_ruleset
-from vidhi.adapters.github_cli import REQUIRED_CHECKS, AppCheckError, github_checks
+from vidhi.adapters.github_cli import AppCheckError
 from vidhi.core.project import load_project
 from vidhi.services.doctor import diagnose
+from vidhi.services.github_settings import REQUIRED_CHECKS, github_checks
 
 ROOT = Path(__file__).resolve().parents[1]
 RULES = ROOT / "rules"
