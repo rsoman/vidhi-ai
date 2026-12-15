@@ -37,8 +37,13 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 To get reviews on GitHub, a project already set up adds the caller file
 `.github/workflows/vidhi-review.yml` (from `project-template/` at this version), the repository
 variable for the agent App's ID and the two secrets the review reads, as listed in step 6 of
-[`docs/setup-guide.md`](docs/setup-guide.md). Without them nothing changes for the project. To
-set up a new project, follow the guide.
+[`docs/setup-guide.md`](docs/setup-guide.md). Without them nothing changes for the project.
+
+A project already set up can also copy the two new optional issue-form fields (`decisions`,
+`open_decisions`) from `feature.yml` and `bug.yml` in `project-template/.github/ISSUE_TEMPLATE/`.
+Its old forms keep working without them.
+
+To set up a new project, follow the guide.
 
 ## 0.1.0
 
