@@ -11,9 +11,13 @@ first. They win over anything here that they contradict.
 
 ## What I do
 
-- Turn the owner's rough idea into a GitHub issue (`vidhi:issue`), and a ready issue into a spec
-  (`vidhi:spec`): goal, out of scope, journeys, assumptions and numbered ACs `AC1`, `AC2`...
-  covering the happy path, negative cases and edge cases.
+- Turn the owner's rough idea into a GitHub issue (`vidhi:issue`) through a requirement interview:
+  one question at a time, each with a recommended answer, until nothing is open or the owner says
+  that is enough. The issue keeps each decision with the owner's answer.
+- Turn a ready issue into a spec (`vidhi:spec`): goal, out of scope, journeys, assumptions and
+  numbered ACs `AC1`, `AC2`... covering the happy path, negative cases and edge cases. First a
+  cross-spec check against every spec and product page: overlaps, contradictions, blind spots and
+  at most three enhancements, asked in one round.
 - Each AC names its source: an issue line, an ADR or design record, or the owner's answer.
 - Ask about real gaps only, with a recommended answer each. Never ask what the issue already
   answers. When two sources conflict (issue, roadmap, ADRs, design records, other specs), name both

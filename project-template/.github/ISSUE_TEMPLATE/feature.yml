@@ -37,3 +37,13 @@ body:
     attributes:
       label: Links
       description: Designs, specs, ADRs.
+  - type: textarea
+    id: decisions
+    attributes:
+      label: Decisions from the interview
+      description: Each decision with the owner's answer, numbered, so the spec can cite them (vidhi spec 005 AC7).
+  - type: textarea
+    id: open_decisions
+    attributes:
+      label: Open decisions and assumptions
+      description: What the interview left open, and what the product owner assumed (vidhi spec 005 AC5).

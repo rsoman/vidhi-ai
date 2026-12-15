@@ -8,6 +8,13 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **Requirement interview and cross-spec check** (spec 005, issue #22): `/vidhi:issue` now
+  interviews the owner one question at a time until nothing is open, and records each decision in
+  the issue; `/vidhi:issue --short` keeps the old few-at-a-time Q&A. `/vidhi:spec` first checks the
+  requirement against every spec and product page and asks about overlaps, contradictions, blind
+  spots and up to three enhancements in one round; the spec PR shows what was compared and found.
+  A project already set up can copy the two new optional fields (`decisions`, `open_decisions`)
+  from the template's issue forms; without them the same lists go in the issue body.
 - **`harness-init`**, the setup command (spec 003): run from the project folder with
   `uvx --from git+https://github.com/rsoman/vidhi-ai@vX.Y.Z harness-init`. It suggests the
   settings, shows every file before writing, merges into an existing `.claude/settings.json`,
