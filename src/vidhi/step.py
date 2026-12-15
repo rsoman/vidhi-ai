@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
@@ -107,6 +108,36 @@ TOKEN_HELPER = (
 )
 # After this many fix rounds the loop stops; each further round needs the owner's /fix (AC21).
 MAX_FIX_ROUNDS = 2
+# The run record's transcript pointer when a run on GitHub keeps none: the repository is public,
+# and GitHub lets every signed-in user download a public repository's run files (spec 004 AC18).
+NOT_KEPT_PUBLIC = "not-kept:public-repository"
+
+
+@dataclass(frozen=True)
+class RunPlace:
+    """Where a step runs, for its run record and its transcript (spec 004 AC17, AC18).
+
+    ran_on is "local" (the owner's computer, the default) or "github"; run_url links the
+    Actions run. keep_transcript is False for a run on GitHub in a public repository: no
+    transcript is written, and the record says why (NOT_KEPT_PUBLIC).
+    """
+
+    ran_on: str = "local"
+    run_url: str = ""
+    keep_transcript: bool = True
+
+
+LOCAL = RunPlace()
+
+
+@dataclass(frozen=True)
+class ClaudeOutput:
+    """What one Claude Code process left behind: its output (the transcript, one JSON message per
+    line), its error text, and whether it was stopped at its time limit (spec 004 AC12)."""
+
+    stdout: str
+    stderr: str = ""
+    timed_out: bool = False
 
 
 def run_step(
@@ -120,12 +151,17 @@ def run_step(
     approvers: frozenset[str] = frozenset(),
     generic_dir: Path | None = None,
     repo: Path | None = None,
+    plugin_dir: Path | None = None,
+    place: RunPlace = LOCAL,
 ) -> int:
     """Run one step with its role and post its run record; returns the exit code.
 
     approvers are the logins that may pass a gate (see approvers()); none, the default, means no
     gate passes (spec 001 AC14). repo is the checkout the step ran in; with it, a tests step is
-    followed by the red check (spec 002 AC10).
+    followed by the red check (spec 002 AC10). plugin_dir loads the vidhi plugin from a folder
+    (`--plugin-dir`), as on a GitHub runner where nothing is installed; on the owner's computer it
+    is None and the installed plugin loads. place says where the run is, for the run record and
+    the transcript (RunPlace, spec 004 AC17, AC18).
 
     How:
     1. find the step's role, and its round from the trusted run records already on the PR;
@@ -190,6 +226,8 @@ def run_step(
     ]
     if step in project.caps:
         command += ["--max-turns", str(project.caps[step])]
+    if plugin_dir is not None:
+        command += ["--plugin-dir", str(plugin_dir)]
     # Two empty folders, removed after the run: the GitHub CLI's config, so the agent cannot use
     # a stored sign-in, and the run's own home (see minimal_env).
     with tempfile.TemporaryDirectory(prefix="vidhi-run-") as scratch:
@@ -209,9 +247,8 @@ def run_step(
     known = tuple(env[name] for name in ("GH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN") if name in env)
     # The file name says which run it is; no ":" in the time, which Windows does not allow.
     name = f"{project.id}-pr{pr}-{step}-r{round_number}-{started.replace(':', '')}.jsonl"
-    # Saved before the result is read, so a run that crashed still leaves its transcript.
-    transcript = save_transcript(transcripts_folder(), name, output, known=known)
-    result = _result(output)
+    transcript = _keep_transcript(place, name, output, known)
+    result = result_message(output)
     if result is None:
         print("Claude produced no result message; no run record posted.", file=sys.stderr)
         return 1
@@ -225,6 +262,8 @@ def run_step(
         started=started,
         ended=ended,
         transcript=transcript,
+        ran_on=place.ran_on,
+        run_url=place.run_url,
     )
     freeze = None
     if step in FREEZE_STEPS and outcome_of(result) == "ok":
@@ -249,6 +288,25 @@ def run_step(
     if step == "tests" and repo is not None:
         return _red_check(github, project, pr, repo)
     return 0
+
+
+def _keep_transcript(place: RunPlace, name: str, output: str, known: tuple[str, ...]) -> str:
+    """Save the run's masked transcript where the place allows, and return the record's pointer.
+
+    Why here, before the result is read: a run that crashed still leaves its transcript.
+
+    How:
+    1. a place that keeps no transcript (a public repository on GitHub) writes nothing and
+       returns NOT_KEPT_PUBLIC, so the record says so (spec 004 AC18);
+    2. otherwise save it (save_transcript masks it); on GitHub the workflow uploads the folder
+       with the run, so the pointer says "artifact:<file>" instead of "local:<file>".
+    """
+    if not place.keep_transcript:
+        return NOT_KEPT_PUBLIC
+    pointer = save_transcript(transcripts_folder(), name, output, known=known)
+    if place.ran_on == "github" and pointer.startswith("local:"):
+        return "artifact:" + pointer.removeprefix("local:")
+    return pointer
 
 
 def _red_check(github: GitHub, project: Project, pr: int, repo: Path) -> int:
@@ -322,7 +380,7 @@ def _is_command(body: str, command: str) -> bool:
     return bool(lines) and lines[0].strip() == command
 
 
-def _result(stdout: str) -> dict[str, Any] | None:
+def result_message(stdout: str) -> dict[str, Any] | None:
     """Claude Code's result message from its output, or None if there is none.
 
     How: the output is one JSON message per line (stream-json). Lines that are not JSON objects
@@ -488,24 +546,54 @@ def _own_home(env: dict[str, str], source: dict[str, str], home: Path) -> None:
     env["GIT_CONFIG_COUNT"] = str(first + len(extra))
 
 
-def _run_claude(command: list[str], env: dict[str, str]) -> str:
-    """Run the Claude Code command with exactly env (see minimal_env) and return its output.
+def run_claude_process(
+    command: list[str], env: dict[str, str], *, timeout_s: float | None = None
+) -> ClaudeOutput:
+    """Run the Claude Code command with exactly env (see minimal_env) and return what it left.
 
-    A missing `claude` program, or a run that prints nothing, returns "" with Claude's own error
-    shown, so harness-step reports "no result message" instead of a traceback.
+    timeout_s stops the process after that many seconds (the review on GitHub, spec 004 AC12);
+    None waits for it to end. Its error text is printed with the run's own tokens masked, and is
+    also returned, so a caller can tell why it failed (spec 004 AC15).
+
+    How:
+    1. run it without a shell, capturing both outputs as text;
+    2. a missing `claude` program gives empty output and a message, so harness-step reports
+       "no result message" instead of a traceback;
+    3. past timeout_s, subprocess kills the process; whatever it printed so far is kept (Python
+       gives it as bytes or text depending on the platform, so both are read);
+    4. print the masked error text, and return the three parts.
     """
+    timed_out = False
     try:
         completed = subprocess.run(  # noqa: S603 (fixed command, no shell)
-            command, env=env, capture_output=True, text=True, check=False
+            command, env=env, capture_output=True, text=True, check=False, timeout=timeout_s
         )
+        stdout, stderr = completed.stdout, completed.stderr
     except FileNotFoundError:
         print("Claude Code (`claude`) is not on PATH.", file=sys.stderr)
-        return ""
-    if completed.stderr:
+        return ClaudeOutput(stdout="", stderr="")
+    except subprocess.TimeoutExpired as stopped:
+        timed_out = True
+        stdout, stderr = _text(stopped.stdout), _text(stopped.stderr)
+    if stderr:
         # The run's own tokens are masked by value too, whatever their shape.
         known = tuple(env[name] for name in ("GH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN") if name in env)
-        print(mask(completed.stderr, known=known), file=sys.stderr)
-    return completed.stdout
+        stderr = mask(stderr, known=known)
+        print(stderr, file=sys.stderr)
+    return ClaudeOutput(stdout=stdout, stderr=stderr, timed_out=timed_out)
+
+
+def _text(value: str | bytes | None) -> str:
+    """Partial output from a stopped process as text: TimeoutExpired holds bytes, text or None."""
+    if value is None:
+        return ""
+    return value.decode("utf-8", errors="replace") if isinstance(value, bytes) else value
+
+
+def _run_claude(command: list[str], env: dict[str, str]) -> str:
+    """Run the Claude Code command with no time limit and return its output (see
+    run_claude_process); harness-step on the owner's computer uses this."""
+    return run_claude_process(command, env).stdout
 
 
 def trusted_accounts(project: Project) -> frozenset[str]:

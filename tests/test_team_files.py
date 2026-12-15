@@ -168,7 +168,11 @@ def test_the_project_template_is_a_valid_project_on_this_version(tmp_path: Path)
     }
     assert settings["enabledPlugins"] == {"vidhi@vidhi": True}
     callers = sorted((tmp_path / ".github" / "workflows").glob("vidhi-*.yml"))
-    assert [c.name for c in callers] == ["vidhi-test-guard.yml", "vidhi-walkthrough.yml"]
+    assert [c.name for c in callers] == [
+        "vidhi-review.yml",
+        "vidhi-test-guard.yml",
+        "vidhi-walkthrough.yml",
+    ]
     for caller in callers:
         uses = re.findall(r"uses: rsoman/vidhi-ai/\S+@(\S+)", caller.read_text("utf-8"))
         assert uses == [f"v{VERSION}"], caller.name

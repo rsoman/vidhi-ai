@@ -65,7 +65,8 @@ def test_the_project_is_checked_out_only_for_a_review_and_without_a_stored_token
     text = _review()
     decide, note = _job(text, "decide"), _job(text, "fork-note")
     for job in (decide, note):
-        assert "uses: actions/checkout" not in job.replace("repository: rsoman/vidhi-ai", "")
+        # The one checkout is vidhi itself; the project (and a fork's code) is never fetched.
+        assert job.count("uses: actions/checkout") == job.count("repository: rsoman/vidhi-ai") == 1
     review = _job(text, "review")
     assert "ref: refs/pull/${{ inputs.pr }}/head" in review
     assert "persist-credentials: false" in review

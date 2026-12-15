@@ -7,6 +7,7 @@ style helpers can stop early. Errors are turned into one GitHubError with a plai
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Protocol, cast
+from urllib.parse import quote
 
 import httpx
 
@@ -16,7 +17,17 @@ PAGE_SIZE = 100
 
 
 class GitHubError(Exception):
-    """GitHub refused or failed a request."""
+    """GitHub refused or failed a request.
+
+    status is the HTTP status when GitHub answered (401, 403, 404...), None when it could not be
+    reached. The review on GitHub reads it to tell a refused token from other failures (spec 004
+    AC15).
+    """
+
+    def __init__(self, message: str, *, status: int | None = None) -> None:
+        """Keep the message for people and the status for code."""
+        super().__init__(message)
+        self.status = status
 
 
 @dataclass(frozen=True)
@@ -33,12 +44,35 @@ class Comment:
 @dataclass(frozen=True)
 class PullRequest:
     """The parts of a PR the harness reads: its number, head commit, label names and the base
-    commit (the red check compares the PR's tests with it, spec 002 AC10)."""
+    commit (the red check compares the PR's tests with it, spec 002 AC10).
+
+    The review on GitHub also reads whether it is open, merged or a draft, and which repositories
+    its head and base branches live in: a head in another repository is a fork's PR (spec 004 AC1,
+    AC6). head_repo is "" when the fork was deleted.
+    """
 
     number: int
     head_sha: str
     labels: tuple[str, ...]
     base_sha: str = ""
+    state: str = "open"
+    merged: bool = False
+    draft: bool = False
+    head_repo: str = ""
+    base_repo: str = ""
+
+
+@dataclass(frozen=True)
+class LabelEvent:
+    """One label added ("labeled") or taken off ("unlabeled") a PR, and the login that did it.
+
+    Why: the review on GitHub puts back label changes its own agent made during the run, and only
+    those (spec 004 AC11).
+    """
+
+    action: str
+    label: str
+    actor: str
 
 
 class GitHub(Protocol):
@@ -74,6 +108,23 @@ class GitHub(Protocol):
 
     def viewer_login(self) -> str:
         """The login the token signs in as (GET /user)."""
+        ...
+
+
+class ReviewGitHub(GitHub, Protocol):
+    """What the review on GitHub needs beyond GitHub (spec 004): taking a label off, reading who
+    changed labels, and removing a comment (a ledger a review that did not finish created)."""
+
+    def remove_label(self, pr: int, label: str) -> None:
+        """Take one label off the PR; a label it does not have is no error."""
+        ...
+
+    def label_events(self, pr: int) -> list[LabelEvent]:
+        """Every label added to or taken off the PR, oldest first, with who did it."""
+        ...
+
+    def delete_comment(self, comment_id: int) -> None:
+        """Delete one comment."""
         ...
 
 
@@ -178,6 +229,38 @@ class GitHubClient:
         """Add labels to the PR (for example ai:stuck); GitHub keeps the existing ones."""
         self._send("POST", f"/repos/{self._repo}/issues/{pr}/labels", {"labels": labels})
 
+    def remove_label(self, pr: int, label: str) -> None:
+        """Take one label off the PR. GitHub answers 404 when the PR does not have it, which is
+        what the caller wanted anyway, so that is not an error."""
+        response = self._call(
+            "DELETE", f"/repos/{self._repo}/issues/{pr}/labels/{quote(label, safe='')}"
+        )
+        if response.status_code != 404:
+            _raise_for(response)
+
+    def label_events(self, pr: int) -> list[LabelEvent]:
+        """Every label change on the PR, oldest first, from the issue events list.
+
+        How: read every event page by page, keep "labeled" and "unlabeled" ones, and take the
+        label's name and the actor's login from each (a deleted account gives "").
+        """
+        events: list[LabelEvent] = []
+        for item in self._pages(f"/repos/{self._repo}/issues/{pr}/events"):
+            action = str(item.get("event", ""))
+            if action in ("labeled", "unlabeled"):
+                label = cast(dict[str, Any], item.get("label") or {})
+                actor = cast(dict[str, Any], item.get("actor") or {})
+                events.append(
+                    LabelEvent(action, str(label.get("name", "")), str(actor.get("login", "")))
+                )
+        return events
+
+    def delete_comment(self, comment_id: int) -> None:
+        """Delete one comment (the review removes a ledger that a review that did not finish
+        created, spec 004 AC12)."""
+        response = self._call("DELETE", f"/repos/{self._repo}/issues/comments/{comment_id}")
+        _raise_for(response)
+
     def create_status(self, sha: str, *, state: str, context: str, description: str) -> None:
         """Set the commit status `context` on sha to state (success, failure, pending, error).
 
@@ -189,14 +272,22 @@ class GitHubClient:
         self._send("POST", f"/repos/{self._repo}/statuses/{sha}", payload)
 
     def pull_request(self, pr: int) -> PullRequest:
-        """Read the PR's head commit, base commit and label names."""
+        """Read the PR's head and base commits, labels, state and branch repositories."""
         data = self._send("GET", f"/repos/{self._repo}/pulls/{pr}", None)
         labels = cast(list[dict[str, Any]], data.get("labels", []))
+        # A deleted fork leaves head.repo empty (null), so it reads as "".
+        head_repo = cast(dict[str, Any], data["head"].get("repo") or {})
+        base_repo = cast(dict[str, Any], data["base"].get("repo") or {})
         return PullRequest(
             number=pr,
             head_sha=str(data["head"]["sha"]),
             base_sha=str(data["base"]["sha"]),
             labels=tuple(str(label["name"]) for label in labels),
+            state=str(data.get("state", "open")),
+            merged=bool(data.get("merged", False)),
+            draft=bool(data.get("draft", False)),
+            head_repo=str(head_repo.get("full_name", "")),
+            base_repo=str(base_repo.get("full_name", "")),
         )
 
     def viewer_login(self) -> str:
@@ -263,7 +354,7 @@ def _raise_for(response: httpx.Response) -> None:
     if response.status_code < 400:
         return
     if response.status_code == 401:
-        raise GitHubError("GitHub refused the token (401). Check GITHUB_TOKEN.")
+        raise GitHubError("GitHub refused the token (401). Check GITHUB_TOKEN.", status=401)
     limited = response.status_code == 429 or (
         response.status_code == 403 and response.headers.get("x-ratelimit-remaining") == "0"
     )
@@ -274,5 +365,10 @@ def _raise_for(response: httpx.Response) -> None:
             if reset and reset.isdigit()
             else "an unknown time"
         )
-        raise GitHubError(f"GitHub rate limit reached; it resets at {when}.")
-    raise GitHubError(f"GitHub answered {response.status_code} for {response.request.url.path}")
+        raise GitHubError(
+            f"GitHub rate limit reached; it resets at {when}.", status=response.status_code
+        )
+    raise GitHubError(
+        f"GitHub answered {response.status_code} for {response.request.url.path}",
+        status=response.status_code,
+    )

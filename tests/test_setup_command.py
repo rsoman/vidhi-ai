@@ -485,6 +485,19 @@ def test_by_hand_changes_nothing_on_github_and_names_the_guide_section(repo: Pat
     assert "HARNESS_OWNER" in out and "acme" in out
 
 
+@pytest.mark.spec004_AC16
+@pytest.mark.parametrize("choice", ["manual", "now"])
+def test_both_ways_name_what_only_the_owner_sets_by_hand(repo: Path, choice: str) -> None:
+    """The review's secrets are never set by the command, and the App ID is not asked for, so the
+    command names them for the owner to add (spec 004 AC16, spec 003 AC17)."""
+    script = Script({**YES_MANUAL, "GitHub settings": choice, "Agent App slug": "acme-team"})
+    _, out = _run(repo, script, gh=FakeGh())
+    reminder = out.split("Set by hand", 1)[1]
+    for name in ("VIDHI_AGENT_APP_ID", "CLAUDE_CODE_OAUTH_TOKEN", "VIDHI_AGENT_KEY"):
+        assert name in reminder, name
+    assert "docs/setup-guide.md#step-6-set-up-github" in reminder
+
+
 # AC15, AC16 ------------------------------------------------------------------------------------
 
 NOW = {"Write these files": "y", "GitHub settings": "now", "Agent App slug": "acme-team"}

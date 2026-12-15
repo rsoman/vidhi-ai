@@ -24,10 +24,20 @@ from vidhi.secretscan import mask
 REQUIRED_VARIABLES: dict[str, str] = {
     "HARNESS_OWNER": "the approvers' GitHub logins, comma-separated",
     "VIDHI_AGENT_SLUG": "the agent App's slug (the name in its URL)",
+    "VIDHI_AGENT_APP_ID": "the agent App's numeric App ID, read by review.yml",
 }
-# Secrets the version's workflows read. None in this version: the agent App's private key stays
-# on the owner's computer until a workflow needs it (AC3).
-REQUIRED_SECRETS: dict[str, str] = {}
+# Variables a workflow reads but a project may leave unset: the doctor does not ask for them.
+OPTIONAL_VARIABLES: dict[str, str] = {
+    "VIDHI_AUTO_REVIEW": "off switches automatic review off; unset or on keeps it on (review.yml)",
+}
+# Secrets the version's workflows read, each naming the workflow that needs it (spec 003 AC3).
+# review.yml is the first (spec 004 AC16): it runs Claude on the owner's subscription and posts
+# as the agent App, so it needs the subscription token and the App's private key.
+REQUIRED_SECRETS: dict[str, str] = {
+    "CLAUDE_CODE_OAUTH_TOKEN": "the owner's Claude subscription token, read by review.yml",
+    "VIDHI_AGENT_KEY": "the agent App's private key (the .pem contents), read by review.yml",
+}
+APP_ID_VARIABLE = "VIDHI_AGENT_APP_ID"
 # The checks a PR must pass before merge: the test guard's check run (the caller job's name, a
 # slash, the reusable workflow's job name) and the walkthrough gate's commit status.
 REQUIRED_CHECKS: tuple[str, ...] = ("harness/walkthrough", "test-guard / test-guard")
@@ -381,7 +391,7 @@ def github_checks(gh: Gh, project: Project, *, app_slug: Callable[[], str]) -> l
     repo = gh.api("GET", f"repos/{repository}")
     slug_value = ""
     checks: list[Check] = []
-    for name in (project.owner_variable, SLUG_VARIABLE):
+    for name in (project.owner_variable, SLUG_VARIABLE, APP_ID_VARIABLE):
         check, value = _variable_check(gh, repository, name)
         checks.append(check)
         if name == SLUG_VARIABLE:
@@ -412,6 +422,12 @@ def _variable_check(gh: Gh, repository: str, name: str) -> tuple[Check, str]:
         if not SLUG.fullmatch(value):
             return Check(label, "wrong", f"{value!r} is not a GitHub App slug"), value
         return Check(label, "ok", value), value
+    if name == APP_ID_VARIABLE:
+        # create-github-app-token takes the App ID, a number; a slug or client ID here fails
+        # only when the review runs, so it is caught now.
+        if not value.isdigit():
+            return Check(label, "wrong", f"{value!r} is not a numeric App ID"), value
+        return Check(label, "ok", value), value
     bots = sorted(login for login in _logins(value) if login.endswith("[bot]"))
     if bots:
         return Check(label, "wrong", f"a bot cannot be an approver: {', '.join(bots)}"), value
@@ -434,7 +450,8 @@ def _secrets_check(gh: Gh, repository: str) -> Check:
     present = ", ".join(names) or "none"
     if missing:
         return Check("secrets", "missing", f"needed: {', '.join(missing)}; present: {present}")
-    return Check("secrets", "ok", f"none needed by this version; present: {present}")
+    needed = ", ".join(REQUIRED_SECRETS) or "none"
+    return Check("secrets", "ok", f"needed: {needed}; present: {present}")
 
 
 def _protection_checks(state: Protection) -> list[Check]:

@@ -327,7 +327,7 @@ def test_the_label_added_by_a_bot_starts_nothing(sender: dict[str, str]) -> None
     assert _decide("pull_request_target", event, FakeGitHub()) == "skip"
 
 
-# AC14: missing settings ----------------------------------------------------------------------------
+# AC14: missing settings ---------------------------------------------------------------------------
 
 ALL_SETTINGS = {
     "CLAUDE_CODE_OAUTH_TOKEN": "sk-ant-oat01-secret-value",
@@ -378,7 +378,7 @@ def test_the_settings_command_never_prints_a_secret_value(
     assert "sk-ant-oat01-secret-value" not in printed.out + printed.err
 
 
-# AC3, AC4: one review at a time per PR, and the label ----------------------------------------------
+# AC3, AC4: one review at a time per PR, and the label ---------------------------------------------
 
 
 @pytest.mark.spec004_AC4
@@ -424,7 +424,7 @@ def test_harness_step_on_the_owners_computer_passes_no_plugin_dir(project: Proje
     assert "--plugin-dir" not in calls[0]
 
 
-# AC9: the pinned version ---------------------------------------------------------------------------
+# AC9: the pinned version --------------------------------------------------------------------------
 
 
 @pytest.mark.spec004_AC9
@@ -442,7 +442,7 @@ def test_mismatched_pins_refuse_the_review_naming_each_place(project: Project) -
     assert "0.2.0" in note.body
 
 
-# AC10, AC11: identity and reach --------------------------------------------------------------------
+# AC10, AC11: identity and reach -------------------------------------------------------------------
 
 
 @pytest.mark.spec004_AC10
@@ -478,7 +478,7 @@ def test_label_changes_by_a_person_during_the_run_are_kept(project: Project) -> 
     assert sorted(github.labels) == ["owner:ai", "priority"]
 
 
-# AC12: time limit and turn cap ---------------------------------------------------------------------
+# AC12: time limit and turn cap --------------------------------------------------------------------
 
 
 def _ledger(finding_id: str) -> str:
@@ -538,7 +538,7 @@ def test_a_review_at_its_turn_cap_removes_a_new_ledger_and_leaves_a_note(
     assert record.fields["outcome"] == "stuck"
 
 
-# AC13: the harness refuses ---------------------------------------------------------------------------
+# AC13: the harness refuses ------------------------------------------------------------------------
 
 
 @pytest.mark.spec004_AC13
@@ -555,7 +555,7 @@ def test_a_pr_closed_before_the_review_starts_gets_the_reason_and_no_claude(
     assert ("merged" if state.get("merged") else "closed") in note.body
 
 
-# AC15: refused access -------------------------------------------------------------------------------
+# AC15: refused access -----------------------------------------------------------------------------
 
 
 @pytest.mark.spec004_AC15
@@ -598,7 +598,7 @@ def test_github_refusing_the_teams_access_is_named(
     assert "VIDHI_AGENT_KEY" in err
 
 
-# AC17: the run record --------------------------------------------------------------------------------
+# AC17: the run record -----------------------------------------------------------------------------
 
 
 @pytest.mark.spec004_AC17

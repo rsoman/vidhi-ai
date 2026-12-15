@@ -93,9 +93,9 @@ the project as an installed repository.
 ## Step 3: Keep the private key on your computer
 
 **What it is for:** the private key lets anyone act as your agent App.
-The private key stays on your computer, outside every repository. No workflow of this version needs a secret, so nothing
-goes into GitHub's secrets. When a later version adds a workflow that needs the key, its release
-notes and this guide name that workflow and the secret to add.
+The private key stays on your computer, outside every repository. The one copy that leaves it
+is the GitHub secret `VIDHI_AGENT_KEY`, because the review workflow `review.yml` posts on GitHub
+as your agent App (step 6). No other workflow of this version needs the key.
 
 1. Move the `.pem` file to a folder outside any repository, for example `~/.vidhi/` (on Windows
    `C:\Users\<you>\.vidhi\`).
@@ -189,14 +189,25 @@ which and why, keeps what it already made, and you can run it again to finish.
 |---|---|---|---|
 | Approvers | repository variable | `HARNESS_OWNER` (the `owner_variable` in `.harness/project.toml`) | the approvers' GitHub logins, comma-separated |
 | Agent App | repository variable | `VIDHI_AGENT_SLUG` | the agent App's slug from step 2 |
+| Agent App ID | repository variable | `VIDHI_AGENT_APP_ID` | the App ID from step 2 (a number); read by `review.yml` |
+| Automatic review switch | repository variable, optional | `VIDHI_AUTO_REVIEW` | `off` stops reviews from starting on their own; unset or `on` keeps them on. Read by `review.yml` |
+| Claude subscription token | repository secret | `CLAUDE_CODE_OAUTH_TOKEN` | the token `claude setup-token` prints; read by `review.yml`, which runs the review on your subscription |
+| Agent App key | repository secret | `VIDHI_AGENT_KEY` | the whole contents of the `.pem` file from step 3; read by `review.yml`, which posts as your agent App |
 | Default branch | repository ruleset | `vidhi: default branch` | target the default branch; require a pull request with 1 approval; require the status checks `harness/walkthrough` and `test-guard / test-guard`; bypass list: Repository admin only |
-| Secrets | | none | No workflow of this version needs a secret |
+
+The two secrets are the only ones this version needs, and only `review.yml` reads them. The
+setup command never sets or prints a secret: add them by hand. Each review on GitHub uses part
+of your Claude subscription's limits, like a review on your computer.
 
 By hand:
 
 1. **Settings > Secrets and variables > Actions > Variables > New repository variable**, once for
    each variable above.
-2. **Settings > Rules > Rulesets > New ruleset > New branch ruleset**: name it, set
+2. **Settings > Secrets and variables > Actions > Secrets > New repository secret**, once for each
+   secret. With `gh`, from the project folder: `gh secret set VIDHI_AGENT_KEY < <path of the .pem>`
+   and `gh secret set CLAUDE_CODE_OAUTH_TOKEN` (it asks for the value, so it never lands in your
+   shell history).
+3. **Settings > Rules > Rulesets > New ruleset > New branch ruleset**: name it, set
    **Enforcement status** to Active, add **Repository admin** to the bypass list, add the target
    **Include default branch**, tick **Require a pull request before merging** with 1 required
    approval and **Require status checks to pass** with the two checks above. GitHub suggests a
@@ -210,7 +221,8 @@ Rulesets on a private repository need a paid GitHub plan.
 vidhi harness-doctor --github
 ```
 
-It checks the variables, the secrets by name, the ruleset, the required checks, and, with your
+It checks the variables (not the optional switch), the secrets by name, the ruleset, the required
+checks, and, with your
 local key from step 3, that the agent App is installed. A line that starts with `not checked:`
 names what it could not read; fix the cause and run it again.
 
@@ -220,7 +232,8 @@ names what it could not read; fix the cause and run it again.
 change.
 
 1. Commit the new files on a branch and open a PR.
-2. The `vidhi test guard` and `vidhi walkthrough` checks run on it.
+2. The `vidhi test guard` and `vidhi walkthrough` checks run on it. The review does not: its
+   caller runs from the default branch, so reviews start with the first PR after this one.
 3. Merge it. You cannot approve your own PR, so as the repository admin you merge it through the
    ruleset's bypass.
 
@@ -243,11 +256,36 @@ team posts under your agent App.
 **It worked when:** a PR appears on the issue, opened by your agent App (`<slug>[bot]`), with a
 spec for you to approve. The run stops there, at your first gate.
 
+## Reviews on GitHub
+
+Once the setup PR is merged, every PR in the project gets the independent review on GitHub
+without you starting it, under your agent App's name:
+
+- when a PR is opened ready for review, or a draft is marked ready;
+- when a person adds the `re-review` label, for example after new commits. The label is taken
+  off when the review starts, so you can add it again later. New commits alone start nothing.
+- by hand: **Actions > vidhi review > Run workflow**, with the PR number. This works also while
+  automatic review is off, and from a PR's own branch for a PR that moves the project to another
+  harness version (the default branch's caller would refuse it as a version mismatch).
+
+A PR from a fork gets a note instead of a review. To switch automatic review off, for example
+when your subscription is close to its limits, set the variable `VIDHI_AUTO_REVIEW` to `off`;
+delete it or set `on` to switch it back on. A review that runs past 45 minutes or its turn cap
+records no findings and leaves a note: add `re-review` to try again. In a private repository the
+run keeps the review's masked transcript for 90 days; in a public one it keeps none, because
+anyone signed in to GitHub could download it.
+
 ## When something goes wrong
 
 - **The command says the folder is not inside a git repository:** run `git init` or clone the
   project first.
 - **Every tool call is blocked after the first session:** the plugin could not install its tools.
   Check that `uv` is on PATH and the network is up, then start a new session.
+- **The review run fails with "Missing: ..."**: add each secret or variable it names (step 6).
+- **The review run says GitHub refused the agent App's access:** check `VIDHI_AGENT_APP_ID`, the
+  `VIDHI_AGENT_KEY` secret (the whole `.pem` contents) and that the App is installed on the
+  project.
+- **The review run says Claude refused the subscription token:** run `claude setup-token` again
+  and replace the `CLAUDE_CODE_OAUTH_TOKEN` secret.
 - **`harness-doctor` names a version mismatch:** every place must name the same version. Upgrades
   are a separate command (issue #40); until then, change all of them together.
