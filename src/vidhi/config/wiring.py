@@ -6,7 +6,10 @@ know where a token comes from.
 """
 
 import os
+from collections.abc import Callable
 
+from vidhi.adapters.app_token import AppTokenError, installed_app_slug
+from vidhi.adapters.github_cli import AppCheckError
 from vidhi.adapters.github_rest import GitHubClient
 from vidhi.core.project import Project
 
@@ -28,3 +31,21 @@ def client_for(project: Project) -> GitHubClient:
             "Set GITHUB_TOKEN or GH_TOKEN (for example GITHUB_TOKEN=$(gh auth token))."
         )
     return GitHubClient(token=token, repository=project.repository)
+
+
+def local_app_slug(repository: str) -> Callable[[], str]:
+    """The agent App check on the owner's machine: sign in as the App with the local key
+    (VIDHI_AGENT_KEY_FILE, VIDHI_AGENT_APP_ID) and ask GitHub for its installation on the
+    repository (ADR 0004). Any failure, including no key set, makes the check "not checked"."""
+
+    def check() -> str:
+        """The slug of the App installed on the repository, or AppCheckError."""
+        try:
+            slug = installed_app_slug(os.environ, repository)
+        except AppTokenError as error:
+            raise AppCheckError(str(error)) from None
+        if slug is None:
+            raise AppCheckError("VIDHI_AGENT_KEY_FILE and VIDHI_AGENT_APP_ID are not set")
+        return slug
+
+    return check
