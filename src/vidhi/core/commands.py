@@ -1,0 +1,90 @@
+"""Every command an approver can give on a PR or issue, in one table.
+
+Why one table: a command is read in several places (the gates, the ledger, the test guard, the
+metrics) and must be blocked for every team role in the tool guard, because in an approver's own
+session Claude posts under the approver's login. When each place kept its own spelling, a new
+command could be read by the gates and still be postable by a role. The guard's pattern is built
+from this table, so adding a command here blocks it for the team too.
+
+What the table does not do: each place still reads its command its own way (whole first line,
+first word, or command then finding ids), because those rules are part of today's behaviour. The
+table names the command and where it is acted on, so a reader finds all of them in one place.
+"""
+
+import re
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class OwnerCommand:
+    """One approver command: how it is written, whether finding ids follow, and what it does.
+
+    word is the command as the approver types it ("/approve-spec", "block"); takes_ids says
+    whether finding ids such as R3 follow it; meaning says in plain words what it does and which
+    part of the harness acts on it.
+    """
+
+    word: str
+    takes_ids: bool
+    meaning: str
+
+
+APPROVE_SPEC = OwnerCommand(
+    "/approve-spec", False, "Passes the spec gate, so the tests step may start (the gates)."
+)
+APPROVE_DESIGN = OwnerCommand(
+    "/approve-design", False, "Passes the design gate. Reserved: no step waits for it yet."
+)
+FIX = OwnerCommand(
+    "/fix", False, "Allows one more fix round after the loop hit its round cap (the gates)."
+)
+UPHOLD = OwnerCommand(
+    "/uphold", True, "Rules a disputed finding valid, so it is fixed (the ledger)."
+)
+DISMISS = OwnerCommand(
+    "/dismiss", True, "Rules a disputed finding invalid, so it is closed (the ledger)."
+)
+ALLOW_TEST_CHANGE = OwnerCommand(
+    "/allow-test-change", False, "Lets an AI-built PR change frozen tests (the test guard)."
+)
+ALLOW_PROTECTED_CHANGE = OwnerCommand(
+    "/allow-protected-change",
+    False,
+    "Lets an AI-built PR change the project's protected paths (the test guard).",
+)
+BLOCK = OwnerCommand("block", True, "Makes a finding blocking (the ledger).")
+VALID = OwnerCommand("valid", True, "The owner's verdict that a finding was right (the metrics).")
+INVALID = OwnerCommand(
+    "invalid", True, "The owner's verdict that a finding was wrong (the metrics)."
+)
+
+OWNER_COMMANDS: tuple[OwnerCommand, ...] = (
+    APPROVE_SPEC,
+    APPROVE_DESIGN,
+    FIX,
+    UPHOLD,
+    DISMISS,
+    ALLOW_TEST_CHANGE,
+    ALLOW_PROTECTED_CHANGE,
+    BLOCK,
+    VALID,
+    INVALID,
+)
+
+# A finding id: R for review, T for test review, Q for QA, then its number.
+FINDING_ID = r"[RTQ]\d+"
+
+
+def owner_command_pattern() -> re.Pattern[str]:
+    """The pattern that finds any approver command anywhere in a text, for the tool guard.
+
+    How:
+    1. slash commands: the slash must not follow a letter, digit, slash, dot or dash, so paths
+       such as src/fix are not commands; any /allow-... is caught too, so a permission added later
+       is blocked before it is listed here;
+    2. word commands (block, valid, invalid) count only when a finding id follows, so "unblock"
+       or "a valid point" are not commands.
+    """
+    slash = "|".join(re.escape(c.word[1:]) for c in OWNER_COMMANDS if c.word.startswith("/"))
+    words = "|".join(re.escape(c.word) for c in OWNER_COMMANDS if not c.word.startswith("/"))
+    return re.compile(rf"(?<![\w/.-])/(?:{slash}|allow-[a-z-]+)\b|\b(?:{words})\s+{FINDING_ID}\b")

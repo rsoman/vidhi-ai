@@ -19,6 +19,7 @@ from dataclasses import asdict
 from pathlib import Path
 from urllib.parse import unquote
 
+from vidhi.core.commands import FINDING_ID, INVALID, VALID
 from vidhi.core.github import Comment, GitHubError
 from vidhi.core.ledger import BLOCK_COMMAND, Finding, Ledger, LedgerError
 from vidhi.core.markers import Marker
@@ -33,7 +34,7 @@ from vidhi.core.run_record import WHOLE_RECORD, read_run_records
 ENCODED = ("models", "command", "prompt", "transcript")
 # The owner's word on a finding, as the first words of a comment: "valid R3", "invalid R3", and
 # "block R3" (spec 002 AC42, vidhi.core.ledger.BLOCK_COMMAND), which makes a finding blocking.
-VERDICT = re.compile(r"\A\s*(valid|invalid)\s+([RTQ]\d+)\b")
+VERDICT = re.compile(rf"\A\s*({VALID.word}|{INVALID.word})\s+({FINDING_ID})\b")
 # Ledger statuses that are the owner's decisions on a disputed finding.
 OWNER_STATUSES = ("upheld", "dismissed")
 

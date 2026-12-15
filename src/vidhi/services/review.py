@@ -15,12 +15,12 @@ from typing import Any, cast
 
 from vidhi.adapters.claude_cli import ClaudeOutput, result_message, run_claude_process
 from vidhi.adapters.git import replace_folder_from
+from vidhi.core.constants import DISPUTED_LABEL, STUCK_LABEL
 from vidhi.core.github import GitHubError, LabelEvent, PullRequest, ReviewGitHub
 from vidhi.core.ledger import Ledger
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import Project
 from vidhi.core.run_record import outcome_of
-from vidhi.services.owner_commands import DISPUTED, STUCK
 from vidhi.services.run_step import RunPlace, run_step
 
 # The label the owner adds to ask for another review (spec 004 AC1, AC4).
@@ -53,7 +53,7 @@ CLAUDE_REFUSED = re.compile(
 # Labels harness-ledger itself sets and clears under its own rules, with the same App token as the
 # review (spec 002 AC18, AC21; spec 006 AC12). They are the harness's changes, not the reviewer's,
 # so they are never put back.
-HARNESS_LABELS = frozenset({DISPUTED, STUCK})
+HARNESS_LABELS = frozenset({DISPUTED_LABEL, STUCK_LABEL})
 # The settings folders a review takes from the default branch, never from the PR (owner decision
 # 2026-12-15, PR 43): the PR's own copies could loosen its review or add a Claude Code hook that
 # runs with the review's tokens.

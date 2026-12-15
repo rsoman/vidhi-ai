@@ -79,6 +79,9 @@ exceptions, so CI is green and the list can only shrink.
   folders that a step, a review and the test guard all take today as separate arguments. Most
   per-line exceptions to the argument limit go with it.
 - Labels and variable names from `core/constants.py`.
+- As built: the command table is `core/commands.py` (command, whether ids follow, what it does).
+  It holds no handlers: the handlers live in services and core cannot import them. The run
+  context object goes in its own PR after this one, to keep each review small.
 - Docstring sweep (owner's decision, 2026-12-15): remove spec, AC, plan and ADR numbers from
   docstrings and comments; keep what the code does, why, and how. Traceability stays in the test
   tags (`@AC3`), the plans and the PRs.

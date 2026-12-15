@@ -18,3 +18,18 @@ AGENT_SLUG_VARIABLE = "VIDHI_AGENT_SLUG"
 # the App key (with_agent_token, vidhi.adapters.app_token). Without either, a team run has no GitHub
 # token.
 AGENT_TOKEN_VARIABLE = "VIDHI_AGENT_TOKEN"  # noqa: S105 (a variable name, not a token)
+
+
+# The labels the harness reads and writes on PRs. One spelling here, so a label the review adds
+# is the same label the ledger and the guard look for.
+
+# The owner marks a PR as built by the team (guarded, walked through, counted as AI work).
+AI_BUILT_LABEL = "owner:ai"
+# The owner marks a PR as their own work, for the metrics.
+HUMAN_BUILT_LABEL = "owner:human"
+# The loop stopped and waits for the owner (fix round cap, a repeated failure).
+STUCK_LABEL = "ai:stuck"
+# A finding is disputed and waits for an approver's ruling.
+DISPUTED_LABEL = "ai:disputed"
+# The owner's /vidhi:run says the PR is ready to merge. No role may add it.
+READY_TO_MERGE_LABEL = "ai:ready-to-merge"

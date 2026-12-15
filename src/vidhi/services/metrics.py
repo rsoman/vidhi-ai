@@ -20,6 +20,7 @@ from collections.abc import Iterable
 from datetime import datetime
 from pathlib import Path
 
+from vidhi.core.constants import AI_BUILT_LABEL, HUMAN_BUILT_LABEL
 from vidhi.core.github import Comment, GitHubError
 from vidhi.core.ledger import Finding, Ledger, LedgerError
 from vidhi.core.markers import Marker, read_markers
@@ -211,7 +212,7 @@ def write_csv(out: Path, rows: list[dict[str, str]]) -> None:
 def _owner(pr: PrRecord) -> str:
     """Who built the PR, from its owner label: "ai", "human" or "". Both labels raise
     MetricsError, because the row would otherwise have to guess (AC33)."""
-    ai, human = "owner:ai" in pr.labels, "owner:human" in pr.labels
+    ai, human = AI_BUILT_LABEL in pr.labels, HUMAN_BUILT_LABEL in pr.labels
     if ai and human:
         raise MetricsError(f"PR {pr.number} has both owner:ai and owner:human; remove one")
     return "ai" if ai else "human" if human else ""

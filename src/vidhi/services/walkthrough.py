@@ -8,11 +8,11 @@ fresh one. PRs without owner:ai pass. The result is posted as the commit status
 green. It blocks merging only once the owner marks that status required in the branch rules.
 """
 
+from vidhi.core.constants import AI_BUILT_LABEL
 from vidhi.core.github import GitHub
 from vidhi.core.markers import read_markers
 from vidhi.core.outcome import Outcome
 
-AI_LABEL = "owner:ai"
 CONTEXT = "harness/walkthrough"
 
 
@@ -27,8 +27,8 @@ def check_walkthrough(github: GitHub, *, pr: int, project: str, trusted: frozens
        makes a fresh walkthrough.
     """
     pull = github.pull_request(pr)
-    if AI_LABEL not in pull.labels:
-        return _report(github, pull.head_sha, True, f"Not {AI_LABEL}: no walkthrough needed.")
+    if AI_BUILT_LABEL not in pull.labels:
+        return _report(github, pull.head_sha, True, f"Not {AI_BUILT_LABEL}: no walkthrough needed.")
     heads = {
         str(marker.fields["head"])
         for comment in github.comments(pr)

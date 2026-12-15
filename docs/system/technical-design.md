@@ -334,7 +334,20 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   needs a comment whose whole first line is `/approve-spec` from an approver; approvals from
   anyone else, the agent App included, are named as ignored in the refusal; with no approver
   named it says which variable to set. `implement` is refused while an open blocking `T` finding
-  is in the ledger, and the refusal names it. Exit 1, nothing posted.
+  is in the ledger, and the refusal names it. Exit 1, nothing posted. `fix` is refused while a
+  finding is disputed, then past the round cap without an approver's `/fix`. Each gate is a small
+  function taking one `GateInput`; `GATES` lists them per step, in order, and the first refusal
+  wins. The round cap runs last because it is the one gate that writes (the stuck label and a
+  comment).
+- Approver commands: `vidhi.core.commands` lists every command once (`/approve-spec`,
+  `/approve-design`, `/fix`, `/uphold`, `/dismiss`, `/allow-test-change`,
+  `/allow-protected-change`, `block`, `valid`, `invalid`) with what it does. The gates, the ledger,
+  the test guard and the export take the spelling from it, and the tool guard's pattern is built
+  from it, so a command added there is blocked for every role. Each reader keeps its own matching
+  rule today (whole first line for `/approve-spec`, first word for `/allow-*`, whole comment for
+  `/fix`, command then ids for the rest).
+- Labels: `vidhi.core.constants` holds `owner:ai`, `owner:human`, `ai:stuck`, `ai:disputed` and
+  `ai:ready-to-merge`; no module spells a label itself.
 - `block R3` (spec 002 AC42): `harness-ledger commands <pr>` (`apply_owner_commands`), and
   `harness-step` before its gates on every PR step. A comment starting `block <id>` from an
   approver makes the finding blocking (`Ledger.make_blocking`, the note says `Made blocking by the
