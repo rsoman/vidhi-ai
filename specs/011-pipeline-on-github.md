@@ -2,7 +2,7 @@
 
 - **Status:** draft (awaiting the owner's approval of the ACs)
 - **Owner:** Claude-generated
-- **Phase:** v0.2.0 (milestone 1 on GitHub: everything before Vaikhari adopts the harness)
+- **Phase:** v0.2.0 (milestone 1 on GitHub: everything before Vaikhari moves onto the harness)
 - **Technical plan:** `docs/plans/011-pipeline-on-github.md` (written after the ACs are approved)
 - **Source:** issue #20, spec 002 AC27 and AC30, ADR 0001 section 5, specs 004, 006 and 009 (drafts).
 
@@ -101,7 +101,7 @@ for the owner are marked **Owner decision** with the recommended answer written 
 - **AC13** One project setting turns the pipeline off and on. While off, no label or comment starts a
   step; steps run by hand still work. Turning it on does not replay what happened while it was off.
   (spec 002 AC30)
-- **AC14** **Owner decision.** The pipeline is off in a newly adopted project until the owner turns it
+- **AC14** **Owner decision.** The pipeline is off in a project that has just set up the harness until the owner turns it
   on. (recommended: a project should see one feature through by hand before its subscription runs
   unattended)
 - **AC15** A project adds the pipeline with one small caller file and the settings the setup guide
