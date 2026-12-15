@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from tests.conftest import git
-from vidhi.loopstop import find_reverts
+from vidhi.services.fix_loop import find_reverts
 
 
 def _commit(repo: Path, message: str) -> str:

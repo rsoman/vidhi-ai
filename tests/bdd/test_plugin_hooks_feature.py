@@ -1,6 +1,6 @@
 """Step definitions for features/plugin_hooks.feature (spec 001 AC9, AC29; ADR 0001 section 2).
 
-Each step drives vidhi.hook.run_event with in-memory streams, a temp project and a temp generic
+Each step drives vidhi.cli.hook.run_event with in-memory streams, a temp project and a temp generic
 rules folder, so no environment variable has to be set or restored.
 """
 
@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
-from vidhi.hook import run_event
+from vidhi.cli.hook import run_event
 
 scenarios("plugin_hooks.feature")
 

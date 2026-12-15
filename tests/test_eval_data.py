@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from vidhi.transcript import provider_of, save_transcript
+from vidhi.adapters.transcripts import provider_of, save_transcript
 
 
 @pytest.mark.AC43

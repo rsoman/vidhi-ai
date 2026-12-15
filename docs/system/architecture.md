@@ -36,14 +36,14 @@ One repository, released under one tag `vX.Y.Z`, holds four parts:
 | Python CLI: `harness-hook`, `harness-test-guard`, `harness-rules` | `src/vidhi/` | hooks: the launcher venv in the plugin's data folder (SessionStart installs it); skills and the owner: `uvx --from` the plugin folder; the pinned checkout in Actions | built (port PR 2); hook events and launcher (port PR 7) |
 | Python CLI: `harness-step`, `harness-ledger`, `harness-secret-scan` | `src/vidhi/` | as above | built (port PR 4); called by the skills (port PR 7) |
 | Python CLI: `harness-metrics`, `harness-export` | `src/vidhi/` | as above | built (port PR 5); not yet wired into a workflow |
-| Python CLI: `harness-walkthrough-check`; agent App token minting (`vidhi.apptoken`) | `src/vidhi/` | as above | built (port PR 6) |
+| Python CLI: `harness-walkthrough-check`; agent App token minting (`vidhi.adapters.app_token`) | `src/vidhi/` | as above | built (port PR 6) |
 | Python CLI: `harness-doctor` | `src/vidhi/` | as above; run by `test-guard.yml` | built (port PR 7); `--github` (spec 003) |
-| Python CLI: `harness-init`, the setup command (`vidhi.setupcmd`, `vidhi.setupfiles`, `vidhi.ghsettings`) | `src/vidhi/` | `uvx --from git+https://github.com/rsoman/vidhi-ai@vX.Y.Z` in the project folder, before the plugin is installed; the wheel bundles `project-template/` as `vidhi/_template` | built (spec 003) |
+| Python CLI: `harness-init`, the setup command (`vidhi.services.setup`, `vidhi.services.setup_files`, `vidhi.adapters.github_cli`) | `src/vidhi/` | `uvx --from git+https://github.com/rsoman/vidhi-ai@vX.Y.Z` in the project folder, before the plugin is installed; the wheel bundles `project-template/` as `vidhi/_template` | built (spec 003) |
 | Reusable workflows: `test-guard`, `walkthrough` | `.github/workflows/` | `uses: rsoman/vidhi-ai/.github/workflows/<x>.yml@vX.Y.Z` from thin callers | built (port PRs 4 and 6) |
-| Reusable workflow `review` and `harness-review` (`vidhi.review`) | `.github/workflows/review.yml`, `src/vidhi/review.py` | the caller `vidhi-review.yml` on `pull_request_target` and by hand (ADR 0005) | built (spec 004); not yet run in a project |
+| Reusable workflow `review` and `harness-review` (`vidhi.services.review`) | `.github/workflows/review.yml`, `src/vidhi/services/review.py` | the caller `vidhi-review.yml` on `pull_request_target` and by hand (ADR 0005) | built (spec 004); not yet run in a project |
 | Reusable workflows: `step`, `metrics` | `.github/workflows/` | as above | planned |
 | Release: `vidhi.release` (version stamps, bump, notes) and `release.yml` | `src/vidhi/release.py`, `.github/workflows/release.yml`, `CHANGELOG.md` | vidhi-ai's own; tags `vX.Y.Z` when a new version reaches `main` | built (port PR 8) |
-| Rule resolution (`vidhi.rules`) | `src/vidhi/rules.py` | `harness-rules show <role>` | built (port PR 2) |
+| Rule resolution (`vidhi.core.rules`) | `src/vidhi/core/rules.py` | `harness-rules show <role>` | built (port PR 2) |
 | Generic rule files: always-on, core, per role, per stack entry (language or framework) | `rules/` (also bundled in the package as `vidhi/_rules`) | resolved with the project's `.harness/rules/` | built (port PR 7) |
 | Project template and document templates | `project-template/`, `templates/` | written into a project by `harness-init` (spec 003) | built (port PR 7) |
 
@@ -52,18 +52,20 @@ everything (ADR 0001 section 1).
 
 ## Python package layers
 
-Status: planned (ADR 0006, [plan](../plans/package-layers.md)). Today `src/vidhi/` is one flat
-package; the restructure moves it into these layers without changing any command.
+Status: phase 1 built (ADR 0006, [plan](../plans/package-layers.md)). A layer imports only from
+the layers below it, and `uv run lint-imports` checks this in CI with no exceptions. Phase 2 moves
+each `main()` out of `services/` into `cli/`, and the `print` and `sys.exit` calls with it.
 
-| Layer | Folder | Holds | Outside systems it talks to |
+| Layer | Folder | Modules today | Outside systems |
 |---|---|---|---|
-| Entry points | `cli/` | one module per `harness-*` command: arguments, messages, exit codes | the terminal |
-| Use cases | `services/` | run a step, gates, owner commands, the review, fix loop, red check, test guard, metrics, export, setup, doctor | none directly, only through adapter protocols |
-| Wiring | `config/` | every environment read (approvers, trusted accounts, tokens); builds the real adapters | the environment |
-| Adapters | `adapters/` | `github_rest` (httpx), `github_cli` (`gh`, used by setup and doctor), `app_token`, `git`, `claude_cli` (`claude -p`), `transcripts`, `settings_json`, `launcher`, `metrics_source` | GitHub, git, Claude Code, the file system |
-| Core | `core/` | project settings, ledger, markers, run records, guard decisions, rule resolution, owner checks, secret masking | none |
+| Entry points | `cli/` | `hook` (the plugin's hook command). The other `harness-*` entry points still sit in their service module until phase 2. | the terminal |
+| Use cases | `services/` | `run_step` (harness-step), `review`, `owner_commands` (harness-ledger, owner commands, mark ready), `fix_loop`, `red_check`, `test_guard`, `metrics`, `export`, `walkthrough`, `doctor`, `setup` (harness-init), `setup_files`, `secret_scan` (the PR scan) | only through adapters |
+| Wiring | `config/` | `env` (approvers, trusted accounts), `wiring` (`client_for`, the one place a `GitHubClient` is built for the commands) | the environment |
+| Adapters | `adapters/` | `github_rest` (GitHub REST over httpx), `github_cli` (`gh`, used by setup and the doctor), `app_token` (the agent App's token), `git` (`run_git` and the fixed-format diff reader), `claude_cli` (`claude -p`: its command line, locked-down environment and output), `transcripts`, `launcher`, `metrics_source` | GitHub, git, Claude Code, the file system |
+| Core | `core/` | `github` (comment and PR types, the `GitHub` protocols), `project`, `steps` (step to role table, limits), `constants` (shared variable names), `ledger`, `markers`, `run_record`, `pr_record`, `guard`, `rules`, `owner`, `evidence`, `paths`, `secret_scan` (patterns and masking) | none |
 
-A layer imports only from the layers below it; import-linter checks this in CI.
+`release.py` (vidhi-ai's own release script) stays at the package root until phase 3 moves it
+out of the shipped package.
 
 ## What stays in each project
 

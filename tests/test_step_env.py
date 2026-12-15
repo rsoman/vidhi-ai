@@ -8,8 +8,9 @@ from pathlib import Path
 import pytest
 
 from tests.fakes import BOT, FakeGitHub
-from vidhi.project import load_project
-from vidhi.step import minimal_env, run_step
+from vidhi.adapters.claude_cli import minimal_env
+from vidhi.core.project import load_project
+from vidhi.services.run_step import run_step
 
 FULL = {
     "PATH": "/usr/bin",
@@ -105,7 +106,7 @@ def test_run_step_hands_claude_the_minimal_environment(
 def test_harness_step_refuses_to_run_without_the_generic_rules(
     git_repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from vidhi import step
+    from vidhi.services import run_step as step
 
     monkeypatch.chdir(git_repo)
     # The package now carries its own rules (port 7), so a lookup that finds none is simulated.

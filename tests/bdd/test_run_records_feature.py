@@ -18,12 +18,12 @@ from pytest_bdd import given, parsers, scenarios, then, when
 from tests.bdd.block_steps import *  # noqa: F403 (registers the block command steps)
 from tests.bdd.rule_steps import *  # noqa: F403 (registers the ruling command steps)
 from tests.fakes import BOT, FakeGitHub
-from vidhi.ledger import Finding, Ledger, save_ledger
-from vidhi.markers import Marker
-from vidhi.project import Project, load_project
-from vidhi.rules import resolve_rules, rules_hash
-from vidhi.runrecord import harness_hash, read_run_records, vidhi_version
-from vidhi.step import run_step
+from vidhi.core.ledger import Finding, Ledger, save_ledger
+from vidhi.core.markers import Marker
+from vidhi.core.project import Project, load_project
+from vidhi.core.rules import resolve_rules, rules_hash
+from vidhi.core.run_record import harness_hash, read_run_records, vidhi_version
+from vidhi.services.run_step import run_step
 
 scenarios("run_records.feature")
 scenarios("gates.feature")
@@ -444,7 +444,7 @@ def rule_changes(state: dict[str, object]) -> None:
 
 @when("vidhi is upgraded")
 def vidhi_upgraded(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("vidhi.runrecord.vidhi_version", lambda: "9.9.9")
+    monkeypatch.setattr("vidhi.core.run_record.vidhi_version", lambda: "9.9.9")
 
 
 @then("the harness version is different")

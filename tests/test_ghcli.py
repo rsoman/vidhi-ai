@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from vidhi.ghsettings import GhCli
+from vidhi.adapters.github_cli import GhCli
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the stand-in gh is a sh script")
 

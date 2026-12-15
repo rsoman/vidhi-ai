@@ -9,14 +9,15 @@ import pytest
 
 from tests.conftest import git
 from tests.fakes import BOT, FakeGitHub
-from vidhi.github import Comment
-from vidhi.guard import decide
-from vidhi.ledgercli import changed_since
-from vidhi.project import load_project
-from vidhi.runrecord import read_run_records
-from vidhi.secretscan import mask, scan_added_lines
-from vidhi.step import minimal_env
-from vidhi.testguard import check_pr
+from vidhi.adapters.claude_cli import minimal_env
+from vidhi.core.github import Comment
+from vidhi.core.guard import decide
+from vidhi.core.project import load_project
+from vidhi.core.run_record import read_run_records
+from vidhi.core.secret_scan import mask
+from vidhi.services.owner_commands import changed_since
+from vidhi.services.secret_scan import scan_added_lines
+from vidhi.services.test_guard import check_pr
 
 TOKEN = "ghp" + "_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"
 RECORD = (

@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from tests.conftest import write_settings
-from vidhi.project import ProjectConfigError, Runner, load_project
+from vidhi.core.project import ProjectConfigError, Runner, load_project
 
 PYTEST_RUNNER = """
 [[runners]]

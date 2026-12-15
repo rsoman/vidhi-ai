@@ -7,12 +7,12 @@ from pathlib import Path
 import pytest
 
 from tests.fakes import BOT, FakeSource
-from vidhi.export import judgements, run_export
-from vidhi.github import Comment
-from vidhi.ledger import Finding, LedgerError
-from vidhi.markers import read_markers
-from vidhi.metrics import run_metrics
-from vidhi.project import load_project
+from vidhi.core.github import Comment
+from vidhi.core.ledger import Finding, LedgerError
+from vidhi.core.markers import read_markers
+from vidhi.core.project import load_project
+from vidhi.services.export import judgements, run_export
+from vidhi.services.metrics import run_metrics
 
 TRUSTED = frozenset({BOT, "github-actions[bot]", "the-owner"})
 RECORD = (
@@ -180,7 +180,7 @@ def test_n3_a_bot_cannot_be_the_owner(
     example_repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """An owner login ending in [bot] stops the run before anything is read."""
-    from vidhi.metrics import main
+    from vidhi.services.metrics import main
 
     monkeypatch.chdir(example_repo)
     monkeypatch.setenv("HARNESS_OWNER", "acme-team[bot]")

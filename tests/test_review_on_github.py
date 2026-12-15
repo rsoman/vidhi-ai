@@ -15,11 +15,12 @@ from urllib.parse import unquote
 import pytest
 
 from tests.fakes import BOT, FakeGitHub
-from vidhi.github import Comment, GitHubError
-from vidhi.ledger import Finding, Ledger
-from vidhi.markers import Marker, read_markers
-from vidhi.project import Project, load_project
-from vidhi.review import (
+from vidhi.adapters.claude_cli import ClaudeOutput
+from vidhi.core.github import Comment, GitHubError
+from vidhi.core.ledger import Finding, Ledger
+from vidhi.core.markers import Marker, read_markers
+from vidhi.core.project import Project, load_project
+from vidhi.services.review import (
     RE_REVIEW,
     TimedClaude,
     decide,
@@ -28,7 +29,7 @@ from vidhi.review import (
     post_fork_note,
     review_on_github,
 )
-from vidhi.step import ClaudeOutput, RunPlace
+from vidhi.services.run_step import RunPlace
 
 OWNER = "the-owner"
 TRUSTED = frozenset({BOT, OWNER})
@@ -363,7 +364,7 @@ def test_an_app_id_that_is_not_a_number_is_named_without_its_value() -> None:
 def test_the_settings_command_never_prints_a_secret_value(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from vidhi.review import main
+    from vidhi.services.review import main
 
     for name, value in ALL_SETTINGS.items():
         monkeypatch.setenv(name, value)
@@ -412,7 +413,7 @@ def test_the_review_runs_through_harness_step_with_the_plugin_and_the_projects_c
 
 @pytest.mark.spec004_AC8
 def test_harness_step_on_the_owners_computer_passes_no_plugin_dir(project: Project) -> None:
-    from vidhi.step import run_step
+    from vidhi.services.run_step import run_step
 
     calls: list[list[str]] = []
 
@@ -631,7 +632,7 @@ def test_the_run_record_says_it_ran_on_github_with_a_link(project: Project) -> N
 
 @pytest.mark.spec004_AC17
 def test_a_run_on_the_owners_computer_says_nothing_about_github(project: Project) -> None:
-    from vidhi.step import run_step
+    from vidhi.services.run_step import run_step
 
     github = FakeGitHub()
     run_step(
@@ -716,7 +717,7 @@ def test_the_prs_own_harness_and_claude_settings_are_replaced_by_the_default_bra
 ) -> None:
     """A PR cannot loosen its own review or add a hook that runs with the review's tokens."""
     from tests.conftest import git
-    from vidhi.review import use_default_branch_settings
+    from vidhi.services.review import use_default_branch_settings
 
     claude = git_repo / ".claude"
     claude.mkdir()
@@ -740,7 +741,7 @@ def test_the_prs_own_harness_and_claude_settings_are_replaced_by_the_default_bra
 @pytest.mark.spec004_AC8
 def test_a_settings_folder_the_default_branch_lacks_is_removed(git_repo: Path) -> None:
     from tests.conftest import git
-    from vidhi.review import use_default_branch_settings
+    from vidhi.services.review import use_default_branch_settings
 
     _commit_all(git_repo, "base without .claude")
     git(git_repo, "checkout", "-q", "-b", "pr")

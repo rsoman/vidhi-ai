@@ -12,9 +12,9 @@ from pathlib import Path
 import pytest
 
 from tests.ghfake import ADMIN_BYPASS, FakeGh, good_ruleset
-from vidhi.doctor import run_cli
-from vidhi.ghsettings import REQUIRED_CHECKS, AppCheckError, github_checks
-from vidhi.project import load_project
+from vidhi.adapters.github_cli import REQUIRED_CHECKS, AppCheckError, github_checks
+from vidhi.core.project import load_project
+from vidhi.services.doctor import run_cli
 
 ROOT = Path(__file__).resolve().parents[1]
 RULES = ROOT / "rules"
@@ -223,7 +223,7 @@ def test_the_command_exits_1_unless_every_check_is_ok(project: Path) -> None:
 def test_without_a_local_key_the_app_check_says_what_to_set(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from vidhi.doctor import local_app_slug
+    from vidhi.services.doctor import local_app_slug
 
     monkeypatch.delenv("VIDHI_AGENT_KEY_FILE", raising=False)
     with pytest.raises(AppCheckError, match="VIDHI_AGENT_KEY_FILE"):

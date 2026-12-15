@@ -31,7 +31,7 @@ class Stamp:
 STAMPS = (
     Stamp("pyproject.toml", re.compile(rf'(?m)^version = "{V}"$')),
     Stamp(".claude-plugin/plugin.json", re.compile(rf'"version": "{V}"')),
-    # The launcher path names the version: each version has its own venv (vidhi.launcher).
+    # The launcher path names the version: each version has its own venv (vidhi.adapters.launcher).
     Stamp("hooks/hooks.json", re.compile(rf"/venv-{V}/")),
     # Reusable workflows check vidhi out at their own version (ADR 0001 section 5).
     Stamp(".github/workflows/*.yml", re.compile(rf"(?m)^\s*ref: v{V}$")),

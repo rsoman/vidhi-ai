@@ -10,9 +10,9 @@ from pytest_bdd import parsers, scenarios, then, when
 
 from tests.bdd.source_steps import EXISTING, out_of, project_of
 from tests.fakes import BOT, FakeSource
-from vidhi.github import GitHubClient
-from vidhi.metrics import main, run_metrics
-from vidhi.metricsource import GitHubMetricsSource
+from vidhi.adapters.github_rest import GitHubClient
+from vidhi.adapters.metrics_source import GitHubMetricsSource
+from vidhi.services.metrics import main, run_metrics
 
 scenarios("metrics.feature")
 

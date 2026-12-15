@@ -10,9 +10,9 @@ from typing import Any
 import pytest
 
 from tests.conftest import git
-from vidhi.ledger import Finding, Ledger, LedgerError
-from vidhi.loopstop import check_regression, find_reverts
-from vidhi.project import ProjectConfigError, Runner, load_project
+from vidhi.core.ledger import Finding, Ledger, LedgerError
+from vidhi.core.project import ProjectConfigError, Runner, load_project
+from vidhi.services.fix_loop import check_regression, find_reverts
 
 
 def _commit(repo: Path, message: str) -> str:

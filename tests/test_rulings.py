@@ -11,11 +11,12 @@ import httpx
 import pytest
 
 from tests.fakes import FakeGitHub
-from vidhi.github import GitHubClient, GitHubError
-from vidhi.guard import decide
-from vidhi.ledger import Finding, Ledger, LedgerError, parse_ruling, save_ledger
-from vidhi.ledgercli import load_ledger, mark_ready, move_finding
-from vidhi.project import load_project
+from vidhi.adapters.github_rest import GitHubClient
+from vidhi.core.github import GitHubError
+from vidhi.core.guard import decide
+from vidhi.core.ledger import Finding, Ledger, LedgerError, parse_ruling, save_ledger
+from vidhi.core.project import load_project
+from vidhi.services.owner_commands import load_ledger, mark_ready, move_finding
 
 
 def _finding(finding_id: str, status: str, history: tuple[str, ...] = ()) -> Finding:

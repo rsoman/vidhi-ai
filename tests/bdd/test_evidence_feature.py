@@ -3,8 +3,8 @@
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
-from vidhi.evidence import admit
-from vidhi.ledger import Finding
+from vidhi.core.evidence import admit
+from vidhi.core.ledger import Finding
 
 scenarios("evidence.feature")
 

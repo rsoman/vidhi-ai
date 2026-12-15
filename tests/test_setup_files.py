@@ -8,7 +8,7 @@ import json
 
 import pytest
 
-from vidhi.setupfiles import SetupError, merge_settings
+from vidhi.services.setup_files import SetupError, merge_settings
 
 VIDHI_SOURCE = {"source": "github", "repo": "rsoman/vidhi-ai", "ref": "v0.2.0"}
 

@@ -11,10 +11,11 @@ from pytest_bdd import given, parsers, then, when
 
 from tests.bdd.block_steps import REPLY, TRUSTED
 from tests.fakes import FakeGitHub
-from vidhi import export, ledgercli, metrics
-from vidhi.github import Comment
-from vidhi.ledger import Finding, Ledger, save_ledger
-from vidhi.project import Project
+from vidhi.core.github import Comment
+from vidhi.core.ledger import Finding, Ledger, save_ledger
+from vidhi.core.project import Project
+from vidhi.services import export, metrics
+from vidhi.services import owner_commands as ledgercli
 
 # The approvers unless a scenario names others, as in block_steps.py.
 APPROVERS = frozenset({"the-owner"})

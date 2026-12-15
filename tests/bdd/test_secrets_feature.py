@@ -4,8 +4,8 @@ from pathlib import Path
 
 from pytest_bdd import parsers, scenarios, when
 
-from vidhi.guard import Decision, decide
-from vidhi.project import Project
+from vidhi.core.guard import Decision, decide
+from vidhi.core.project import Project
 
 scenarios("secrets.feature")
 

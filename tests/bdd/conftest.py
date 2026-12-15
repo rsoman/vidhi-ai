@@ -13,8 +13,8 @@ import pytest
 from pytest_bdd import given, parsers, then, when
 
 from tests.bdd.source_steps import *  # noqa: F403 (registers the shared metrics source steps)
-from vidhi.guard import Decision, decide
-from vidhi.project import Project, load_project
+from vidhi.core.guard import Decision, decide
+from vidhi.core.project import Project, load_project
 
 
 @pytest.fixture

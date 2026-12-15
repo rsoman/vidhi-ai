@@ -9,12 +9,13 @@ import pytest
 
 from tests.conftest import git
 from tests.fakes import FakeGitHub
-from vidhi.guard import decide
-from vidhi.ledgercli import changed_since
-from vidhi.project import Project, load_project
-from vidhi.secretscan import scan_added_lines
-from vidhi.step import client_for, minimal_env
-from vidhi.testguard import check_pr, check_tests
+from vidhi.adapters.claude_cli import minimal_env
+from vidhi.config.wiring import client_for
+from vidhi.core.guard import decide
+from vidhi.core.project import Project, load_project
+from vidhi.services.owner_commands import changed_since
+from vidhi.services.secret_scan import scan_added_lines
+from vidhi.services.test_guard import check_pr, check_tests
 
 TOKEN = "ghp" + "_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"
 # File names git quotes even with core.quotePath=false: a double quote, a tab, a newline.

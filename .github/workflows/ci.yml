@@ -21,4 +21,6 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run pyright
+      # The package layers (ADR 0006): a wrong-way import fails here.
+      - run: uv run lint-imports
       - run: uv run pytest --cov=vidhi --cov-fail-under=80

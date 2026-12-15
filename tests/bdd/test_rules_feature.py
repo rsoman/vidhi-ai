@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
-from vidhi.rules import Rule, RulesError, render, resolve_rules, rules_hash
+from vidhi.core.rules import Rule, RulesError, render, resolve_rules, rules_hash
 
 scenarios("rules.feature")
 

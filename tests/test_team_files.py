@@ -15,9 +15,9 @@ from pathlib import Path
 
 import pytest
 
-from vidhi.project import load_project
-from vidhi.rules import resolve_rules, run_cli
-from vidhi.step import STEP_ROLES
+from vidhi.core.project import load_project
+from vidhi.core.rules import resolve_rules, run_cli
+from vidhi.core.steps import STEP_ROLES
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]

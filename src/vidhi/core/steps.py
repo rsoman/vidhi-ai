@@ -1,0 +1,33 @@
+"""The team's steps: which role runs each one, and the step-specific limits.
+
+Why a module of its own: the step runner, the run records and the test guard all need the same
+table, and it holds no logic, so it sits at the bottom layer where everything may read it.
+"""
+
+STEP_ROLES = {
+    "issue": "product-owner",
+    "spec": "product-owner",
+    "design": "designer",
+    "tests": "engineer",
+    "review-tests": "lead-engineer",
+    "implement": "engineer",
+    "review": "lead-engineer",
+    "qa": "qa",
+    "triage": "engineer",
+    "fix": "engineer",
+    "bug": "lead-engineer",
+    "bug-check": "lead-engineer",
+    "walkthrough": "engineer",
+}
+
+
+# Steps whose clean run sets the test freeze point (plan check C51, C62).
+FREEZE_STEPS = {"review-tests", "bug-check"}
+
+
+# Steps that run on an issue, not a PR.
+ISSUE_STEPS = {"issue", "spec", "bug"}
+
+
+# After this many fix rounds the loop stops; each further round needs the owner's /fix (AC21).
+MAX_FIX_ROUNDS = 2

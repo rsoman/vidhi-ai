@@ -163,10 +163,10 @@ the project, one row per PR: lead time, review and QA results, findings judged v
 fix rounds, tokens per role and per step, rework tokens, escaped defects. The file is replaced only
 when the whole run succeeds.
 
-- `vidhi.metrics` (`harness-metrics`, port PR 5, from vaikhari-ai PR 63): needs `GITHUB_TOKEN`
+- `vidhi.services.metrics` (`harness-metrics`, port PR 5, from vaikhari-ai PR 63): needs `GITHUB_TOKEN`
   (or `GH_TOKEN`), at least one approver in the variable `owner_variable` names, and
   `VIDHI_AGENT_SLUG`; a missing one exits 2 before anything is read. Markers count only from the
-  trusted accounts of `vidhi.step.trusted_accounts` (every approver, `<slug>[bot]`,
+  trusted accounts of `vidhi.config.env.trusted_accounts` (every approver, `<slug>[bot]`,
   `github-actions[bot]`), never from a fixed bot name, and only for this project. Rows are built in
   memory and the CSV is written beside the target and swapped in, so a failed run leaves the old
   file. A title that starts like a spreadsheet formula gets a leading `'`.
@@ -176,13 +176,13 @@ when the whole run succeeds.
   of allowed moves from `open`, or the ledger is refused. An entry written before history existed
   has none, so an upheld-then-resolved finding there reads as unjudged. An approver login ending
   in `[bot]` is refused.
-- `vidhi.metricsource`: at least five reads per PR (lists are paged, and checks are read per
+- `vidhi.adapters.metrics_source`: at least five reads per PR (lists are paged, and checks are read per
   commit until one has them) through `GitHubClient.pages`, `get` and
   `get_text` (the PR, its comments with their times, commits, the check runs of the first commit
   CI ran on, and its spec at the PR head); escaped defects come from issues labelled
   `escaped-defect` that say `Defect from #<n>`. Run records count only as whole comments
   (`read_run_records`), as in the test guard, so a marker quoted inside other text is not a run.
-- `vidhi.export` (`harness-export`, spec 002 AC45): same setup and source as the metrics
+- `vidhi.services.export` (`harness-export`, spec 002 AC45): same setup and source as the metrics
   (`command_setup`), then writes `.harness/metrics/export.jsonl`, replaced only when the whole run
   succeeds. One line per run record (`kind: run`, the PR, author, time and every field, with
   `models`, `command`, `prompt` and `transcript` decoded) and one per finding (`kind: finding`,
@@ -200,13 +200,13 @@ when the whole run succeeds.
 
 ## Run records, harness-step and harness-ledger (port PR 4)
 
-- `vidhi.runrecord`: `format_record` writes the `<!-- harness-run v1 ... -->` marker (role, step,
+- `vidhi.core.run_record`: `format_record` writes the `<!-- harness-run v1 ... -->` marker (role, step,
   round, harness hash, head, turns, seconds, tokens, estimated cost, outcome, optional `freeze`);
   `read_run_records` reads them back only from trusted accounts, and only from a comment that is
   nothing but a run record, so a marker quoted inside the ledger or any other text never counts.
   `Usage.from_result` sums tokens
   over every model in Claude Code's `modelUsage`, so subagents count.
-- `vidhi.step` (`harness-step <step> <pr>`): picks the step's role, counts the round from trusted
+- `vidhi.services.run_step` (`harness-step <step> <pr>`): picks the step's role, counts the round from trusted
   run records, stops a fix loop past 2 rounds unless the owner posted `/fix` (label `ai:stuck`),
   runs `claude -p` with `HARNESS_ROLE`, the model and the cap, and posts the run record. A clean
   test review with no open blocking `T` finding records the freeze point.
@@ -225,7 +225,7 @@ when the whole run succeeds.
   credentials into a run (Bedrock wiring waits for issue #8), but Claude Code settings in the
   person's home folder could still choose one, with credentials in `~/.aws` or gcloud's folder
   (the same `HOME` limit as SSH keys, above).
-- `vidhi.transcript`: the whole output is masked (secret formats plus the run's own tokens by
+- `vidhi.adapters.transcripts`: the whole output is masked (secret formats plus the run's own tokens by
   value) and saved, before the result is read so a run with no result message keeps it too, as
   `<project>-pr<N>-<step>-r<round>-<started>.jsonl` in `VIDHI_TRANSCRIPTS_DIR`, or
   `~/.vidhi/transcripts` when unset, outside every repository. A new folder is created 0700 (a
@@ -239,19 +239,19 @@ when the whole run succeeds.
   only (`artifact:<file>`; `not-kept:public-repository` otherwise, spec 004 AC18, see "Review on
   GitHub"); masking is line-blind, so a private key block with no end line masks the rest of the
   transcript.
-- `vidhi.ledgercli` (`harness-ledger show|add|move <pr>`): the only way agents change the ledger.
+- `vidhi.services.owner_commands` (`harness-ledger show|add|move <pr>`): the only way agents change the ledger.
   `add` takes the round from run records, stops on a repeated resolved finding and runs the
   evidence check; `move` to `upheld`/`dismissed` needs no role and a token that signs in as one of
   the approvers (`GET /user`), and `move` runs the regression check before resolving a bug.
   `commands` applies the approvers' `block R3` comments (port PR 6, below).
-- `vidhi.gitdiff`: the one way the harness reads diffs (loop stops, changed lines, secret scan).
+- `vidhi.adapters.git`: the one way the harness reads diffs (loop stops, changed lines, secret scan).
   Commits are resolved first (`--end-of-options`), the format is fixed whatever the person's git
   settings (prefixes, colour, external tools, `core.quotePath=false`, no context and no merging
   of nearby hunks, `--inter-hunk-context=0`), every file is read as text (`--text`, so a `-diff`
   attribute or a NUL byte cannot hide its lines), quoted names are decoded,
   and file headers are read only before a file's first hunk, so a content line such as `+++`
   is never mistaken for one. Non-UTF-8 bytes are replaced, not fatal.
-- `vidhi.github`: the one REST client (see "Third-party libraries").
+- `vidhi.adapters.github_rest`: the one REST client (see "Third-party libraries").
 - `harness-test-guard --pr N --base SHA` (CI): guards only PRs labelled `owner:ai`; a protected
   path change needs an approver's `/allow-protected-change`; the freeze point comes from trusted run
   records, and only from a clean `review-tests` or `bug-check` record; `/allow-test-change` and
@@ -297,7 +297,7 @@ when the whole run succeeds.
   could post a comment that is a whole run record, or edit one the harness posted. The guard does not block `gh pr comment`. The
   owner's review of the run records and the freeze point remains the check; port PR 6 revisits
   this with the gates.
-- `vidhi.secretscan` (spec 001 AC27, AC28): `mask` replaces private key blocks and GitHub,
+- `vidhi.core.secret_scan` (spec 001 AC27, AC28): `mask` replaces private key blocks and GitHub,
   Anthropic, AWS and Slack token formats (also glued to other text) and PGP key blocks with
   `[masked]`, plus exact values the caller passes; `GitHubClient` masks every comment it posts or
   edits, including its own token. Claude's error output is masked before it is shown, including
@@ -313,7 +313,7 @@ when the whole run succeeds.
   `HARNESS_OWNER`, so a project must keep the default `owner_variable`. The stamped version is
   `v0.1.0`, which exists only from the release (port PR 8); a test keeps every stamped version
   equal to the package version.
-- Trusted accounts: every approver (`vidhi.step.approvers`), `github-actions[bot]`,
+- Trusted accounts: every approver (`vidhi.config.env.approvers`), `github-actions[bot]`,
   and the project's agent App as `<slug>[bot]`, with the slug from `VIDHI_AGENT_SLUG` (set from
   `create-github-app-token`'s `app-slug` output in Actions). No App name is fixed in code, so each
   project names its App freely; a value that is not a valid slug is refused. Only an approver's
@@ -325,7 +325,7 @@ when the whole run succeeds.
 From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver list, the
 `block R3` command, the local App token and the run's own home.
 
-- Approvers (spec 001 AC13 to AC15): `vidhi.step.approvers` reads the variable `owner_variable`
+- Approvers (spec 001 AC13 to AC15): `vidhi.config.env.approvers` reads the variable `owner_variable`
   names as comma-separated logins (spaces trimmed, empty entries skipped; a `[bot]` login raises
   `ValueError`). Every command that used to compare with one owner login takes the approvers as a
   set: the gates, `/fix`, the test guard's `/allow-*`, the owner-only ledger moves, the metrics'
@@ -345,14 +345,14 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   reply is never applied again; a reply from anyone else does not count. The ledger is saved
   before the replies are posted, so a failed save leaves every command unanswered.
 - Rulings on disputes by comment (spec 006, plan 006): see "Rulings on disputes by comment" below.
-- Red check (spec 002 AC10): `vidhi.redcheck`, run by `harness-step` after a clean `tests` step
+- Red check (spec 002 AC10): `vidhi.services.red_check`, run by `harness-step` after a clean `tests` step
   in the current checkout. Each test file added or changed since the PR's base (`PullRequest
   .base_sha`) runs once with the project's runner and its `junit` arguments (`[[runners]] junit`,
   which must contain `{junit}`); assertions and `NotImplementedError` are good red; errors,
   skips, passes and other exceptions are bad red. Tests that a changed file had at base (listed
   from a `git worktree` of base) are not judged. The tests run in a team run's minimal
   environment, never with the owner's tokens. Problems are posted on the PR and fail the step.
-- Walkthrough check (spec 002 AC23): `harness-walkthrough-check --pr N` (`vidhi.walkthrough`) and
+- Walkthrough check (spec 002 AC23): `harness-walkthrough-check --pr N` (`vidhi.services.walkthrough`) and
   the reusable `walkthrough.yml` (inputs `pr`, `approvers`, `agent_slug`; the caller grants
   `statuses: write` and calls it on `pull_request` and `issue_comment`). On `owner:ai` PRs the
   commit status `harness/walkthrough` is `success` only when a trusted comment carries
@@ -360,7 +360,7 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   (`GitHubClient.create_status`, description cut to 140 characters). The job itself stays green;
   the status is the gate once the owner marks it required. The walkthrough step that writes the
   comment arrives with the team port (port PR 7).
-- App token (ADR 0001 section 6, spec 001 AC26): `vidhi.apptoken` reads the key file named by
+- App token (ADR 0001 section 6, spec 001 AC26): `vidhi.adapters.app_token` reads the key file named by
   `VIDHI_AGENT_KEY_FILE` and the App ID in `VIDHI_AGENT_APP_ID`, signs an RS256 JWT (iat 60 s
   back, exp 9 minutes ahead), finds the installation (`GET /repos/{repo}/installation`), reads the
   App's slug (`GET /app`) and asks for an installation token limited to the project's repository.
@@ -381,7 +381,7 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
 
 ## Rulings on disputes by comment (spec 006)
 
-- `vidhi.ledger.parse_ruling` reads a comment whose first words are `/uphold` or `/dismiss`, then
+- `vidhi.core.ledger.parse_ruling` reads a comment whose first words are `/uphold` or `/dismiss`, then
   finding ids separated by spaces or commas (a repeat counts once); the rest, without a leading
   `:` or `-`, is the reason. `Ledger.rule` accepts only a `disputed` finding and moves it through
   `Ledger.move`, so `history` records the dispute and the metrics and export see `upheld` or
@@ -389,7 +389,7 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   Any other status is refused with the status and a pointer to a new issue.
 - `apply_owner_commands` handles rulings with `block R3`, oldest comment first, in the same pass
   that `harness-step` runs before its gates and `harness-ledger commands <pr>` runs on demand.
-  Only an approver writing themselves counts (`vidhi.owner`). One reply per comment, one line per
+  Only an approver writing themselves counts (`vidhi.core.owner`). One reply per comment, one line per
   id, with the same `harness-command` marker; answered comments are never read again, so an edit
   after the reply changes nothing. For each id only the newest waiting approver ruling applies;
   older ones get a line naming the comment that replaced them. A ledger that cannot be read, or a
@@ -431,7 +431,7 @@ starts each step through `harness-step`.
 tool call. Without a role, unreadable input is allowed (a person's own session is never limited);
 with a role it blocks.
 
-**Launcher** (`vidhi.launcher`, owner decision 2026-12-14). Through `uvx`, a cached hook call
+**Launcher** (`vidhi.adapters.launcher`, owner decision 2026-12-14). Through `uvx`, a cached hook call
 takes about 0.67 s on Windows (4.34 s the first time; the owner's measurement, 2026-12-07) and
 0.06 s on Linux. The SessionStart hook installs vidhi once per version into
 `${CLAUDE_PLUGIN_DATA}/venv-X.Y.Z` with `uv venv` and `uv pip install <plugin root>`, and the other
@@ -447,7 +447,7 @@ Known limits: not yet run on Windows. If the install fails (no `uv` on PATH, no 
 SessionStart hook reports why, and every later tool call is blocked by `onFailure: block` until it
 is fixed, in the owner's own sessions too. `onFailure` needs Claude Code 2.1.295 or later.
 
-**Owner commands** (`vidhi.owner`). An approver's command counts only from their login and
+**Owner commands** (`vidhi.core.owner`). An approver's command counts only from their login and
 without Claude Code's footer ("Generated by" or "Generated with" `[Claude Code]`), because in an
 approver's own session Claude posts under that login. Used by the spec gate, `/fix` rounds, the
 test guard's permissions, `block R3`, metrics and the export; a refusal says whether a comment
@@ -463,7 +463,7 @@ every stack), architecture (layers, ADR 0006), code-style, testing, review, deli
 wheel bundles `rules/` as `vidhi/_rules`, so `harness-rules` finds them in a skill's Bash call,
 where `CLAUDE_PLUGIN_ROOT` may be unset.
 
-**harness-doctor** (`vidhi.doctor`, spec 001 AC3, AC4, AC7). In the project root: invalid settings
+**harness-doctor** (`vidhi.services.doctor`, spec 001 AC3, AC4, AC7). In the project root: invalid settings
 are reported alone; otherwise every problem is listed at once: no `vidhi_version`, a doctor of
 another version, the plugin pin in `.claude/settings.json` missing or at another ref, each workflow
 whose `uses: rsoman/vidhi-ai/...@ref` differs (named with the ref found), and rule conflicts for
@@ -494,7 +494,7 @@ a tag made with that token starts no other workflow.
 
 ## Setup command and GitHub check (spec 003)
 
-**harness-init** (`vidhi.setupcmd`, plan 003). Run with `uvx --from git+...@vX.Y.Z harness-init`
+**harness-init** (`vidhi.services.setup`, plan 003). Run with `uvx --from git+...@vX.Y.Z harness-init`
 in the project folder, or `vidhi harness-init` through the shell function the setup guide's step 1
 adds (it runs `uvx` at the tag in the user variable `VIDHI_VERSION`; no harness code involved). It refuses when `HARNESS_ROLE` is set (a team run's `gh` calls would get past
 the guard's path checks) and outside a git repository; it works from the top folder that
@@ -505,7 +505,7 @@ printed). Then it prints the one-version-per-computer note, lists each template 
 `doctor.check_project`. Exit 0 done or declined, 1 a failed health check or a refused GitHub
 change, 2 usage or a missing answer.
 
-**Files** (`vidhi.setupfiles`). Defaults: the repository from the `origin` remote (https, `git@`,
+**Files** (`vidhi.services.setup_files`). Defaults: the repository from the `origin` remote (https, `git@`,
 `ssh://`); the stack from markers at the top folder and one level down (`pyproject.toml`,
 `setup.py`, `setup.cfg`, `Pipfile`, `requirements*.txt`; `package.json` with `react` and TypeScript);
 test folders named `tests`, `test` or `__tests__` up to two levels down; `docs/adr/` as protected
@@ -519,7 +519,7 @@ scanner finds object members and only new text is inserted, after the last membe
 indent and line ending (CRLF kept); the result is parsed and compared with the expected data
 before it is used. Every other existing file is kept and named.
 
-**GitHub** (`vidhi.ghsettings`, ADR 0004). All reads and writes run `gh api` (exec form, body on
+**GitHub** (`vidhi.adapters.github_cli`, ADR 0004). All reads and writes run `gh api` (exec form, body on
 stdin), so the command never holds a token. A refusal's text is passed through
 `secretscan.mask`. Changes, in order, each shown with today's value and asked: the approvers'
 variable (compared as a set of logins), `VIDHI_AGENT_SLUG`, and the ruleset `vidhi: default branch`
@@ -547,7 +547,7 @@ ADR 0005 has the reasons; plan 004 the contract. A project's caller `vidhi-revie
 `review.yml@vX.Y.Z` on `pull_request_target` (opened, ready_for_review, labeled) and on
 `workflow_dispatch` with a PR number. `review.yml` has three jobs:
 
-1. **decide** checks out only vidhi and runs `harness-review decide`. `vidhi.review.decide` reads
+1. **decide** checks out only vidhi and runs `harness-review decide`. `vidhi.services.review.decide` reads
    the event and the PR (read-only `GITHUB_TOKEN`): by hand always counts; otherwise only opened,
    ready_for_review, or the `re-review` label added by a sender that is not a bot, and only while
    `VIDHI_AUTO_REVIEW` is empty, `on` or `true` (`off` or `false` stops them; any other value
@@ -601,7 +601,7 @@ timeout.
 
 ## Guard (built, port PR 2)
 
-`vidhi.guard.decide(role, tool, input, project)`; `harness-hook` wraps it and exits 0 or 2, never 1.
+`vidhi.core.guard.decide(role, tool, input, project)`; `harness-hook` wraps it and exits 0 or 2, never 1.
 In order: no role allows everything; read-only tools pass; unknown roles are blocked; file writes
 must be inside the role's areas and outside the floor, the project's `forbidden` and `owner_only`
 lists; shell commands are checked best effort for writes into protected paths, command
@@ -663,14 +663,14 @@ the plugin version; that comes with `vidhi_version` and `harness-doctor`.
 
 ## Settings (built, port PR 2)
 
-`vidhi.project.load_project` reads `.harness/project.toml` (v1 schema plus optional
+`vidhi.core.project.load_project` reads `.harness/project.toml` (v1 schema plus optional
 `[rules] stack` and `[paths] secrets`) and puts the floor ahead of the project's `forbidden` list.
 Port PR 3 adds `[[runners]]` (`prefix`, `cwd`, `command` with `{path}`: how to run one test file,
 for the bug-fix regression check) and checks every `[caps]` value is a whole number instead of
 converting it: whole numbers from 1, not `true`, `0` or `"60"`. A runner needs a non-empty
 `command`, and its `prefix` and `cwd` are matched by whole folder names, so `pkg/` never matches
 `pkg_other/`.
-The approver list is read by `vidhi.step.approvers` (port PR 6, row 1): the logins in the variable
+The approver list is read by `vidhi.config.env.approvers` (port PR 6, row 1): the logins in the variable
 `owner_variable` names, separated by commas, spaces trimmed and empty entries skipped. Unset or
 empty means no approver; a login ending in `[bot]` raises `ValueError` naming the variable.
 `vidhi_version` (port PR 7) is an optional string when loading, so older settings still load;
@@ -678,7 +678,7 @@ empty means no approver; a login ending in `[bot]` raises `ValueError` naming th
 
 ## Finding ledger (built, port PR 3)
 
-`vidhi.ledger`. A `Finding` (id `R1`/`T1`/`Q1`, step, round, blocking, confidence, rule, file and
+`vidhi.core.ledger`. A `Finding` (id `R1`/`T1`/`Q1`, step, round, blocking, confidence, rule, file and
 lines, evidence, bug, security, repro, status, reply, note) is validated field by field on the way
 in, from agents or from the PR comment. A `Ledger` is an immutable tuple of findings; `add` refuses
 a duplicate id, `move` allows only the status moves in `MOVES` (`open` to `accepted`, `deferred` or
@@ -699,14 +699,14 @@ harness wrote) is planned with `harness-ledger` in port 4.
 
 ## Evidence check (built, port PR 3)
 
-`vidhi.evidence.admit(finding, round_number, changed)` returns the finding as it will be posted. A
+`vidhi.core.evidence.admit(finding, round_number, changed)` returns the finding as it will be posted. A
 blocking finding is downgraded to non-blocking, with a note saying why, when it cites no rule, AC
 or ADR; has low confidence; claims a bug without a repro; or, from round 2, sits on lines the fixes
 did not change and is neither a proven bug nor a security problem.
 
 ## Loop stops (built, port PR 3)
 
-`vidhi.loopstop`:
+`vidhi.services.fix_loop`:
 
 - `check_regression` proves a bug fix: the new test, copied into a temporary git worktree of the
   commit before the fix, must fail there and pass on the fix. The command comes from the project's
@@ -717,7 +717,7 @@ did not change and is neither a proven bug nor a security problem.
   folder that does not hold the test gives a clear result.
 - `find_reverts` stops the loop when the latest fix removes lines an earlier fix in the PR added.
   Commits are resolved first, as above. The diff is asked for in a fixed format whatever the
-  person's git settings (through `vidhi.gitdiff`), and file names come from the `---`/`+++`
+  person's git settings (through `vidhi.adapters.git`), and file names come from the `---`/`+++`
   header lines, with quoted names decoded. Known limits: it compares trimmed line text, so a
   moved line counts as removed and re-added; and blank lines are ignored.
 - `matches_resolved` names a resolved finding with the same rule and file and overlapping lines,
@@ -731,7 +731,7 @@ These rules say how it is used.
 
 ### PyJWT[crypto] (port PR 6)
 
-- Imported only in `vidhi.apptoken`, to sign the agent App's RS256 JWT; the `crypto` extra brings
+- Imported only in `vidhi.adapters.app_token`, to sign the agent App's RS256 JWT; the `crypto` extra brings
   `cryptography`, which RS256 needs. Pinned in `uv.lock`. Approved by the owner on 2026-12-07
   (ADR 0001 section 6).
 - The key is read from the file `VIDHI_AGENT_KEY_FILE` names, only inside `mint_agent_token`,
@@ -741,7 +741,7 @@ These rules say how it is used.
 
 ### httpx (port PR 4)
 
-- Imported only in `vidhi.github`, the one GitHub REST client. Everything else calls that client.
+- Imported only in `vidhi.adapters.github_rest`, the one GitHub REST client. Everything else calls that client.
 - One `httpx.Client` per command run, with an explicit timeout, the GitHub API version header, and
   the token in the `Authorization` header only. Never in a URL, a log line or an error message.
 - Tests never reach the network: they pass an `httpx.MockTransport` to the client.
