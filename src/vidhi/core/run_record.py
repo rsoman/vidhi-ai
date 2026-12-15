@@ -17,10 +17,11 @@ from pathlib import Path
 from typing import Any, cast
 from urllib.parse import quote
 
-from vidhi.adapters.github_rest import Comment
+from vidhi.core.github import Comment
 from vidhi.core.markers import Marker, read_markers
 from vidhi.core.project import Project
 from vidhi.core.rules import resolve_rules, rules_hash
+from vidhi.core.steps import STEP_ROLES
 
 # Project files that also change how a step runs. The agents and skills are the plugin's own and
 # are covered by the vidhi version (ADR 0001 section 4).
@@ -237,9 +238,6 @@ def harness_hash(project: Project, *, step: str, generic_dir: Path | None) -> st
     resolved rules for the step's role (so a project's rule override counts), the project's own
     settings files, and the model and turn cap of the step.
     """
-    # Imported here because vidhi.services.run_step imports this module (a cycle at import time).
-    from vidhi.services.run_step import STEP_ROLES
-
     digest = hashlib.sha256()
     digest.update(vidhi_version().encode())
     role = STEP_ROLES.get(step, "")

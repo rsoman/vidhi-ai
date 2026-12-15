@@ -6,8 +6,9 @@ VIDHI_AGENT_TOKEN. On the owner's machine harness-step mints it here from:
 - VIDHI_AGENT_KEY_FILE: the path of the App's private key (.pem), kept outside any repository;
 - VIDHI_AGENT_APP_ID: the App's numeric ID.
 The key is read only in this module, never logged, never put in an error message, and never
-passed to the run (step.minimal_env leaves both variables out). PyJWT[crypto] signs the JWT: the
-standard library cannot sign RS256 (owner's OK 2026-12-07, style section in docs/system).
+passed to the run (vidhi.adapters.claude_cli.minimal_env leaves both variables out). PyJWT[crypto]
+signs the JWT: the standard library cannot sign RS256 (owner's OK 2026-12-07, style section in
+docs/system).
 """
 
 import time

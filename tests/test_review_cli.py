@@ -9,8 +9,8 @@ from pathlib import Path
 import pytest
 
 from tests.fakes import BOT, FakeGitHub
+from vidhi.adapters.claude_cli import run_claude_process
 from vidhi.services import review
-from vidhi.services.run_step import run_claude_process
 
 
 @pytest.fixture

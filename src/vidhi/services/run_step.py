@@ -8,13 +8,9 @@ then posts one run record built from Claude's result message. If there is no res
 nothing is posted and the command fails.
 """
 
-import json
 import os
-import re
-import subprocess
 import sys
 import tempfile
-from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -23,8 +19,18 @@ from typing import Any, cast
 import httpx
 
 from vidhi.adapters.app_token import AppTokenError, mint_agent_token
-from vidhi.adapters.github_rest import Comment, GitHub, GitHubClient, GitHubError
+from vidhi.adapters.claude_cli import (
+    Claude,
+    claude_command,
+    minimal_env,
+    result_message,
+    run_claude,
+)
 from vidhi.adapters.transcripts import provider_of, save_transcript, transcripts_folder
+from vidhi.config.env import approvers, trusted_accounts
+from vidhi.config.wiring import client_for
+from vidhi.core.constants import AGENT_SLUG_VARIABLE, AGENT_TOKEN_VARIABLE
+from vidhi.core.github import Comment, GitHub, GitHubError
 from vidhi.core.ledger import Ledger
 from vidhi.core.owner import is_approver_comment, not_approver_reason
 from vidhi.core.project import Project, ProjectConfigError, load_project
@@ -38,76 +44,10 @@ from vidhi.core.run_record import (
     read_run_records,
     step_rules_hash,
 )
-from vidhi.core.secret_scan import mask
+from vidhi.core.steps import FREEZE_STEPS, ISSUE_STEPS, MAX_FIX_ROUNDS, STEP_ROLES
 from vidhi.services.owner_commands import apply_owner_commands, load_ledger
 from vidhi.services.red_check import red_check
 
-Claude = Callable[[list[str], dict[str, str]], str]
-
-STEP_ROLES = {
-    "issue": "product-owner",
-    "spec": "product-owner",
-    "design": "designer",
-    "tests": "engineer",
-    "review-tests": "lead-engineer",
-    "implement": "engineer",
-    "review": "lead-engineer",
-    "qa": "qa",
-    "triage": "engineer",
-    "fix": "engineer",
-    "bug": "lead-engineer",
-    "bug-check": "lead-engineer",
-    "walkthrough": "engineer",
-}
-# Steps whose clean run sets the test freeze point (plan check C51, C62).
-FREEZE_STEPS = {"review-tests", "bug-check"}
-# Steps that run on an issue, not a PR.
-ISSUE_STEPS = {"issue", "spec", "bug"}
-# GitHub's own login for workflow jobs that post with GITHUB_TOKEN (for example walkthrough.yml).
-ACTIONS_BOT = "github-actions[bot]"
-# The agent App's slug, set by the workflow from create-github-app-token's app-slug output, or on
-# the owner's machine. Its bot login is "<slug>[bot]"; the App's name is each project's choice.
-AGENT_SLUG_VARIABLE = "VIDHI_AGENT_SLUG"
-# App slugs are lower-case letters, digits and hyphens, starting with a letter or digit.
-SLUG = re.compile(r"[a-z0-9][a-z0-9-]*")
-# The only names a project's settings may pass into a team run through `keep`: a variable named
-# as an owner login (HARNESS_OWNER by default). An allowlist, because a list of names that hold a
-# sign-in (tokens, APPDATA, SSH_AUTH_SOCK...) can never be complete (spec 001 AC26).
-KEEPABLE = re.compile(r"[A-Z][A-Z0-9_]*OWNER")
-# The only variables a team run inherits (spec 001 AC26, ADR 0003): what a program needs
-# to start on Linux, macOS and Windows (path, home, temp, locale), nothing that holds a secret.
-# APPDATA is left out on purpose: the GitHub CLI keeps the owner's sign-in there on Windows.
-BASICS = (
-    "PATH",
-    "HOME",
-    "USER",
-    "SHELL",
-    "TMP",
-    "TEMP",
-    "TMPDIR",
-    "LANG",
-    "LC_ALL",
-    # Windows: the user's home, and what a program needs to find and start other programs.
-    "USERPROFILE",
-    "SYSTEMROOT",
-    "WINDIR",
-    "COMSPEC",
-    "PATHEXT",
-)
-# The agent's own GitHub token: the agent App's installation token, never the owner's sign-in.
-# Actions sets it from create-github-app-token; on the owner's machine harness-step mints it from
-# the App key (with_agent_token, vidhi.adapters.app_token). Without either, a team run has no GitHub token.
-AGENT_TOKEN_VARIABLE = "VIDHI_AGENT_TOKEN"  # noqa: S105 (a variable name, not a token)
-# The one git credential helper a team run has (with home set): a shell function that answers
-# git's "get" with the agent App's token from $GH_TOKEN at the moment git asks, so the token is
-# never written into any git setting. x-access-token is the user name GitHub expects with an App
-# installation token.
-# S105 (suppressed) takes "password=" for a hard-coded password; the helper holds no secret.
-TOKEN_HELPER = (
-    '!f() { test "$1" = get && echo username=x-access-token && echo "password=$GH_TOKEN"; }; f'  # noqa: S105
-)
-# After this many fix rounds the loop stops; each further round needs the owner's /fix (AC21).
-MAX_FIX_ROUNDS = 2
 # The run record's transcript pointer when a run on GitHub keeps none: the repository is public,
 # and GitHub lets every signed-in user download a public repository's run files (spec 004 AC18).
 NOT_KEPT_PUBLIC = "not-kept:public-repository"
@@ -128,16 +68,6 @@ class RunPlace:
 
 
 LOCAL = RunPlace()
-
-
-@dataclass(frozen=True)
-class ClaudeOutput:
-    """What one Claude Code process left behind: its output (the transcript, one JSON message per
-    line), its error text, and whether it was stopped at its time limit (spec 004 AC12)."""
-
-    stdout: str
-    stderr: str = ""
-    timed_out: bool = False
 
 
 def run_step(
@@ -211,24 +141,11 @@ def run_step(
             print("Fix round cap reached; waiting for the owner's /fix.", file=sys.stderr)
             return 1
 
-    # Plugin skills are namespaced by the plugin's name (ADR 0001 section 1).
+    # Plugin skills are namespaced by the plugin's name, so the step's skill is /vidhi:<step>.
     prompt = f"/vidhi:{step} {pr}"
-    # stream-json with --verbose prints every message of the run, one JSON object per line: the
-    # transcript (AC44). The result message is still among them (see _result).
-    command = [
-        "claude",
-        "-p",
-        prompt,
-        "--output-format",
-        "stream-json",
-        "--verbose",
-        "--model",
-        project.model,
-    ]
-    if step in project.caps:
-        command += ["--max-turns", str(project.caps[step])]
-    if plugin_dir is not None:
-        command += ["--plugin-dir", str(plugin_dir)]
+    command = claude_command(
+        prompt, model=project.model, max_turns=project.caps.get(step), plugin_dir=plugin_dir
+    )
     # Two empty folders, removed after the run: the GitHub CLI's config, so the agent cannot use
     # a stored sign-in, and the run's own home (see minimal_env).
     with tempfile.TemporaryDirectory(prefix="vidhi-run-") as scratch:
@@ -392,25 +309,6 @@ def _is_command(body: str, command: str) -> bool:
     return bool(lines) and lines[0].strip() == command
 
 
-def result_message(stdout: str) -> dict[str, Any] | None:
-    """Claude Code's result message from its output, or None if there is none.
-
-    How: the output is one JSON message per line (stream-json). Lines that are not JSON objects
-    are skipped; the last message whose type is "result" wins, because a later turn (for example
-    after a background task) can follow an earlier result. A single JSON document, as the json
-    output format prints, is one line and reads the same way.
-    """
-    found: dict[str, Any] | None = None
-    for line in stdout.splitlines():
-        try:
-            data: Any = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(data, dict) and cast(dict[str, Any], data).get("type") == "result":
-            found = cast(dict[str, Any], data)
-    return found
-
-
 def _utc_now() -> str:
     """The time now in UTC, to the second, as 2026-12-07T13:20:00Z."""
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -461,219 +359,6 @@ def with_agent_token(
     return added
 
 
-def minimal_env(
-    source: dict[str, str],
-    *,
-    role: str,
-    gh_config: Path,
-    keep: tuple[str, ...] = (),
-    home: Path | None = None,
-) -> dict[str, str]:
-    """The whole environment a team run gets, built from source (normally os.environ).
-
-    Why: an agent can print its environment, so anything in it could leak, and a stored sign-in on
-    the machine would let it act as the owner. The run gets the basics, the agent App's
-    short-lived token as GH_TOKEN, the Claude token, its role, and the two names that say whom to
-    trust (the agent App's slug and the owner's login). Never the owner's GITHUB_TOKEN, the agent
-    App's key (VIDHI_AGENT_KEY, VIDHI_AGENT_KEY_FILE) or any other variable of the owner's (spec
-    001 AC26). Commands inside the run that try to undo this are blocked best effort by
-    vidhi.core.guard (SIGN_IN_CHANGE); this is a strong default on a person's machine, not a sandbox.
-
-    How:
-    1. copy only the BASICS that exist;
-    2. pass VIDHI_AGENT_TOKEN on as GH_TOKEN (the name the gh CLI reads), and nothing else as it;
-    3. copy CLAUDE_CODE_OAUTH_TOKEN if present;
-    4. point the GitHub CLI at gh_config, an empty folder, and switch off git's credential helpers
-       through GIT_CONFIG_COUNT (an empty credential.helper resets the list), so neither gh's
-       stored sign-in nor a credential helper is used;
-    5. copy the agent App's slug and the names in keep (the variable that holds the owner's
-       login), so harness-ledger inside the run knows whose comments to trust; a keep name that
-       is not an owner name (KEEPABLE) raises ValueError instead of being copied;
-    6. set HARNESS_ROLE from the step, overwriting any value left in the person's environment
-       (spec 001 AC30);
-    7. with home (harness-step always gives one, port 6), the run gets that empty folder as HOME
-       and USERPROFILE, so git cannot use the owner's SSH keys or .netrc (_own_home).
-    """
-    env = {name: source[name] for name in BASICS if name in source}
-    if AGENT_TOKEN_VARIABLE in source:
-        env["GH_TOKEN"] = source[AGENT_TOKEN_VARIABLE]
-    if "CLAUDE_CODE_OAUTH_TOKEN" in source:
-        env["CLAUDE_CODE_OAUTH_TOKEN"] = source["CLAUDE_CODE_OAUTH_TOKEN"]
-    env["GH_CONFIG_DIR"] = str(gh_config)
-    env["GIT_CONFIG_COUNT"] = "1"
-    env["GIT_CONFIG_KEY_0"] = "credential.helper"
-    env["GIT_CONFIG_VALUE_0"] = ""
-    for name in keep:
-        if not KEEPABLE.fullmatch(name):
-            raise ValueError(f"{name} may hold a sign-in; a team run only inherits *_OWNER names.")
-    for name in (AGENT_SLUG_VARIABLE, *keep):
-        if name in source:
-            env[name] = source[name]
-    env["HARNESS_ROLE"] = role
-    if home is not None:
-        _own_home(env, source, home)
-    return env
-
-
-def _own_home(env: dict[str, str], source: dict[str, str], home: Path) -> None:
-    """Give the run its own empty home folder, and name what it still needs from the owner's.
-
-    Why: the owner's home holds SSH keys, .netrc and other sign-ins that git and other tools
-    would use silently (spec 001 AC26, the known limit carried from port 4).
-
-    How, changing env in place:
-    1. HOME and USERPROFILE (Windows) become home;
-    2. CLAUDE_CONFIG_DIR stays the owner's Claude Code folder (as set, else ~/.claude under the
-       owner's HOME, or USERPROFILE on Windows), where the vidhi plugin and its settings are; the
-       Claude token is passed anyway, so this opens nothing new;
-    3. git's identity comes from the agent App's slug (<slug>[bot]), since there is no global
-       git config any more; without a slug git asks the repository's own config;
-    4. git settings through GIT_CONFIG_COUNT, after the reset of stored helpers (index 0): one
-       credential helper that reads $GH_TOKEN when asked (TOKEN_HELPER), and SSH addresses of
-       github.com rewritten to HTTPS, because the run has no SSH keys.
-    """
-    owner_home = source.get("HOME") or source.get("USERPROFILE") or ""
-    env["HOME"] = str(home)
-    env["USERPROFILE"] = str(home)
-    claude_dir = source.get("CLAUDE_CONFIG_DIR") or (
-        str(Path(owner_home) / ".claude") if owner_home else ""
-    )
-    if claude_dir:
-        env["CLAUDE_CONFIG_DIR"] = claude_dir
-    slug = source.get(AGENT_SLUG_VARIABLE, "")
-    if slug:
-        name = f"{slug}[bot]"
-        for role in ("AUTHOR", "COMMITTER"):
-            env[f"GIT_{role}_NAME"] = name
-            env[f"GIT_{role}_EMAIL"] = f"{name}@users.noreply.github.com"
-    extra = [
-        ("credential.helper", TOKEN_HELPER),
-        ("url.https://github.com/.insteadOf", "git@github.com:"),
-        ("url.https://github.com/.insteadOf", "ssh://git@github.com/"),
-    ]
-    first = int(env["GIT_CONFIG_COUNT"])
-    for offset, (key, value) in enumerate(extra):
-        env[f"GIT_CONFIG_KEY_{first + offset}"] = key
-        env[f"GIT_CONFIG_VALUE_{first + offset}"] = value
-    env["GIT_CONFIG_COUNT"] = str(first + len(extra))
-
-
-def run_claude_process(
-    command: list[str], env: dict[str, str], *, timeout_s: float | None = None
-) -> ClaudeOutput:
-    """Run the Claude Code command with exactly env (see minimal_env) and return what it left.
-
-    timeout_s stops the process after that many seconds (the review on GitHub, spec 004 AC12);
-    None waits for it to end. Its error text is printed with the run's own tokens masked, and is
-    also returned, so a caller can tell why it failed (spec 004 AC15).
-
-    How:
-    1. run it without a shell, capturing both outputs as text;
-    2. a missing `claude` program gives empty output and a message, so harness-step reports
-       "no result message" instead of a traceback;
-    3. past timeout_s, subprocess kills the process; whatever it printed so far is kept (Python
-       gives it as bytes or text depending on the platform, so both are read);
-    4. print the masked error text, and return the three parts.
-    """
-    timed_out = False
-    try:
-        completed = subprocess.run(  # noqa: S603 (fixed command, no shell)
-            command, env=env, capture_output=True, text=True, check=False, timeout=timeout_s
-        )
-        stdout, stderr = completed.stdout, completed.stderr
-    except FileNotFoundError:
-        print("Claude Code (`claude`) is not on PATH.", file=sys.stderr)
-        return ClaudeOutput(stdout="", stderr="")
-    except subprocess.TimeoutExpired as stopped:
-        timed_out = True
-        stdout, stderr = _text(stopped.stdout), _text(stopped.stderr)
-    if stderr:
-        # The run's own tokens are masked by value too, whatever their shape.
-        known = tuple(env[name] for name in ("GH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN") if name in env)
-        stderr = mask(stderr, known=known)
-        print(stderr, file=sys.stderr)
-    return ClaudeOutput(stdout=stdout, stderr=stderr, timed_out=timed_out)
-
-
-def _text(value: str | bytes | None) -> str:
-    """Partial output from a stopped process as text: TimeoutExpired holds bytes, text or None."""
-    if value is None:
-        return ""
-    return value.decode("utf-8", errors="replace") if isinstance(value, bytes) else value
-
-
-def _run_claude(command: list[str], env: dict[str, str]) -> str:
-    """Run the Claude Code command with no time limit and return its output (see
-    run_claude_process); harness-step on the owner's computer uses this."""
-    return run_claude_process(command, env).stdout
-
-
-def trusted_accounts(project: Project) -> frozenset[str]:
-    """The logins whose comments the harness trusts: every approver, the project's agent App and
-    GitHub Actions.
-
-    Why: run records, freeze points and owner commands are read from PR comments, which anyone
-    with access could post; only these authors count.
-
-    How: the approvers come from approvers(project) (spec 001 AC13 to AC15). The agent App's
-    login is "<slug>[bot]" with the slug from VIDHI_AGENT_SLUG, never a fixed name, so each project
-    can name its App freely. A slug GitHub could not have issued raises ValueError instead of being
-    trusted.
-    """
-    trusted = {ACTIONS_BOT, *approvers(project)}
-    slug = os.environ.get(AGENT_SLUG_VARIABLE, "")
-    if slug:
-        if not SLUG.fullmatch(slug):
-            raise ValueError(f"{AGENT_SLUG_VARIABLE} is not a GitHub App slug: {slug!r}")
-        trusted.add(f"{slug}[bot]")
-    return frozenset(trusted)
-
-
-def approvers(project: Project) -> frozenset[str]:
-    """The logins of the project's approvers, read from the variable the settings name.
-
-    Why: a gate passes only on a comment from a person the project names as an approver, and a
-    project may name several (spec 001 AC13, AC15). A bot login can never be one, or something a
-    team run posts could pass a gate (AC13). No approver means no gate passes (AC14).
-
-    How:
-    1. read the variable, with "" as the default, so an unset variable gives an empty set;
-    2. split it on commas and strip the spaces around each piece;
-    3. skip empty pieces, so "a,,b ," and " , ," are fine;
-    4. raise ValueError naming the variable and the login if a piece ends in [bot];
-    5. return the rest as a frozenset (order does not matter, and it cannot be changed later).
-    """
-    names = os.environ.get(project.owner_variable, "")
-    stripped_names: list[str] = []
-    for name in names.split(","):
-        stripped = name.strip()
-        # An empty string is false, so this skips the pieces around stray commas.
-        if stripped:
-            if stripped.endswith("[bot]"):
-                raise ValueError(
-                    f"{project.owner_variable} may not include a bot login: {stripped!r}"
-                )
-            stripped_names.append(stripped)
-    return frozenset(stripped_names)
-
-
-def client_for(project: Project) -> GitHubClient:
-    """A GitHub client for the project's repository; exits if no token is set.
-
-    Why two names: the owner runs the commands with GITHUB_TOKEN, while inside a team run the
-    agent App's token is GH_TOKEN (see minimal_env) and harness-ledger must work there too.
-    GITHUB_TOKEN wins when both are set, as before.
-    """
-    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
-    if not token:
-        print(
-            "Set GITHUB_TOKEN or GH_TOKEN (for example GITHUB_TOKEN=$(gh auth token)).",
-            file=sys.stderr,
-        )
-        sys.exit(2)
-    return GitHubClient(token=token, repository=project.repository)
-
-
 def main() -> None:
     """Console entry point `harness-step <step> <pr>`. Exit 0 ok, 1 failed or stopped, 2 usage."""
     if len(sys.argv) != 3 or not sys.argv[2].isdigit():
@@ -695,7 +380,7 @@ def main() -> None:
             int(sys.argv[2]),
             project=project,
             github=github,
-            claude=_run_claude,
+            claude=run_claude,
             trusted=trusted_accounts(project),
             approvers=approvers(project),
             generic_dir=rules_dir,

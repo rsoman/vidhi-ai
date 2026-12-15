@@ -111,7 +111,8 @@ def run_event(
     if name == "UserPromptExpansion":
         return _expansion(event, stderr, role=role)
     if name == "SessionStart":
-        # Every session, the owner's included: the guard runs through the launcher (vidhi.adapters.launcher).
+        # Every session, the owner's included: the guard runs through the launcher
+        # (vidhi.adapters.launcher).
         problem = ensure_launcher()
         if problem:
             stderr.write(f"The vidhi hook launcher is not installed: {problem}\n")
@@ -183,7 +184,9 @@ def _session_start(
 
 
 def _installed_launcher() -> str | None:
-    """Install this version's launcher if needed (vidhi.adapters.launcher); None when ready, else why not.
+    """Install this version's launcher if needed (vidhi.adapters.launcher).
+
+    Returns None when it is ready, else why not.
 
     Outside a plugin (CLAUDE_PLUGIN_ROOT or CLAUDE_PLUGIN_DATA unset, as when a developer runs
     the hook by hand) there is nothing to install, so it is ready.

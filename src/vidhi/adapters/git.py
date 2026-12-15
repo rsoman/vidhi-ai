@@ -61,6 +61,23 @@ class Hunk:
     count: int
 
 
+def run_git(repo: Path, *args: str) -> str:
+    """Run one git command in repo and return what it printed, as text.
+
+    Why one function: every part of the harness that asks git something goes through here, so the
+    safety rules live in one place. The arguments are a list and no shell runs, so a file name can
+    never be read as a command. check=True turns a git failure into CalledProcessError instead of
+    an empty answer that would look like "nothing changed"; a missing git raises OSError.
+    """
+    result = subprocess.run(  # noqa: S603 (fixed git arguments, no shell)
+        ["git", "-C", str(repo), *args],  # noqa: S607 (git from PATH)
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return result.stdout
+
+
 def commit_id(repo: Path, revision: str) -> str:
     """The full id of the commit revision names, or ValueError if it names none.
 

@@ -8,7 +8,7 @@ import re
 from typing import Any, cast
 
 from vidhi.adapters.github_rest import GitHubClient
-from vidhi.services.metrics import PrRecord
+from vidhi.core.pr_record import PrRecord
 
 SPEC_PATH = re.compile(r"specs/\d{3}-[\w-]+\.md")
 

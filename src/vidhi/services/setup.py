@@ -9,8 +9,8 @@ merging into a settings file the project already has, setting the GitHub variabl
 ruleset) are easy to get slightly wrong by hand. The command shows everything before it changes
 anything, never overwrites, and checks its own work with the health check.
 
-The conversation lives here; what it finds and writes is vidhi.services.setup_files, and what it changes on
-GitHub is vidhi.adapters.github_cli.
+The conversation lives here; what it finds and writes is vidhi.services.setup_files, and what it
+changes on GitHub is vidhi.adapters.github_cli.
 """
 
 import argparse

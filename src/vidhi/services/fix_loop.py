@@ -14,7 +14,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from vidhi.adapters.git import commit_id, diff_text, lines
+from vidhi.adapters.git import commit_id, diff_text, lines, run_git
 from vidhi.core.ledger import Finding, Ledger
 from vidhi.core.project import Project, Runner
 
@@ -59,20 +59,20 @@ def check_regression(repo: Path, project: Project, *, fix_sha: str, test_path: s
     except ValueError as error:
         return CheckResult(False, str(error))
     try:
-        test_source = _git(repo, "show", f"{fix_sha}:{test_path}")
-        _git(repo, "rev-parse", "--verify", "-q", f"{fix_sha}^")
+        test_source = run_git(repo, "show", f"{fix_sha}:{test_path}")
+        run_git(repo, "rev-parse", "--verify", "-q", f"{fix_sha}^")
     except subprocess.CalledProcessError:
         return CheckResult(
             False, f"{test_path} is not in the fix commit {fix_sha}, or that commit has no parent"
         )
     # ls-tree prints "<mode> <type> <id>\t<path>"; 100644 and 100755 are regular files, 120000 is
     # a symlink.
-    mode = _git(repo, "ls-tree", fix_sha, "--", test_path).split(" ", 1)[0]
+    mode = run_git(repo, "ls-tree", fix_sha, "--", test_path).split(" ", 1)[0]
     if mode not in ("100644", "100755"):
         return CheckResult(False, f"{test_path} must be a regular file in the fix commit")
     with tempfile.TemporaryDirectory() as folder:
         before = Path(folder) / "before"
-        _git(repo, "worktree", "add", "--detach", "-q", str(before), f"{fix_sha}^")
+        run_git(repo, "worktree", "add", "--detach", "-q", str(before), f"{fix_sha}^")
         try:
             target = before / test_path
             # Checked before mkdir: even creating a folder through a symlink would write outside
@@ -94,10 +94,10 @@ def check_regression(repo: Path, project: Project, *, fix_sha: str, test_path: s
                     False, f"{test_path} passed before the fix, so it proves nothing"
                 )
         finally:
-            _git(repo, "worktree", "remove", "--force", str(before))
+            run_git(repo, "worktree", "remove", "--force", str(before))
             shutil.rmtree(before, ignore_errors=True)
         after = Path(folder) / "after"
-        _git(repo, "worktree", "add", "--detach", "-q", str(after), fix_sha)
+        run_git(repo, "worktree", "add", "--detach", "-q", str(after), fix_sha)
         try:
             if not _no_symlink_on_the_way(after, test_path):
                 return CheckResult(
@@ -106,7 +106,7 @@ def check_regression(repo: Path, project: Project, *, fix_sha: str, test_path: s
             if not _run(runner, after, test_path):
                 return CheckResult(False, f"{test_path} still fails after the fix")
         finally:
-            _git(repo, "worktree", "remove", "--force", str(after))
+            run_git(repo, "worktree", "remove", "--force", str(after))
     return CheckResult(True, f"{test_path} failed before the fix and passes after it")
 
 
@@ -182,9 +182,9 @@ def _changed_lines(repo: Path, sha: str) -> tuple[set[tuple[str, str]], set[tupl
 
     Why stripped: a fix that only re-indents a line still counts as the same line.
 
-    How: vidhi.adapters.git reads the commit's diff against its parent in a fixed format, whatever the
-    person's git settings and whatever the file names; each non-blank line goes into the added or
-    the removed set.
+    How: vidhi.adapters.git reads the commit's diff against its parent in a fixed format, whatever
+    the person's git settings and whatever the file names; each non-blank line goes into the added
+    or the removed set.
     """
     added: set[tuple[str, str]] = set()
     removed: set[tuple[str, str]] = set()
@@ -220,14 +220,3 @@ def _overlap(first: Finding, second: Finding) -> bool:
 def _commit_id(repo: Path, sha: str) -> str:
     """The full id of the commit sha names, or ValueError; see vidhi.adapters.git.commit_id."""
     return commit_id(repo, sha)
-
-
-def _git(repo: Path, *args: str) -> str:
-    """Run git in repo with fixed arguments and return its output; a git failure raises."""
-    result = subprocess.run(  # noqa: S603 (fixed git arguments, no shell)
-        ["git", "-C", str(repo), *args],  # noqa: S607
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    return result.stdout

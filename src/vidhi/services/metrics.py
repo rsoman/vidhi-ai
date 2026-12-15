@@ -7,10 +7,10 @@ sorted by number. The old file is replaced only when the whole run succeeds (AC3
 lists finding kinds (the rule cited) seen on 3 or more PRs, for the monthly ratchet (AC34).
 
 Only markers of this project count (AC35), and only from the trusted accounts: the owner, the
-project's agent App ("<VIDHI_AGENT_SLUG>[bot]") and GitHub Actions (vidhi.services.run_step.trusted_accounts).
-Findings are judged from the ledger: valid if the engineer accepted or the owner upheld them,
-invalid if the owner dismissed them, otherwise by an owner comment starting `valid R3` or
-`invalid R3`.
+project's agent App ("<VIDHI_AGENT_SLUG>[bot]") and GitHub Actions
+(vidhi.config.env.trusted_accounts). Findings are judged from the ledger: valid if the engineer
+accepted or the owner upheld them, invalid if the owner dismissed them, otherwise by an owner
+comment starting `valid R3` or `invalid R3`.
 """
 
 import csv
@@ -19,21 +19,20 @@ import os
 import re
 import sys
 from collections.abc import Iterable
-from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol
 
-from vidhi.adapters.github_rest import Comment, GitHubError
+from vidhi.adapters.metrics_source import GitHubMetricsSource
+from vidhi.config.env import approvers, trusted_accounts
+from vidhi.config.wiring import client_for
+from vidhi.core.constants import AGENT_SLUG_VARIABLE
+from vidhi.core.github import Comment, GitHubError
 from vidhi.core.ledger import Finding, Ledger, LedgerError
 from vidhi.core.markers import Marker, read_markers
 from vidhi.core.owner import is_approver_comment
+from vidhi.core.pr_record import MetricsSource, PrRecord
 from vidhi.core.project import Project, ProjectConfigError, load_project
 from vidhi.core.run_record import read_run_records
-
-if TYPE_CHECKING:
-    # Only for the type of command_setup's answer; importing it for real here would be circular.
-    from vidhi.adapters.metrics_source import GitHubMetricsSource
 
 COLUMNS: tuple[str, ...] = (
     "number", "title", "state", "owner", "created_at", "merged_at", "lead_time_hours",
@@ -82,36 +81,6 @@ FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
 
 class MetricsError(Exception):
     """Data the metrics refuse to guess about (for example a PR with both owner labels)."""
-
-
-@dataclass(frozen=True)
-class PrRecord:
-    """Everything the metrics need about one PR, read once from GitHub."""
-
-    number: int
-    title: str
-    state: str  # open, merged or closed
-    labels: tuple[str, ...]
-    created_at: str
-    merged_at: str | None
-    additions: int
-    deletions: int
-    comments: tuple[Comment, ...]
-    commit_dates: tuple[str, ...]  # oldest first
-    first_commit_checks: tuple[str | None, ...]  # conclusions; None while a check still runs
-    spec_text: str | None
-
-
-class MetricsSource(Protocol):
-    """Where the PRs come from: GitHubMetricsSource in real use, a fake in tests."""
-
-    def metric_prs(self) -> list[PrRecord]:
-        """Every PR of the repository, open, closed and merged, with what the metrics need."""
-        ...
-
-    def escaped_defect_bodies(self) -> list[str]:
-        """The bodies of issues labelled escaped-defect ("Defect from #<n>")."""
-        ...
 
 
 def run_metrics(
@@ -473,18 +442,15 @@ def command_setup(
     command: str,
 ) -> tuple[Project, frozenset[str], frozenset[str], "GitHubMetricsSource"]:
     """What harness-metrics and harness-export both need before they read anything: the project,
-    the approvers' logins (vidhi.services.run_step.approvers), the trusted accounts and a GitHub source. Exits
-    with a clear message when any of them is missing or unusable (1 for broken settings; 2 for a
-    missing variable, no approver, an approver login that is a bot, or a slug GitHub could not
+    the approvers' logins (vidhi.config.env.approvers), the trusted accounts and a GitHub source.
+    Exits with a clear message when any of them is missing or unusable (1 for broken settings; 2 for
+    a missing variable, no approver, an approver login that is a bot, or a slug GitHub could not
     have issued).
 
     Why: both commands judge findings by the owner's word (any approver's, spec 001 AC15) and
     trust only the approvers, the agent App and GitHub Actions, so both refuse to run without an
     approver or the App's slug.
     """
-    from vidhi.adapters.metrics_source import GitHubMetricsSource
-    from vidhi.services.run_step import AGENT_SLUG_VARIABLE, approvers, client_for, trusted_accounts
-
     try:
         project = load_project(Path.cwd())
     except ProjectConfigError as error:

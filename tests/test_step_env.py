@@ -8,8 +8,9 @@ from pathlib import Path
 import pytest
 
 from tests.fakes import BOT, FakeGitHub
+from vidhi.adapters.claude_cli import minimal_env
 from vidhi.core.project import load_project
-from vidhi.services.run_step import minimal_env, run_step
+from vidhi.services.run_step import run_step
 
 FULL = {
     "PATH": "/usr/bin",

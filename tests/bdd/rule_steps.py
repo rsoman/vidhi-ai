@@ -11,7 +11,7 @@ from pytest_bdd import given, parsers, then, when
 
 from tests.bdd.block_steps import REPLY, TRUSTED
 from tests.fakes import FakeGitHub
-from vidhi.adapters.github_rest import Comment
+from vidhi.core.github import Comment
 from vidhi.core.ledger import Finding, Ledger, save_ledger
 from vidhi.core.project import Project
 from vidhi.services import export, metrics

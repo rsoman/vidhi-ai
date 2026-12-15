@@ -15,7 +15,8 @@ from urllib.parse import unquote
 import pytest
 
 from tests.fakes import BOT, FakeGitHub
-from vidhi.adapters.github_rest import Comment, GitHubError
+from vidhi.adapters.claude_cli import ClaudeOutput
+from vidhi.core.github import Comment, GitHubError
 from vidhi.core.ledger import Finding, Ledger
 from vidhi.core.markers import Marker, read_markers
 from vidhi.core.project import Project, load_project
@@ -28,7 +29,7 @@ from vidhi.services.review import (
     post_fork_note,
     review_on_github,
 )
-from vidhi.services.run_step import ClaudeOutput, RunPlace
+from vidhi.services.run_step import RunPlace
 
 OWNER = "the-owner"
 TRUSTED = frozenset({BOT, OWNER})

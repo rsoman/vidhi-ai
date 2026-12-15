@@ -166,7 +166,7 @@ when the whole run succeeds.
 - `vidhi.services.metrics` (`harness-metrics`, port PR 5, from vaikhari-ai PR 63): needs `GITHUB_TOKEN`
   (or `GH_TOKEN`), at least one approver in the variable `owner_variable` names, and
   `VIDHI_AGENT_SLUG`; a missing one exits 2 before anything is read. Markers count only from the
-  trusted accounts of `vidhi.services.run_step.trusted_accounts` (every approver, `<slug>[bot]`,
+  trusted accounts of `vidhi.config.env.trusted_accounts` (every approver, `<slug>[bot]`,
   `github-actions[bot]`), never from a fixed bot name, and only for this project. Rows are built in
   memory and the CSV is written beside the target and swapped in, so a failed run leaves the old
   file. A title that starts like a spreadsheet formula gets a leading `'`.
@@ -313,7 +313,7 @@ when the whole run succeeds.
   `HARNESS_OWNER`, so a project must keep the default `owner_variable`. The stamped version is
   `v0.1.0`, which exists only from the release (port PR 8); a test keeps every stamped version
   equal to the package version.
-- Trusted accounts: every approver (`vidhi.services.run_step.approvers`), `github-actions[bot]`,
+- Trusted accounts: every approver (`vidhi.config.env.approvers`), `github-actions[bot]`,
   and the project's agent App as `<slug>[bot]`, with the slug from `VIDHI_AGENT_SLUG` (set from
   `create-github-app-token`'s `app-slug` output in Actions). No App name is fixed in code, so each
   project names its App freely; a value that is not a valid slug is refused. Only an approver's
@@ -325,7 +325,7 @@ when the whole run succeeds.
 From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver list, the
 `block R3` command, the local App token and the run's own home.
 
-- Approvers (spec 001 AC13 to AC15): `vidhi.services.run_step.approvers` reads the variable `owner_variable`
+- Approvers (spec 001 AC13 to AC15): `vidhi.config.env.approvers` reads the variable `owner_variable`
   names as comma-separated logins (spaces trimmed, empty entries skipped; a `[bot]` login raises
   `ValueError`). Every command that used to compare with one owner login takes the approvers as a
   set: the gates, `/fix`, the test guard's `/allow-*`, the owner-only ledger moves, the metrics'
@@ -670,7 +670,7 @@ for the bug-fix regression check) and checks every `[caps]` value is a whole num
 converting it: whole numbers from 1, not `true`, `0` or `"60"`. A runner needs a non-empty
 `command`, and its `prefix` and `cwd` are matched by whole folder names, so `pkg/` never matches
 `pkg_other/`.
-The approver list is read by `vidhi.services.run_step.approvers` (port PR 6, row 1): the logins in the variable
+The approver list is read by `vidhi.config.env.approvers` (port PR 6, row 1): the logins in the variable
 `owner_variable` names, separated by commas, spaces trimmed and empty entries skipped. Unset or
 empty means no approver; a login ending in `[bot]` raises `ValueError` naming the variable.
 `vidhi_version` (port PR 7) is an optional string when loading, so older settings still load;

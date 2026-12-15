@@ -21,6 +21,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from xml.etree import ElementTree
 
+from vidhi.adapters.claude_cli import minimal_env
+from vidhi.adapters.git import run_git
 from vidhi.core.project import Project, Runner
 
 # Exception types that mean "the code is not there yet": the right reason to fail.
@@ -46,8 +48,8 @@ def red_check(
     """Run the PR's changed test files and judge how each new test fails (spec 002 AC10).
 
     env is the whole environment the test commands get; None builds a team run's minimal
-    environment from this process's own (vidhi.services.run_step.minimal_env), so the owner's tokens never
-    reach code an agent wrote.
+    environment from this process's own (vidhi.adapters.claude_cli.minimal_env), so the owner's
+    tokens never reach code an agent wrote.
 
     How:
     1. list the test files added or changed since base (changed_test_files); none is a failure,
@@ -83,12 +85,7 @@ def red_check(
 
 
 def _team_env(gh_config: Path) -> dict[str, str]:
-    """A team run's minimal environment, built from this process's own (role engineer).
-
-    Imported here because vidhi.services.run_step imports this module; a top-level import would be circular.
-    """
-    from vidhi.services.run_step import minimal_env
-
+    """A team run's minimal environment, built from this process's own (role engineer)."""
     return minimal_env(dict(os.environ), role="engineer", gh_config=gh_config)
 
 
@@ -98,7 +95,7 @@ def changed_test_files(repo: Path, base: str) -> list[tuple[str, str]]:
     How: `git diff --name-status --diff-filter=AM base..HEAD` prints "<status>\\t<path>" per
     file; lines are split on the tab and only names TEST_FILE accepts are kept.
     """
-    lines = _git(repo, "diff", "--name-status", "--diff-filter=AM", f"{base}..HEAD").splitlines()
+    lines = run_git(repo, "diff", "--name-status", "--diff-filter=AM", f"{base}..HEAD").splitlines()
     pairs = [(line.split("\t")[1], line.split("\t")[0]) for line in lines if "\t" in line]
     return sorted((path, status) for path, status in pairs if TEST_FILE.search(path))
 
@@ -112,11 +109,11 @@ def _tests_at(repo: Path, runner: Runner, path: str, base: str, env: Mapping[str
     """
     with tempfile.TemporaryDirectory() as folder:
         checkout = Path(folder) / "base"
-        _git(repo, "worktree", "add", "--detach", "-q", str(checkout), base)
+        run_git(repo, "worktree", "add", "--detach", "-q", str(checkout), base)
         try:
             report = _report(checkout, runner, path, env)
         finally:
-            _git(repo, "worktree", "remove", "--force", str(checkout))
+            run_git(repo, "worktree", "remove", "--force", str(checkout))
     if report is None:
         return set()
     root = ElementTree.fromstring(report)  # noqa: S314 (report written by our own test run)
@@ -158,16 +155,6 @@ def _test_id(case: ElementTree.Element) -> str:
     """Class and name, so test_it in two classes (or parametrised cases) stay apart."""
     classname, name = case.get("classname", ""), case.get("name", "?")
     return f"{classname}.{name}" if classname else name
-
-
-def _git(repo: Path, *args: str) -> str:
-    """Run one git command in repo and return its output; a failure raises CalledProcessError."""
-    return subprocess.run(  # noqa: S603 (fixed git arguments, no shell)
-        ["git", "-C", str(repo), *args],  # noqa: S607 (git from PATH, as everywhere in vidhi)
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
 
 
 def _bad_reason(case: ElementTree.Element) -> str | None:

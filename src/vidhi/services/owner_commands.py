@@ -25,8 +25,10 @@ from pathlib import Path
 from typing import Any, cast
 
 from vidhi.adapters.git import diff_text, hunks
-from vidhi.adapters.github_rest import Comment, GitHub, GitHubError
+from vidhi.config.env import approvers, trusted_accounts
+from vidhi.config.wiring import client_for
 from vidhi.core.evidence import admit
+from vidhi.core.github import Comment, GitHub, GitHubError
 from vidhi.core.ledger import (
     BLOCK_COMMAND,
     Finding,
@@ -386,9 +388,9 @@ def _require_owner(
 
     Why two checks: a team run has a role, so it is refused at once; and since an agent can try to
     drop its role, the move also needs the token to belong to the owner. A team run is not given
-    the owner's token and is kept from stored sign-ins (step.minimal_env, guarded best effort by
-    vidhi.core.guard), so the second check stops a run that lost its role, unless it also reached the
-    owner's sign-in by a way the guard missed.
+    the owner's token and is kept from stored sign-ins (vidhi.adapters.claude_cli.minimal_env,
+    guarded best effort by vidhi.core.guard), so the second check stops a run that lost its role,
+    unless it also reached the owner's sign-in by a way the guard missed.
     """
     if role:
         raise LedgerError(f"Only the owner can move a finding to {status}, not {role}")
@@ -425,8 +427,6 @@ def main() -> None:
     For add, the changed lines are counted from the head of the latest review or QA run record,
     so the round 2 untouched-code rule compares against what the fixes changed since then.
     """
-    from vidhi.services.run_step import approvers, client_for, trusted_accounts
-
     parser = argparse.ArgumentParser(prog="harness-ledger")
     commands = parser.add_subparsers(dest="command", required=True)
     show = commands.add_parser("show")

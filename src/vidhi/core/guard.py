@@ -75,10 +75,10 @@ OWNER_COMMAND_REASON = (
     "approvers' alone. Name it without the slash or the id instead."
 )
 # The variables that keep a team run away from the person's stored GitHub sign-in (see
-# step.minimal_env), and the git settings that name a credential helper or an SSH command.
-# Setting, unsetting or clearing any of them, matched after quotes and backslashes are removed like
-# ROLE_CHANGE, could point gh or git back at the owner's sign-in (spec 001 AC26). Reading them is
-# fine.
+# vidhi.adapters.claude_cli.minimal_env), and the git settings that name a credential helper or an
+# SSH command. Setting, unsetting or clearing any of them, matched after quotes and backslashes are
+# removed like ROLE_CHANGE, could point gh or git back at the owner's sign-in (spec 001 AC26).
+# Reading them is fine.
 SIGN_IN_NAMES = (
     r"(?:GH_CONFIG_DIR|GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN"
     r"|GIT_CONFIG\w*|GIT_SSH|GIT_SSH_COMMAND)"
@@ -274,8 +274,9 @@ def _check_command(role: str, command: str, project: Project) -> Decision:
       out of the run (SIGN_IN_CHANGE).
     Both are best effort, like the rest of this check: a command can still be written in a way
     these patterns miss (for example through a script file the agent wrote). The owner-only
-    ledger moves also check that the token in use belongs to the owner (vidhi.services.owner_commands), which
-    catches a run that reached the owner's sign-in anyway, but only for those moves.
+    ledger moves also check that the token in use belongs to the owner
+    (vidhi.services.owner_commands), which catches a run that reached the owner's sign-in anyway,
+    but only for those moves.
     """
     if role not in project.role_writes:
         return Decision(False, f"Unknown role '{role}': commands are blocked.")

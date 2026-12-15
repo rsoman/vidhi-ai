@@ -275,7 +275,7 @@ def existing_file(state: dict[str, object]) -> None:
 
 @given("no GITHUB_TOKEN is set")
 def no_token(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Neither token name is set: GH_TOKEN would also do (vidhi.services.run_step.client_for)."""
+    """Neither token name is set: GH_TOKEN would also do (vidhi.config.wiring.client_for)."""
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     monkeypatch.delenv("GH_TOKEN", raising=False)
 

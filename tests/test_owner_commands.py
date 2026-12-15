@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from tests.fakes import BOT, FakeGitHub
-from vidhi.adapters.github_rest import Comment
+from vidhi.core.github import Comment
 from vidhi.core.guard import decide
 from vidhi.core.ledger import Finding, Ledger, save_ledger
 from vidhi.core.owner import is_approver_comment

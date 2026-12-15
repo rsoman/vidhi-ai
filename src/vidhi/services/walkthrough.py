@@ -15,7 +15,9 @@ import argparse
 import sys
 from pathlib import Path
 
-from vidhi.adapters.github_rest import GitHub, GitHubError
+from vidhi.config.env import trusted_accounts
+from vidhi.config.wiring import client_for
+from vidhi.core.github import GitHub, GitHubError
 from vidhi.core.markers import read_markers
 from vidhi.core.project import ProjectConfigError, load_project
 
@@ -66,9 +68,6 @@ def main() -> None:
     job on the push would stay red after the walkthrough comment turned the status green. Exit 1
     when the settings, the approvers or GitHub fail, so a broken check is never silent.
     """
-    # Imported here: step pulls in the Claude runner, which this check does not need.
-    from vidhi.services.run_step import client_for, trusted_accounts
-
     parser = argparse.ArgumentParser(prog="harness-walkthrough-check")
     parser.add_argument("--pr", type=int, required=True)
     args = parser.parse_args()

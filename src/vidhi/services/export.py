@@ -5,7 +5,8 @@
 Writes `.harness/metrics/export.jsonl`: one line per run record and one per finding, PR by PR,
 with the owner's judgements on each finding. Why a file of its own: evals and dashboards can read
 it without GitHub, a token or this package. It only reads from GitHub, through the same source as
-the metrics (vidhi.adapters.metrics_source). The old file is replaced only when the whole run succeeds.
+the metrics (vidhi.adapters.metrics_source). The old file is replaced only when the whole run
+succeeds.
 
 What counts is what the metrics trust: this project's records, from the owner, the agent App or
 GitHub Actions, run records only as whole comments. A record that looks like this project's but
@@ -19,13 +20,14 @@ from dataclasses import asdict
 from pathlib import Path
 from urllib.parse import unquote
 
-from vidhi.adapters.github_rest import Comment, GitHubError
+from vidhi.core.github import Comment, GitHubError
 from vidhi.core.ledger import BLOCK_COMMAND, Finding, Ledger, LedgerError
 from vidhi.core.markers import Marker
 from vidhi.core.owner import is_approver_comment
+from vidhi.core.pr_record import MetricsSource, PrRecord
 from vidhi.core.project import Project
 from vidhi.core.run_record import WHOLE_RECORD, read_run_records
-from vidhi.services.metrics import MetricsSource, PrRecord, command_setup
+from vidhi.services.metrics import command_setup
 
 # Run record fields that harness-step percent-encodes (vidhi.core.run_record.RunDetails); the export
 # decodes them, so a reader gets the plain values.

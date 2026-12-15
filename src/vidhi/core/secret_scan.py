@@ -9,15 +9,9 @@ tokens), so ordinary text is never touched. No new tool: gitleaks would be new t
 section 3 amendments). GitHub push protection is an extra layer where the repository has it.
 """
 
-import argparse
 import re
-import subprocess
-import sys
 from collections.abc import Iterable
 from dataclasses import dataclass
-from pathlib import Path
-
-from vidhi.adapters.git import diff_text, lines
 
 # Each pattern matches the whole secret, so mask() can replace exactly that span. Token prefixes
 # are not tied to a word boundary, because a token glued to other text (tok_ghp_..., xghp_...) is
@@ -67,46 +61,3 @@ def mask(text: str, known: Iterable[str] = ()) -> str:
     for _, pattern in SECRET_VALUES:
         text = pattern.sub(MASK, text)
     return text
-
-
-def scan_added_lines(repo: Path, *, base: str, head: str) -> list[SecretHit]:
-    """Every line the PR adds (from where it left base, to head) that holds a secret-looking value
-    (AC27).
-
-    How: read the diff through vidhi.adapters.git, which resolves both commits first (so a value such
-    as "--output=x" is refused) and reads any file name and any line correctly; test each added
-    line against the patterns, and keep the file, line and kind only. Removed lines are skipped:
-    taking a secret out is the fix, not the problem.
-    """
-    diff = diff_text(repo, base, head, from_merge_base=True)
-    hits: list[SecretHit] = []
-    for line in lines(diff):
-        if not line.added:
-            continue
-        for kind, pattern in SECRET_VALUES:
-            if pattern.search(line.text):
-                hits.append(SecretHit(line.file, line.number, kind))
-                break
-    return hits
-
-
-def main() -> None:
-    """Console entry point `harness-secret-scan --base SHA [--head SHA]`, run by test-guard.yml.
-
-    Exit codes: 0 nothing found, 1 secret-looking values added (each printed as file:line and
-    kind, never the value), 2 a commit could not be resolved.
-    """
-    parser = argparse.ArgumentParser(description="Fail if a PR adds a secret (spec 001 AC27).")
-    parser.add_argument("--base", required=True, help="the PR's base commit")
-    parser.add_argument("--head", default="HEAD")
-    args = parser.parse_args()
-    try:
-        hits = scan_added_lines(Path.cwd(), base=args.base, head=args.head)
-    except (ValueError, subprocess.CalledProcessError) as error:
-        print(f"Secret scan could not read the diff: {error}", file=sys.stderr)
-        sys.exit(2)
-    for hit in hits:
-        print(f"{hit.file}:{hit.line}: looks like a {hit.kind}; remove it and rotate it")
-    if hits:
-        sys.exit(1)
-    print("No secret-looking values added.")

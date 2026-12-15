@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any, cast
 
+from vidhi.adapters.git import run_git
 from vidhi.release import STAMPS, restamp
 
 CLAUDE_SETTINGS = ".claude/settings.json"
@@ -87,31 +88,19 @@ def git_toplevel(folder: Path) -> Path | None:
     git prints forward slashes on Windows too (C:/Users/...), which Path reads correctly.
     """
     try:
-        # Fixed git command; the folder is passed as one argument, never through a shell.
-        result = subprocess.run(  # noqa: S603
-            ["git", "-C", str(folder), "rev-parse", "--show-toplevel"],  # noqa: S607
-            capture_output=True,
-            text=True,
-            check=True,
-        )
+        output = run_git(folder, "rev-parse", "--show-toplevel")
     except (OSError, subprocess.CalledProcessError):
         return None
-    return Path(result.stdout.strip())
+    return Path(output.strip())
 
 
 def remote_repository(root: Path) -> str:
     """owner/name of the origin remote when it is on GitHub, else "" (the command then asks)."""
     try:
-        # Fixed git command; the folder is passed as one argument, never through a shell.
-        result = subprocess.run(  # noqa: S603
-            ["git", "-C", str(root), "remote", "get-url", "origin"],  # noqa: S607
-            capture_output=True,
-            text=True,
-            check=True,
-        )
+        output = run_git(root, "remote", "get-url", "origin")
     except (OSError, subprocess.CalledProcessError):
         return ""
-    found = GITHUB_REMOTE.search(result.stdout.strip())
+    found = GITHUB_REMOTE.search(output.strip())
     return f"{found.group(1)}/{found.group(2)}" if found else ""
 
 

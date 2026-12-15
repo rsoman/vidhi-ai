@@ -7,18 +7,19 @@ An AI PR with implementation commits but no freeze point fails: its tests were n
 """
 
 import argparse
-import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from vidhi.adapters.git import commit_id
-from vidhi.adapters.github_rest import Comment, GitHub, GitHubError
+from vidhi.adapters.git import commit_id, run_git
+from vidhi.config.env import approvers, trusted_accounts
+from vidhi.config.wiring import client_for
+from vidhi.core.github import Comment, GitHub, GitHubError
 from vidhi.core.owner import is_approver_comment
 from vidhi.core.paths import matches
 from vidhi.core.project import Project, ProjectConfigError, load_project
 from vidhi.core.run_record import read_run_records
-from vidhi.services.run_step import FREEZE_STEPS
+from vidhi.core.steps import FREEZE_STEPS
 
 
 @dataclass(frozen=True)
@@ -61,21 +62,6 @@ def check_tests(
     return GuardResult(True, "No frozen test changed.")
 
 
-def _git(repo: Path, *args: str) -> str:
-    """Run git in repo with fixed arguments and return its output.
-
-    A list of arguments and no shell, so no file name can inject a command; check=True turns a git
-    failure into an exception instead of an empty answer that would look like "nothing changed".
-    """
-    result = subprocess.run(  # noqa: S603 (fixed git arguments, no shell)
-        ["git", "-C", str(repo), *args],  # noqa: S607
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    return result.stdout
-
-
 def _changes(repo: Path, freeze: str, head: str) -> list[tuple[str, str]]:
     """(status, path) per file changed since the freeze point. Renames count as delete + add.
 
@@ -83,7 +69,7 @@ def _changes(repo: Path, freeze: str, head: str) -> list[tuple[str, str]]:
     quoted, so a path with a quote, a tab or a newline comes back exactly as it is. The fields
     then pair up as status, path, status, path.
     """
-    out = _git(repo, "diff", "--name-status", "--no-renames", "-z", freeze, head)
+    out = run_git(repo, "diff", "--name-status", "--no-renames", "-z", freeze, head)
     fields = out.split("\0")[:-1]  # the output ends with a NUL, which leaves one empty field
     return [(status[:1], path) for status, path in zip(fields[::2], fields[1::2], strict=True)]
 
@@ -94,8 +80,8 @@ def _only_appended(repo: Path, freeze: str, head: str, path: str) -> bool:
     Lines inserted anywhere else, even without deleting any (a skip marker, an early return),
     change a frozen test and fail the guard.
     """
-    before = _git(repo, "show", f"{freeze}:{path}")
-    after = _git(repo, "show", f"{head}:{path}")
+    before = run_git(repo, "show", f"{freeze}:{path}")
+    after = run_git(repo, "show", f"{head}:{path}")
     # A frozen file without a final newline would let text be added to its last line.
     whole_lines = before == "" or before.endswith("\n")
     return whole_lines and len(after) > len(before) and after.startswith(before)
@@ -112,7 +98,7 @@ def check_pr(
     trusted: frozenset[str],
 ) -> GuardResult:
     """Guard an AI-built PR in CI: freeze point from trusted run records, permission from an
-    approver (vidhi.services.run_step.approvers; any of them, spec 001 AC15).
+    approver (vidhi.config.env.approvers; any of them, spec 001 AC15).
 
     Why: CI cannot trust a freeze point or an /allow comment that anyone could post, so both are
     read from the PR's comments and kept only from trusted authors.
@@ -175,7 +161,7 @@ def _protected_changes(repo: Path, project: Project, base: str, head: str) -> li
     each path unquoted and NUL-terminated, so a quote, tab or newline in a name cannot hide it.
     """
     span = f"{commit_id(repo, base)}...{commit_id(repo, head)}"
-    out = _git(repo, "diff", "--name-only", "--no-renames", "-z", span)
+    out = run_git(repo, "diff", "--name-only", "--no-renames", "-z", span)
     return [path for path in out.split("\0") if path and matches(path, project.forbidden)]
 
 
@@ -185,7 +171,7 @@ def _implementation_commits(repo: Path, base: str, head: str) -> bool:
     Why: before the test review only scenarios and failing tests exist, so there is nothing a
     frozen test could be protecting yet.
     """
-    subjects = _git(repo, "log", "--no-merges", "--format=%s", f"{base}..{head}").splitlines()
+    subjects = run_git(repo, "log", "--no-merges", "--format=%s", f"{base}..{head}").splitlines()
     return any(not s.startswith(("Scenarios:", "Red:")) for s in subjects)
 
 
@@ -196,9 +182,6 @@ def main() -> None:
     With --pr it reads the freeze point and the owner's permission from the PR (CI); without it,
     they are given as --freeze and --allow (by hand).
     """
-    # Imported here: step pulls in the Claude runner, which the by-hand mode does not need.
-    from vidhi.services.run_step import approvers, client_for, trusted_accounts
-
     parser = argparse.ArgumentParser(description="Fail if frozen tests changed (spec 002 AC12).")
     parser.add_argument("--pr", type=int, help="guard this PR: freeze point and permission from it")
     parser.add_argument("--base", help="with --pr: the PR's base commit")

@@ -14,7 +14,7 @@ harness-test-guard = "vidhi.services.test_guard:main"
 harness-rules = "vidhi.core.rules:main"
 harness-step = "vidhi.services.run_step:main"
 harness-ledger = "vidhi.services.owner_commands:main"
-harness-secret-scan = "vidhi.core.secret_scan:main"
+harness-secret-scan = "vidhi.services.secret_scan:main"
 harness-metrics = "vidhi.services.metrics:main"
 harness-export = "vidhi.services.export:main"
 harness-walkthrough-check = "vidhi.services.walkthrough:main"
@@ -29,6 +29,7 @@ dev = [
     "pytest-cov>=6.0",
     "ruff>=0.8",
     "pyright>=1.1.390",
+    "import-linter>=2.17",
 ]
 
 [build-system]
@@ -70,3 +71,20 @@ venv = ".venv"
 testpaths = ["tests"]
 addopts = "-q"
 bdd_features_base_dir = "tests/features"
+
+# The package layers of ADR 0006, checked in CI by import-linter (`uv run lint-imports`).
+# A layer may import only from the layers below it. There are no exceptions; never add an
+# ignore_imports entry to get around one, move the code to the right layer instead.
+[tool.importlinter]
+root_package = "vidhi"
+
+[[tool.importlinter.contracts]]
+name = "Layers: cli > services > config > adapters > core"
+type = "layers"
+layers = [
+    "vidhi.cli",
+    "vidhi.services",
+    "vidhi.config",
+    "vidhi.adapters",
+    "vidhi.core",
+]

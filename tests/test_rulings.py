@@ -11,7 +11,8 @@ import httpx
 import pytest
 
 from tests.fakes import FakeGitHub
-from vidhi.adapters.github_rest import GitHubClient, GitHubError
+from vidhi.adapters.github_rest import GitHubClient
+from vidhi.core.github import GitHubError
 from vidhi.core.guard import decide
 from vidhi.core.ledger import Finding, Ledger, LedgerError, parse_ruling, save_ledger
 from vidhi.core.project import load_project

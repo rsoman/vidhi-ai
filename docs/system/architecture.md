@@ -52,18 +52,20 @@ everything (ADR 0001 section 1).
 
 ## Python package layers
 
-Status: planned (ADR 0006, [plan](../plans/package-layers.md)). Today `src/vidhi/` is one flat
-package; the restructure moves it into these layers without changing any command.
+Status: phase 1 built (ADR 0006, [plan](../plans/package-layers.md)). A layer imports only from
+the layers below it, and `uv run lint-imports` checks this in CI with no exceptions. Phase 2 moves
+each `main()` out of `services/` into `cli/`, and the `print` and `sys.exit` calls with it.
 
-| Layer | Folder | Holds | Outside systems it talks to |
+| Layer | Folder | Modules today | Outside systems |
 |---|---|---|---|
-| Entry points | `cli/` | one module per `harness-*` command: arguments, messages, exit codes | the terminal |
-| Use cases | `services/` | run a step, gates, owner commands, the review, fix loop, red check, test guard, metrics, export, setup, doctor | none directly, only through adapter protocols |
-| Wiring | `config/` | every environment read (approvers, trusted accounts, tokens); builds the real adapters | the environment |
-| Adapters | `adapters/` | `github_rest` (httpx), `github_cli` (`gh`, used by setup and doctor), `app_token`, `git`, `claude_cli` (`claude -p`), `transcripts`, `settings_json`, `launcher`, `metrics_source` | GitHub, git, Claude Code, the file system |
-| Core | `core/` | project settings, ledger, markers, run records, guard decisions, rule resolution, owner checks, secret masking | none |
+| Entry points | `cli/` | `hook` (the plugin's hook command). The other `harness-*` entry points still sit in their service module until phase 2. | the terminal |
+| Use cases | `services/` | `run_step` (harness-step), `review`, `owner_commands` (harness-ledger, owner commands, mark ready), `fix_loop`, `red_check`, `test_guard`, `metrics`, `export`, `walkthrough`, `doctor`, `setup` (harness-init), `setup_files`, `secret_scan` (the PR scan) | only through adapters |
+| Wiring | `config/` | `env` (approvers, trusted accounts), `wiring` (`client_for`, the one place a `GitHubClient` is built for the commands) | the environment |
+| Adapters | `adapters/` | `github_rest` (GitHub REST over httpx), `github_cli` (`gh`, used by setup and the doctor), `app_token` (the agent App's token), `git` (`run_git` and the fixed-format diff reader), `claude_cli` (`claude -p`: its command line, locked-down environment and output), `transcripts`, `launcher`, `metrics_source` | GitHub, git, Claude Code, the file system |
+| Core | `core/` | `github` (comment and PR types, the `GitHub` protocols), `project`, `steps` (step to role table, limits), `constants` (shared variable names), `ledger`, `markers`, `run_record`, `pr_record`, `guard`, `rules`, `owner`, `evidence`, `paths`, `secret_scan` (patterns and masking) | none |
 
-A layer imports only from the layers below it; import-linter checks this in CI.
+`release.py` (vidhi-ai's own release script) stays at the package root until phase 3 moves it
+out of the shipped package.
 
 ## What stays in each project
 

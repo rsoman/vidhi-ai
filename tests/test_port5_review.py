@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from tests.fakes import BOT, FakeSource
-from vidhi.adapters.github_rest import Comment
+from vidhi.core.github import Comment
 from vidhi.core.ledger import Finding, LedgerError
 from vidhi.core.markers import read_markers
 from vidhi.core.project import load_project

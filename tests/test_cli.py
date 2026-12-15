@@ -105,7 +105,7 @@ def test_ledger_show_prints_the_findings(
     github = FakeGitHub()
     save_ledger(github, pr=7, ledger=Ledger().add(_bug()), project="example")
     monkeypatch.chdir(example_repo)
-    monkeypatch.setattr(step, "client_for", lambda project: github)
+    monkeypatch.setattr(ledgercli, "client_for", lambda project: github)
     monkeypatch.setattr("sys.argv", ["harness-ledger", "show", "7"])
     with pytest.raises(SystemExit) as exit_info:
         ledgercli.main()
@@ -130,7 +130,7 @@ def test_ledger_add_reads_findings_from_stdin(
         "evidence": "x",
     }
     monkeypatch.chdir(example_repo)
-    monkeypatch.setattr(step, "client_for", lambda project: github)
+    monkeypatch.setattr(ledgercli, "client_for", lambda project: github)
     monkeypatch.setattr("sys.argv", ["harness-ledger", "add", "7"])
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps([finding])))
     with pytest.raises(SystemExit) as exit_info:
