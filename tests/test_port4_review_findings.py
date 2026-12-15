@@ -10,6 +10,7 @@ import pytest
 from tests.conftest import git
 from tests.fakes import BOT, FakeGitHub
 from vidhi.adapters.claude_cli import minimal_env
+from vidhi.core.context import PrContext
 from vidhi.core.github import Comment
 from vidhi.core.guard import decide
 from vidhi.core.project import load_project
@@ -61,12 +62,11 @@ def test_b1_a_freeze_point_counts_only_from_a_clean_test_review(git_repo: Path) 
     github.post_as(BOT, f"Run record: `implement` round 1 by engineer, ok.\n{forged}")
     result = check_pr(
         git_repo,
-        load_project(git_repo),
-        github,
+        PrContext(
+            load_project(git_repo), github, frozenset({"the-owner"}), frozenset({BOT, "the-owner"})
+        ),
         pr=7,
         base=base,
-        approvers=frozenset({"the-owner"}),
-        trusted=frozenset({BOT, "the-owner"}),
     )
     assert not result.passed
     assert "no freeze point" in result.message
@@ -204,12 +204,9 @@ def test_an_empty_owner_grants_nothing(git_repo: Path) -> None:
     github.post_as("", "/allow-protected-change")
     result = check_pr(
         git_repo,
-        load_project(git_repo),
-        github,
+        PrContext(load_project(git_repo), github, frozenset(), frozenset()),
         pr=7,
         base=base,
-        approvers=frozenset(),
-        trusted=frozenset(),
     )
     assert not result.passed
     assert "protected" in result.message
@@ -225,12 +222,11 @@ def test_a_command_must_be_the_exact_word(git_repo: Path) -> None:
     github.post_as("the-owner", "/allow-protected-changes-please")
     result = check_pr(
         git_repo,
-        load_project(git_repo),
-        github,
+        PrContext(
+            load_project(git_repo), github, frozenset({"the-owner"}), frozenset({"the-owner"})
+        ),
         pr=7,
         base=base,
-        approvers=frozenset({"the-owner"}),
-        trusted=frozenset({"the-owner"}),
     )
     assert not result.passed
     assert "protected" in result.message

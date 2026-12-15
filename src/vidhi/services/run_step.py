@@ -22,6 +22,7 @@ from vidhi.adapters.claude_cli import (
 from vidhi.adapters.transcripts import provider_of, save_transcript
 from vidhi.config.env import environment, transcripts_folder
 from vidhi.config.wiring import with_agent_token
+from vidhi.core.context import PrContext
 from vidhi.core.github import GitHub
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import Project
@@ -35,7 +36,7 @@ from vidhi.core.run_record import (
     step_rules_hash,
 )
 from vidhi.core.steps import FREEZE_STEPS, ISSUE_STEPS, STEP_ROLES
-from vidhi.services.gates import gate_refusal, open_blocking_tests
+from vidhi.services.gates import GateInput, gate_refusal, open_blocking_tests
 from vidhi.services.owner_commands import apply_owner_commands
 from vidhi.services.red_check import red_check
 
@@ -61,30 +62,30 @@ class RunPlace:
 LOCAL = RunPlace()
 
 
-# Exempt from the argument limit: until the run context object lands, each dependency of a
-# step travels separately; all but the step and PR number are named at every call.
-def run_step(  # noqa: PLR0913
-    step: str,
-    pr: int,
-    *,
-    project: Project,
-    github: GitHub,
-    claude: Claude,
-    trusted: frozenset[str],
-    approvers: frozenset[str] = frozenset(),
-    generic_dir: Path | None = None,
-    repo: Path | None = None,
-    plugin_dir: Path | None = None,
-    place: RunPlace = LOCAL,
-) -> Outcome:
+@dataclass(frozen=True)
+class ClaudeRun[C: Claude]:
+    """How Claude is started for a step, and where.
+
+    claude runs the command line and returns Claude's output (C: the review passes one that also
+    remembers its last run). generic_dir is the harness's generic rules folder. repo is the
+    checkout the step runs in; with it, a tests step is followed by the red check. plugin_dir
+    loads the vidhi plugin from a folder (`--plugin-dir`), as on a GitHub runner where nothing is
+    installed; None loads the installed plugin. place says where the run is, for the run record
+    and the transcript.
+    """
+
+    claude: C
+    generic_dir: Path | None = None
+    repo: Path | None = None
+    plugin_dir: Path | None = None
+    place: RunPlace = LOCAL
+
+
+def run_step(step: str, pr: int, context: PrContext[GitHub], run: ClaudeRun[Claude]) -> Outcome:
     """Run one step with its role and post its run record; the outcome carries the exit code.
 
-    approvers are the logins that may pass a gate (see approvers()); none, the default, means no
-    gate passes (spec 001 AC14). repo is the checkout the step ran in; with it, a tests step is
-    followed by the red check (spec 002 AC10). plugin_dir loads the vidhi plugin from a folder
-    (`--plugin-dir`), as on a GitHub runner where nothing is installed; on the owner's computer it
-    is None and the installed plugin loads. place says where the run is, for the run record and
-    the transcript (RunPlace, spec 004 AC17, AC18).
+    context holds the project, its GitHub client, the approvers (none means no gate passes) and
+    the trusted accounts; run says how Claude starts (ClaudeRun).
 
     How:
     1. find the step's role, and its round from the trusted run records already on the PR;
@@ -98,28 +99,26 @@ def run_step(  # noqa: PLR0913
     5. post the run record. No result message from Claude means nothing is posted and the run fails;
     6. after a clean tests step, run the red check in repo (_red_check); a bad red fails the step.
     """
+    project, github = context.project, context.github
+    claude, plugin_dir, place = run.claude, run.plugin_dir, run.place
     outcome = Outcome()
     role = STEP_ROLES.get(step)
     if role is None:
         return _stop(outcome, 2, f"Unknown step '{step}'. Steps: {', '.join(sorted(STEP_ROLES))}")
     comments = github.comments(pr)
-    earlier = read_run_records(comments, project=project.id, trusted=trusted)
+    earlier = read_run_records(comments, project=project.id, trusted=context.trusted)
     round_number = 1 + sum(1 for record in earlier if record.fields["step"] == step)
     head = "" if step in ISSUE_STEPS else github.pull_request(pr).head_sha
     # On a PR, the owner's `block R3` and ruling comments first, so the gates below see the
     # findings they changed (spec 002 AC42, spec 006 AC6). A ledger that cannot be read or saved
     # stops the step (spec 006 AC13).
     if step not in ISSUE_STEPS:
-        commands = apply_owner_commands(
-            github, project, pr=pr, approvers=approvers, trusted=trusted
-        )
+        commands = apply_owner_commands(context, pr=pr)
         outcome.include(commands)
         if commands.code:
             outcome.code = 1
             return outcome
-    refusal = gate_refusal(
-        step, github, project, pr, comments, approvers=approvers, round_number=round_number
-    )
+    refusal = gate_refusal(GateInput(step, context, pr, comments, round_number))
     if refusal:
         return _stop(outcome, 1, refusal)
 
@@ -173,8 +172,8 @@ def run_step(  # noqa: PLR0913
         role=role,
         step=step,
         round_number=round_number,
-        harness=harness_hash(project, step=step, generic_dir=generic_dir),
-        rules=step_rules_hash(project, role=role, generic_dir=generic_dir),
+        harness=harness_hash(project, step=step, generic_dir=run.generic_dir),
+        rules=step_rules_hash(project, role=role, generic_dir=run.generic_dir),
         head=head,
         usage=Usage.from_result(result),
         outcome=outcome_of(result),
@@ -184,8 +183,8 @@ def run_step(  # noqa: PLR0913
     github.create_comment(pr, record)
     if outcome_of(result) != "ok":
         outcome.code = 1
-    elif step == "tests" and repo is not None:
-        red = _red_check(github, project, pr, repo)
+    elif step == "tests" and run.repo is not None:
+        red = _red_check(github, project, pr, run.repo)
         outcome.include(red)
         outcome.code = red.code
     return outcome

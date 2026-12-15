@@ -12,11 +12,12 @@ import pytest
 
 from tests.fakes import FakeGitHub
 from vidhi.adapters.github_rest import GitHubClient
+from vidhi.core.context import PrContext
 from vidhi.core.github import GitHubError
 from vidhi.core.guard import decide
 from vidhi.core.ledger import Finding, Ledger, LedgerError, parse_ruling, save_ledger
 from vidhi.core.project import load_project
-from vidhi.services.owner_commands import load_ledger, mark_ready, move_finding
+from vidhi.services.owner_commands import FindingMove, load_ledger, mark_ready, move_finding
 
 
 def _finding(finding_id: str, status: str, history: tuple[str, ...] = ()) -> Finding:
@@ -178,18 +179,18 @@ def test_a_move_to_disputed_labels_the_pr_and_the_last_ruling_unlabels_it(
     github = FakeGitHub(viewer="the-owner")
     save_ledger(github, pr=7, ledger=Ledger((_finding("R1", "open"),)), project="example")
     assert (
-        move_finding(github, project, pr=7, finding_id="R1", status="disputed", reply="no").code
+        move_finding(
+            PrContext(project, github, frozenset(), frozenset()),
+            FindingMove("R1", "disputed", "no"),
+            pr=7,
+        ).code
         == 0
     )
     assert "ai:disputed" in github.labels
     code = move_finding(
-        github,
-        project,
+        PrContext(project, github, frozenset({"the-owner"}), frozenset()),
+        FindingMove("R1", "dismissed", ""),
         pr=7,
-        finding_id="R1",
-        status="dismissed",
-        reply="",
-        approvers=frozenset({"the-owner"}),
     ).code
     assert code == 0
     assert load_ledger(github, project, 7).get("R1").status == "dismissed"
@@ -211,7 +212,11 @@ def test_a_refused_label_change_never_undoes_a_saved_ruling(example_repo: Path) 
     project = load_project(example_repo)
     github = _RefusingLabels(viewer="the-owner")
     save_ledger(github, pr=7, ledger=Ledger((_finding("R1", "open"),)), project="example")
-    outcome = move_finding(github, project, pr=7, finding_id="R1", status="disputed", reply="")
+    outcome = move_finding(
+        PrContext(project, github, frozenset(), frozenset()),
+        FindingMove("R1", "disputed", ""),
+        pr=7,
+    )
     assert outcome.code == 0
     assert load_ledger(github, project, 7).get("R1").status == "disputed"
     assert "ai:disputed label was not updated" in outcome.stderr

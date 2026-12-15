@@ -12,6 +12,7 @@ import re
 from pytest_bdd import given, parsers, then, when
 
 from tests.fakes import BOT, FakeGitHub
+from vidhi.core.context import PrContext
 from vidhi.core.ledger import Finding, Ledger, save_ledger
 from vidhi.core.project import Project
 from vidhi.services import owner_commands as ledgercli
@@ -81,13 +82,13 @@ def apply_commands(github: FakeGitHub, state: dict[str, object], pr: int) -> Non
     # A scenario may name other approvers ("the approvers are ..."); the owner alone otherwise.
     approvers = state.get("approvers", APPROVERS)
     assert isinstance(approvers, frozenset)
-    state["exit"] = ledgercli.apply_owner_commands(
-        github,
+    context = PrContext(
         project,
-        pr=pr,
-        approvers=approvers,  # pyright: ignore[reportUnknownArgumentType]
-        trusted=TRUSTED,
-    ).code
+        github,
+        approvers,  # pyright: ignore[reportUnknownArgumentType]
+        TRUSTED,
+    )
+    state["exit"] = ledgercli.apply_owner_commands(context, pr=pr).code
 
 
 def _saved(github: FakeGitHub) -> Ledger:

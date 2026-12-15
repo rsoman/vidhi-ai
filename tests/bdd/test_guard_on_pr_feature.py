@@ -7,6 +7,7 @@ from pytest_bdd import given, parsers, scenarios, then, when
 
 from tests.conftest import git
 from tests.fakes import BOT, FakeGitHub
+from vidhi.core.context import PrContext
 from vidhi.core.project import load_project
 from vidhi.services.test_guard import GuardResult, check_pr
 
@@ -91,12 +92,9 @@ def relabel(github: FakeGitHub, label: str) -> None:
 def guard_checks(repo: Path, github: FakeGitHub, state: dict[str, str], pr: int) -> GuardResult:
     return check_pr(
         repo,
-        load_project(repo),
-        github,
+        PrContext(load_project(repo), github, frozenset({OWNER}), frozenset({BOT, OWNER})),
         pr=pr,
         base=state["base"],
-        approvers=frozenset({OWNER}),
-        trusted=frozenset({BOT, OWNER}),
     )
 
 
