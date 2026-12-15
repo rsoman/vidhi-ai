@@ -15,7 +15,6 @@ cannot be read, and a ledger that cannot be read, are skipped and counted, never
 
 import json
 import re
-import sys
 from dataclasses import asdict
 from pathlib import Path
 from urllib.parse import unquote
@@ -23,11 +22,11 @@ from urllib.parse import unquote
 from vidhi.core.github import Comment, GitHubError
 from vidhi.core.ledger import BLOCK_COMMAND, Finding, Ledger, LedgerError
 from vidhi.core.markers import Marker
+from vidhi.core.outcome import Outcome
 from vidhi.core.owner import is_approver_comment
 from vidhi.core.pr_record import MetricsSource, PrRecord
 from vidhi.core.project import Project
 from vidhi.core.run_record import WHOLE_RECORD, read_run_records
-from vidhi.services.metrics import command_setup
 
 # Run record fields that harness-step percent-encodes (vidhi.core.run_record.RunDetails); the export
 # decodes them, so a reader gets the plain values.
@@ -46,8 +45,8 @@ def run_export(
     approvers: frozenset[str],
     trusted: frozenset[str],
     out: Path,
-) -> int:
-    """Write the export file and say how many lines and skipped records there were. 0 on
+) -> Outcome:
+    """Write the export file and say how many lines and skipped records there were. Code 0 on
     success, 1 when GitHub fails (the old file is then left as it was).
 
     How: read every PR first, build every line in memory, then write the file beside its place
@@ -56,29 +55,37 @@ def run_export(
     try:
         prs = sorted(source.metric_prs(), key=lambda pr: pr.number)
     except GitHubError as error:
-        print(f"Export file unchanged: {error}", file=sys.stderr)
-        return 1
+        outcome = Outcome(code=1)
+        outcome.warn(f"Export file unchanged: {error}")
+        return outcome
+    outcome = Outcome()
     lines: list[dict[str, object]] = []
     skipped = 0
     for pr in prs:
         pr_lines, pr_skipped = pr_export(
-            pr, project=project.id, approvers=approvers, trusted=trusted
+            pr, project=project.id, approvers=approvers, trusted=trusted, outcome=outcome
         )
         lines += pr_lines
         skipped += pr_skipped
     _write(out, lines)
     runs = sum(1 for line in lines if line["kind"] == "run")
-    print(f"Wrote {runs} run lines and {len(lines) - runs} finding lines to {out}.")
-    print(f"Skipped {skipped} malformed record{'' if skipped == 1 else 's'}.")
-    return 0
+    outcome.say(f"Wrote {runs} run lines and {len(lines) - runs} finding lines to {out}.")
+    outcome.say(f"Skipped {skipped} malformed record{'' if skipped == 1 else 's'}.")
+    return outcome
 
 
 def pr_export(
-    pr: PrRecord, *, project: str, approvers: frozenset[str], trusted: frozenset[str]
+    pr: PrRecord,
+    *,
+    project: str,
+    approvers: frozenset[str],
+    trusted: frozenset[str],
+    outcome: Outcome,
 ) -> tuple[list[dict[str, object]], int]:
     """The lines for one PR (its runs, then its findings) and how many records were skipped.
 
-    A PR with no records and no ledger gives no lines.
+    A PR with no records and no ledger gives no lines. A ledger that cannot be read is skipped
+    with a warning added to the run's outcome.
     """
     comments = [c for c in pr.comments if c.author in trusted]
     lines: list[dict[str, object]] = []
@@ -89,7 +96,7 @@ def pr_export(
     try:
         ledger = _ledger(comments, project)
     except LedgerError as error:
-        print(f"PR {pr.number}: ledger skipped: {error}", file=sys.stderr)
+        outcome.warn(f"PR {pr.number}: ledger skipped: {error}")
         return lines, skipped + 1
     for finding in ledger.findings:
         lines.append(
@@ -193,11 +200,3 @@ def _write(out: Path, lines: list[dict[str, object]]) -> None:
     partial = out.with_suffix(".jsonl.partial")
     partial.write_text(text, encoding="utf-8")
     partial.replace(out)
-
-
-def main() -> None:
-    """Console entry point `harness-export`: same setup as harness-metrics, then writes
-    `.harness/metrics/export.jsonl`. Exit 0 ok, 1 failed, 2 setup missing."""
-    project, owners, trusted, source = command_setup("harness-export")
-    out = project.root / ".harness" / "metrics" / "export.jsonl"
-    sys.exit(run_export(source, project=project, approvers=owners, trusted=trusted, out=out))

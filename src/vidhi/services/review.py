@@ -1,40 +1,25 @@
-"""`harness-review`: the independent review on GitHub (spec 004, ADR 0005).
+"""The independent review on GitHub: which events start one, what it needs, and the review run
+itself with its clean-up. The command is vidhi.cli.review (`harness-review`).
 
-A project's caller file (project-template/.github/workflows/vidhi-review.yml) runs vidhi's
-reusable review.yml on pull request events. That workflow calls this command four times:
-
-    harness-review decide --pr N      whether this event starts a review, a fork note, or nothing
-    harness-review settings           every secret and setting the review needs, by name
-    harness-review fork-note --pr N   the one note a fork's PR gets instead of a review
-    harness-review run --pr N         the review itself, through harness-step's run_step
-
-Why a command and not workflow script: the rules (which events count, who may ask, what a
+Why in tested code and not workflow script: the rules (which events count, who may ask, what a
 review that did not finish leaves behind) are tested here like the rest of the harness, and the
-caller and the workflow hold no review logic (spec 004 AC16). Claude itself runs only inside
-run_step, exactly as `harness-step review N` runs it on the owner's computer (AC8).
+caller and the workflow hold no review logic. Claude itself runs only inside run_step, exactly as
+`harness-step review N` runs it on the owner's computer.
 """
 
-import argparse
-import json
-import os
 import re
-import shutil
-import subprocess
-import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
 from vidhi.adapters.claude_cli import ClaudeOutput, result_message, run_claude_process
-from vidhi.adapters.github_rest import GitHubClient
-from vidhi.config.env import approvers, trusted_accounts
+from vidhi.adapters.git import replace_folder_from
 from vidhi.core.github import GitHubError, LabelEvent, PullRequest, ReviewGitHub
 from vidhi.core.ledger import Ledger
-from vidhi.core.project import Project, ProjectConfigError, load_project
-from vidhi.core.rules import generic_dir as find_generic_dir
-from vidhi.core.run_record import outcome_of, vidhi_version
-from vidhi.services.doctor import check_project
+from vidhi.core.outcome import Outcome
+from vidhi.core.project import Project
+from vidhi.core.run_record import outcome_of
 from vidhi.services.owner_commands import DISPUTED, STUCK
 from vidhi.services.run_step import RunPlace, run_step
 
@@ -235,8 +220,8 @@ def review_on_github(
     place: RunPlace,
     plugin_dir: Path | None,
     problems: list[str],
-) -> int:
-    """Run one review of pr on GitHub and clean up after it; returns the exit code.
+) -> Outcome:
+    """Run one review of pr on GitHub and clean up after it; the outcome carries the exit code.
 
     problems are harness-doctor's findings for the checked-out project (AC9): any of them refuses
     the review. agent_login is the agent App's bot login, whose label changes are put back.
@@ -254,12 +239,14 @@ def review_on_github(
     6. a GitHub refusal of the team's token is named as such (AC15);
     7. always, put back label changes the agent made during the run (AC11).
     """
+    outcome = Outcome()
     try:
         state = github.pull_request(pr)
         if state.state != "open":
             word = "merged" if state.merged else "closed"
-            _note(github, pr, "refused", f"The review did not start: PR {pr} is {word}.")
-            return 1
+            _note(github, pr, "refused", f"The review did not start: PR {pr} is {word}.", outcome)
+            outcome.code = 1
+            return outcome
         if problems:
             lines = "\n".join(f"- {problem}" for problem in problems)
             _note(
@@ -268,16 +255,18 @@ def review_on_github(
                 "refused",
                 "The review did not start: the project's harness setup has problems "
                 f"(harness-doctor):\n\n{lines}",
+                outcome,
             )
-            return 1
+            outcome.code = 1
+            return outcome
         if RE_REVIEW in state.labels:
             github.remove_label(pr, RE_REVIEW)
         ledger = _ledger_comment(github, project, pr)
         seen = len(github.label_events(pr))
     except GitHubError as error:
-        return _github_refused(error)
+        return github_refused(error)
     try:
-        code = run_step(
+        step = run_step(
             "review",
             pr,
             project=project,
@@ -290,18 +279,23 @@ def review_on_github(
             plugin_dir=plugin_dir,
             place=place,
         )
+        outcome.include(step)
+        outcome.code = step.code
         unfinished = _unfinished(claude.last)
         if unfinished is not None:
             _restore_ledger(github, project, pr, ledger)
             if unfinished.note:
-                _note(github, pr, "unfinished", unfinished.note)
-            print(unfinished.message, file=sys.stderr)
-            code = 1
-        return code
+                _note(github, pr, "unfinished", unfinished.note, outcome)
+            outcome.warn(unfinished.message)
+            outcome.code = 1
     except GitHubError as error:
-        return _github_refused(error)
+        refused = github_refused(error)
+        outcome.include(refused)
+        outcome.code = refused.code
     finally:
-        _put_back_labels(github, pr, seen, agent_login)
+        # Always, even when something above raised: put back the label changes the agent made.
+        _put_back_labels(github, pr, seen, agent_login, outcome)
+    return outcome
 
 
 @dataclass(frozen=True)
@@ -352,23 +346,23 @@ def _unfinished(output: ClaudeOutput | None) -> _Unfinished | None:
     return None
 
 
-def _github_refused(error: GitHubError) -> int:
-    """Name a GitHub refusal of the team's token (AC15), or report another GitHub failure."""
+def github_refused(error: GitHubError) -> Outcome:
+    """Name a GitHub refusal of the team's token, or report another GitHub failure; code 1."""
+    outcome = Outcome(code=1)
     if error.status in (401, 403):
-        print(
+        outcome.warn(
             f"GitHub refused the team's access (the agent App's token): {error}. Check the "
             "VIDHI_AGENT_APP_ID variable, the VIDHI_AGENT_KEY secret and that the App is "
-            "installed on this repository.",
-            file=sys.stderr,
+            "installed on this repository."
         )
     else:
-        print(f"GitHub failed during the review: {error}", file=sys.stderr)
-    return 1
+        outcome.warn(f"GitHub failed during the review: {error}")
+    return outcome
 
 
-def _note(github: ReviewGitHub, pr: int, kind: str, text: str) -> None:
-    """Post one of the review's notes, with its marker, and print it for the run's log."""
-    print(text, file=sys.stderr)
+def _note(github: ReviewGitHub, pr: int, kind: str, text: str, outcome: Outcome) -> None:
+    """Post one of the review's notes, with its marker, and add it to the run's log."""
+    outcome.warn(text)
     github.create_comment(pr, f"{NOTE_MARKER.format(kind=kind)}\n{text}")
 
 
@@ -397,7 +391,9 @@ def _restore_ledger(
         github.delete_comment(now[0])
 
 
-def _put_back_labels(github: ReviewGitHub, pr: int, seen: int, agent_login: str) -> None:
+def _put_back_labels(
+    github: ReviewGitHub, pr: int, seen: int, agent_login: str, outcome: Outcome
+) -> None:
     """Undo each label change the agent made after the first `seen` events (AC11).
 
     Why after the fact: GitHub gives a token that may comment the right to change labels too, so
@@ -406,7 +402,8 @@ def _put_back_labels(github: ReviewGitHub, pr: int, seen: int, agent_login: str)
     harness-ledger manages itself (HARNESS_LABELS).
 
     How: newest first, a label the agent added is taken off and one it took off is added back.
-    A failure here is reported, not raised, so it never hides the review's own result.
+    A failure here is added to the outcome as a warning, not raised, so it never hides the
+    review's own result.
     """
     try:
         changes = [
@@ -417,9 +414,9 @@ def _put_back_labels(github: ReviewGitHub, pr: int, seen: int, agent_login: str)
         for event in reversed(changes):
             _undo(github, pr, event)
         if changes:
-            print(f"Put back {len(changes)} label change(s) the review made.", file=sys.stderr)
+            outcome.warn(f"Put back {len(changes)} label change(s) the review made.")
     except GitHubError as error:
-        print(f"Could not check the labels after the review: {error}", file=sys.stderr)
+        outcome.warn(f"Could not check the labels after the review: {error}")
 
 
 def _undo(github: ReviewGitHub, pr: int, event: LabelEvent) -> None:
@@ -445,22 +442,7 @@ def use_default_branch_settings(repo: Path, ref: str) -> None:
     CalledProcessError, which stops the review before Claude.
     """
     for folder in BASE_SETTINGS:
-        target = repo / folder
-        if target.is_dir() and not target.is_symlink():
-            shutil.rmtree(target)
-        elif target.exists() or target.is_symlink():
-            target.unlink()
-        exists = subprocess.run(  # noqa: S603 (fixed command, ref and folder as arguments)
-            ["git", "-C", str(repo), "cat-file", "-e", f"{ref}:{folder}"],  # noqa: S607
-            capture_output=True,
-            check=False,
-        )
-        if exists.returncode == 0:
-            subprocess.run(  # noqa: S603
-                ["git", "-C", str(repo), "checkout", ref, "--", folder],  # noqa: S607
-                capture_output=True,
-                check=True,
-            )
+        replace_folder_from(repo, ref, folder)
 
 
 def place_from_env(environ: Mapping[str, str]) -> RunPlace:
@@ -479,126 +461,3 @@ def place_from_env(environ: Mapping[str, str]) -> RunPlace:
         run_url=url,
         keep_transcript=environ.get("VIDHI_REPO_PRIVATE", "") == "true",
     )
-
-
-def _client(token_names: tuple[str, ...]) -> GitHubClient:
-    """A GitHub client for GITHUB_REPOSITORY with the first token set among token_names; exits 2
-    naming them when none is."""
-    token = next((os.environ[name] for name in token_names if os.environ.get(name)), "")
-    repository = os.environ.get("GITHUB_REPOSITORY", "")
-    if not token or not repository:
-        print(f"Set GITHUB_REPOSITORY and one of {', '.join(token_names)}.", file=sys.stderr)
-        sys.exit(2)
-    return GitHubClient(token=token, repository=repository)
-
-
-def _write_output(name: str, value: str) -> None:
-    """Hand a value to later jobs through the file Actions names in GITHUB_OUTPUT (if any)."""
-    path = os.environ.get("GITHUB_OUTPUT")
-    if path:
-        with open(path, "a", encoding="utf-8") as file:
-            file.write(f"{name}={value}\n")
-
-
-def _cmd_decide(pr: int) -> int:
-    """`decide`: read the event, decide, and hand the action to the workflow as `action`."""
-    with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as file:
-        event = cast(dict[str, Any], json.load(file))
-    github = _client(("GITHUB_TOKEN",))
-    decision = decide(
-        os.environ.get("GITHUB_EVENT_NAME", ""),
-        event,
-        github.pull_request(pr),
-        repository=github.repository,
-        auto_review=os.environ.get(AUTO_VARIABLE, ""),
-    )
-    print(decision.reason)
-    _write_output("action", decision.action)
-    return 1 if decision.owner_fix else 0
-
-
-def _cmd_settings() -> int:
-    """`settings`: name each missing secret or setting and fail, or say all are there."""
-    missing = missing_settings(os.environ)
-    if missing:
-        print(
-            f"The review cannot start. Missing: {', '.join(missing)}. See {GUIDE}.",
-            file=sys.stderr,
-        )
-        return 1
-    print("Every secret and setting the review needs is set.")
-    return 0
-
-
-def _cmd_fork_note(pr: int) -> int:
-    """`fork-note`: post the fork note once, as the agent App."""
-    github = _client(("GH_TOKEN", "VIDHI_AGENT_TOKEN"))
-    trusted = frozenset({f"{os.environ.get('VIDHI_AGENT_SLUG', '')}[bot]"})
-    posted = post_fork_note(github, pr, trusted=trusted)
-    print("Fork note posted." if posted else "Fork note already on the PR.")
-    return 0
-
-
-def _cmd_run(pr: int) -> int:
-    """`run`: the review itself, in the project's checkout, as the agent App.
-
-    How: first put the default branch's settings folders in place of the PR's
-    (use_default_branch_settings, from origin/<VIDHI_DEFAULT_BRANCH>); then load the project and
-    the harness-doctor findings for it, then review_on_github with the plugin folder, the place
-    and the time limit the workflow set. The workflow hands the
-    approvers over as HARNESS_OWNER; a project whose settings name another variable gets them
-    under that name too, so approvers() finds them.
-    """
-    rules_dir = find_generic_dir()
-    root = Path.cwd()
-    branch = os.environ.get("VIDHI_DEFAULT_BRANCH", "")
-    if not branch:
-        print("The review did not start: VIDHI_DEFAULT_BRANCH is not set.", file=sys.stderr)
-        return 1
-    try:
-        use_default_branch_settings(root, f"origin/{branch}")
-    except subprocess.CalledProcessError as error:
-        print(f"The review did not start: git failed: {error}", file=sys.stderr)
-        return 1
-    problems = check_project(root, generic_dir=rules_dir, running_version=vidhi_version())
-    try:
-        project = load_project(root)
-        os.environ.setdefault(project.owner_variable, os.environ.get("HARNESS_OWNER", ""))
-        slug = os.environ.get("VIDHI_AGENT_SLUG", "")
-        minutes = float(os.environ.get("VIDHI_STEP_TIMEOUT_MIN") or DEFAULT_MINUTES)
-        plugin = os.environ.get("VIDHI_PLUGIN_DIR", "")
-        return review_on_github(
-            pr,
-            project=project,
-            github=_client(("GH_TOKEN", "VIDHI_AGENT_TOKEN")),
-            claude=TimedClaude(minutes * 60),
-            trusted=trusted_accounts(project),
-            approvers=approvers(project),
-            agent_login=f"{slug}[bot]",
-            generic_dir=rules_dir,
-            repo=root,
-            place=place_from_env(os.environ),
-            plugin_dir=Path(plugin) if plugin else None,
-            problems=problems,
-        )
-    except (ProjectConfigError, ValueError) as error:
-        print(f"The review did not start: {error}", file=sys.stderr)
-        return 1
-
-
-def main() -> None:
-    """Console entry point `harness-review decide|settings|fork-note|run [--pr N]`, run by the
-    reusable review workflow. Exit 0 ok, 1 refused or failed, 2 usage."""
-    parser = argparse.ArgumentParser(prog="harness-review")
-    parser.add_argument("command", choices=["decide", "settings", "fork-note", "run"])
-    parser.add_argument("--pr", type=int)
-    args = parser.parse_args()
-    if args.command == "settings":
-        sys.exit(_cmd_settings())
-    if args.pr is None:
-        parser.error(f"{args.command} needs --pr")
-    commands = {"decide": _cmd_decide, "fork-note": _cmd_fork_note, "run": _cmd_run}
-    try:
-        sys.exit(commands[args.command](args.pr))
-    except GitHubError as error:
-        sys.exit(_github_refused(error))

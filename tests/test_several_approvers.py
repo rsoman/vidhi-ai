@@ -11,11 +11,11 @@ import pytest
 
 from tests.conftest import git
 from tests.fakes import BOT, FakeGitHub
+from vidhi.cli.metrics import command_setup
 from vidhi.core.github import Comment
 from vidhi.core.ledger import Finding, Ledger, save_ledger
 from vidhi.core.project import load_project
 from vidhi.services.export import judgements
-from vidhi.services.metrics import command_setup
 from vidhi.services.owner_commands import move_finding
 from vidhi.services.test_guard import check_pr
 
@@ -109,7 +109,7 @@ def test_a_second_approver_can_uphold_a_disputed_finding(example_repo: Path) -> 
         status="upheld",
         reply="",
         approvers=APPROVERS,
-    )
+    ).code
     assert code == 0
 
 
@@ -126,7 +126,7 @@ def test_an_owner_only_move_signed_in_as_anyone_else_is_refused(example_repo: Pa
         status="upheld",
         reply="",
         approvers=APPROVERS,
-    )
+    ).code
     assert code == 1
 
 

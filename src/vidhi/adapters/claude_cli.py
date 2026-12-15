@@ -6,9 +6,9 @@ agent wrote never sees the owner's tokens.
 """
 
 import json
+import logging
 import re
 import subprocess
-import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,6 +19,10 @@ from vidhi.core.secret_scan import mask
 
 Claude = Callable[[list[str], dict[str, str]], str]
 
+
+# Problems this adapter can only report, not fix, are logged as warnings. With no logging set
+# up, Python shows warnings on stderr as plain text, so the person running the command sees them.
+log = logging.getLogger(__name__)
 
 # The only names a project's settings may pass into a team run through `keep`: a variable named
 # as an owner login (HARNESS_OWNER by default). An allowlist, because a list of names that hold a
@@ -228,7 +232,7 @@ def run_claude_process(
        "no result message" instead of a traceback;
     3. past timeout_s, subprocess kills the process; whatever it printed so far is kept (Python
        gives it as bytes or text depending on the platform, so both are read);
-    4. print the masked error text, and return the three parts.
+    4. log the masked error text as a warning (shown on stderr), and return the three parts.
     """
     timed_out = False
     try:
@@ -237,7 +241,7 @@ def run_claude_process(
         )
         stdout, stderr = completed.stdout, completed.stderr
     except FileNotFoundError:
-        print("Claude Code (`claude`) is not on PATH.", file=sys.stderr)
+        log.warning("Claude Code (`claude`) is not on PATH.")
         return ClaudeOutput(stdout="", stderr="")
     except subprocess.TimeoutExpired as stopped:
         timed_out = True
@@ -246,7 +250,7 @@ def run_claude_process(
         # The run's own tokens are masked by value too, whatever their shape.
         known = tuple(env[name] for name in ("GH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN") if name in env)
         stderr = mask(stderr, known=known)
-        print(stderr, file=sys.stderr)
+        log.warning("%s", stderr)
     return ClaudeOutput(stdout=stdout, stderr=stderr, timed_out=timed_out)
 
 

@@ -6,18 +6,14 @@ the end of a frozen file (new tests), as long as the frozen content above them i
 An AI PR with implementation commits but no freeze point fails: its tests were never reviewed.
 """
 
-import argparse
-import sys
 from dataclasses import dataclass
 from pathlib import Path
 
 from vidhi.adapters.git import commit_id, run_git
-from vidhi.config.env import approvers, trusted_accounts
-from vidhi.config.wiring import client_for
-from vidhi.core.github import Comment, GitHub, GitHubError
+from vidhi.core.github import Comment, GitHub
 from vidhi.core.owner import is_approver_comment
 from vidhi.core.paths import matches
-from vidhi.core.project import Project, ProjectConfigError, load_project
+from vidhi.core.project import Project
 from vidhi.core.run_record import read_run_records
 from vidhi.core.steps import FREEZE_STEPS
 
@@ -173,46 +169,3 @@ def _implementation_commits(repo: Path, base: str, head: str) -> bool:
     """
     subjects = run_git(repo, "log", "--no-merges", "--format=%s", f"{base}..{head}").splitlines()
     return any(not s.startswith(("Scenarios:", "Red:")) for s in subjects)
-
-
-def main() -> None:
-    """Console entry point `harness-test-guard` for CI.
-
-    Exit codes: 0 passed, 1 frozen tests changed, 2 the settings are invalid or GitHub failed.
-    With --pr it reads the freeze point and the owner's permission from the PR (CI); without it,
-    they are given as --freeze and --allow (by hand).
-    """
-    parser = argparse.ArgumentParser(description="Fail if frozen tests changed (spec 002 AC12).")
-    parser.add_argument("--pr", type=int, help="guard this PR: freeze point and permission from it")
-    parser.add_argument("--base", help="with --pr: the PR's base commit")
-    parser.add_argument("--freeze", help="without --pr: commit SHA of the freeze point")
-    parser.add_argument("--head", default="HEAD")
-    parser.add_argument("--allow", action="store_true", help="the owner allowed test changes")
-    args = parser.parse_args()
-    root = Path.cwd()
-    try:
-        project = load_project(root)
-    except ProjectConfigError as error:
-        print(error, file=sys.stderr)
-        sys.exit(2)
-    if args.pr is not None:
-        if not args.base:
-            parser.error("--pr needs --base")
-        try:
-            result = check_pr(
-                root,
-                project,
-                client_for(project),
-                pr=args.pr,
-                base=args.base,
-                approvers=approvers(project),
-                trusted=trusted_accounts(project),
-            )
-        except (GitHubError, ValueError) as error:
-            # GitHub unreachable or a bad agent slug: say so plainly and fail, never pass.
-            print(error, file=sys.stderr)
-            sys.exit(2)
-    else:
-        result = check_tests(root, project, freeze=args.freeze, head=args.head, allowed=args.allow)
-    print(result.message)
-    sys.exit(0 if result.passed else 1)

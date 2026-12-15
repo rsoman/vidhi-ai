@@ -196,13 +196,12 @@ def owner_runs(
     github: FakeGitHub,
     claude: FakeClaude,
     state: dict[str, object],
-    capsys: pytest.CaptureFixture[str],
     step: str,
     pr: int,
 ) -> None:
     """Run one step on the fake PR and keep its exit code and what it printed to stderr."""
     approvers = _approvers(state)
-    state["exit"] = run_step(
+    outcome = run_step(
         step,
         pr,
         project=_project(state),
@@ -211,7 +210,7 @@ def owner_runs(
         trusted=TRUSTED | approvers,
         approvers=approvers,
     )
-    state["stderr"] = capsys.readouterr().err
+    state["exit"], state["stderr"] = outcome.code, outcome.stderr
 
 
 @then(parsers.parse('the refusal mentions "{text}"'))
@@ -471,7 +470,7 @@ def owner_runs_with_rules(
         trusted=TRUSTED,
         approvers=APPROVERS,
         generic_dir=generic_rules,
-    )
+    ).code
 
 
 @then(parsers.parse('the run record has the vidhi version and the rules hash of role "{role}"'))

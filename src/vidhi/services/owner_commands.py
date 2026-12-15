@@ -1,32 +1,21 @@
-"""harness-ledger: the only way agents change the finding ledger (spec 002 AC19 to AC22).
+"""The finding ledger's commands: what agents and the owner may change, and the checks on each.
 
-    uv run harness-ledger show <pr>
-    uv run harness-ledger add <pr> < findings.json      (reviewer, QA)
-    uv run harness-ledger move <pr> <id> <status> [--reply TEXT] [--fix SHA --test PATH]
-    uv run harness-ledger commands <pr>                 (applies `block R3`, `/uphold`, `/dismiss`)
-    uv run harness-ledger ready <pr> [--label]          (refused while a dispute is open)
-
-`upheld` and `dismissed` are the owner's decisions: refused when HARNESS_ROLE is set.
+`upheld` and `dismissed` are the owner's decisions: refused when the run has a role.
 
 `add` runs every finding through the evidence check and stops the loop (label ai:stuck) when a
 finding repeats a resolved one. `move` to resolved on a bug runs the regression check first.
 `commands` applies the owner's `block R3`, `/uphold R3` and `/dismiss R3` comments that have no
-answer yet (spec 002 AC42, spec 006); harness-step runs it before every PR step too. `ready` marks
-the PR ready, and with --label adds ai:ready-to-merge, only while no dispute is open (spec 006
-AC12).
+answer yet; harness-step runs it before every PR step too. `ready` marks the PR ready, and with
+--label adds ai:ready-to-merge, only while no dispute is open. The command line is
+vidhi.cli.ledger.
 """
 
-import argparse
 import json
-import os
-import sys
-from dataclasses import asdict, replace
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
 
 from vidhi.adapters.git import diff_text, hunks
-from vidhi.config.env import approvers, trusted_accounts
-from vidhi.config.wiring import client_for
 from vidhi.core.evidence import admit
 from vidhi.core.github import Comment, GitHub, GitHubError
 from vidhi.core.ledger import (
@@ -39,8 +28,9 @@ from vidhi.core.ledger import (
     save_ledger,
 )
 from vidhi.core.markers import read_markers
+from vidhi.core.outcome import Outcome
 from vidhi.core.owner import is_approver_comment, not_approver_reason
-from vidhi.core.project import Project, ProjectConfigError, load_project
+from vidhi.core.project import Project
 from vidhi.core.run_record import read_run_records
 from vidhi.services.fix_loop import check_regression, matches_resolved
 
@@ -73,8 +63,8 @@ def add_findings(
     findings_json: str,
     trusted: frozenset[str],
     changed: dict[str, list[tuple[int, int]]],
-) -> int:
-    """Add a reviewer's or QA's findings to the ledger: 0 if saved, 1 if refused or stopped.
+) -> Outcome:
+    """Add a reviewer's or QA's findings to the ledger: code 0 if saved, 1 if refused or stopped.
 
     Why one command: agents never edit the ledger comment, so every finding passes the same checks.
 
@@ -103,14 +93,13 @@ def add_findings(
                 github.create_comment(
                     pr, f"Loop stopped: {repeat} Owner: `/fix` for one more round."
                 )
-                return 1
+                return Outcome(code=1)
             admitted = admit(finding, round_number=round_number, changed=changed)
             ledger = ledger.add(replace(admitted, round=round_number))
     except (json.JSONDecodeError, LedgerError, TypeError) as error:
-        print(f"Ledger unchanged: {error}", file=sys.stderr)
-        return 1
+        return _refused(f"Ledger unchanged: {error}")
     save_ledger(github, pr=pr, ledger=ledger, project=project.id)
-    return 0
+    return Outcome()
 
 
 def move_finding(
@@ -126,8 +115,8 @@ def move_finding(
     test_path: str | None = None,
     role: str | None = None,
     approvers: frozenset[str] = frozenset(),
-) -> int:
-    """Move one finding to a new status; 0 if saved, 1 if refused.
+) -> Outcome:
+    """Move one finding to a new status; code 0 if saved, 1 if refused.
 
     How: upheld and dismissed need an approver (only the owner decides disputes, AC24; any of the
     project's approvers counts as the owner, spec 001 AC15; see
@@ -150,12 +139,12 @@ def move_finding(
             checked = True
         ledger = ledger.move(finding_id, status, reply=reply, regression_checked=checked)
     except LedgerError as error:
-        print(f"Ledger unchanged: {error}", file=sys.stderr)
-        return 1
+        return _refused(f"Ledger unchanged: {error}")
     save_ledger(github, pr=pr, ledger=ledger, project=project.id)
-    # A dispute opened or settled here shows on the PR the same way as by comment (spec 006 AC12).
-    sync_disputed_label(github, pr, ledger)
-    return 0
+    # A dispute opened or settled here shows on the PR the same way as by comment.
+    outcome = Outcome()
+    sync_disputed_label(github, pr, ledger, outcome)
+    return outcome
 
 
 def apply_owner_commands(
@@ -165,9 +154,9 @@ def apply_owner_commands(
     pr: int,
     approvers: frozenset[str],
     trusted: frozenset[str],
-) -> int:
-    """Act on the owner's commands not answered yet: `block R3` (spec 002 AC42) and the rulings
-    `/uphold R3`, `/dismiss R3` (spec 006). 0 done, 1 when nothing could be applied.
+) -> Outcome:
+    """Act on the owner's commands not answered yet: `block R3` and the rulings `/uphold R3`,
+    `/dismiss R3`. Code 0 done, 1 when nothing could be applied.
 
     Why answered once: every harness-step runs this, so a command must not be applied or replied
     to twice. The harness's reply carries a marker naming the command's comment id, and only
@@ -192,8 +181,7 @@ def apply_owner_commands(
         comments = github.comments(pr)
         ledger = load_ledger(github, project, pr)
     except (LedgerError, GitHubError) as error:
-        print(f"Owner commands not applied: {error}", file=sys.stderr)
-        return 1
+        return _refused(f"Owner commands not applied: {error}")
     answered = {
         int(marker.fields["comment"])
         for comment in comments
@@ -219,15 +207,14 @@ def apply_owner_commands(
         try:
             save_ledger(github, pr=pr, ledger=ledger, project=project.id)
         except GitHubError as error:
-            print(
-                f"Owner commands not applied: could not save the findings record: {error}",
-                file=sys.stderr,
+            return _refused(
+                f"Owner commands not applied: could not save the findings record: {error}"
             )
-            return 1
     for reply in replies:
         github.create_comment(pr, reply)
-    sync_disputed_label(github, pr, ledger)
-    return 0
+    outcome = Outcome()
+    sync_disputed_label(github, pr, ledger, outcome)
+    return outcome
 
 
 def _latest_rulings(comments: list[Comment], approvers: frozenset[str]) -> dict[str, int]:
@@ -330,13 +317,14 @@ def _ruling_reply(
     return ledger, f"Ruling by {comment.author}:\n" + "\n".join(lines)
 
 
-def sync_disputed_label(github: GitHub, pr: int, ledger: Ledger) -> None:
+def sync_disputed_label(github: GitHub, pr: int, ledger: Ledger, outcome: Outcome) -> None:
     """Make the ai:disputed label match the ledger: on while a finding is disputed, off when none
-    is (spec 006 AC12).
+    is.
 
     Why best effort: the label only shows the state; the ledger is the record, and the ready check
-    and the fix gate read the ledger. A label change GitHub refuses is printed and made again at
-    the next run; it never undoes a saved ruling.
+    and the fix gate read the ledger. A label change GitHub refuses is added to the outcome as a
+    warning, without changing its code, and made again at the next run; it never undoes a saved
+    ruling.
     """
     try:
         labels = github.pull_request(pr).labels
@@ -345,12 +333,12 @@ def sync_disputed_label(github: GitHub, pr: int, ledger: Ledger) -> None:
         elif not ledger.disputed_ids() and DISPUTED in labels:
             github.remove_label(pr, DISPUTED)
     except GitHubError as error:
-        print(f"The {DISPUTED} label was not updated: {error}", file=sys.stderr)
+        outcome.warn(f"The {DISPUTED} label was not updated: {error}")
 
 
-def mark_ready(github: GitHub, project: Project, *, pr: int, label: bool) -> int:
-    """`harness-ledger ready <pr> [--label]`: mark the PR ready, unless a dispute is open (spec
-    006 AC12). 0 marked ready, 1 refused or failed.
+def mark_ready(github: GitHub, project: Project, *, pr: int, label: bool) -> Outcome:
+    """`harness-ledger ready <pr> [--label]`: mark the PR ready, unless a dispute is open. Code 0
+    marked ready, 1 refused or failed.
 
     Why in code: an open dispute must stop the PR from being marked ready whoever asks, so the
     harness checks the ledger itself instead of trusting an instruction to the team. The guard
@@ -364,21 +352,26 @@ def mark_ready(github: GitHub, project: Project, *, pr: int, label: bool) -> int
         ledger = load_ledger(github, project, pr)
         disputed = ledger.disputed_ids()
         if disputed:
-            print(
+            return _refused(
                 f"Not marked ready: disputes still open on PR {pr}: {', '.join(disputed)}. "
-                "An approver rules on each with /uphold <id> or /dismiss <id>.",
-                file=sys.stderr,
+                "An approver rules on each with /uphold <id> or /dismiss <id>."
             )
-            return 1
         if github.pull_request(pr).draft:
             github.mark_ready(pr)
         if label:
             github.add_labels(pr, [READY_TO_MERGE])
     except (LedgerError, GitHubError) as error:
-        print(f"Not marked ready: {error}", file=sys.stderr)
-        return 1
-    sync_disputed_label(github, pr, ledger)
-    return 0
+        return _refused(f"Not marked ready: {error}")
+    outcome = Outcome()
+    sync_disputed_label(github, pr, ledger, outcome)
+    return outcome
+
+
+def _refused(message: str) -> Outcome:
+    """A refusal: the message as an error line and code 1."""
+    outcome = Outcome(code=1)
+    outcome.warn(message)
+    return outcome
 
 
 def _require_owner(
@@ -418,82 +411,3 @@ def changed_since(repo: Path, base: str | None) -> dict[str, list[tuple[int, int
         if hunk.count:
             changed.setdefault(hunk.file, []).append((hunk.start, hunk.start + hunk.count - 1))
     return changed
-
-
-def main() -> None:
-    """Console entry point `harness-ledger show|add|move|commands|ready`, used by agents during a
-    step and by the owner.
-
-    For add, the changed lines are counted from the head of the latest review or QA run record,
-    so the round 2 untouched-code rule compares against what the fixes changed since then.
-    """
-    parser = argparse.ArgumentParser(prog="harness-ledger")
-    commands = parser.add_subparsers(dest="command", required=True)
-    show = commands.add_parser("show")
-    show.add_argument("pr", type=int)
-    add = commands.add_parser("add")
-    add.add_argument("pr", type=int)
-    move = commands.add_parser("move")
-    move.add_argument("pr", type=int)
-    move.add_argument("finding_id")
-    move.add_argument("status")
-    move.add_argument("--reply", default="")
-    move.add_argument("--fix")
-    move.add_argument("--test")
-    owner_commands = commands.add_parser("commands")
-    owner_commands.add_argument("pr", type=int)
-    ready = commands.add_parser("ready")
-    ready.add_argument("pr", type=int)
-    ready.add_argument("--label", action="store_true")
-    args = parser.parse_args()
-    root = Path.cwd()
-    try:
-        project = load_project(root)
-        github = client_for(project)
-        if args.command == "show":
-            ledger = load_ledger(github, project, args.pr)
-            print(json.dumps([asdict(f) for f in ledger.findings], indent=1))
-            code = 0
-        elif args.command == "add":
-            trusted = trusted_accounts(project)
-            records = read_run_records(
-                github.comments(args.pr), project=project.id, trusted=trusted
-            )
-            reviews = [r for r in records if r.fields["step"] in ("review", "qa")]
-            base = str(reviews[-1].fields.get("head", "")) if reviews else None
-            code = add_findings(
-                github,
-                project,
-                pr=args.pr,
-                findings_json=sys.stdin.read(),
-                trusted=trusted,
-                changed=changed_since(root, base if base != "none" else None),
-            )
-        elif args.command == "commands":
-            code = apply_owner_commands(
-                github,
-                project,
-                pr=args.pr,
-                approvers=approvers(project),
-                trusted=trusted_accounts(project),
-            )
-        elif args.command == "ready":
-            code = mark_ready(github, project, pr=args.pr, label=args.label)
-        else:
-            code = move_finding(
-                github,
-                project,
-                pr=args.pr,
-                finding_id=args.finding_id,
-                status=args.status,
-                reply=args.reply,
-                repo=root,
-                fix_sha=args.fix,
-                test_path=args.test,
-                role=os.environ.get("HARNESS_ROLE"),
-                approvers=approvers(project),
-            )
-    except (ProjectConfigError, GitHubError, ValueError) as error:
-        print(error, file=sys.stderr)
-        code = 1
-    sys.exit(code)

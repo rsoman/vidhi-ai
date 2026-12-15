@@ -64,7 +64,9 @@ exceptions, so CI is green and the list can only shrink.
 - `ghsettings.py`: the `gh` runner stays an adapter; the wanted ruleset and the checks go to
   `services/`.
 - Every `print` and `sys.exit` outside `cli/` becomes a return value or a domain error that the
-  CLI turns into the same message and exit code as today.
+  CLI turns into the same message and exit code as today. Services return a
+  `core/outcome.Outcome` (the lines to print, each marked stdout or stderr, and the exit code);
+  `cli/output.py` is the only place that prints it and exits.
 - The known-exception list in the layer contract is emptied.
 
 ### Phase 3: patterns and polish
@@ -94,7 +96,9 @@ exceptions, so CI is green and the list can only shrink.
 
 ## Checks
 
-- C1 The full test suite passes after each phase with only import lines changed in `tests/`.
+- C1 The full test suite passes after each phase. Tests change only their import lines and, where
+  output moved from `print` to a returned `Outcome`, how they read that output; no assertion is
+  removed or loosened (owner, 2026-12-15).
 - C2 `harness-*` commands keep their names (`pyproject.toml` diff shows only module paths).
 - C3 import-linter passes; from phase 2 on, with no known exceptions.
 - C4 No `os.environ` outside `config/`; no `subprocess` or `httpx` outside `adapters/`; no

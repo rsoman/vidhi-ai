@@ -167,7 +167,7 @@ def test_a_block_command_signed_by_claude_changes_nothing(example_repo: Path) ->
         pr=7,
         approvers=APPROVERS,
         trusted=frozenset({BOT, *APPROVERS}),
-    )
+    ).code
     assert code == 0
     assert not load_ledger(github, load_project(example_repo), 7).findings[0].blocking
     assert "posted by Claude" in github.comments(7)[-1].body

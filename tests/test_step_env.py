@@ -106,11 +106,11 @@ def test_run_step_hands_claude_the_minimal_environment(
 def test_harness_step_refuses_to_run_without_the_generic_rules(
     git_repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from vidhi.services import run_step as step
+    from vidhi.cli import step
 
     monkeypatch.chdir(git_repo)
     # The package now carries its own rules (port 7), so a lookup that finds none is simulated.
-    monkeypatch.setattr(step, "find_generic_dir", lambda: None)
+    monkeypatch.setattr(step, "generic_dir", lambda: None)
     monkeypatch.setenv("GITHUB_TOKEN", "t")
     monkeypatch.setattr("sys.argv", ["harness-step", "review", "7"])
     with pytest.raises(SystemExit) as stop:

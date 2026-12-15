@@ -99,7 +99,7 @@ def test_scan_refuses_an_option_looking_base(git_repo: Path) -> None:
 def test_scan_command_fails_and_prints_only_file_and_line(
     git_repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from vidhi.services import secret_scan as secretscan
+    from vidhi.cli import secret_scan as secretscan
 
     base = _commit(git_repo, "base")
     (git_repo / "app.py").write_text(f"token = '{GITHUB_TOKEN}'\n", encoding="utf-8")

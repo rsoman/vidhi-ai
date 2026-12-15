@@ -5,9 +5,6 @@ system, while the patterns and masking stay pure in vidhi.core.secret_scan so an
 them.
 """
 
-import argparse
-import subprocess
-import sys
 from pathlib import Path
 
 from vidhi.adapters.git import diff_text, lines
@@ -33,25 +30,3 @@ def scan_added_lines(repo: Path, *, base: str, head: str) -> list[SecretHit]:
                 hits.append(SecretHit(line.file, line.number, kind))
                 break
     return hits
-
-
-def main() -> None:
-    """Console entry point `harness-secret-scan --base SHA [--head SHA]`, run by test-guard.yml.
-
-    Exit codes: 0 nothing found, 1 secret-looking values added (each printed as file:line and
-    kind, never the value), 2 a commit could not be resolved.
-    """
-    parser = argparse.ArgumentParser(description="Fail if a PR adds a secret (spec 001 AC27).")
-    parser.add_argument("--base", required=True, help="the PR's base commit")
-    parser.add_argument("--head", default="HEAD")
-    args = parser.parse_args()
-    try:
-        hits = scan_added_lines(Path.cwd(), base=args.base, head=args.head)
-    except (ValueError, subprocess.CalledProcessError) as error:
-        print(f"Secret scan could not read the diff: {error}", file=sys.stderr)
-        sys.exit(2)
-    for hit in hits:
-        print(f"{hit.file}:{hit.line}: looks like a {hit.kind}; remove it and rotate it")
-    if hits:
-        sys.exit(1)
-    print("No secret-looking values added.")

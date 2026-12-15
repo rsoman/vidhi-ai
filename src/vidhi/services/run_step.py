@@ -1,6 +1,5 @@
-"""harness-step: run one step with its role and post a run record (spec 002 AC31, C42).
-
-    uv run harness-step <step> <pr>
+"""One team step with its role, and its run record: the work behind `harness-step <step> <pr>`
+(the command is vidhi.cli.step).
 
 Runs `claude -p "/vidhi:<step> <pr>" --output-format json` with HARNESS_ROLE set for the step's
 role, the project's model and the step's turn cap, in a minimal environment (see minimal_env),
@@ -8,8 +7,6 @@ then posts one run record built from Claude's result message. If there is no res
 nothing is posted and the command fails.
 """
 
-import os
-import sys
 import tempfile
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -18,23 +15,21 @@ from typing import Any, cast
 
 import httpx
 
-from vidhi.adapters.app_token import AppTokenError, mint_agent_token
+from vidhi.adapters.app_token import mint_agent_token
 from vidhi.adapters.claude_cli import (
     Claude,
     claude_command,
     minimal_env,
     result_message,
-    run_claude,
 )
-from vidhi.adapters.transcripts import provider_of, save_transcript, transcripts_folder
-from vidhi.config.env import approvers, trusted_accounts
-from vidhi.config.wiring import client_for
+from vidhi.adapters.transcripts import provider_of, save_transcript
+from vidhi.config.env import environment, transcripts_folder
 from vidhi.core.constants import AGENT_SLUG_VARIABLE, AGENT_TOKEN_VARIABLE
-from vidhi.core.github import Comment, GitHub, GitHubError
+from vidhi.core.github import Comment, GitHub
 from vidhi.core.ledger import Ledger
+from vidhi.core.outcome import Outcome
 from vidhi.core.owner import is_approver_comment, not_approver_reason
-from vidhi.core.project import Project, ProjectConfigError, load_project
-from vidhi.core.rules import generic_dir as find_generic_dir
+from vidhi.core.project import Project
 from vidhi.core.run_record import (
     RunDetails,
     Usage,
@@ -83,8 +78,8 @@ def run_step(
     repo: Path | None = None,
     plugin_dir: Path | None = None,
     place: RunPlace = LOCAL,
-) -> int:
-    """Run one step with its role and post its run record; returns the exit code.
+) -> Outcome:
+    """Run one step with its role and post its run record; the outcome carries the exit code.
 
     approvers are the logins that may pass a gate (see approvers()); none, the default, means no
     gate passes (spec 001 AC14). repo is the checkout the step ran in; with it, a tests step is
@@ -106,10 +101,10 @@ def run_step(
     6. post the run record. No result message from Claude means nothing is posted and the run fails;
     7. after a clean tests step, run the red check in repo (_red_check); a bad red fails the step.
     """
+    outcome = Outcome()
     role = STEP_ROLES.get(step)
     if role is None:
-        print(f"Unknown step '{step}'. Steps: {', '.join(sorted(STEP_ROLES))}", file=sys.stderr)
-        return 2
+        return _stop(outcome, 2, f"Unknown step '{step}'. Steps: {', '.join(sorted(STEP_ROLES))}")
     comments = github.comments(pr)
     earlier = read_run_records(comments, project=project.id, trusted=trusted)
     round_number = 1 + sum(1 for record in earlier if record.fields["step"] == step)
@@ -117,15 +112,17 @@ def run_step(
     # On a PR, the owner's `block R3` and ruling comments first, so the gates below see the
     # findings they changed (spec 002 AC42, spec 006 AC6). A ledger that cannot be read or saved
     # stops the step (spec 006 AC13).
-    commands_failed = step not in ISSUE_STEPS and apply_owner_commands(
-        github, project, pr=pr, approvers=approvers, trusted=trusted
-    )
-    if commands_failed:
-        return 1
+    if step not in ISSUE_STEPS:
+        commands = apply_owner_commands(
+            github, project, pr=pr, approvers=approvers, trusted=trusted
+        )
+        outcome.include(commands)
+        if commands.code:
+            outcome.code = 1
+            return outcome
     refusal = _gate_refusal(step, github, project, pr, comments, approvers=approvers)
     if refusal:
-        print(refusal, file=sys.stderr)
-        return 1
+        return _stop(outcome, 1, refusal)
     if step == "fix" and round_number > MAX_FIX_ROUNDS:
         # approvers() never holds a bot login, so only a person's own /fix counts.
         owner_fixes = sum(
@@ -138,8 +135,7 @@ def run_step(
                 f"Loop stopped after {MAX_FIX_ROUNDS} fix rounds. Owner: `/fix` for one more "
                 "round, take the PR over, or close it.",
             )
-            print("Fix round cap reached; waiting for the owner's /fix.", file=sys.stderr)
-            return 1
+            return _stop(outcome, 1, "Fix round cap reached; waiting for the owner's /fix.")
 
     # Plugin skills are namespaced by the plugin's name, so the step's skill is /vidhi:<step>.
     prompt = f"/vidhi:{step} {pr}"
@@ -153,7 +149,7 @@ def run_step(
         gh_config.mkdir()
         home.mkdir()
         env = minimal_env(
-            with_agent_token(dict(os.environ), project),
+            with_agent_token(dict(environment()), project),
             role=role,
             gh_config=gh_config,
             keep=(project.owner_variable,),
@@ -168,8 +164,7 @@ def run_step(
     transcript = _keep_transcript(place, name, output, known)
     result = result_message(output)
     if result is None:
-        print("Claude produced no result message; no run record posted.", file=sys.stderr)
-        return 1
+        return _stop(outcome, 1, "Claude produced no result message; no run record posted.")
 
     models = tuple(cast(dict[str, Any], result.get("modelUsage") or {}))
     details = RunDetails(
@@ -202,10 +197,19 @@ def run_step(
     )
     github.create_comment(pr, record)
     if outcome_of(result) != "ok":
-        return 1
-    if step == "tests" and repo is not None:
-        return _red_check(github, project, pr, repo)
-    return 0
+        outcome.code = 1
+    elif step == "tests" and repo is not None:
+        red = _red_check(github, project, pr, repo)
+        outcome.include(red)
+        outcome.code = red.code
+    return outcome
+
+
+def _stop(outcome: Outcome, code: int, message: str) -> Outcome:
+    """End the step here: add the message as an error line and set the exit code."""
+    outcome.warn(message)
+    outcome.code = code
+    return outcome
 
 
 def _keep_transcript(place: RunPlace, name: str, output: str, known: tuple[str, ...]) -> str:
@@ -227,20 +231,20 @@ def _keep_transcript(place: RunPlace, name: str, output: str, known: tuple[str, 
     return pointer
 
 
-def _red_check(github: GitHub, project: Project, pr: int, repo: Path) -> int:
+def _red_check(github: GitHub, project: Project, pr: int, repo: Path) -> Outcome:
     """Fail the step when a new test fails for the wrong reason (spec 002 AC10), before anyone
     reviews the tests.
 
     How: run the red check from the PR's base commit to the checkout's HEAD; on problems, post
-    them on the PR (so the engineer's next run and the owner see them), print them and return 1.
+    them on the PR (so the engineer's next run and the owner see them), and return them as an
+    error with code 1.
     """
     result = red_check(repo, project, base=github.pull_request(pr).base_sha)
     if result.passed:
-        return 0
+        return Outcome()
     lines = "\n".join(f"- {problem}" for problem in result.problems)
     github.create_comment(pr, f"Red check failed. Fix these before `/review-tests`:\n\n{lines}")
-    print(f"Red check failed:\n{lines}", file=sys.stderr)
-    return 1
+    return _stop(Outcome(), 1, f"Red check failed:\n{lines}")
 
 
 def _gate_refusal(
@@ -357,36 +361,3 @@ def with_agent_token(
     added[AGENT_TOKEN_VARIABLE] = minted[AGENT_TOKEN_VARIABLE]
     added.setdefault(AGENT_SLUG_VARIABLE, minted[AGENT_SLUG_VARIABLE])
     return added
-
-
-def main() -> None:
-    """Console entry point `harness-step <step> <pr>`. Exit 0 ok, 1 failed or stopped, 2 usage."""
-    if len(sys.argv) != 3 or not sys.argv[2].isdigit():
-        print("Usage: harness-step <step> <pr>", file=sys.stderr)
-        sys.exit(2)
-    rules_dir = find_generic_dir()
-    if rules_dir is None:
-        # Without them the agent would run without its rules and the record could not name them.
-        print(
-            "Cannot find the generic rules: set CLAUDE_PLUGIN_ROOT or VIDHI_RULES_DIR.",
-            file=sys.stderr,
-        )
-        sys.exit(2)
-    try:
-        project = load_project(Path.cwd())
-        github = client_for(project)
-        code = run_step(
-            sys.argv[1],
-            int(sys.argv[2]),
-            project=project,
-            github=github,
-            claude=run_claude,
-            trusted=trusted_accounts(project),
-            approvers=approvers(project),
-            generic_dir=rules_dir,
-            repo=Path.cwd(),
-        )
-    except (ProjectConfigError, GitHubError, AppTokenError, ValueError) as error:
-        print(error, file=sys.stderr)
-        code = 1
-    sys.exit(code)

@@ -6,7 +6,8 @@ from pathlib import Path
 import pytest
 
 from tests.conftest import write_settings
-from vidhi.core.rules import generic_dir, run_cli
+from vidhi.cli.rules import run_cli
+from vidhi.config.env import generic_dir
 
 
 def _setup(tmp_path: Path) -> tuple[Path, Path]:

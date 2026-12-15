@@ -5,14 +5,13 @@ Each test copies the real project template into a temp folder, so the template i
 passing project looks like, then breaks one thing.
 """
 
-import io
 import json
 import shutil
 from pathlib import Path
 
 import pytest
 
-from vidhi.services.doctor import check_project, run_cli
+from vidhi.services.doctor import check_project, diagnose
 
 ROOT = Path(__file__).resolve().parents[1]
 RULES = ROOT / "rules"
@@ -110,14 +109,12 @@ def test_every_problem_is_listed_at_once(project: Path) -> None:
 
 def test_the_command_exits_1_and_prints_each_problem(project: Path) -> None:
     (project / ".claude" / "settings.json").write_text("{}", encoding="utf-8")
-    out, err = io.StringIO(), io.StringIO()
-    code = run_cli(project, out, err, generic_dir=RULES, running_version="0.1.0")
-    assert code == 1
-    assert "does not add the vidhi marketplace" in err.getvalue()
+    outcome = diagnose(project, generic_dir=RULES, running_version="0.1.0")
+    assert outcome.code == 1
+    assert "does not add the vidhi marketplace" in outcome.stderr
 
 
 def test_the_command_exits_0_with_a_summary(project: Path) -> None:
-    out, err = io.StringIO(), io.StringIO()
-    code = run_cli(project, out, err, generic_dir=RULES, running_version="0.1.0")
-    assert code == 0, err.getvalue()
-    assert "vidhi 0.1.0" in out.getvalue()
+    outcome = diagnose(project, generic_dir=RULES, running_version="0.1.0")
+    assert outcome.code == 0, outcome.stderr
+    assert "vidhi 0.1.0" in outcome.stdout

@@ -6,12 +6,16 @@ and is never posted on GitHub, because a PR comment is readable by everyone with
 PR and keeps its edit history.
 """
 
+import logging
 import os
 import re
-import sys
 from pathlib import Path
 
 from vidhi.core.secret_scan import mask
+
+# Problems this adapter can only report, not fix, are logged as warnings. With no logging set
+# up, Python shows warnings on stderr as plain text, so the person running the command sees them.
+log = logging.getLogger(__name__)
 
 # Where transcripts go when the person has not chosen a folder: under their home folder, outside
 # every repository, so a transcript is never committed by accident.
@@ -55,18 +59,12 @@ def _provider_of_model(model: str) -> str:
     return "unknown"
 
 
-def transcripts_folder() -> Path:
-    """The folder transcripts are saved in: VIDHI_TRANSCRIPTS_DIR if set, else DEFAULT_FOLDER."""
-    chosen = os.environ.get(FOLDER_VARIABLE)
-    return Path(chosen) if chosen else DEFAULT_FOLDER
-
-
 def save_transcript(folder: Path, name: str, text: str, *, known: tuple[str, ...] = ()) -> str:
     """Save a run's transcript with secrets masked, and return the run record's pointer to it.
 
     The pointer is "local:<name>", the file's name inside folder, or MISSING when the file could
-    not be written. A failed save must not lose the run record (spec 002 AC44), so the error is
-    reported on stderr instead of raised.
+    not be written. A failed save must not lose the run record, so the error is logged as a
+    warning (shown on stderr) instead of raised.
 
     How:
     1. refuse a name that is not a plain file name ("a/b", "..", ""), so a file can never land
@@ -78,7 +76,7 @@ def save_transcript(folder: Path, name: str, text: str, *, known: tuple[str, ...
     4. write the file as UTF-8. Any error from the file system means MISSING.
     """
     if not name or name in (".", "..") or Path(name).name != name or "\\" in name or "\0" in name:
-        print(f"Refused transcript name {name!r}: not a plain file name.", file=sys.stderr)
+        log.warning("Refused transcript name %r: not a plain file name.", name)
         return MISSING
     masked = mask(text, known=known)
     try:
@@ -89,6 +87,6 @@ def save_transcript(folder: Path, name: str, text: str, *, known: tuple[str, ...
         with os.fdopen(handle, "w", encoding="utf-8") as file:
             file.write(masked)
     except OSError as error:
-        print(f"Could not save the transcript in {folder}: {error}", file=sys.stderr)
+        log.warning("Could not save the transcript in %s: %s", folder, error)
         return MISSING
     return f"local:{name}"

@@ -87,7 +87,7 @@ def apply_commands(github: FakeGitHub, state: dict[str, object], pr: int) -> Non
         pr=pr,
         approvers=approvers,  # pyright: ignore[reportUnknownArgumentType]
         trusted=TRUSTED,
-    )
+    ).code
 
 
 def _saved(github: FakeGitHub) -> Ledger:

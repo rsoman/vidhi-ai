@@ -19,9 +19,10 @@ from pathlib import Path
 from typing import Any, TextIO, cast
 
 from vidhi.adapters import launcher
+from vidhi.config.env import generic_dir
 from vidhi.core.guard import decide
 from vidhi.core.project import ProjectConfigError, load_project
-from vidhi.core.rules import RulesError, generic_dir, resolve_rule
+from vidhi.core.rules import RulesError, resolve_rule
 from vidhi.core.run_record import vidhi_version
 
 # Claude Code hook exit codes: 0 lets the call through, 2 blocks it (1 would not block).

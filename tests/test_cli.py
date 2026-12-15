@@ -8,11 +8,13 @@ import pytest
 
 from tests.conftest import git
 from tests.fakes import FakeGitHub
+from vidhi.cli import ledger as ledgercli
+from vidhi.cli import step
+from vidhi.cli import test_guard as testguard
+from vidhi.config.env import trusted_accounts
+from vidhi.config.wiring import MissingTokenError, client_for
 from vidhi.core.ledger import Finding, Ledger, save_ledger
 from vidhi.core.project import load_project
-from vidhi.services import owner_commands as ledgercli
-from vidhi.services import run_step as step
-from vidhi.services import test_guard as testguard
 from vidhi.services.owner_commands import add_findings, changed_since, load_ledger, move_finding
 
 
@@ -44,7 +46,7 @@ def test_resolving_a_bug_needs_fix_and_test(example_repo: Path) -> None:
     save_ledger(github, pr=7, ledger=Ledger().add(_bug()).move("Q1", "accepted"), project="example")
     code = move_finding(
         github, load_project(example_repo), pr=7, finding_id="Q1", status="resolved", reply=""
-    )
+    ).code
     assert code == 1
     assert load_ledger(github, load_project(example_repo), 7).get("Q1").status == "accepted"
 
@@ -71,7 +73,7 @@ def test_resolving_a_bug_runs_the_regression_check(git_repo: Path) -> None:
         repo=git_repo,
         fix_sha=fix,
         test_path="pkg/check_value.py",
-    )
+    ).code
     assert code == 0
     assert load_ledger(github, project, 7).get("Q1").status == "resolved"
 
@@ -85,7 +87,7 @@ def test_bad_findings_json_changes_nothing(example_repo: Path) -> None:
         findings_json="{not json",
         trusted=frozenset(),
         changed={},
-    )
+    ).code
     assert code == 1
     assert github.stored == []
 
@@ -142,9 +144,8 @@ def test_ledger_add_reads_findings_from_stdin(
 def test_step_needs_a_token(example_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     monkeypatch.delenv("GH_TOKEN", raising=False)  # the agent's name for its token also counts
-    with pytest.raises(SystemExit) as exit_info:
-        step.client_for(load_project(example_repo))
-    assert exit_info.value.code == 2
+    with pytest.raises(MissingTokenError, match="Set GITHUB_TOKEN or GH_TOKEN"):
+        client_for(load_project(example_repo))
 
 
 def test_step_usage_error(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -159,7 +160,7 @@ def test_owner_login_comes_from_the_named_variable(
 ) -> None:
     monkeypatch.setenv("HARNESS_OWNER", "the-owner")
     monkeypatch.delenv("VIDHI_AGENT_SLUG", raising=False)
-    assert step.trusted_accounts(load_project(example_repo)) == frozenset(
+    assert trusted_accounts(load_project(example_repo)) == frozenset(
         {"github-actions[bot]", "the-owner"}
     )
 
@@ -170,7 +171,7 @@ def test_the_agent_app_login_comes_from_its_slug_not_a_fixed_name(
     """Each project installs its own agent App under any name (owner review of PR 6)."""
     monkeypatch.setenv("HARNESS_OWNER", "the-owner")
     monkeypatch.setenv("VIDHI_AGENT_SLUG", "acme-team")
-    trusted = step.trusted_accounts(load_project(example_repo))
+    trusted = trusted_accounts(load_project(example_repo))
     assert trusted == frozenset({"acme-team[bot]", "github-actions[bot]", "the-owner"})
     assert "claude[bot]" not in trusted
 
@@ -181,7 +182,7 @@ def test_an_agent_slug_github_could_not_have_issued_is_refused(
 ) -> None:
     monkeypatch.setenv("VIDHI_AGENT_SLUG", slug)
     with pytest.raises(ValueError, match="VIDHI_AGENT_SLUG"):
-        step.trusted_accounts(load_project(example_repo))
+        trusted_accounts(load_project(example_repo))
 
 
 def test_test_guard_cli_with_a_freeze_point(

@@ -7,6 +7,7 @@ a commit id that git read as an option). Fixing it once here fixes it for all.
 """
 
 import re
+import shutil
 import subprocess
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -225,3 +226,29 @@ def _unquote(text: str) -> str:
         out.extend(char.encode())
         index += 1
     return out.decode("utf-8", errors="replace")
+
+
+def replace_folder_from(repo: Path, ref: str, folder: str) -> None:
+    """Replace the checkout's folder with ref's copy of it; a folder ref lacks stays absent.
+
+    How:
+    1. delete the checkout's copy, tracked or not, so nothing of it is left;
+    2. if ref has the folder (`git cat-file -e ref:folder`), check it out from ref.
+    A git failure raises CalledProcessError.
+    """
+    target = repo / folder
+    if target.is_dir() and not target.is_symlink():
+        shutil.rmtree(target)
+    elif target.exists() or target.is_symlink():
+        target.unlink()
+    exists = subprocess.run(  # noqa: S603 (fixed command, ref and folder as arguments)
+        ["git", "-C", str(repo), "cat-file", "-e", f"{ref}:{folder}"],  # noqa: S607
+        capture_output=True,
+        check=False,
+    )
+    if exists.returncode == 0:
+        subprocess.run(  # noqa: S603
+            ["git", "-C", str(repo), "checkout", ref, "--", folder],  # noqa: S607
+            capture_output=True,
+            check=True,
+        )

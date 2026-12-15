@@ -6,7 +6,6 @@ block_steps.py's "owner commands are applied" and reply steps. The harness funct
 up when a step runs, so a missing one fails each scenario on its own instead of the whole module.
 """
 
-import pytest
 from pytest_bdd import given, parsers, then, when
 
 from tests.bdd.block_steps import REPLY, TRUSTED
@@ -114,34 +113,23 @@ def edits_comment(github: FakeGitHub, text: str) -> None:
 
 
 @when(parsers.parse("the harness is asked to mark PR {pr:d} ready"))
-def ask_ready(
-    github: FakeGitHub, state: dict[str, object], capsys: pytest.CaptureFixture[str], pr: int
-) -> None:
+def ask_ready(github: FakeGitHub, state: dict[str, object], pr: int) -> None:
     """`harness-ledger ready <pr>`, as the engineer's implement step runs it."""
-    _ready(github, state, capsys, pr, label=False)
+    _ready(github, state, pr, label=False)
 
 
 @when(parsers.parse("the harness is asked to mark PR {pr:d} ready with the ready-to-merge label"))
-def ask_ready_label(
-    github: FakeGitHub, state: dict[str, object], capsys: pytest.CaptureFixture[str], pr: int
-) -> None:
+def ask_ready_label(github: FakeGitHub, state: dict[str, object], pr: int) -> None:
     """`harness-ledger ready <pr> --label`, as the owner's /vidhi:run runs it."""
-    _ready(github, state, capsys, pr, label=True)
+    _ready(github, state, pr, label=True)
 
 
-def _ready(
-    github: FakeGitHub,
-    state: dict[str, object],
-    capsys: pytest.CaptureFixture[str],
-    pr: int,
-    *,
-    label: bool,
-) -> None:
+def _ready(github: FakeGitHub, state: dict[str, object], pr: int, *, label: bool) -> None:
     """Run mark_ready and keep its exit code and what it printed to stderr."""
     project = state["project"]
     assert isinstance(project, Project)
-    state["exit"] = ledgercli.mark_ready(github, project, pr=pr, label=label)
-    state["stderr"] = capsys.readouterr().err
+    outcome = ledgercli.mark_ready(github, project, pr=pr, label=label)
+    state["exit"], state["stderr"] = outcome.code, outcome.stderr
 
 
 def _saved(github: FakeGitHub) -> Ledger:

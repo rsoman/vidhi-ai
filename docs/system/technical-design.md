@@ -163,7 +163,7 @@ the project, one row per PR: lead time, review and QA results, findings judged v
 fix rounds, tokens per role and per step, rework tokens, escaped defects. The file is replaced only
 when the whole run succeeds.
 
-- `vidhi.services.metrics` (`harness-metrics`, port PR 5, from vaikhari-ai PR 63): needs `GITHUB_TOKEN`
+- `vidhi.services.metrics` (`harness-metrics`, command in `vidhi.cli.metrics`, port PR 5, from vaikhari-ai PR 63): needs `GITHUB_TOKEN`
   (or `GH_TOKEN`), at least one approver in the variable `owner_variable` names, and
   `VIDHI_AGENT_SLUG`; a missing one exits 2 before anything is read. Markers count only from the
   trusted accounts of `vidhi.config.env.trusted_accounts` (every approver, `<slug>[bot]`,
@@ -182,7 +182,7 @@ when the whole run succeeds.
   CI ran on, and its spec at the PR head); escaped defects come from issues labelled
   `escaped-defect` that say `Defect from #<n>`. Run records count only as whole comments
   (`read_run_records`), as in the test guard, so a marker quoted inside other text is not a run.
-- `vidhi.services.export` (`harness-export`, spec 002 AC45): same setup and source as the metrics
+- `vidhi.services.export` (`harness-export`, command in `vidhi.cli.export`, spec 002 AC45): same setup and source as the metrics
   (`command_setup`), then writes `.harness/metrics/export.jsonl`, replaced only when the whole run
   succeeds. One line per run record (`kind: run`, the PR, author, time and every field, with
   `models`, `command`, `prompt` and `transcript` decoded) and one per finding (`kind: finding`,
@@ -206,7 +206,7 @@ when the whole run succeeds.
   nothing but a run record, so a marker quoted inside the ledger or any other text never counts.
   `Usage.from_result` sums tokens
   over every model in Claude Code's `modelUsage`, so subagents count.
-- `vidhi.services.run_step` (`harness-step <step> <pr>`): picks the step's role, counts the round from trusted
+- `vidhi.services.run_step` (`harness-step <step> <pr>`, command in `vidhi.cli.step`): picks the step's role, counts the round from trusted
   run records, stops a fix loop past 2 rounds unless the owner posted `/fix` (label `ai:stuck`),
   runs `claude -p` with `HARNESS_ROLE`, the model and the cap, and posts the run record. A clean
   test review with no open blocking `T` finding records the freeze point.
@@ -239,7 +239,7 @@ when the whole run succeeds.
   only (`artifact:<file>`; `not-kept:public-repository` otherwise, spec 004 AC18, see "Review on
   GitHub"); masking is line-blind, so a private key block with no end line masks the rest of the
   transcript.
-- `vidhi.services.owner_commands` (`harness-ledger show|add|move <pr>`): the only way agents change the ledger.
+- `vidhi.services.owner_commands` (`harness-ledger show|add|move <pr>`, command in `vidhi.cli.ledger`): the only way agents change the ledger.
   `add` takes the round from run records, stops on a repeated resolved finding and runs the
   evidence check; `move` to `upheld`/`dismissed` needs no role and a token that signs in as one of
   the approvers (`GET /user`), and `move` runs the regression check before resolving a bug.
@@ -352,7 +352,7 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   skips, passes and other exceptions are bad red. Tests that a changed file had at base (listed
   from a `git worktree` of base) are not judged. The tests run in a team run's minimal
   environment, never with the owner's tokens. Problems are posted on the PR and fail the step.
-- Walkthrough check (spec 002 AC23): `harness-walkthrough-check --pr N` (`vidhi.services.walkthrough`) and
+- Walkthrough check (spec 002 AC23): `harness-walkthrough-check --pr N` (`vidhi.cli.walkthrough`, `vidhi.services.walkthrough`) and
   the reusable `walkthrough.yml` (inputs `pr`, `approvers`, `agent_slug`; the caller grants
   `statuses: write` and calls it on `pull_request` and `issue_comment`). On `owner:ai` PRs the
   commit status `harness/walkthrough` is `success` only when a trusted comment carries
@@ -463,7 +463,7 @@ every stack), architecture (layers, ADR 0006), code-style, testing, review, deli
 wheel bundles `rules/` as `vidhi/_rules`, so `harness-rules` finds them in a skill's Bash call,
 where `CLAUDE_PLUGIN_ROOT` may be unset.
 
-**harness-doctor** (`vidhi.services.doctor`, spec 001 AC3, AC4, AC7). In the project root: invalid settings
+**harness-doctor** (`vidhi.cli.doctor`, `vidhi.services.doctor`, spec 001 AC3, AC4, AC7). In the project root: invalid settings
 are reported alone; otherwise every problem is listed at once: no `vidhi_version`, a doctor of
 another version, the plugin pin in `.claude/settings.json` missing or at another ref, each workflow
 whose `uses: rsoman/vidhi-ai/...@ref` differs (named with the ref found), and rule conflicts for
@@ -494,7 +494,7 @@ a tag made with that token starts no other workflow.
 
 ## Setup command and GitHub check (spec 003)
 
-**harness-init** (`vidhi.services.setup`, plan 003). Run with `uvx --from git+...@vX.Y.Z harness-init`
+**harness-init** (`vidhi.cli.setup`, plan 003). Run with `uvx --from git+...@vX.Y.Z harness-init`
 in the project folder, or `vidhi harness-init` through the shell function the setup guide's step 1
 adds (it runs `uvx` at the tag in the user variable `VIDHI_VERSION`; no harness code involved). It refuses when `HARNESS_ROLE` is set (a team run's `gh` calls would get past
 the guard's path checks) and outside a git repository; it works from the top folder that
