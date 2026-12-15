@@ -65,7 +65,7 @@ for the owner are marked **Owner decision** with the recommended answer written 
   `/approve-design` continues it to the tests. (spec 002 AC8, spec 009)
 - **AC3** An approver's `/uphold`, `/dismiss` or `/fix` on a PR the pipeline is working on starts the
   next fix round, within the round limits of spec 002 AC21. (issue #20, spec 006)
-- **AC4** The same label or comments from anyone who is not an approver, from the team's identity,
+- **AC4** The same label or comments from anyone who is not an approver, from the agent App,
   or written by Claude in an approver's session start nothing and use no Claude work. A gate comment
   from them gets the same reply it gets today; a label from them is noted on the issue. (spec 002
   AC24, spec 001 AC13; public repositories: anyone can comment)
