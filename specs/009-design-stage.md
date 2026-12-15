@@ -2,7 +2,7 @@
 
 - **Status:** draft (awaiting the owner's approval of the ACs)
 - **Owner:** Claude-generated
-- **Phase:** v0.2.0 (milestone 1 on GitHub: everything before Vaikhari adopts the harness)
+- **Phase:** v0.2.0 (milestone 1 on GitHub: everything before Vaikhari moves onto the harness)
 - **Technical plan:** `docs/plans/009-design-stage.md` (written after the ACs are approved)
 - **Source:** issues #23 and #17, spec 002 AC6 to AC8, ADR 0002.
 
