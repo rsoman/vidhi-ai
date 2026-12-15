@@ -6,14 +6,23 @@ every reusable workflow it calls, and vidhi_version in .harness/project.toml. If
 agents, the workflows and the CLI run different harness versions without anyone noticing. The
 project's CI runs this check (test-guard.yml), so drift fails before merge and each place is named
 with the version found there.
+
+With --github (spec 003 AC19, AC20) it also checks the project's GitHub settings through the
+owner's gh: variables, secrets by name, the default branch's ruleset, the required checks and the
+agent App (vidhi.ghsettings, ADR 0004).
 """
 
+import argparse
 import json
+import os
 import re
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, TextIO
 
+from vidhi.apptoken import AppTokenError, installed_app_slug
+from vidhi.ghsettings import AppCheckError, Gh, GhCli, github_checks
 from vidhi.project import SETTINGS_FILE, Project, ProjectConfigError, load_project
 from vidhi.rules import RulesError, generic_dir, resolve_rule, resolve_rules
 from vidhi.runrecord import vidhi_version
@@ -120,30 +129,88 @@ def _rule_problems(project: Project, rules_dir: Path | None) -> list[str]:
 
 
 def run_cli(
-    root: Path, out: TextIO, err: TextIO, *, generic_dir: Path | None, running_version: str
+    root: Path,
+    out: TextIO,
+    err: TextIO,
+    *,
+    generic_dir: Path | None,
+    running_version: str,
+    github: Gh | None = None,
+    app_slug: Callable[[], str] | None = None,
 ) -> int:
-    """Print each problem to err and exit 1, or a one-line summary to out and exit 0."""
+    """Print each problem to err and exit 1, or a one-line summary to out and exit 0.
+
+    With github (a Gh), the GitHub checks follow, even when the files have problems, so one run
+    shows everything: ok lines to out, every other state to err, and any state but ok makes the
+    exit code 1 (AC20: a check that could not run never passes).
+    """
     problems = check_project(root, generic_dir=generic_dir, running_version=running_version)
     for problem in problems:
         err.write(f"{problem}\n")
-    if problems:
-        return 1
-    project = load_project(root)
-    out.write(
-        f"vidhi {project.vidhi_version} everywhere: plugin pin, workflows and settings; rules "
-        f"resolve for {len(project.role_writes)} roles.\n"
-    )
-    return 0
+    failed = bool(problems)
+    if not problems:
+        project = load_project(root)
+        out.write(
+            f"vidhi {project.vidhi_version} everywhere: plugin pin, workflows and settings; rules "
+            f"resolve for {len(project.role_writes)} roles.\n"
+        )
+    if github is not None:
+        try:
+            project = load_project(root)
+        except ProjectConfigError:
+            err.write("not checked: GitHub: the project's settings cannot be read.\n")
+            return 1
+        for check in github_checks(github, project, app_slug=app_slug or _no_app_check):
+            (out if check.state == "ok" else err).write(check.line() + "\n")
+            failed = failed or check.state != "ok"
+    return 1 if failed else 0
+
+
+def _no_app_check() -> str:
+    """The App check when no way to sign in as the App was given."""
+    raise AppCheckError("no agent App check available")
+
+
+def local_app_slug(repository: str) -> Callable[[], str]:
+    """The agent App check on the owner's machine: sign in as the App with the local key
+    (VIDHI_AGENT_KEY_FILE, VIDHI_AGENT_APP_ID) and ask GitHub for its installation on the
+    repository (ADR 0004). Any failure, including no key set, makes the check "not checked"."""
+
+    def check() -> str:
+        """The slug of the App installed on the repository, or AppCheckError."""
+        try:
+            slug = installed_app_slug(os.environ, repository)
+        except AppTokenError as error:
+            raise AppCheckError(str(error)) from None
+        if slug is None:
+            raise AppCheckError("VIDHI_AGENT_KEY_FILE and VIDHI_AGENT_APP_ID are not set")
+        return slug
+
+    return check
 
 
 def main() -> None:
-    """Console entry point `harness-doctor`, run in the project's root (its CI or by hand)."""
+    """Console entry point `harness-doctor [--github]`, run in the project's root (its CI or by
+    hand). --github needs the owner's gh, signed in, and is meant for the owner's machine."""
+    parser = argparse.ArgumentParser(prog="harness-doctor")
+    parser.add_argument("--github", action="store_true", help="also check the GitHub settings")
+    args = parser.parse_args()
+    root = Path.cwd()
+    github: Gh | None = GhCli() if args.github else None
+    app: Callable[[], str] | None = None
+    if args.github:
+        try:
+            app = local_app_slug(load_project(root).repository)
+        except ProjectConfigError:
+            app = None
     sys.exit(
         run_cli(
-            Path.cwd(),
+            root,
             sys.stdout,
             sys.stderr,
             generic_dir=generic_dir(),
             running_version=vidhi_version(),
+            github=github,
+            app_slug=app,
         )
     )

@@ -198,7 +198,7 @@ def test_an_empty_repository_asks_without_defaults_and_asks_for_the_repository(
 
 @pytest.mark.spec003_AC8
 def test_an_empty_answer_without_a_default_is_asked_again(empty_repo: Path) -> None:
-    answers = iter(["", "acme/new", "python", "tests/", "none", "acme", "y", "manual"])
+    answers = iter(["", "acme/new", "", "python", "tests/", "none", "acme", "y", "manual"])
     prompts: list[str] = []
 
     def ask(prompt: str) -> str:
@@ -321,10 +321,10 @@ def test_an_existing_settings_file_gets_the_harness_entries_and_keeps_its_own(re
     assert data["permissions"] == {"allow": ["Bash(npm test)"]}
     assert data["enabledPlugins"] == {"other@market": True, "vidhi@vidhi": True}
     assert data["extraKnownMarketplaces"]["vidhi"]["source"]["ref"] == "v0.1.0"
-    # Only insertions: every old line is still there, in order and unchanged (C3).
-    old_lines = EXISTING_SETTINGS.splitlines()
-    new_lines = iter(new.splitlines())
-    assert all(any(line == candidate for candidate in new_lines) for line in old_lines)
+    # Only insertions: every character of the old file is still there, in order (C3). (A line
+    # can gain a comma at its end, so lines are not compared whole.)
+    rest = iter(new)
+    assert all(char in rest for char in EXISTING_SETTINGS)
     # The merged file was shown before the question.
     shown = out.split("Write these files")[0]
     assert '"vidhi@vidhi": true' in shown

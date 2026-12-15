@@ -14,7 +14,10 @@ from vidhi.ghsettings import REQUIRED_SECRETS, REQUIRED_VARIABLES
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "setup-guide.md"
-WORKFLOW_FOLDERS = (ROOT / ".github" / "workflows", ROOT / "project-template" / ".github" / "workflows")
+WORKFLOW_FOLDERS = (
+    ROOT / ".github" / "workflows",
+    ROOT / "project-template" / ".github" / "workflows",
+)
 
 
 def _guide() -> str:
@@ -25,9 +28,7 @@ def _guide() -> str:
 def _steps() -> list[tuple[int, str, str]]:
     """(number, title, body) of each `## Step N: title` section, in file order."""
     parts = re.split(r"(?m)^## Step (\d+): (.+)$", _guide())
-    return [
-        (int(parts[i]), parts[i + 1], parts[i + 2]) for i in range(1, len(parts), 3)
-    ]
+    return [(int(parts[i]), parts[i + 1], parts[i + 2]) for i in range(1, len(parts), 3)]
 
 
 @pytest.mark.spec003_AC1

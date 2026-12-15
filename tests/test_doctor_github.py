@@ -45,7 +45,7 @@ def _installed() -> str:
     return "acme-team"
 
 
-def _states(project: Path, gh: FakeGh, app=_installed) -> dict[str, str]:  # noqa: ANN001
+def _states(project: Path, gh: FakeGh, app=_installed) -> dict[str, str]:
     """Each GitHub check's name and state."""
     checks = github_checks(gh, load_project(project), app_slug=app)
     return {check.name: check.state for check in checks}
@@ -175,7 +175,13 @@ def test_the_command_exits_1_unless_every_check_is_ok(project: Path) -> None:
     gh.refuse = {"GET repos/acme/shop/actions/secrets": "Not allowed (HTTP 403)"}
     out, err = io.StringIO(), io.StringIO()
     code = run_cli(
-        project, out, err, generic_dir=RULES, running_version="0.1.0", github=gh, app_slug=_installed
+        project,
+        out,
+        err,
+        generic_dir=RULES,
+        running_version="0.1.0",
+        github=gh,
+        app_slug=_installed,
     )
     assert code == 1
     assert "not checked: secrets" in err.getvalue()

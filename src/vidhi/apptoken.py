@@ -67,33 +67,8 @@ def mint_agent_token(
     """
     if environ.get(TOKEN_VARIABLE) or not environ.get(KEY_FILE_VARIABLE):
         return None
-    app_id = environ.get(APP_ID_VARIABLE, "")
-    if not app_id:
-        raise AppTokenError(f"{KEY_FILE_VARIABLE} is set: also set {APP_ID_VARIABLE}.")
-    key_path = Path(environ[KEY_FILE_VARIABLE])
-    try:
-        key_pem = key_path.read_text(encoding="utf-8")
-    except OSError as error:
-        raise AppTokenError(
-            f"Cannot read the App key at {KEY_FILE_VARIABLE} ({key_path}): {error.strerror}"
-        ) from None
-    try:
-        token = app_jwt(app_id, key_pem, now=now)
-    except (ValueError, TypeError, jwt.PyJWTError):
-        # `from None`: the original error could quote part of the key.
-        raise AppTokenError(
-            f"The file at {KEY_FILE_VARIABLE} is not a usable RSA private key."
-        ) from None
-    with httpx.Client(
-        base_url="https://api.github.com",
-        headers={
-            "Authorization": f"Bearer {token}",
-            "Accept": "application/vnd.github+json",
-            "X-GitHub-Api-Version": "2022-11-28",
-        },
-        transport=transport,
-        timeout=30.0,
-    ) as client:
+    token = _app_jwt_from(environ, now)
+    with _app_client(token, transport) as client:
         installation = _call(client, "GET", f"/repos/{repository}/installation", repository)
         app = _call(client, "GET", "/app", repository)
         name = repository.split("/", 1)[1]
@@ -105,6 +80,64 @@ def mint_agent_token(
             {"repositories": [name]},
         )
     return {TOKEN_VARIABLE: str(access["token"]), SLUG_VARIABLE: str(app["slug"])}
+
+
+def installed_app_slug(
+    environ: Mapping[str, str],
+    repository: str,
+    *,
+    transport: httpx.BaseTransport | None = None,
+    now: float | None = None,
+) -> str | None:
+    """The slug of the agent App, when it is installed on repository; None when no key is set.
+
+    Used by `harness-doctor --github` (spec 003 AC19): only the App itself can ask GitHub whether
+    it is installed on a repository, so the check signs in as the App with the owner's local key,
+    exactly as mint_agent_token does, and mints no installation token. A missing installation
+    raises AppTokenError naming the repository.
+    """
+    if not environ.get(KEY_FILE_VARIABLE):
+        return None
+    token = _app_jwt_from(environ, now)
+    with _app_client(token, transport) as client:
+        _call(client, "GET", f"/repos/{repository}/installation", repository)
+        app = _call(client, "GET", "/app", repository)
+    return str(app["slug"])
+
+
+def _app_jwt_from(environ: Mapping[str, str], now: float | None) -> str:
+    """A JWT for the App from the key file and App ID in environ, or AppTokenError naming the
+    variable to fix. The error never holds the key: `from None` drops PyJWT's own message."""
+    app_id = environ.get(APP_ID_VARIABLE, "")
+    if not app_id:
+        raise AppTokenError(f"{KEY_FILE_VARIABLE} is set: also set {APP_ID_VARIABLE}.")
+    key_path = Path(environ[KEY_FILE_VARIABLE])
+    try:
+        key_pem = key_path.read_text(encoding="utf-8")
+    except OSError as error:
+        raise AppTokenError(
+            f"Cannot read the App key at {KEY_FILE_VARIABLE} ({key_path}): {error.strerror}"
+        ) from None
+    try:
+        return app_jwt(app_id, key_pem, now=now)
+    except (ValueError, TypeError, jwt.PyJWTError):
+        raise AppTokenError(
+            f"The file at {KEY_FILE_VARIABLE} is not a usable RSA private key."
+        ) from None
+
+
+def _app_client(token: str, transport: httpx.BaseTransport | None) -> httpx.Client:
+    """An httpx client for api.github.com that signs in as the App with token (a JWT)."""
+    return httpx.Client(
+        base_url="https://api.github.com",
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+        },
+        transport=transport,
+        timeout=30.0,
+    )
 
 
 def _call(
