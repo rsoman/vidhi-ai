@@ -68,7 +68,9 @@ Sources: issue #18, spec 002 AC18, AC24, AC28 and AC42. Questions for the owner 
 - **AC7** Every ruling gets one reply on the PR saying what changed (finding, old status, new
   status), or why nothing changed. (issue #18)
 - **AC8** A ruling on a finding that is not disputed changes nothing; the reply gives the finding's
-  current status and says only disputed findings can be ruled on. (issue #18)
+  current status, says only disputed findings can be ruled on, and tells the owner to open a new
+  issue if they want the team's decision on it changed. (issue #18; owner, 2026-12-15: changes to a
+  team decision go into a new issue, so a PR never loops on reopened decisions)
 - **AC9** A ruling on an id the PR does not have changes nothing; the reply lists the open disputed
   ids. (spec 002 AC28)
 - **AC10** Each ruling is applied once. A comment already answered is never applied again, and
