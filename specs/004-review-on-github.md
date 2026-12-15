@@ -121,9 +121,9 @@ owner are marked **Owner decision** with the recommended answer written into the
 
 - **AC17** Every review run on GitHub posts the same run record as a run on the owner's computer,
   and the record says it ran on GitHub, with a link to the run. (spec 002 AC31, AC43)
-- **AC18** **Owner decision.** A run on GitHub keeps its masked transcript only when the project's
+- **AC18** A run on GitHub keeps its masked transcript only when the project's
   repository is private, for 90 days, readable only by people with access to that repository. In a
-  public repository the transcript is not kept, and the run record says so and why. (spec 002 AC44;
+  public repository the transcript is not kept, and the run record says so and why. (spec 002 AC44, owner decision 2026-12-15;
   public repositories make every saved run file downloadable by any signed-in GitHub user, see
   Decisions)
 
@@ -136,14 +136,12 @@ owner are marked **Owner decision** with the recommended answer written into the
 - Spec 003 (draft, PR #29) AC3: a secret goes to GitHub only when a workflow of the version in use
   needs it. This workflow is the first that does: it needs the Claude subscription token and the
   agent App's private key as GitHub secrets.
-- **Owner decision needed on AC18.** GitHub's documentation says "People who are signed into GitHub
-  and have read access to a repository can download workflow artifacts"
+- **AC18, decided by the owner on 2026-12-15 (option a).** GitHub's documentation says "People who
+  are signed into GitHub and have read access to a repository can download workflow artifacts"
   (https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts). In
   a public repository every signed-in user has read access, so a transcript saved with the run
-  would be public. Vaikhari and vidhi-ai are both public. Options: (a) as written: keep transcripts
-  only for private repositories; (b) never keep transcripts from GitHub runs, everywhere; (c) keep
-  them everywhere in encrypted form that only the owner can open, which needs a new tool and an
-  ADR. Recommended (a): spec 002 AC44 keeps working for private projects, and public ones never
-  publish a transcript. It amends spec 002 AC44 for public repositories.
+  would be public. Vaikhari and vidhi-ai are both public. Options were (a) keep transcripts only for
+  private repositories, (b) never keep them from GitHub runs, (c) keep them encrypted for the owner.
+  The owner chose (a). It narrows spec 002 AC44 for public repositories.
 - **Owner decision needed on AC5.** Recommended yes: an off switch protects the subscription
   limits and mirrors spec 002 AC30.
