@@ -22,6 +22,7 @@ These words mean one thing each, in every spec, page and decision record of the 
 | **approver** | A person a project names as able to pass its gates. The owner is one. | An AI agent. |
 | **team** | The AI roles that work on a project: product owner, designer, engineer, lead engineer, QA. | People. |
 | **agent App** | The project's own GitHub App, under whose name the team posts. Each project's owner creates one. | One App shared by all projects. |
+| **requirements document** | An optional Markdown document in a project, such as a PRD, that says what the owner wants the product to do. The product owner turns it into issues and keeps it in step with the specs. | The product pages, which say what the product does today. |
 | **version** | A release of the harness, such as v0.1.0, that a project pins. | The project's own version. |
 
 ## Capabilities
@@ -32,7 +33,7 @@ These words mean one thing each, in every spec, page and decision record of the 
 | [Rules](rules.md) | Generic rules for each role, language and framework, which a project can replace or extend. |
 | [Safety and control](safety.md) | What the team may and may not touch, who passes gates, and how the owner stays in control. |
 | [Project isolation](isolation.md) | Each project keeps its own secrets, identity and data. |
-| [Requirements and specs](intake-and-spec.md) | Turning a rough idea into an issue, and an issue into approved acceptance criteria. |
+| [Requirements and specs](intake-and-spec.md) | Turning a rough idea or a requirements document into issues, and an issue into approved acceptance criteria. |
 | [Design](design.md) | Screens drawn and approved before building, for specs that change screens. |
 | [Build, test first](build.md) | Plan, failing tests reviewed against the ACs, then code. |
 | [Review, QA and findings](review-and-findings.md) | Independent review and QA, and a bounded loop for settling findings. |
