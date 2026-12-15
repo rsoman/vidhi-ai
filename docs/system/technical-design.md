@@ -330,7 +330,7 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   `ValueError`). Every command that used to compare with one owner login takes the approvers as a
   set: the gates, `/fix`, the test guard's `/allow-*`, the owner-only ledger moves, the metrics'
   and export's judgements. Several approvers work without a harness change.
-- Gates (spec 002 AC8, AC12, AC24): `run_step` calls `_gate_refusal` before Claude runs. `tests`
+- Gates (spec 002 AC8, AC12, AC24): `run_step` calls `gate_refusal` (`vidhi.services.gates`) before Claude runs. `tests`
   needs a comment whose whole first line is `/approve-spec` from an approver; approvals from
   anyone else, the agent App included, are named as ignored in the refusal; with no approver
   named it says which variable to set. `implement` is refused while an open blocking `T` finding
@@ -505,7 +505,7 @@ printed). Then it prints the one-version-per-computer note, lists each template 
 `doctor.check_project`. Exit 0 done or declined, 1 a failed health check or a refused GitHub
 change, 2 usage or a missing answer.
 
-**Files** (`vidhi.services.setup_files`). Defaults: the repository from the `origin` remote (https, `git@`,
+**Files** (`vidhi.services.setup_files`; the byte-keeping JSON edits are `vidhi.core.json_text`). Defaults: the repository from the `origin` remote (https, `git@`,
 `ssh://`); the stack from markers at the top folder and one level down (`pyproject.toml`,
 `setup.py`, `setup.cfg`, `Pipfile`, `requirements*.txt`; `package.json` with `react` and TypeScript);
 test folders named `tests`, `test` or `__tests__` up to two levels down; `docs/adr/` as protected
@@ -519,7 +519,7 @@ scanner finds object members and only new text is inserted, after the last membe
 indent and line ending (CRLF kept); the result is parsed and compared with the expected data
 before it is used. Every other existing file is kept and named.
 
-**GitHub** (`vidhi.adapters.github_cli`, ADR 0004). All reads and writes run `gh api` (exec form, body on
+**GitHub** (`vidhi.services.github_settings` through the `gh` adapter `vidhi.adapters.github_cli`, ADR 0004). All reads and writes run `gh api` (exec form, body on
 stdin), so the command never holds a token. A refusal's text is passed through
 `secretscan.mask`. Changes, in order, each shown with today's value and asked: the approvers'
 variable (compared as a set of logins), `VIDHI_AGENT_SLUG`, and the ruleset `vidhi: default branch`
