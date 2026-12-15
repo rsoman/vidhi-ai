@@ -42,7 +42,7 @@ command on the computer does today, and is answered on the PR so the owner sees 
 ## Assumptions
 
 - The ruling uses the same trust rule as the gate comments and `block <id>`: only an approver
-  writing as themselves counts, never the team's identity and never Claude in the approver's own
+  writing as themselves counts, never the agent App and never Claude in the approver's own
   session (spec 001 AC13, spec 002 AC24).
 
 ## Acceptance criteria
@@ -59,7 +59,7 @@ Sources: issue #18, spec 002 AC18, AC24, AC28 and AC42. Questions for the owner 
 - **AC4** **Owner decision.** One comment can rule on several findings, such as `/uphold R3 R5`.
   Each id is ruled on separately: a valid one is applied even when another in the same comment is
   refused. (edge case, recommended to save the owner comments)
-- **AC5** The same command from anyone who is not an approver, from the team's identity, or written
+- **AC5** The same command from anyone who is not an approver, from the agent App, or written
   by Claude in an approver's session changes nothing and gets a reply saying only an approver can
   rule. (spec 002 AC24, spec 001 AC13)
 - **AC6** A ruling takes effect the next time any step runs on the PR, before that step's gates are
