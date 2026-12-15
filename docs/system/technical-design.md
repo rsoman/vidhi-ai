@@ -141,8 +141,8 @@ workflows. Only an approver can start a step or pass a gate.
 Every step run through `harness-step` or a workflow leaves one run record comment on the PR or
 issue: role, step, round, rules hash, turns, duration, tokens (from Claude Code's result message),
 an estimated cost used only as a common unit, the provider, models, command, prompt and times,
-and a pointer to the run's masked transcript, which stays off GitHub. Interactive sessions leave
-none.
+and a pointer to the run's masked transcript, which is never posted in a comment. A review run on
+GitHub also says so, with a link to the run (spec 004 AC17). Interactive sessions leave none.
 
 `harness-metrics` reads every PR through the GitHub API and writes `.harness/metrics/prs.csv` in
 the project, one row per PR: lead time, review and QA results, findings judged valid or invalid,
@@ -220,10 +220,11 @@ when the whole run succeeds.
   refused. The record says `transcript=local:<file>`, or `transcript=missing` when the file could
   not be written (the record is still posted, and the error goes to stderr). A transcript is
   never posted on GitHub. Known limits: nothing deletes old transcripts, so "at least 90 days"
-  holds until the person deletes them, and the pointer names the file, not the machine; a run
-  in Actions keeps its transcript only once the step workflow uploads the folder as an artifact
-  with 90-day retention (planned with the workflows port); masking is line-blind, so a private
-  key block with no end line masks the rest of the transcript.
+  holds until the person deletes them, and the pointer names the file, not the machine; a
+  review on GitHub keeps its transcript as a run artifact for 90 days in a private repository
+  only (`artifact:<file>`; `not-kept:public-repository` otherwise, spec 004 AC18, see "Review on
+  GitHub"); masking is line-blind, so a private key block with no end line masks the rest of the
+  transcript.
 - `vidhi.ledgercli` (`harness-ledger show|add|move <pr>`): the only way agents change the ledger.
   `add` takes the round from run records, stops on a repeated resolved finding and runs the
   evidence check; `move` to `upheld`/`dismissed` needs no role and a token that signs in as one of
@@ -484,7 +485,9 @@ already in place is not asked. The protection counts as in place when the branch
 both checks. Classic branch protection is not read.
 
 **harness-doctor --github.** After the file checks: each variable (missing, empty, a bot among the
-approvers, a malformed slug), secrets by name (`GET actions/secrets`; none needed in this version),
+approvers, a malformed slug, an App ID that is not a number), secrets by name (`GET actions/secrets`;
+the review's `CLAUDE_CODE_OAUTH_TOKEN` and `VIDHI_AGENT_KEY` must be there; the optional
+`VIDHI_AUTO_REVIEW` is not checked),
 the protection and the required checks from the same reading, and the agent App, which signs in as
 the App with the owner's local key (`apptoken.installed_app_slug`: installation lookup and
 `GET /app`, no token minted) and compares the slug with the variable. A read that fails or is
@@ -492,6 +495,44 @@ refused is `not checked`, which fails the run. `ok` lines go to stdout, the rest
 
 Known limits: the check name `test-guard / test-guard` follows GitHub's `<caller job> / <called
 job>` naming and is confirmed on the first project; not yet run on Windows.
+
+## Review on GitHub (spec 004)
+
+ADR 0005 has the reasons; plan 004 the contract. A project's caller `vidhi-review.yml` runs
+`review.yml@vX.Y.Z` on `pull_request_target` (opened, ready_for_review, labeled) and on
+`workflow_dispatch` with a PR number. `review.yml` has three jobs:
+
+1. **decide** checks out only vidhi and runs `harness-review decide`. `vidhi.review.decide` reads
+   the event and the PR (read-only `GITHUB_TOKEN`): by hand always counts; otherwise only opened,
+   ready_for_review, or the `re-review` label added by a sender that is not a bot, and only while
+   `VIDHI_AUTO_REVIEW` is empty, `on` or `true` (`off` or `false` stops them; any other value
+   stops them and fails the job). Then the PR: closed, merged, or a draft for an automatic start
+   is skipped; a head repository other than the base repository (or a deleted fork) is a fork.
+   The action goes out as `action=review|fork-note|skip`.
+2. **fork-note** checks the settings, mints the App token and posts the fork note once (a note
+   with the `kind=fork` marker from a trusted account counts as posted). The fork's code is never
+   checked out.
+3. **review** (concurrency group per repository and PR, queued, 60-minute job limit): `harness-review
+   settings` names each missing secret or variable by kind and name (`missing_settings`), then the
+   App token (`create-github-app-token@v3`, contents read, pull-requests write, issues read; a
+   failure ends the job naming GitHub), the PR's head (`refs/pull/<n>/head`, no stored
+   credentials), Claude Code from npm, and `harness-review run` in the checkout.
+
+`review_on_github`: a PR no longer open, or any `doctor.check_project` problem, is refused with a
+`kind=refused` note before Claude. Otherwise it takes `re-review` off, remembers the ledger
+comment and the number of label events, and calls `run_step("review", ...)` with `plugin_dir`
+(`--plugin-dir`), `place` (`RunPlace` from `place_from_env`) and a `TimedClaude` (45 minutes from
+`VIDHI_STEP_TIMEOUT_MIN`; `run_claude_process` stops the process and keeps its partial output).
+After the run, `_unfinished` reads the output: timed out or turn cap means a `kind=unfinished`
+note; error text matching `CLAUDE_REFUSED` names the subscription token; any run without a clean
+result puts the ledger back (old text by comment id, or delete a ledger the run created). A
+`GitHubError` with status 401 or 403 is named as GitHub refusing the team's access. In all cases
+`_put_back_labels` undoes, newest first, every label change by the agent App's login after the
+remembered index.
+
+Known limits: undoing a label is after the fact; the pattern for a refused Claude token is
+inferred from Claude Code's messages; the points ADR 0005 lists as unverified wait for the first
+run in a project.
 
 ## Knowledge base
 

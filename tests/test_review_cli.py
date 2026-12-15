@@ -94,3 +94,26 @@ def test_the_claude_process_is_stopped_at_its_time_limit() -> None:
     output = run_claude_process(command, {}, timeout_s=1)
     assert output.timed_out
     assert "started" in output.stdout
+
+
+def test_run_hands_the_approvers_over_under_the_projects_own_variable(
+    example_repo: Path, monkeypatch: pytest.MonkeyPatch, github: FakeGitHub
+) -> None:
+    """The workflow passes HARNESS_OWNER; a project whose settings name another variable still
+    gets its approvers (spec 004 AC8: the same review as on the owner's computer)."""
+    settings = example_repo / ".harness" / "project.toml"
+    text = settings.read_text("utf-8").replace('"HARNESS_OWNER"', '"SHOP_OWNER"')
+    settings.write_text(text, encoding="utf-8")
+    monkeypatch.chdir(example_repo)
+    monkeypatch.setenv("HARNESS_OWNER", "the-owner")
+    monkeypatch.setenv("SHOP_OWNER", "")
+    monkeypatch.delenv("SHOP_OWNER")
+    seen: dict[str, object] = {}
+
+    def capture(pr: int, **kwargs: object) -> int:
+        seen.update(kwargs)
+        return 0
+
+    monkeypatch.setattr(review, "review_on_github", capture)
+    assert _main(monkeypatch, "run", "--pr", "7") == 0
+    assert seen["approvers"] == frozenset({"the-owner"})

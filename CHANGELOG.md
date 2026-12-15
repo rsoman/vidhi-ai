@@ -18,11 +18,20 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 - **Setup guide**, [`docs/setup-guide.md`](docs/setup-guide.md): from no harness files to a first
   team run. It sets up a short `vidhi` command (a shell function over `uvx`) with the computer's
   version in the user variable `VIDHI_VERSION`.
+- **Independent review on GitHub** (spec 004, ADR 0005): the reusable `review.yml` and the
+  project's caller `vidhi-review.yml`. A PR is reviewed when it is opened ready for review, when a
+  draft is marked ready, when a person adds the `re-review` label, or by hand from the Actions
+  tab. The repository variable `VIDHI_AUTO_REVIEW=off` switches automatic review off. Forks get a
+  note instead. Run records say when a run was on GitHub; transcripts are kept for 90 days in
+  private repositories only.
 
 ### Upgrade
 
-Nothing to do for a project already set up. To set one up, follow
-[`docs/setup-guide.md`](docs/setup-guide.md).
+To get reviews on GitHub, a project already set up adds the caller file
+`.github/workflows/vidhi-review.yml` (from `project-template/` at this version), the repository
+variable for the agent App's ID and the two secrets the review reads, as listed in step 6 of
+[`docs/setup-guide.md`](docs/setup-guide.md). Without them nothing changes for the project. To
+set up a new project, follow the guide.
 
 ## 0.1.0
 

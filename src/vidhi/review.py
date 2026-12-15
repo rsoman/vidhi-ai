@@ -73,10 +73,15 @@ DEFAULT_MINUTES = 45
 
 @dataclass(frozen=True)
 class Decision:
-    """What one event does: "review", "fork-note" or "skip", and why, for the run's log."""
+    """What one event does: "review", "fork-note" or "skip", and why, for the run's log.
+
+    owner_fix is True when the skip is a setting the owner must correct (an unusable switch
+    value), so the run shows red instead of passing quietly.
+    """
 
     action: str
     reason: str
+    owner_fix: bool = False
 
 
 def decide(
@@ -109,7 +114,11 @@ def decide(
     if not by_hand:
         if event_name not in PR_EVENTS:
             return Decision("skip", f"{event_name} events do not start a review.")
-        refusal = _automatic_refusal(event, auto_review)
+        switch = auto_review.strip().lower()
+        if switch not in ON | OFF:
+            reason = f"{AUTO_VARIABLE} is {auto_review!r}: set it to on or off (empty means on)."
+            return Decision("skip", reason, owner_fix=True)
+        refusal = _automatic_refusal(event, switch)
         if refusal:
             return Decision("skip", refusal)
     if pr.state != "open":
@@ -122,11 +131,9 @@ def decide(
     return Decision("review", f"Review of PR {pr.number} starts ({how}).")
 
 
-def _automatic_refusal(event: Mapping[str, Any], auto_review: str) -> str | None:
-    """Why this pull request event does not start a review on its own, or None if it does."""
-    switch = auto_review.strip().lower()
-    if switch not in ON | OFF:
-        return f"{AUTO_VARIABLE} is {auto_review!r}: set it to on or off (empty means on)."
+def _automatic_refusal(event: Mapping[str, Any], switch: str) -> str | None:
+    """Why this pull request event does not start a review on its own, or None if it does.
+    switch is the off switch's value, already trimmed, lower-case and known to be on or off."""
     if switch in OFF:
         return f"Automatic review is off ({AUTO_VARIABLE}). A review started by hand still runs."
     action = str(event.get("action", ""))
@@ -463,8 +470,7 @@ def _cmd_decide(pr: int) -> int:
     )
     print(decision.reason)
     _write_output("action", decision.action)
-    # An unusable switch value is the owner's to fix, so the run shows red.
-    return 1 if AUTO_VARIABLE in decision.reason and "set it" in decision.reason else 0
+    return 1 if decision.owner_fix else 0
 
 
 def _cmd_settings() -> int:
@@ -493,13 +499,16 @@ def _cmd_run(pr: int) -> int:
     """`run`: the review itself, in the project's checkout, as the agent App.
 
     How: load the project and the harness-doctor findings for it, then review_on_github with
-    the plugin folder, the place and the time limit the workflow set.
+    the plugin folder, the place and the time limit the workflow set. The workflow hands the
+    approvers over as HARNESS_OWNER; a project whose settings name another variable gets them
+    under that name too, so approvers() finds them.
     """
     rules_dir = find_generic_dir()
     root = Path.cwd()
     problems = check_project(root, generic_dir=rules_dir, running_version=vidhi_version())
     try:
         project = load_project(root)
+        os.environ.setdefault(project.owner_variable, os.environ.get("HARNESS_OWNER", ""))
         slug = os.environ.get("VIDHI_AGENT_SLUG", "")
         minutes = float(os.environ.get("VIDHI_STEP_TIMEOUT_MIN") or DEFAULT_MINUTES)
         plugin = os.environ.get("VIDHI_PLUGIN_DIR", "")
