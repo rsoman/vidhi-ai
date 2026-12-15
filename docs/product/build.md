@@ -9,6 +9,7 @@ The project owner, who approves at the gates and merges; later, other approvers 
 ## Journeys
 
 - **Watch it built.** The engineer writes a technical plan and failing tests for every AC. The lead engineer checks the tests against the ACs before any code, and the owner sees one table: AC, tests, verdict. Then the engineer writes the code. ([spec 002 journey 4](../../specs/002-harness-v1.md#journeys))
+- **Approve the plan.** Before any test is written, the engineer posts the implementation plan; the owner asks questions until satisfied and approves with `/approve-plan`, unless the spec said the change is small. The review then checks the code against that plan. ([spec 012 journeys](../../specs/012-plan-review-before-tests.md#journeys))
 
 ## Current criteria
 
@@ -20,6 +21,14 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | BUILD-4 | The lead engineer reviews the tests against the ACs before any code and shows a coverage table per AC. | [spec 002 AC11](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
 | BUILD-5 | Once reviewed, tests cannot be changed or deleted without the owner's permission; new tests may be added. A test the engineer thinks is wrong becomes a dispute for the owner. | [spec 002 AC12](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
 | BUILD-6 | Code is committed in steps that name the ACs they deliver. A change over about 400 lines comes with a proposed split. | [spec 002 AC13](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
+| BUILD-14 | After the ACs (and the design, for screen changes) are approved, the engineer writes the plan in its own step, with no tests or code; a new architecture decision still stops for the owner. | [spec 012 AC1, AC4, AC5](../../specs/012-plan-review-before-tests.md#acceptance-criteria) | planned |
+| BUILD-15 | The plan covers what the spec leaves open: parts changed, new types and functions, tests per AC, risks, rejected options; an AC with no planned test is named. | [spec 012 AC2, AC3](../../specs/012-plan-review-before-tests.md#acceptance-criteria) | planned |
+| BUILD-16 | The owner can comment on the plan as often as they want; the engineer answers each question and revises the plan, saying what changed. | [spec 012 AC6](../../specs/012-plan-review-before-tests.md#acceptance-criteria) | planned |
+| BUILD-17 | Tests wait for an approver's `/approve-plan`; approvals from anyone else are named as ignored. | [spec 012 AC7, AC8](../../specs/012-plan-review-before-tests.md#acceptance-criteria) | planned |
+| BUILD-18 | An approval counts for the latest plan before it; a revised plan needs a new approval; an approval with no plan counts for nothing. | [spec 012 AC9, AC10](../../specs/012-plan-review-before-tests.md#acceptance-criteria) | planned |
+| BUILD-19 | Each spec states whether it needs a plan review, approved with the ACs; one that does not say needs it. | [spec 012 AC11, AC12](../../specs/012-plan-review-before-tests.md#acceptance-criteria) | planned |
+| BUILD-20 | The review compares the code with the approved plan and raises unexplained differences as findings; plan changes during the build are made in the PR and raised for the owner. | [spec 012 AC13, AC14](../../specs/012-plan-review-before-tests.md#acceptance-criteria) | planned |
+| BUILD-21 | The plan approval is recorded on the PR and the walkthrough points to the approved plan. | [spec 012 AC15](../../specs/012-plan-review-before-tests.md#acceptance-criteria) | planned |
 
 ## History
 
