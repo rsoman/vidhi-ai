@@ -15,6 +15,24 @@ Applies to every Python folder of the project. Shared rules are in the core rule
 
 Never edit `uv.lock` by hand; commit it with any dependency change.
 
+## Architecture
+
+The layers of the architecture rule, as packages under `src/<package>/`:
+
+| Layer | Package | Notes |
+|---|---|---|
+| Entry points | `cli/`, `api/` | argument parsing, routes, exit codes, everything printed |
+| Use cases | `services/` | one use case per module; depend on `Protocol`s, not concrete clients |
+| Configuration | `config/` | the one settings object and the module that builds the real adapters |
+| Adapters | `adapters/` | `subprocess`, `httpx`, database and file access live only here |
+| Core | `core/` | pure functions, frozen dataclasses, domain errors |
+
+- **B** import-linter checks the layer order and that `core` imports nothing above it, in CI
+  (`uv run lint-imports`). Contracts live in `pyproject.toml`.
+- **B** No import inside a function to avoid a cycle.
+- **B** ruff selects `T20` (no `print` outside `cli/`), `C901` (complexity at most 10),
+  `PLR0912`, `PLR0913` and `PLR0915`. An exception is a per-line `noqa` with a reason.
+
 ## Code
 
 - **B** Python 3.12 or later, modern syntax: `list[str]`, `X | None`, `match` where it reads

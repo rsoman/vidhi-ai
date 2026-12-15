@@ -10,6 +10,9 @@ Applies to every language and every file the team writes or reviews (the owner's
   ordering that matters, a workaround.
 - **B** Anyone, person or AI, must be able to understand the code without asking an AI to explain
   it. A missing or stale explanation is a blocking review finding.
-- **B** Comments explain why and how, never restate the code. When a rule comes from a spec, ADR
-  or decision record, cite it (`# spec 003 AC4`, `// ADR 0002`).
+- **B** Comments explain why and how, never restate the code.
+- **B** Explain in plain words, not by reference. No spec, acceptance criterion, plan or ADR
+  numbers in docstrings or comments (`# spec 003 AC4`): a reader cannot understand code from a
+  number. If a rule comes from a decision, say the rule itself. Traceability lives in the test
+  tags (`@AC3`), the plan and the PR.
 - **B** No dead code, commented-out code or `TODO` without a linked issue.

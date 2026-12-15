@@ -50,6 +50,21 @@ One repository, released under one tag `vX.Y.Z`, holds four parts:
 The repository root is both the marketplace and the plugin, so one checkout at one tag holds
 everything (ADR 0001 section 1).
 
+## Python package layers
+
+Status: planned (ADR 0006, [plan](../plans/package-layers.md)). Today `src/vidhi/` is one flat
+package; the restructure moves it into these layers without changing any command.
+
+| Layer | Folder | Holds | Outside systems it talks to |
+|---|---|---|---|
+| Entry points | `cli/` | one module per `harness-*` command: arguments, messages, exit codes | the terminal |
+| Use cases | `services/` | run a step, gates, owner commands, the review, fix loop, red check, test guard, metrics, export, setup, doctor | none directly, only through adapter protocols |
+| Wiring | `config/` | every environment read (approvers, trusted accounts, tokens); builds the real adapters | the environment |
+| Adapters | `adapters/` | `github_rest` (httpx), `github_cli` (`gh`, used by setup and doctor), `app_token`, `git`, `claude_cli` (`claude -p`), `transcripts`, `settings_json`, `launcher`, `metrics_source` | GitHub, git, Claude Code, the file system |
+| Core | `core/` | project settings, ledger, markers, run records, guard decisions, rule resolution, owner checks, secret masking | none |
+
+A layer imports only from the layers below it; import-linter checks this in CI.
+
 ## What stays in each project
 
 `.claude/settings.json` (marketplace pin, `enabledPlugins`), `.harness/project.toml` (paths, roles,

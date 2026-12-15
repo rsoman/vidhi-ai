@@ -13,6 +13,13 @@ Applies to every TypeScript and React folder of the project. Shared rules are in
 - Lint with typescript-eslint (strict), format with Prettier. Commit the lockfile; CI installs
   with a frozen lockfile.
 
+## Architecture
+
+- **B** The layers of the architecture rule: screens and routes, hooks and use cases, the API
+  module and other adapters, and pure domain code. `import/no-restricted-paths` (or an equivalent
+  lint rule the project names) enforces the direction in CI.
+- **B** Domain code imports nothing from React, the API module or the browser.
+
 ## Components
 
 - Function components only. One component per file, named after the component.

@@ -1,0 +1,48 @@
+# Architecture: layers and where code lives
+
+Applies to all code. How each stack names and enforces its layers is in the stack rules
+(`stack/<name>.md`). **B** = blocking, **N** = non-blocking.
+
+## Why
+
+A review reads one change at a time, and each change can look fine while the whole drifts. These
+rules give every change a place to go, and the checks below catch a change in the wrong place
+without anyone having to notice.
+
+## Layers (B)
+
+Code is split into layers, and a layer calls only the layers below it:
+
+1. **Entry points:** an HTTP route, a CLI command, a UI screen. They read input, call one use case
+   and turn its result into a response, a message or an exit code. No business rules.
+2. **Use cases (services):** one job each, such as "run a step" or "place an order". They decide
+   what happens and in what order. They reach the outside world only through interfaces.
+3. **Adapters:** one module per outside system (a database, an API, git, a model provider, the
+   file system). Only adapters make network calls, run subprocesses or touch the disk.
+4. **Core:** pure rules and data types. No outside calls, no settings reads, no output. Imports
+   nothing from the layers above.
+
+Configuration (environment variables, settings files) is read in one place and passed in. One
+module builds the real adapters and hands them to the entry points.
+
+## Rules
+
+- **B** A new module goes in the layer of its job. A module that does two layers' jobs is split.
+- **B** No import against the layer direction, and no import done inside a function to get around
+  a cycle. A cycle means the code is in the wrong layer.
+- **B** Only entry points print, exit or format a response. Lower layers return results or raise
+  errors that name what went wrong.
+- **B** Each outside system is called from one adapter module. A second copy of the same call
+  (the same subprocess, the same request) is extracted into that adapter.
+- **B** The layer direction is checked by a tool in CI (the stack rule names it), not by review
+  alone.
+- **N** The same logic in two places is extracted once it appears a second time.
+- **N** A function reads at one level: a use case reads like a table of contents, with the detail
+  one call down.
+- **N** No catch-all `utils` or `helpers` module. Name a module for what it does.
+
+## The architecture page (B)
+
+The project keeps one page that says what each layer holds and which module talks to which outside
+system. A PR that adds a module, a layer or an outside system updates that page in the same PR. The
+reviewer checks each change against that page.
