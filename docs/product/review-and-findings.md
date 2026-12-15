@@ -48,10 +48,11 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | REV-30 | A ruling from anyone who is not an approver, from the agent App, or written by Claude in an approver's session changes nothing and gets a reply. | [spec 006 AC5](../../specs/006-rule-on-disputes-by-comment.md#acceptance-criteria) | planned |
 | REV-31 | A ruling takes effect before the next step on the PR runs, or when the owner asks the harness to apply waiting commands, and gets one reply saying what changed. | [spec 006 AC6, AC7](../../specs/006-rule-on-disputes-by-comment.md#acceptance-criteria) | planned |
 | REV-32 | A ruling on a finding that is not disputed, or on an unknown id, changes nothing; the reply gives the status or lists the open disputed ids. | [spec 006 AC8, AC9](../../specs/006-rule-on-disputes-by-comment.md#acceptance-criteria) | planned |
-| REV-33 | Each ruling is applied once; editing it later changes nothing; of two waiting rulings on one finding, the earlier wins. | [spec 006 AC10, AC11](../../specs/006-rule-on-disputes-by-comment.md#acceptance-criteria) | planned |
-| REV-34 | When the last dispute is ruled on, the PR stops showing as disputed; while one is open, the PR cannot be marked ready. | [spec 006 AC12](../../specs/006-rule-on-disputes-by-comment.md#acceptance-criteria) | planned |
+| REV-33 | Each ruling is applied once; editing it later changes nothing; of several waiting rulings on one finding, the latest wins and the others get a reply. | [spec 006 AC10, AC11](../../specs/006-rule-on-disputes-by-comment.md#acceptance-criteria) | planned |
+| REV-34 | When the last dispute is ruled on, the PR stops showing as disputed; while one is open, the harness itself refuses to mark the PR ready. | [spec 006 AC12](../../specs/006-rule-on-disputes-by-comment.md#acceptance-criteria) | planned |
 | REV-35 | When the findings record cannot be read or saved, no ruling is applied or answered, and the step stops so they apply next time. | [spec 006 AC13](../../specs/006-rule-on-disputes-by-comment.md#acceptance-criteria) | planned |
 | REV-36 | Rulings made by comment reach the metrics and the export as upheld and dismissed. | [spec 006 AC14](../../specs/006-rule-on-disputes-by-comment.md#acceptance-criteria) | planned |
+| REV-37 | All rulings waiting when the next step runs are applied together and their upheld findings fixed in one round; no fix round starts while a dispute is still open. | [spec 006 AC15](../../specs/006-rule-on-disputes-by-comment.md#acceptance-criteria) | planned |
 
 ## History
 

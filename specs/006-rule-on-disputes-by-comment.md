@@ -56,9 +56,9 @@ Sources: issue #18, spec 002 AC18, AC24, AC28 and AC42. Questions for the owner 
   finding is closed and never blocks again. (issue #18, spec 002 AC18)
 - **AC3** Text after the id is kept as the owner's reason and shown with the ruling in the findings
   record. A ruling with no reason is valid. (edge case)
-- **AC4** **Owner decision.** One comment can rule on several findings, such as `/uphold R3 R5`.
+- **AC4** One comment can rule on several findings, such as `/uphold R3 R5`.
   Each id is ruled on separately: a valid one is applied even when another in the same comment is
-  refused. (edge case, recommended to save the owner comments)
+  refused. (edge case; owner, 2026-12-15)
 - **AC5** The same command from anyone who is not an approver, from the agent App, or written
   by Claude in an approver's session changes nothing and gets a reply saying only an approver can
   rule. (spec 002 AC24, spec 001 AC13)
@@ -73,24 +73,30 @@ Sources: issue #18, spec 002 AC18, AC24, AC28 and AC42. Questions for the owner 
   ids. (spec 002 AC28)
 - **AC10** Each ruling is applied once. A comment already answered is never applied again, and
   editing it afterwards changes nothing. (edge case)
-- **AC11** When two rulings on the same finding wait at once, the earlier comment wins and the later
-  one gets the reply from AC8, naming the ruling that already applied. (edge case: two approvers, or
-  the owner changing their mind before a step ran)
+- **AC11** When two or more rulings on the same finding wait at once, the latest comment wins. Each
+  earlier one gets a reply saying a later ruling replaced it. Once a ruling has been applied, the
+  finding is no longer disputed, so a later ruling on it gets the reply from AC8. (owner,
+  2026-12-15: latest wins, so the owner can change their mind until the next step runs)
 - **AC12** When the last disputed finding on a PR is ruled on, the PR stops showing as disputed.
-  While any dispute is open, the PR cannot be marked ready. (spec 002 AC18)
+  While any dispute is open, the harness itself refuses to mark the PR ready, not only an instruction
+  to the team. (spec 002 AC18; owner, 2026-12-15: build it in code)
 - **AC13** When the findings record cannot be read or saved, no ruling is applied, no reply is
   posted, and the step that was about to run stops with a message saying so, so the rulings apply
   on the next try. (edge case, same as `block <id>` today)
 - **AC14** The owner's rulings stay visible to the metrics and the export as upheld and dismissed,
   as rulings made on the computer are today. (spec 002 AC32, AC45)
+- **AC15** Rulings never start a fix round one by one. All rulings waiting when the next step runs are
+  applied together, and every finding they uphold is fixed in that one round. While any dispute on the
+  PR is still open, no fix round starts for the upheld ones, so the owner can rule in as many comments
+  as they like and pay for one round. (owner, 2026-12-15: "we cannot afford starting fix cycle
+  separately for each decision")
 
 ## Decisions
 
 - Issue #18 asked whether this lands with the pipeline on GitHub (issue #20) or before it. This spec
   puts it before: the ruling is read when the next step runs (AC6), so it works with today's manual
-  runs and needs nothing from issue #20. Issue #20 can later start a fix round straight from the
-  comment.
+  runs and needs nothing from issue #20. When issue #20 starts fix rounds from GitHub, it must keep
+  AC15: one round once no dispute is open, never one round per comment.
 - The command on the computer (`harness-ledger move`) stays for approvers who prefer it.
-- **Owner decision needed on AC4.** Recommended yes: several ids in one comment, each applied or
-  refused on its own. The alternative is one id per comment, which is simpler to read in the PR
-  history but costs a comment per finding.
+- Owner, 2026-12-15 (PR #32): several ids per comment (AC4), latest ruling wins (AC11), the ready
+  block is built into the harness (AC12), and rulings are batched into one fix round (AC15).
