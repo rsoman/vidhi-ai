@@ -1,4 +1,4 @@
-"""harness-export: run records and findings as JSON Lines, for evals (spec 002 AC45).
+"""harness-export: run records and findings as JSON Lines, for evals.
 
     GITHUB_TOKEN=$(gh auth token) HARNESS_OWNER=<login> VIDHI_AGENT_SLUG=<slug> harness-export
 
@@ -33,7 +33,7 @@ from vidhi.core.run_record import WHOLE_RECORD, read_run_records
 # decodes them, so a reader gets the plain values.
 ENCODED = ("models", "command", "prompt", "transcript")
 # The owner's word on a finding, as the first words of a comment: "valid R3", "invalid R3", and
-# "block R3" (spec 002 AC42, vidhi.core.ledger.BLOCK_COMMAND), which makes a finding blocking.
+# "block R3" (vidhi.core.ledger.BLOCK_COMMAND), which makes a finding blocking.
 VERDICT = re.compile(rf"\A\s*({VALID.word}|{INVALID.word})\s+({FINDING_ID})\b")
 # Ledger statuses that are the owner's decisions on a disputed finding.
 OWNER_STATUSES = ("upheld", "dismissed")
@@ -150,9 +150,9 @@ def judgements(
 
     Why only the owner's: these are the labels an eval learns from, and anyone with access can
     comment on a PR. How: walk the finding's statuses for the owner's dispute decisions; walk the
-    comments in order, keeping only those an approver wrote themselves (any approver counts as
-    the owner, spec 001 AC15; Claude's footer disqualifies, vidhi.core.owner), so a later verdict
-    replaces an earlier one.
+    comments in order, keeping only those an approver wrote themselves (any approver counts as the
+    owner; Claude's footer disqualifies, vidhi.core.owner), so a later verdict replaces an earlier
+    one.
     """
     found = [status for status in (*finding.history, finding.status) if status in OWNER_STATUSES]
     verdict = ""
@@ -165,7 +165,7 @@ def judgements(
             verdict = match.group(1)
         block = BLOCK_COMMAND.match(comment.body)
         blocked = blocked or bool(block and block.group(1) == finding.id)
-    # On a resolved or dismissed finding the command changes nothing (spec 002 AC42).
+    # On a resolved or dismissed finding the command changes nothing.
     blocked = blocked and finding.status not in ("resolved", "dismissed")
     return found + ([verdict] if verdict else []) + (["made blocking"] if blocked else [])
 

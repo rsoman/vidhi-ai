@@ -152,8 +152,8 @@ def _is_command(body: str, command: str) -> bool:
 def open_blocking_tests(github: GitHub, project: Project, pr: int) -> list[str]:
     """The ids of the ledger's open blocking test findings (T...), in ledger order.
 
-    Why: any of them blocks the freeze point (spec 002 AC12) and the implement gate, which names
-    them. Only this project's ledger comment counts; no ledger means none.
+    Why: any of them blocks the freeze point and the implement gate, which names them. Only this
+    project's ledger comment counts; no ledger means none.
     """
     for _, body in github.list_comments(pr):
         ledger = Ledger.from_comment(body, project=project.id)

@@ -1,4 +1,4 @@
-"""Rule resolution and `harness-rules show <role>` (spec 001 AC5 to AC8, AC10; ADR 0001 sec. 4).
+"""Rule resolution and `harness-rules show <role>`.
 
 Generic rules live in the plugin's rules/ folder: core/*.md for every role, roles/<role>.md for one
 role, stack/<name>.md for each language or framework the project names in [rules] stack. A
@@ -47,10 +47,10 @@ def resolve_rules(
 
 
 def resolve_rule(name: str, generic_dir: Path, project_root: Path) -> Rule:
-    """One rule by name, with the same project layering as every other rule (spec 001 AC6, AC7).
+    """One rule by name, with the same project layering as every other rule.
 
     Used for rules outside core, roles and stack, such as always-on.md, which the SessionStart hook
-    prints into every agent run (AC9).
+    prints into every agent run.
     """
     return _resolve_one(name, generic_dir, project_root / PROJECT_RULES)
 
@@ -70,7 +70,7 @@ def _names(folder: Path, sub: str) -> list[str]:
 
 
 def _resolve_one(name: str, generic_dir: Path, project_dir: Path) -> Rule:
-    """Resolve one rule name to its text and source (spec 001 AC6, AC7).
+    """Resolve one rule name to its text and source.
 
     How: a project file with the same name replaces the generic rule; a project .extra.md is
     appended after it. Both at once, an extra with nothing to extend, or no rule anywhere are errors
@@ -108,7 +108,7 @@ def render(rules: list[Rule]) -> str:
 
 
 def rules_hash(rules: list[Rule]) -> str:
-    """Short hash of the resolved names and texts, recorded with every run (AC10)."""
+    """Short hash of the resolved names and texts, recorded with every run."""
     digest = hashlib.sha256()
     for rule in rules:
         digest.update(rule.name.encode())

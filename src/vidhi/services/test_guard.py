@@ -1,4 +1,4 @@
-"""CI test guard (plan "Guardrails", spec 002 AC12).
+"""CI test guard.
 
 After the freeze point (the commit the test review passed), a frozen test file may not be changed
 or deleted unless the owner allowed it. New test files are fine, and so are new lines appended at
@@ -32,7 +32,7 @@ class GuardResult:
 def check_tests(
     repo: Path, project: Project, *, freeze: str | None, head: str, allowed: bool
 ) -> GuardResult:
-    """Fail if a test file frozen at the freeze point was changed or deleted (spec 002 AC12).
+    """Fail if a test file frozen at the freeze point was changed or deleted.
 
     Why: once the lead engineer has reviewed the tests against the ACs, an engineer agent must not
     make code pass by bending the tests. How: no freeze point with implementation present fails (the
@@ -88,7 +88,7 @@ def _only_appended(repo: Path, freeze: str, head: str, path: str) -> bool:
 
 def check_pr(repo: Path, context: PrContext[GitHub], *, pr: int, base: str) -> GuardResult:
     """Guard an AI-built PR in CI: freeze point from trusted run records, permission from an
-    approver (vidhi.config.env.approvers; any of them, spec 001 AC15).
+    approver (vidhi.config.env.approvers; any of them).
 
     Why: CI cannot trust a freeze point or an /allow comment that anyone could post, so both are
     read from the PR's comments and kept only from trusted authors.

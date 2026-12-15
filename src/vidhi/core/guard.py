@@ -1,18 +1,18 @@
-"""Decides whether a role may make a tool call (plan "Guardrails", spec 002 AC29).
+"""Decides whether a role may make a tool call.
 
 Rules, in order:
 1. No role (the owner's own session): everything is allowed.
 2. Tools that only read are always allowed.
 3. An unknown role may not write at all.
-4. File writes must stay inside the role's areas, never in a forbidden or owner-only path.
-   Outside the repository only the system temp folder is allowed (QA's scratch scripts).
-5. Shell commands are checked, best effort, for writes into forbidden paths. CI's test guard
-   and the owner's review are the backstop.
-6. No role approves or merges a pull request, or pushes to the default branch (spec 002 AC24,
-   ADR 0001 section 6). The branch ruleset is the backstop.
-7. No role reads, prints or copies a secret file (spec 001 AC25, ADR 0003): the read
-   tools and every shell command are checked, read-only commands included. This check runs
-   before rule 2, so reading tools are not always allowed for a role.
+4. File writes must stay inside the role's areas, never in a forbidden or owner-only path. Outside
+   the repository only the system temp folder is allowed (QA's scratch scripts).
+5. Shell commands are checked, best effort, for writes into forbidden paths. CI's test guard and the
+   owner's review are the backstop.
+6. No role approves or merges a pull request, or pushes to the default branch. The branch ruleset is
+   the backstop.
+7. No role reads, prints or copies a secret file: the read tools and every shell command are
+   checked, read-only commands included. This check runs before rule 2, so reading tools are not
+   always allowed for a role.
 """
 
 import os
@@ -74,8 +74,7 @@ OWNER_COMMAND_REASON = (
 # The variables that keep a team run away from the person's stored GitHub sign-in (see
 # vidhi.adapters.claude_cli.minimal_env), and the git settings that name a credential helper or an
 # SSH command. Setting, unsetting or clearing any of them, matched after quotes and backslashes are
-# removed like ROLE_CHANGE, could point gh or git back at the owner's sign-in (spec 001 AC26).
-# Reading them is fine.
+# removed like ROLE_CHANGE, could point gh or git back at the owner's sign-in. Reading them is fine.
 SIGN_IN_NAMES = (
     r"(?:GH_CONFIG_DIR|GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN"
     r"|GIT_CONFIG\w*|GIT_SSH|GIT_SSH_COMMAND)"
@@ -113,8 +112,8 @@ GH_VALUE_FLAGS = {"-R", "--repo"}
 GIT_VALUE_FLAGS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
 OWNER_ONLY_GATE = "Only the owner approves or merges; no role may do it."
 # Marking a PR ready goes through the harness's own ready check, which refuses while a dispute is
-# open (spec 006 AC12): no role may run `gh pr ready`, the GraphQL mutation behind it, or add the
-# ai:ready-to-merge label by hand.
+# open: no role may run `gh pr ready`, the GraphQL mutation behind it, or add the ai:ready-to-merge
+# label by hand.
 READY_GATE = (
     "Mark a PR ready with `harness-ledger ready <pr>` (add --label for ai:ready-to-merge): it "
     "refuses while a dispute is open."
@@ -125,8 +124,8 @@ DEFAULT_BRANCHES = {"main", "master"}
 REDIRECT = re.compile(r"(?:^|[^<0-9&>])(?:&>>?|\d*>>?[&|]?)\s*('[^']*'|\"[^\"]*\"|[^\s;&|]+)")
 
 
-# Secret files, by file name, anywhere (spec 001 AC25). A project adds its own in [paths] secrets.
-# Matched without regard to case: Windows and macOS file systems ignore it.
+# Secret files, by file name, anywhere. A project adds its own in [paths] secrets. Matched without
+# regard to case: Windows and macOS file systems ignore it.
 SECRET_NAMES = (
     ".env",
     ".env.*",
@@ -197,11 +196,10 @@ def decide(
 ) -> Decision:
     """Allow or block one tool call for a role. The single entry point the hook calls.
 
-    Why this order: a person's own session (no role) is never limited (spec 001 AC29); the secret
-    check comes first because it must also stop tools that only read, which every later step would
-    allow (AC25); then file writes and shell commands get their own checks (spec 002 AC29). Any
-    other tool, such as Read on an ordinary file or a web fetch, is allowed: it cannot change the
-    repository.
+    Why this order: a person's own session (no role) is never limited; the secret check comes first
+    because it must also stop tools that only read, which every later step would allow; then file
+    writes and shell commands get their own checks. Any other tool, such as Read on an ordinary file
+    or a web fetch, is allowed: it cannot change the repository.
     """
     if role is None:
         return ALLOW
@@ -222,7 +220,7 @@ def decide(
 
 
 def _check_write(role: str, target: Path, project: Project) -> Decision:
-    """Allow a file write only inside the role's own areas (spec 002 AC29, spec 001 AC12).
+    """Allow a file write only inside the role's own areas.
 
     How, in order, each step naming what stopped the write:
     1. an unknown role writes nothing (fail closed on a typo in the settings);
@@ -256,26 +254,24 @@ def _check_write(role: str, target: Path, project: Project) -> Decision:
 # them, so a reader can check the guard against its rules top to bottom; split across
 # functions it would hide the order.
 def _check_command(role: str, command: str, project: Project) -> Decision:  # noqa: C901, PLR0912
-    """Best-effort shell check; when in doubt it blocks (AC29).
+    """Best-effort shell check; when in doubt it blocks.
 
     Each segment (split on ;, &&, ||, |, & and newlines) is checked from the folder the earlier
     `cd`s lead to:
-    - interpreters with inline code (python -c, bash -c, node -e...) are blocked if the code
-      names a protected path at all;
+    - interpreters with inline code (python -c, bash -c, node -e...) are blocked if the code names a
+      protected path at all;
     - command substitution, $(...) or backticks, is always blocked;
-    - read-only commands (cat, grep, ls...) and the harness's own commands may name
-      protected paths, but may not redirect output into them;
+    - read-only commands (cat, grep, ls...) and the harness's own commands may name protected paths,
+      but may not redirect output into them;
     - any other command is blocked if any of its words points into a protected path;
-    - no command may contain an owner command such as /approve-spec or block R3
-      (OWNER_COMMAND, spec 002 AC12, AC24);
+    - no command may contain an owner command such as /approve-spec or block R3 (OWNER_COMMAND);
     - no command may set, unset or clear HARNESS_ROLE (ROLE_CHANGE), so an agent cannot leave its
-      role, nor change the variables or git setting that keep the person's stored GitHub sign-in
-      out of the run (SIGN_IN_CHANGE).
-    Both are best effort, like the rest of this check: a command can still be written in a way
-    these patterns miss (for example through a script file the agent wrote). The owner-only
-    ledger moves also check that the token in use belongs to the owner
-    (vidhi.services.owner_commands), which catches a run that reached the owner's sign-in anyway,
-    but only for those moves.
+      role, nor change the variables or git setting that keep the person's stored GitHub sign-in out
+      of the run (SIGN_IN_CHANGE).
+    Both are best effort, like the rest of this check: a command can still be written in a way these
+    patterns miss (for example through a script file the agent wrote). The owner-only ledger moves
+    also check that the token in use belongs to the owner (vidhi.services.owner_commands), which
+    catches a run that reached the owner's sign-in anyway, but only for those moves.
     """
     if role not in project.role_writes:
         return Decision(False, f"Unknown role '{role}': commands are blocked.")
@@ -317,7 +313,7 @@ def _check_command(role: str, command: str, project: Project) -> Decision:  # no
 
 
 def _owner_gate(words: list[str]) -> str | None:
-    """Why the words approve, merge or touch the token; None when they do not (spec 002 AC24).
+    """Why the words approve, merge or touch the token; None when they do not.
 
     Wrappers (env, command, VAR=x) are skipped and global flags (gh -R, git -C) are dropped
     wherever they stand. Inline code (bash -c, python -c) is checked as text.
@@ -363,7 +359,7 @@ def _gh_gate(rest: list[str]) -> str | None:
     agent act as the owner. Merges and approvals are blocked through both the porcelain (`pr merge`,
     `pr review --approve`) and the raw API (`api .../pulls/N/merge`, `event=APPROVE`, GraphQL).
     Marking a PR ready (`pr ready` without --undo, its GraphQL mutation, the ai:ready-to-merge
-    label) is sent to `harness-ledger ready`, which checks for open disputes (spec 006 AC12).
+    label) is sent to `harness-ledger ready`, which checks for open disputes.
     """
     if rest[:1] == ["auth"]:
         return "gh auth is the owner's: it can show or change the token. No role may run it."
@@ -385,8 +381,7 @@ def _gh_gate(rest: list[str]) -> str | None:
 
 
 def _adds_ready_label(rest: list[str]) -> bool:
-    """Whether a gh command (global flags removed) puts the ai:ready-to-merge label on (spec 006
-    AC12).
+    """Whether a gh command (global flags removed) puts the ai:ready-to-merge label on.
 
     How: a command that never names the label does not. Taking it off is fine: `--remove-label`
     right before the name, or a `gh api` call with the DELETE method. Any other command that names
@@ -521,7 +516,7 @@ def _secret_text(text: str, project: Project) -> str | None:
 
 
 def _is_secret(text: str, cwd: Path, project: Project) -> bool:
-    """Whether a path names a secret file (spec 001 AC25).
+    """Whether a path names a secret file.
 
     How: backslashes become slashes and `~` is expanded, so Windows paths and `~/.ssh/id_rsa` are
     seen; relative paths are taken from the folder earlier `cd`s led to. Names and folders are

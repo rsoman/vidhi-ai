@@ -1,1 +1,1 @@
-"""cli layer of vidhi (ADR 0006)."""
+"""cli layer of vidhi."""

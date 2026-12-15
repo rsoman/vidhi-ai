@@ -19,7 +19,7 @@ HTTP_STATUS = re.compile(r"\(HTTP (\d{3})\)")
 
 
 class AppCheckError(Exception):
-    """The agent App check could not run; the message says why (AC20)."""
+    """The agent App check could not run; the message says why."""
 
 
 @dataclass(frozen=True)
@@ -77,5 +77,5 @@ class GhCli:
 
 
 def reason(result: GhResult) -> str:
-    """gh's error text, masked in case it quotes a token or key (AC17), on one line."""
+    """gh's error text, masked in case it quotes a token or key, on one line."""
     return mask(result.error).replace("\n", " ").strip() or "no reason given"

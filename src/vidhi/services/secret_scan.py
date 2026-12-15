@@ -12,8 +12,7 @@ from vidhi.core.secret_scan import SECRET_VALUES, SecretHit
 
 
 def scan_added_lines(repo: Path, *, base: str, head: str) -> list[SecretHit]:
-    """Every line the PR adds (from where it left base, to head) that holds a secret-looking value
-    (AC27).
+    """Every line the PR adds (from where it left base, to head) that holds a secret-looking value.
 
     How: read the diff through vidhi.adapters.git, which resolves both commits first (so a value
     such as "--output=x" is refused) and reads any file name and any line correctly; test each added

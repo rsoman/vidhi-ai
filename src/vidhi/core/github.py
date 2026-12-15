@@ -13,8 +13,7 @@ class GitHubError(Exception):
     """GitHub refused or failed a request.
 
     status is the HTTP status when GitHub answered (401, 403, 404...), None when it could not be
-    reached. The review on GitHub reads it to tell a refused token from other failures (spec 004
-    AC15).
+    reached. The review on GitHub reads it to tell a refused token from other failures.
     """
 
     def __init__(self, message: str, *, status: int | None = None) -> None:
@@ -36,13 +35,13 @@ class Comment:
 
 @dataclass(frozen=True)
 class PullRequest:
-    """The parts of a PR the harness reads: its number, head commit, label names, the base
-    commit (the red check compares the PR's tests with it, spec 002 AC10) and whether it is still
-    a draft (the ready check marks it ready, spec 006 AC12; the review on GitHub skips drafts).
+    """The parts of a PR the harness reads: its number, head commit, label names, the base commit
+    (the red check compares the PR's tests with it) and whether it is still a draft (the ready check
+    marks it ready; the review on GitHub skips drafts).
 
     The review on GitHub also reads whether it is open or merged, and which repositories its head
-    and base branches live in: a head in another repository is a fork's PR (spec 004 AC1, AC6).
-    head_repo is "" when the fork was deleted.
+    and base branches live in: a head in another repository is a fork's PR. head_repo is "" when the
+    fork was deleted.
     """
 
     number: int
@@ -61,7 +60,7 @@ class LabelEvent:
     """One label added ("labeled") or taken off ("unlabeled") a PR, and the login that did it.
 
     Why: the review on GitHub puts back label changes its own agent made during the run, and only
-    those (spec 004 AC11).
+    those.
     """
 
     action: str
@@ -114,8 +113,8 @@ class GitHub(Protocol):
 
 
 class ReviewGitHub(GitHub, Protocol):
-    """What the review on GitHub needs beyond GitHub (spec 004): reading who changed labels, and
-    removing a comment (a ledger a review that did not finish created)."""
+    """What the review on GitHub needs beyond GitHub: reading who changed labels, and removing a
+    comment (a ledger a review that did not finish created)."""
 
     def label_events(self, pr: int) -> list[LabelEvent]:
         """Every label added to or taken off the PR, oldest first, with who did it."""

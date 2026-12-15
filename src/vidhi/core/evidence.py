@@ -1,4 +1,4 @@
-"""Evidence check (plan "Keeping the loop deterministic", spec 002 AC16, AC19).
+"""Evidence check.
 
 Reviewer and QA findings pass through admit() before they are posted. A finding may block only
 with evidence; otherwise it is posted as non-blocking with a note saying why. Scripts, not the
@@ -29,7 +29,7 @@ def admit(
 def _downgrade_reason(
     finding: Finding, round_number: int, changed: dict[str, list[tuple[int, int]]]
 ) -> str | None:
-    """Why a blocking finding may not block, or None if it may (plan "Evidence check").
+    """Why a blocking finding may not block, or None if it may.
 
     In order: it cites no rule, AC or decision record; its confidence is low; it claims a bug with
     no repro; or, from round 2, it is on lines the fixes did not touch and is neither a proven bug

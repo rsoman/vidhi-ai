@@ -1,4 +1,4 @@
-"""Project settings, read from .harness/project.toml (plan "Project data").
+"""Project settings, read from .harness/project.toml.
 
 The harness code names no project. Everything that belongs to one project (its id, repository,
 protected paths, role areas and turn caps) comes from this file in that project's repository.
@@ -11,8 +11,8 @@ from typing import Any, cast
 
 SETTINGS_FILE = Path(".harness") / "project.toml"
 
-# Always forbidden to every role, whatever the project's list says (spec 001 AC12, ADR 0001
-# section 3). Without it, a project that leaves .claude/ out would let a role switch the guard off.
+# Always forbidden to every role, whatever the project's list says. Without it, a project that
+# leaves .claude/ out would let a role switch the guard off.
 FLOOR = (".harness/", ".claude/", ".github/", "CLAUDE.md", ".env*")
 
 
@@ -22,13 +22,13 @@ class ProjectConfigError(Exception):
 
 @dataclass(frozen=True)
 class Runner:
-    """How to run one test file whose path starts with prefix (plan check C69).
+    """How to run one test file whose path starts with prefix.
 
     command runs in cwd (relative to the repository root); `{path}` in it is replaced by the test
     file's path relative to cwd. Used to prove a bug fix: the new test must fail before the fix.
     junit holds the extra arguments that make the command write a JUnit XML report, with `{junit}`
-    standing for the report's path; the red check reads each new test's result from it (spec 002
-    AC10). Empty means the runner cannot report, and the red check says so.
+    standing for the report's path; the red check reads each new test's result from it. Empty means
+    the runner cannot report, and the red check says so.
     """
 
     prefix: str
@@ -117,7 +117,7 @@ def _optional_text(table: dict[str, Any], key: str) -> str:
     """A string setting that may be left out (empty then); any other type is an error.
 
     vidhi_version is optional to load, so older settings still work, but harness-doctor fails
-    without it, because a project must name the version it uses (spec 001 AC2, AC3).
+    without it, because a project must name the version it uses.
     """
     value: object = table.get(key, "")
     if not isinstance(value, str):

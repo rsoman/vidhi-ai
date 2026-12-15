@@ -30,10 +30,10 @@ def run_cli(  # noqa: PLR0913
     """The `harness-rules show <role> [--step]` command, with its streams and the run's role
     (HARNESS_ROLE) passed in so tests can set them.
 
-    Why --step: every step skill's first command is `harness-rules show <its role> --step`. It
-    loads the agent's rules and, in the same call, refuses when the run's role is not that role,
-    so a step started without harness-step stops even if the plugin's hook did not fire (spec 001
-    AC29). Without the flag the owner can list any role's rules from their own session (AC8).
+    Why --step: every step skill's first command is `harness-rules show <its role> --step`. It loads
+    the agent's rules and, in the same call, refuses when the run's role is not that role, so a step
+    started without harness-step stops even if the plugin's hook did not fire. Without the flag the
+    owner can list any role's rules from their own session.
 
     Exit codes: 2 for a usage error, 1 for the wrong role, a missing generic folder, an unknown
     role, bad settings or a rule conflict, 0 with the rules and their hash. An unknown role is an

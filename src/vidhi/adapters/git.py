@@ -168,11 +168,10 @@ def lines(diff: str) -> Iterator[DiffLine]:
 def hunks(diff: str) -> Iterator[Hunk]:
     """Every hunk of a diff in the fixed format, as the line range it covers in the new file.
 
-    Why: the round 2 "untouched code" rule (spec 002 AC16) compares a finding's lines with the
-    ranges the fixes changed. How: the "+++ b/<new>" header names the file (none for a deleted
-    file, whose hunks are skipped); each "@@ ... +start[,count] @@" line gives the range, with a
-    missing count meaning one line. The fixed format has no context, so the range is exactly the
-    changed lines.
+    Why: the round 2 "untouched code" rule compares a finding's lines with the ranges the fixes
+    changed. How: the "+++ b/<new>" header names the file (none for a deleted file, whose hunks are
+    skipped); each "@@ ... +start[,count] @@" line gives the range, with a missing count meaning one
+    line. The fixed format has no context, so the range is exactly the changed lines.
     """
     current = ""
     in_header = False

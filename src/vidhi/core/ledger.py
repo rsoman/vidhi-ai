@@ -1,4 +1,4 @@
-"""Finding ledger (plan "Keeping the loop deterministic", spec 002 AC20, AC22).
+"""Finding ledger.
 
 One record per finding, kept as a JSON block in a single PR comment that only the harness edits.
 Agents change it only through these functions, which check the schema and the allowed status
@@ -24,11 +24,11 @@ MOVES: dict[str, frozenset[str]] = {
     "accepted": frozenset({"resolved"}),
     "upheld": frozenset({"resolved"}),
 }
-# The owner's command that makes a finding blocking, as the first words of a comment: "block R3"
-# (spec 002 AC42). Shared by harness-ledger, which acts on it, and the export, which labels it.
+# The owner's command that makes a finding blocking, as the first words of a comment: "block R3" .
+# Shared by harness-ledger, which acts on it, and the export, which labels it.
 BLOCK_COMMAND = re.compile(rf"\A\s*{BLOCK.word}\s+({FINDING_ID})\b")
 # The owner's ruling on disputed findings, as the first words of a comment: "/uphold R3" or
-# "/dismiss R3 R5: reason" (spec 006 AC1 to AC4). Group 1 is the command, group 2 the rest.
+# "/dismiss R3 R5: reason". Group 1 is the command, group 2 the rest.
 RULING_COMMAND = re.compile(
     rf"\A\s*/({UPHOLD.word[1:]}|{DISMISS.word[1:]})(?![\w-])(.*)\Z", re.DOTALL
 )
@@ -37,7 +37,7 @@ RULING_ID = re.compile(r"[\s,]*([RTQ]\d+)\b")
 # What each command does to a disputed finding.
 RULING_STATUS = {UPHOLD.word[1:]: "upheld", DISMISS.word[1:]: "dismissed"}
 # Statuses a finding cannot be made blocking from: closed for good, so the owner raises a new
-# finding instead (AC42). deferred is final too, and a deferred finding may not block (move()).
+# finding instead. deferred is final too, and a deferred finding may not block (move()).
 CLOSED = ("resolved", "dismissed", "deferred")
 # The JSON block of a ledger comment. \r?\n because a comment saved from the GitHub web editor
 # can come back with Windows line endings.
@@ -50,9 +50,9 @@ class LedgerError(Exception):
 
 @dataclass(frozen=True)
 class Ruling:
-    """One `/uphold` or `/dismiss` comment, read (spec 006): the status it asks for (upheld or
-    dismissed), the finding ids it names in order without repeats, and the owner's reason (the
-    text after the last id, "" when there is none)."""
+    """One `/uphold` or `/dismiss` comment, read: the status it asks for (upheld or dismissed),
+    the finding ids it names in order without repeats, and the owner's reason (the text after the
+    last id, "" when there is none)."""
 
     status: str
     ids: tuple[str, ...]
@@ -67,9 +67,9 @@ def parse_ruling(body: str) -> Ruling | None:
 
     How:
     1. match the command at the start; "/upholding" or "/uphold-x" is not the command;
-    2. take ids one by one from the start of the rest, each after spaces or commas, so
-       "R3 R5" and "R3, R5" both work; an id named twice counts once (spec 006 AC4);
-    3. the rest is the reason, with spaces and a leading ":" or "-" taken off (AC3).
+    2. take ids one by one from the start of the rest, each after spaces or commas, so "R3 R5" and
+       "R3, R5" both work; an id named twice counts once;
+    3. the rest is the reason, with spaces and a leading ":" or "-" taken off.
     A command with no id gives an empty ids tuple; the caller says how to write one.
     """
     match = RULING_COMMAND.match(body)
@@ -88,7 +88,7 @@ def parse_ruling(body: str) -> Ruling | None:
 
 @dataclass(frozen=True)
 class Finding:
-    """One reviewer, QA or test-review finding, as the ledger stores it (plan "Finding ledger").
+    """One reviewer, QA or test-review finding, as the ledger stores it.
 
     id is R1, T1 or Q1 (review, test review, QA). rule cites the B rule, spec AC or ADR the finding
     rests on; without one it cannot block (see evidence.admit). file, line_start and line_end locate
@@ -113,8 +113,8 @@ class Finding:
     status: Status = "open"
     reply: str = ""
     note: str = ""
-    # Earlier statuses, oldest first, so the metrics can tell an upheld-then-resolved finding
-    # from one resolved without a dispute (spec 002 AC32).
+    # Earlier statuses, oldest first, so the metrics can tell an upheld-then-resolved finding from
+    # one resolved without a dispute.
     history: tuple[str, ...] = ()
 
     @staticmethod
@@ -212,7 +212,7 @@ def _check_types(finding: Finding) -> None:
 
 
 def _check_lines(finding: Finding) -> None:
-    """Refuse a line range that cannot exist (review finding N4).
+    """Refuse a line range that cannot exist.
 
     Why: matches_resolved compares line ranges to spot a resolved problem coming back, so a range
     such as 5 to 4, or an end without a start, would make that check silently wrong.
@@ -241,7 +241,7 @@ class Ledger:
 
     def get(self, finding_id: str) -> Finding:
         """The finding with this id, or LedgerError listing the ids still open to a move (so an
-        agent or the owner who mistypes an id sees the right ones, spec 002 AC28).
+        agent or the owner who mistypes an id sees the right ones).
 
         "Open" here means any status that can still move (a key of MOVES); final ones such as
         deferred or resolved are left out of the list, because nobody can act on them.
@@ -266,7 +266,7 @@ class Ledger:
     def move(
         self, finding_id: str, status: str, *, reply: str = "", regression_checked: bool = False
     ) -> "Ledger":
-        """A new ledger with one finding moved to a new status (spec 002 AC20, AC22).
+        """A new ledger with one finding moved to a new status.
 
         How: the move must be listed in MOVES (so a dismissed finding can never come back as
         resolved); only non-blocking findings may be deferred; and a bug finding is resolved only
@@ -294,7 +294,7 @@ class Ledger:
         return Ledger(tuple(moved if item.id == finding_id else item for item in self.findings))
 
     def make_blocking(self, finding_id: str, *, by: str) -> "Ledger":
-        """A new ledger in which the finding blocks, raised by the owner (spec 002 AC42).
+        """A new ledger in which the finding blocks, raised by the owner.
 
         Why: the evidence check can show a real problem as non-blocking (low confidence, untouched
         code); the owner's word overrides it, and the finding then goes through the loop like any
@@ -319,16 +319,16 @@ class Ledger:
         return Ledger(tuple(made if item.id == finding_id else item for item in self.findings))
 
     def rule(self, finding_id: str, status: str, *, by: str, reason: str) -> "Ledger":
-        """A new ledger with the owner's ruling on one disputed finding (spec 006 AC1 to AC3, AC8).
+        """A new ledger with the owner's ruling on one disputed finding.
 
         Why its own method: only a disputed finding can be ruled on, and the reply to the owner
         must say so in words they can act on, which move()'s general refusal does not.
 
         How: get() finds the finding (or raises LedgerError); a status other than upheld or
-        dismissed is refused; a finding that is not disputed is refused with its current status
-        and the pointer to a new issue (AC8); otherwise move() makes the change, so the history
-        records the dispute for the metrics and the export (AC14), and the note gains
-        "Upheld by the owner (<login>)" with the reason, when there is one, after a colon.
+        dismissed is refused; a finding that is not disputed is refused with its current status and
+        the pointer to a new issue; otherwise move() makes the change, so the history records the
+        dispute for the metrics and the export, and the note gains "Upheld by the owner (<login>)"
+        with the reason, when there is one, after a colon.
         """
         finding = self.get(finding_id)
         if status not in RULING_STATUS.values():
@@ -349,7 +349,7 @@ class Ledger:
         """The ids of the findings still waiting on the owner's ruling, in ledger order.
 
         Why: an open dispute keeps the PR showing as disputed, refuses marking it ready and holds
-        back the fix round (spec 006 AC12, AC15); an unknown id's reply lists them (AC9).
+        back the fix round; an unknown id's reply lists them.
         """
         return [finding.id for finding in self.findings if finding.status == "disputed"]
 

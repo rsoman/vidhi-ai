@@ -1,4 +1,4 @@
-"""Run records (plan "Run records and token usage", spec 002 AC31).
+"""Run records.
 
 One marker per step run, posted by harness-step (or the workflow), never by an agent:
 <!-- harness-run v1 project=<id> role=<role> step=<step> round=<n> harness=<hash>
@@ -23,8 +23,8 @@ from vidhi.core.project import Project
 from vidhi.core.rules import resolve_rules, rules_hash
 from vidhi.core.steps import STEP_ROLES
 
-# Project files that also change how a step runs. The agents and skills are the plugin's own and
-# are covered by the vidhi version (ADR 0001 section 4).
+# Project files that also change how a step runs. The agents and skills are the plugin's own and are
+# covered by the vidhi version.
 HASHED = (".claude/settings.json", ".harness/project.toml")
 # A run record comment as format_record writes it: one summary line (optional, for records written
 # by hand in tests or older versions), then the marker, nothing else.
@@ -83,21 +83,19 @@ def outcome_of(result: dict[str, Any]) -> str:
 
 @dataclass(frozen=True)
 class RunDetails:
-    """What a run ran with and when, for comparing runs across models and providers (spec 002
-    AC43), and where its transcript is (AC44).
+    """What a run ran with and when, for comparing runs across models and providers, and where its
+    transcript is.
 
     models, command and prompt are percent-encoded in the marker: command and prompt hold spaces,
     and models come from Claude's output, so a crafted model name must not be able to add a field
-    (such as freeze=) or end the comment early. command keeps its word boundaries (shlex.join),
-    so the exact words can be read back with shlex.split. transcript is encoded too (keeping
-    ":"), since its file name holds the project id. The other values are made by the harness from
-    plain characters and are written as they are. started and ended are UTC times
-    such as 2026-12-07T13:20:00Z.
-    transcript is the pointer save_transcript returned ("local:<file>" or "missing"), or for a
-    run on GitHub "artifact:<file>" or "not-kept:public-repository" (spec 004 AC18).
-    ran_on and run_url say where it ran (spec 004 AC17): a run on GitHub adds ran_on=github and
-    run=<link to the Actions run>; a run on the owner's computer adds neither, so its record is
-    as before.
+    (such as freeze=) or end the comment early. command keeps its word boundaries (shlex.join), so
+    the exact words can be read back with shlex.split. transcript is encoded too (keeping ":"),
+    since its file name holds the project id. The other values are made by the harness from plain
+    characters and are written as they are. started and ended are UTC times such as
+    2026-12-07T13:20:00Z. transcript is the pointer save_transcript returned ("local:<file>" or
+    "missing"), or for a run on GitHub "artifact:<file>" or "not-kept:public-repository". ran_on and
+    run_url say where it ran: a run on GitHub adds ran_on=github and run=<link to the Actions run>;
+    a run on the owner's computer adds neither, so its record is as before.
     """
 
     provider: str
@@ -167,8 +165,8 @@ def format_record(  # noqa: PLR0913
     """The run record comment: a one-line summary for people, then the machine-readable marker.
 
     freeze is added only by a clean test review; the CI test guard reads it as the freeze point.
-    details adds the provider, models, command, prompt, times and transcript pointer (AC43,
-    AC44); harness-step always passes them, and records written before them still read.
+    details adds the provider, models, command, prompt, times and transcript pointer; harness-step
+    always passes them, and records written before them still read.
     """
     parts = [
         f"project={project.id}",
@@ -217,7 +215,7 @@ def read_run_records(
 
 
 def vidhi_version() -> str:
-    """The installed vidhi package version, recorded with every run (spec 001 AC10)."""
+    """The installed vidhi package version, recorded with every run."""
     return version("vidhi")
 
 
@@ -231,7 +229,7 @@ def step_rules_hash(project: Project, *, role: str, generic_dir: Path | None) ->
 
 
 def harness_hash(project: Project, *, step: str, generic_dir: Path | None) -> str:
-    """Short hash of everything that decides how a step runs (spec 001 AC10, spec 002 AC31).
+    """Short hash of everything that decides how a step runs.
 
     Why: metrics compare runs only under the same harness, so any change that could change an
     agent's behaviour must change this value.

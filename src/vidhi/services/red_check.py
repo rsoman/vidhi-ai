@@ -1,15 +1,15 @@
-"""Mechanical red check (spec 002 AC10), ported from Vaikhari's harness (spec 014 AC10).
+"""Mechanical red check, ported from Vaikhari's harness.
 
 After `/tests`, every test file the PR changed is run once, with a JUnit XML report. Each new test
 must fail for the right reason before the lead engineer reviews it:
-- good red: an assertion failure (a wrong status such as 501 shows up as one) or
-  NotImplementedError from a stub;
+- good red: an assertion failure (a wrong status such as 501 shows up as one) or NotImplementedError
+  from a stub;
 - bad red: an error outside the test body (import, collection, fixture), any other exception, a
   skip, or a test that already passes.
 In a test file the PR only extends, tests that existed at the base commit are not judged (they are
 listed by running the file once in a temporary checkout of base). The commands come from the
 project's [[runners]] (the owner's settings), never from an agent, and run in the same minimal
-environment as a team run, because the tests were written by an agent (spec 001 AC26).
+environment as a team run, because the tests were written by an agent.
 """
 
 import re
@@ -45,7 +45,7 @@ class RedResult:
 def red_check(
     repo: Path, project: Project, *, base: str, env: Mapping[str, str] | None = None
 ) -> RedResult:
-    """Run the PR's changed test files and judge how each new test fails (spec 002 AC10).
+    """Run the PR's changed test files and judge how each new test fails.
 
     env is the whole environment the test commands get; None builds a team run's minimal
     environment from this process's own (vidhi.adapters.claude_cli.minimal_env), so the owner's

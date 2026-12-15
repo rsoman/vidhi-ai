@@ -1,12 +1,12 @@
-"""Secret values: masking what the harness posts, and the PR scan (spec 001 AC27, AC28).
+"""Secret values: masking what the harness posts, and the PR scan.
 
-The guard (port 2) stops agents from reading secret files. This module is the backstop for a
-value that got out anyway: every comment the harness posts is masked, and `harness-secret-scan`
-fails a PR whose added lines hold a value that looks like a secret.
+The guard stops agents from reading secret files. This module is the backstop for a value that got
+out anyway: every comment the harness posts is masked, and `harness-secret-scan` fails a PR whose
+added lines hold a value that looks like a secret.
 
 The patterns are well-known formats only (private key blocks, GitHub, Anthropic, AWS and Slack
-tokens), so ordinary text is never touched. No new tool: gitleaks would be new tech (ADR 0003,
-section 3 amendments). GitHub push protection is an extra layer where the repository has it.
+tokens), so ordinary text is never touched. No new tool: gitleaks would be new tech, which needs the
+owner's OK. GitHub push protection is an extra layer where the repository has it.
 """
 
 import re
@@ -47,7 +47,7 @@ class SecretHit:
 
 
 def mask(text: str, known: Iterable[str] = ()) -> str:
-    """The text with every value that looks like a secret replaced by [masked] (AC28).
+    """The text with every value that looks like a secret replaced by [masked].
 
     Why: a secret that reaches a PR comment is public to everyone who can read the PR, and the
     edit history keeps it after a fix. Masking before posting means it never gets there.

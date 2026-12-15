@@ -1,1 +1,1 @@
-"""core layer of vidhi (ADR 0006)."""
+"""core layer of vidhi."""

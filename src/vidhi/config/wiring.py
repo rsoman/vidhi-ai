@@ -39,7 +39,7 @@ def client_for(project: Project) -> GitHubClient:
 def local_app_slug(repository: str) -> Callable[[], str]:
     """The agent App check on the owner's machine: sign in as the App with the local key
     (VIDHI_AGENT_KEY_FILE, VIDHI_AGENT_APP_ID) and ask GitHub for its installation on the
-    repository (ADR 0004). Any failure, including no key set, makes the check "not checked"."""
+    repository. Any failure, including no key set, makes the check "not checked"."""
 
     def check() -> str:
         """The slug of the App installed on the repository, or AppCheckError."""
@@ -63,8 +63,8 @@ def with_agent_token(
 ) -> dict[str, str]:
     """source with the agent App's token added, when the owner's machine can mint one.
 
-    Why: on the owner's machine nothing else gives the team run its own GitHub identity; without
-    it a local run could not post or push at all (ADR 0001 section 6, spec 001 AC26).
+    Why: on the owner's machine nothing else gives the team run its own GitHub identity; without it
+    a local run could not post or push at all.
 
     How: mint_agent_token returns VIDHI_AGENT_TOKEN and the App's slug, or None (Actions already
     set the token, or no key file is set). The token is added; the slug only when the owner set

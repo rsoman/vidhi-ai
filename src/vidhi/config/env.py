@@ -25,10 +25,9 @@ def trusted_accounts(project: Project) -> frozenset[str]:
     Why: run records, freeze points and owner commands are read from PR comments, which anyone
     with access could post; only these authors count.
 
-    How: the approvers come from approvers(project) (spec 001 AC13 to AC15). The agent App's
-    login is "<slug>[bot]" with the slug from VIDHI_AGENT_SLUG, never a fixed name, so each project
-    can name its App freely. A slug GitHub could not have issued raises ValueError instead of being
-    trusted.
+    How: the approvers come from approvers(project). The agent App's login is "<slug>[bot]" with the
+    slug from VIDHI_AGENT_SLUG, never a fixed name, so each project can name its App freely. A slug
+    GitHub could not have issued raises ValueError instead of being trusted.
     """
     trusted = {ACTIONS_BOT, *approvers(project)}
     slug = os.environ.get(AGENT_SLUG_VARIABLE, "")
@@ -43,8 +42,8 @@ def approvers(project: Project) -> frozenset[str]:
     """The logins of the project's approvers, read from the variable the settings name.
 
     Why: a gate passes only on a comment from a person the project names as an approver, and a
-    project may name several (spec 001 AC13, AC15). A bot login can never be one, or something a
-    team run posts could pass a gate (AC13). No approver means no gate passes (AC14).
+    project may name several. A bot login can never be one, or something a team run posts could pass
+    a gate. No approver means no gate passes.
 
     How:
     1. read the variable, with "" as the default, so an unset variable gives an empty set;

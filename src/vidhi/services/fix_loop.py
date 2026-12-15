@@ -1,11 +1,11 @@
-"""Loop stops (plan "Keeping the loop deterministic", spec 002 AC20, AC21).
+"""Loop stops.
 
-- check_regression: a bug fix counts only if its new test fails on the commit before the fix
-  and passes on the fix (C69).
-- find_reverts: a later fix that removes lines an earlier fix added means the loop is going
-  round in circles (C70).
+- check_regression: a bug fix counts only if its new test fails on the commit before the fix and
+  passes on the fix.
+- find_reverts: a later fix that removes lines an earlier fix added means the loop is going round in
+  circles.
 - matches_resolved: a new finding on the same rule, file and lines as a resolved one is the same
-  problem coming back (C71).
+  problem coming back.
 """
 
 import shutil
@@ -34,7 +34,7 @@ class CheckResult:
 def check_regression(  # noqa: C901
     repo: Path, project: Project, *, fix_sha: str, test_path: str
 ) -> CheckResult:
-    """Prove a bug fix with its test: it must fail before the fix and pass after it (C69, AC20).
+    """Prove a bug fix with its test: it must fail before the fix and pass after it.
 
     Why: a test written after the fix can pass whether or not it tests the bug; only a test that
     fails on the old code proves it reproduces the problem.
@@ -158,7 +158,7 @@ def _run(runner: Runner, checkout: Path, test_path: str) -> bool:
 
 
 def find_reverts(repo: Path, fix_shas: list[str]) -> str | None:
-    """Name the lines the latest fix removed that an earlier fix in the PR had added (C70, AC21).
+    """Name the lines the latest fix removed that an earlier fix in the PR had added.
 
     Why: when fix 3 undoes fix 1, the review loop is going round in circles; it stops and asks the
     owner instead of spending more turns.

@@ -24,16 +24,16 @@ from vidhi.core.project import Project
 from vidhi.core.run_record import outcome_of
 from vidhi.services.run_step import ClaudeRun, RunPlace, run_step
 
-# The label the owner adds to ask for another review (spec 004 AC1, AC4).
+# The label the owner adds to ask for another review.
 RE_REVIEW = "re-review"
-# The repository variable that switches automatic review off (AC5).
+# The repository variable that switches automatic review off.
 AUTO_VARIABLE = "VIDHI_AUTO_REVIEW"
 OFF = frozenset({"off", "false"})
 ON = frozenset({"", "on", "true"})
-# The pull request events that start a review (AC1). "labeled" counts only for RE_REVIEW.
+# The pull request events that start a review. "labeled" counts only for RE_REVIEW.
 STARTING_ACTIONS = frozenset({"opened", "ready_for_review", "labeled"})
 PR_EVENTS = frozenset({"pull_request", "pull_request_target"})
-# What the review needs, as the workflow hands it over (AC14): (kind, name) in the order named.
+# What the review needs, as the workflow hands it over: (kind, name) in the order named.
 NEEDED = (
     ("secret", "CLAUDE_CODE_OAUTH_TOKEN"),
     ("secret", "VIDHI_AGENT_KEY"),
@@ -44,22 +44,21 @@ GUIDE = "docs/setup-guide.md (step 6, GitHub settings this version needs)"
 # Every note the review leaves starts its own marker, so it is found again (one fork note only)
 # and never mistaken for a run record or the ledger.
 NOTE_MARKER = "<!-- vidhi-review-note kind={kind} -->"
-# What Claude Code says when the subscription token is refused. Inferred from Claude Code's
-# messages for a bad or expired login ("Invalid API key · Please run /login", "OAuth token has
-# expired", "API Error: 401 ... authentication_error"); not a documented contract (ADR 0005).
+# What Claude Code says when the subscription token is refused. Inferred from Claude Code's messages
+# for a bad or expired login ("Invalid API key · Please run /login", "OAuth token has expired", "API
+# Error: 401 ... authentication_error"); not a documented contract.
 CLAUDE_REFUSED = re.compile(
     r"invalid api key|oauth token|authentication_error|failed to authenticate|run /login|\b401\b",
     re.IGNORECASE,
 )
 # Labels harness-ledger itself sets and clears under its own rules, with the same App token as the
-# review (spec 002 AC18, AC21; spec 006 AC12). They are the harness's changes, not the reviewer's,
-# so they are never put back.
+# review. They are the harness's changes, not the reviewer's, so they are never put back.
 HARNESS_LABELS = frozenset({DISPUTED_LABEL, STUCK_LABEL})
 # The settings folders a review takes from the default branch, never from the PR (owner decision
 # 2026-12-15, PR 43): the PR's own copies could loosen its review or add a Claude Code hook that
 # runs with the review's tokens.
 BASE_SETTINGS = (".harness", ".claude")
-# The time limit of one review, in minutes, when the workflow sets none (AC12).
+# The time limit of one review, in minutes, when the workflow sets none.
 DEFAULT_MINUTES = 45
 
 
@@ -84,23 +83,22 @@ def decide(
     repository: str,
     auto_review: str,
 ) -> Decision:
-    """Whether this event starts a review of pr (spec 004 AC1, AC2, AC5, AC6, AC7).
+    """Whether this event starts a review of pr.
 
     Why: the caller's triggers are broad (every label, every opened PR), so the rules that pick
     the events that count live here, where they are tested.
 
     How:
-    1. a review asked for by hand (workflow_dispatch) always counts, even with automatic review
-       off (AC5);
-    2. a pull request event counts only for opened, ready_for_review, or the re-review label;
-       the label counts only when a person added it, never a bot such as the agent App (AC7);
-       automatic review switched off stops all of these (AC5), and a value that is neither on
-       nor off stops them too, saying what to set, so a typo cannot spend the subscription;
+    1. a review asked for by hand (workflow_dispatch) always counts, even with automatic review off;
+    2. a pull request event counts only for opened, ready_for_review, or the re-review label; the
+       label counts only when a person added it, never a bot such as the agent App; automatic review
+       switched off stops all of these, and a value that is neither on nor off stops them too,
+       saying what to set, so a typo cannot spend the subscription;
     3. any other event counts for nothing;
-    4. then the PR itself: closed or merged, or a draft for an automatic start, starts nothing
-       (AC1); a head branch outside this repository (a fork, or a deleted fork) gets the fork
-       note instead of a review (AC6).
-    Nothing here looks at who wrote the PR, so a person's PR is reviewed like the team's (AC2).
+    4. then the PR itself: closed or merged, or a draft for an automatic start, starts nothing; a
+       head branch outside this repository (a fork, or a deleted fork) gets the fork note instead of
+       a review.
+    Nothing here looks at who wrote the PR, so a person's PR is reviewed like the team's.
     """
     by_hand = event_name == "workflow_dispatch"
     if not by_hand:
@@ -145,8 +143,8 @@ def _automatic_refusal(event: Mapping[str, Any], switch: str) -> str | None:
 
 
 def missing_settings(environ: Mapping[str, str]) -> list[str]:
-    """Each secret or setting the review needs that is missing or unusable, named by kind and
-    name only, never by value (spec 004 AC14).
+    """Each secret or setting the review needs that is missing or unusable, named by kind and name
+    only, never by value.
 
     How: every name in NEEDED must be set to something other than spaces; the App ID must also be
     digits, since create-github-app-token would fail later with a less clear message.
@@ -162,7 +160,7 @@ def missing_settings(environ: Mapping[str, str]) -> list[str]:
 
 
 def post_fork_note(github: ReviewGitHub, pr: int, *, trusted: frozenset[str]) -> bool:
-    """Leave the fork note on pr once; True when it was posted now (spec 004 AC6).
+    """Leave the fork note on pr once; True when it was posted now.
 
     Why once: each later event on the PR would add the same note again. Only a note from a
     trusted account counts as already posted, so someone else posting the marker cannot stop it.
@@ -185,9 +183,9 @@ def post_fork_note(github: ReviewGitHub, pr: int, *, trusted: frozenset[str]) ->
 class TimedClaude:
     """The Claude runner run_step calls, with a time limit and a memory of the last run.
 
-    Why: run_step only needs the output, but the review on GitHub must also know whether the run
-    was stopped at its time limit (AC12) and what Claude said when it failed (AC15).
-    runner is run_claude_process in real use and a stand-in in tests.
+    Why: run_step only needs the output, but the review on GitHub must also know whether the run was
+    stopped at its time limit and what Claude said when it failed. runner is run_claude_process in
+    real use and a stand-in in tests.
     """
 
     def __init__(
@@ -217,23 +215,23 @@ def review_on_github(
 ) -> Outcome:
     """Run one review of pr on GitHub and clean up after it; the outcome carries the exit code.
 
-    context holds the project, its GitHub client and who counts; run says how Claude starts, with
-    a runner that remembers its last run (TimedClaude). problems are harness-doctor's findings for
-    the checked-out project (AC9): any of them refuses the review. agent_login is the agent App's
-    bot login, whose label changes are put back.
+    context holds the project, its GitHub client and who counts; run says how Claude starts, with a
+    runner that remembers its last run (TimedClaude). problems are harness-doctor's findings for the
+    checked-out project: any of them refuses the review. agent_login is the agent App's bot login,
+    whose label changes are put back.
 
     How:
     1. refuse, with a note and no Claude work, when the PR is no longer open or the project's
-       harness versions disagree (AC9, AC13);
-    2. take the re-review label off, so the owner can add it again (AC4);
+       harness versions disagree;
+    2. take the re-review label off, so the owner can add it again;
     3. remember the ledger comment and how many label changes the PR has had;
-    4. run the review step through run_step, exactly as harness-step does (AC8), with the
-       plugin folder, the place (for the run record and transcript, AC17, AC18) and the limit;
-    5. if the run did not finish (time limit, turn cap, Claude refused, no result), put the
-       ledger back as it was, so it records no findings from this run (AC12, AC15), and say why:
-       a note on the PR for the time limit and turn cap, a named message for a refused token;
-    6. a GitHub refusal of the team's token is named as such (AC15);
-    7. always, put back label changes the agent made during the run (AC11).
+    4. run the review step through run_step, exactly as harness-step does, with the plugin folder,
+       the place (for the run record and transcript) and the limit;
+    5. if the run did not finish (time limit, turn cap, Claude refused, no result), put the ledger
+       back as it was, so it records no findings from this run, and say why: a note on the PR for
+       the time limit and turn cap, a named message for a refused token;
+    6. a GitHub refusal of the team's token is named as such;
+    7. always, put back label changes the agent made during the run.
     """
     outcome = Outcome()
     github, project = context.github, context.project
@@ -296,10 +294,10 @@ def _unfinished(output: ClaudeOutput | None) -> _Unfinished | None:
     """Why the review did not finish, or None if it finished (or never ran, when run_step
     refused before Claude and said why itself).
 
-    How: a run stopped at the time limit, or one whose result says the turn cap was reached,
-    gets a note naming that and how to ask again (AC12). Error text or an error result that
-    matches CLAUDE_REFUSED is a refused subscription token (AC15). Any other run without a clean
-    result is an error, named in the log.
+    How: a run stopped at the time limit, or one whose result says the turn cap was reached, gets a
+    note naming that and how to ask again. Error text or an error result that matches CLAUDE_REFUSED
+    is a refused subscription token. Any other run without a clean result is an error, named in the
+    log.
     """
     if output is None:
         return None
@@ -362,7 +360,7 @@ def _ledger_comment(github: ReviewGitHub, project: Project, pr: int) -> tuple[in
 def _restore_ledger(
     github: ReviewGitHub, project: Project, pr: int, before: tuple[int, str] | None
 ) -> None:
-    """Put the ledger back as it was before the run (AC12, AC15).
+    """Put the ledger back as it was before the run.
 
     How: a ledger that existed is set back to its old text if it changed; a ledger the run
     created is deleted. Nothing else the run posted is touched: its summary and inline comments
@@ -379,7 +377,7 @@ def _restore_ledger(
 def _put_back_labels(
     github: ReviewGitHub, pr: int, seen: int, agent_login: str, outcome: Outcome
 ) -> None:
-    """Undo each label change the agent made after the first `seen` events (AC11).
+    """Undo each label change the agent made after the first `seen` events.
 
     Why after the fact: GitHub gives a token that may comment the right to change labels too, so
     the review cannot be stopped from changing them; it can only have its changes undone. Changes
@@ -431,7 +429,7 @@ def use_default_branch_settings(repo: Path, ref: str) -> None:
 
 
 def place_from_env(environ: Mapping[str, str]) -> RunPlace:
-    """Where this run is, from the workflow's environment (AC17, AC18).
+    """Where this run is, from the workflow's environment.
 
     The link is built from GITHUB_SERVER_URL, GITHUB_REPOSITORY and GITHUB_RUN_ID, which Actions
     sets in every job. The transcript is kept only when VIDHI_REPO_PRIVATE is exactly "true"
