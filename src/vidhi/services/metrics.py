@@ -15,23 +15,18 @@ comment starting `valid R3` or `invalid R3`.
 
 import csv
 import io
-import os
 import re
-import sys
 from collections.abc import Iterable
 from datetime import datetime
 from pathlib import Path
 
-from vidhi.adapters.metrics_source import GitHubMetricsSource
-from vidhi.config.env import approvers, trusted_accounts
-from vidhi.config.wiring import client_for
-from vidhi.core.constants import AGENT_SLUG_VARIABLE
 from vidhi.core.github import Comment, GitHubError
 from vidhi.core.ledger import Finding, Ledger, LedgerError
 from vidhi.core.markers import Marker, read_markers
+from vidhi.core.outcome import Outcome
 from vidhi.core.owner import is_approver_comment
 from vidhi.core.pr_record import MetricsSource, PrRecord
-from vidhi.core.project import Project, ProjectConfigError, load_project
+from vidhi.core.project import Project
 from vidhi.core.run_record import read_run_records
 
 COLUMNS: tuple[str, ...] = (
@@ -90,8 +85,8 @@ def run_metrics(
     approvers: frozenset[str],
     trusted: frozenset[str],
     out: Path,
-) -> int:
-    """Write the metrics file and list recurring finding kinds. 0 on success, 1 on failure.
+) -> Outcome:
+    """Write the metrics file and list recurring finding kinds. Code 0 on success, 1 on failure.
 
     Why all or nothing: a half-written file would look like real numbers (AC33). How: read every
     PR and escaped defect, build all rows in memory, and only then replace the file; any GitHub,
@@ -107,17 +102,19 @@ def run_metrics(
         ]
         kinds = recurring_kinds(prs, project=project.id, trusted=trusted)
     except (GitHubError, MetricsError, LedgerError) as error:
-        print(f"Metrics file unchanged: {error}", file=sys.stderr)
-        return 1
+        outcome = Outcome(code=1)
+        outcome.warn(f"Metrics file unchanged: {error}")
+        return outcome
     write_csv(out, rows)
-    print(f"Wrote {len(rows)} rows to {out}")
+    outcome = Outcome()
+    outcome.say(f"Wrote {len(rows)} rows to {out}")
     if kinds:
-        print(f"Finding kinds on {RECURRING_PRS} or more PRs (monthly ratchet):")
+        outcome.say(f"Finding kinds on {RECURRING_PRS} or more PRs (monthly ratchet):")
         for rule, numbers in kinds:
-            print(f"  {rule}: {len(numbers)} PRs ({', '.join(f'#{n}' for n in numbers)})")
+            outcome.say(f"  {rule}: {len(numbers)} PRs ({', '.join(f'#{n}' for n in numbers)})")
     else:
-        print(f"No finding kind on {RECURRING_PRS} or more PRs.")
-    return 0
+        outcome.say(f"No finding kind on {RECURRING_PRS} or more PRs.")
+    return outcome
 
 
 def build_row(
@@ -436,60 +433,3 @@ def _path(finding: Finding) -> tuple[str, ...]:
 def _time(text: str) -> datetime:
     """An ISO 8601 time from GitHub as a datetime (Python 3.11+ reads the trailing Z)."""
     return datetime.fromisoformat(text)
-
-
-def command_setup(
-    command: str,
-) -> tuple[Project, frozenset[str], frozenset[str], "GitHubMetricsSource"]:
-    """What harness-metrics and harness-export both need before they read anything: the project,
-    the approvers' logins (vidhi.config.env.approvers), the trusted accounts and a GitHub source.
-    Exits with a clear message when any of them is missing or unusable (1 for broken settings; 2 for
-    a missing variable, no approver, an approver login that is a bot, or a slug GitHub could not
-    have issued).
-
-    Why: both commands judge findings by the owner's word (any approver's, spec 001 AC15) and
-    trust only the approvers, the agent App and GitHub Actions, so both refuse to run without an
-    approver or the App's slug.
-    """
-    try:
-        project = load_project(Path.cwd())
-    except ProjectConfigError as error:
-        print(error, file=sys.stderr)
-        sys.exit(1)
-    try:
-        # approvers() refuses a bot login: trusting one as the owner would let an App judge.
-        owners = approvers(project)
-    except ValueError as error:
-        print(error, file=sys.stderr)
-        sys.exit(2)
-    if not owners:
-        print(
-            f"Set {project.owner_variable} to the approvers' GitHub logins, separated by commas: "
-            "only their decisions judge findings.",
-            file=sys.stderr,
-        )
-        sys.exit(2)
-    if not os.environ.get(AGENT_SLUG_VARIABLE):
-        # Without it the agent App's run records and summaries would all be ignored, and the
-        # output would quietly show no AI work at all.
-        print(
-            f"Set {AGENT_SLUG_VARIABLE} to the agent App's slug: only its records are trusted "
-            f"by {command}.",
-            file=sys.stderr,
-        )
-        sys.exit(2)
-    try:
-        trusted = trusted_accounts(project)
-    except ValueError as error:
-        print(error, file=sys.stderr)
-        sys.exit(2)
-    return project, owners, trusted, GitHubMetricsSource(client_for(project))
-
-
-def main() -> None:
-    """Console entry point `harness-metrics`: needs a token, the approvers' logins and the agent
-    App's slug (command_setup), then writes `.harness/metrics/prs.csv`. Exit 0 ok, 1 failed,
-    2 setup missing."""
-    project, owners, trusted, source = command_setup("harness-metrics")
-    out = project.root / ".harness" / "metrics" / "prs.csv"
-    sys.exit(run_metrics(source, project=project, approvers=owners, trusted=trusted, out=out))

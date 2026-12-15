@@ -6,13 +6,13 @@ from pathlib import Path
 from urllib.parse import unquote
 
 import httpx
-import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
 from tests.bdd.source_steps import EXISTING, project_of
 from tests.fakes import BOT, FakeSource
 from vidhi.adapters.github_rest import GitHubClient
 from vidhi.adapters.metrics_source import GitHubMetricsSource
+from vidhi.core.outcome import Outcome
 from vidhi.services.export import run_export
 
 scenarios("export.feature")
@@ -44,30 +44,27 @@ def existing_export(state: dict[str, object]) -> None:
     path.write_text(EXISTING, encoding="utf-8")
 
 
-def _finish(state: dict[str, object], code: int, capsys: pytest.CaptureFixture[str]) -> None:
+def _finish(state: dict[str, object], outcome: Outcome) -> None:
     """Keep the exit code and what the export printed."""
-    captured = capsys.readouterr()
-    state["exit"], state["stdout"], state["stderr"] = code, captured.out, captured.err
+    state["exit"], state["stdout"], state["stderr"] = outcome.code, outcome.stdout, outcome.stderr
 
 
 @when("the export runs")
-def export_runs(
-    source: FakeSource, state: dict[str, object], capsys: pytest.CaptureFixture[str]
-) -> None:
+def export_runs(source: FakeSource, state: dict[str, object]) -> None:
     """Run the export on the fake source."""
     owner = str(state["owner"])
-    code = run_export(
+    outcome = run_export(
         source,
         project=project_of(state),
         approvers=frozenset({owner}),
         trusted=_trusted(owner),
         out=_export_path(state),
     )
-    _finish(state, code, capsys)
+    _finish(state, outcome)
 
 
 @when("the export runs against GitHub")
-def export_runs_github(state: dict[str, object], capsys: pytest.CaptureFixture[str]) -> None:
+def export_runs_github(state: dict[str, object]) -> None:
     """Run the export through a real GitHubClient on a fake GitHub, noting every request."""
     handler = state["handler"]
     methods: list[str] = []
@@ -82,14 +79,14 @@ def export_runs_github(state: dict[str, object], capsys: pytest.CaptureFixture[s
         token="t", repository="acme/example", transport=httpx.MockTransport(recording)
     )
     owner = str(state["owner"])
-    code = run_export(
+    outcome = run_export(
         GitHubMetricsSource(client),
         project=project_of(state),
         approvers=frozenset({owner}),
         trusted=_trusted(owner),
         out=_export_path(state),
     )
-    _finish(state, code, capsys)
+    _finish(state, outcome)
 
 
 def _lines(state: dict[str, object]) -> list[dict[str, object]]:

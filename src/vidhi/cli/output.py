@@ -20,3 +20,9 @@ def finish(outcome: Outcome) -> NoReturn:
     """Print the outcome's lines, then exit with its code."""
     show(outcome)
     sys.exit(outcome.code)
+
+
+def fail(message: object, code: int) -> NoReturn:
+    """Print one error message to stderr and exit with this code (a setup or usage problem)."""
+    print(message, file=sys.stderr)
+    sys.exit(code)

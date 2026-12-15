@@ -9,6 +9,7 @@ import pytest
 from tests.conftest import git
 from tests.fakes import FakeGitHub
 from vidhi.cli import test_guard as testguard
+from vidhi.config.wiring import MissingTokenError, client_for
 from vidhi.core.ledger import Finding, Ledger, save_ledger
 from vidhi.core.project import load_project
 from vidhi.services import owner_commands as ledgercli
@@ -142,9 +143,8 @@ def test_ledger_add_reads_findings_from_stdin(
 def test_step_needs_a_token(example_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     monkeypatch.delenv("GH_TOKEN", raising=False)  # the agent's name for its token also counts
-    with pytest.raises(SystemExit) as exit_info:
-        step.client_for(load_project(example_repo))
-    assert exit_info.value.code == 2
+    with pytest.raises(MissingTokenError, match="Set GITHUB_TOKEN or GH_TOKEN"):
+        client_for(load_project(example_repo))
 
 
 def test_step_usage_error(monkeypatch: pytest.MonkeyPatch) -> None:

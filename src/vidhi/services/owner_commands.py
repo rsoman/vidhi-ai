@@ -26,7 +26,7 @@ from typing import Any, cast
 
 from vidhi.adapters.git import diff_text, hunks
 from vidhi.config.env import approvers, trusted_accounts
-from vidhi.config.wiring import client_for
+from vidhi.config.wiring import MissingTokenError, client_for
 from vidhi.core.evidence import admit
 from vidhi.core.github import Comment, GitHub, GitHubError
 from vidhi.core.ledger import (
@@ -449,7 +449,11 @@ def main() -> None:
     root = Path.cwd()
     try:
         project = load_project(root)
-        github = client_for(project)
+        try:
+            github = client_for(project)
+        except MissingTokenError as error:
+            print(error, file=sys.stderr)
+            sys.exit(2)
         if args.command == "show":
             ledger = load_ledger(github, project, args.pr)
             print(json.dumps([asdict(f) for f in ledger.findings], indent=1))

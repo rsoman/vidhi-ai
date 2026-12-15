@@ -11,11 +11,11 @@ import pytest
 
 from tests.conftest import git
 from tests.fakes import BOT, FakeGitHub
+from vidhi.cli.metrics import command_setup
 from vidhi.core.github import Comment
 from vidhi.core.ledger import Finding, Ledger, save_ledger
 from vidhi.core.project import load_project
 from vidhi.services.export import judgements
-from vidhi.services.metrics import command_setup
 from vidhi.services.owner_commands import move_finding
 from vidhi.services.test_guard import check_pr
 

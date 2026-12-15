@@ -36,6 +36,11 @@ class Outcome:
         self.lines.append(Line(text, error=True))
 
     @property
-    def text(self) -> str:
-        """All lines joined, stdout and stderr alike; handy for tests and for comments."""
-        return "\n".join(line.text for line in self.lines)
+    def stdout(self) -> str:
+        """The normal lines as print would write them, each ending in a newline."""
+        return "".join(line.text + "\n" for line in self.lines if not line.error)
+
+    @property
+    def stderr(self) -> str:
+        """The error lines as print would write them to stderr, each ending in a newline."""
+        return "".join(line.text + "\n" for line in self.lines if line.error)

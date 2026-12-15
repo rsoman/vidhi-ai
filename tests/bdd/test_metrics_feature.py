@@ -12,7 +12,8 @@ from tests.bdd.source_steps import EXISTING, out_of, project_of
 from tests.fakes import BOT, FakeSource
 from vidhi.adapters.github_rest import GitHubClient
 from vidhi.adapters.metrics_source import GitHubMetricsSource
-from vidhi.services.metrics import main, run_metrics
+from vidhi.cli.metrics import main
+from vidhi.services.metrics import run_metrics
 
 scenarios("metrics.feature")
 
@@ -28,25 +29,22 @@ def _trusted(owner: str) -> frozenset[str]:
 
 
 @when("the metrics run")
-def metrics_run(
-    source: FakeSource, state: dict[str, object], capsys: pytest.CaptureFixture[str]
-) -> None:
+def metrics_run(source: FakeSource, state: dict[str, object]) -> None:
     """Run the metrics on the fake source and keep the exit code and output."""
     owner = state["owner"]
     assert isinstance(owner, str)
-    state["exit"] = run_metrics(
+    outcome = run_metrics(
         source,
         project=project_of(state),
         approvers=frozenset({owner}),
         trusted=_trusted(owner),
         out=out_of(state),
     )
-    captured = capsys.readouterr()
-    state["stdout"], state["stderr"] = captured.out, captured.err
+    state["exit"], state["stdout"], state["stderr"] = outcome.code, outcome.stdout, outcome.stderr
 
 
 @when("the metrics run against GitHub")
-def metrics_run_github(state: dict[str, object], capsys: pytest.CaptureFixture[str]) -> None:
+def metrics_run_github(state: dict[str, object]) -> None:
     """Run the metrics through a real GitHubClient on the scenario's fake GitHub."""
     handler = state["handler"]
     client = GitHubClient(
@@ -56,15 +54,14 @@ def metrics_run_github(state: dict[str, object], capsys: pytest.CaptureFixture[s
     )
     owner = state["owner"]
     assert isinstance(owner, str)
-    state["exit"] = run_metrics(
+    outcome = run_metrics(
         GitHubMetricsSource(client),
         project=project_of(state),
         approvers=frozenset({owner}),
         trusted=_trusted(owner),
         out=out_of(state),
     )
-    captured = capsys.readouterr()
-    state["stdout"], state["stderr"] = captured.out, captured.err
+    state["exit"], state["stdout"], state["stderr"] = outcome.code, outcome.stdout, outcome.stderr
 
 
 @when("the metrics command runs")

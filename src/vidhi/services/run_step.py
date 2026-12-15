@@ -28,7 +28,7 @@ from vidhi.adapters.claude_cli import (
 )
 from vidhi.adapters.transcripts import provider_of, save_transcript, transcripts_folder
 from vidhi.config.env import approvers, trusted_accounts
-from vidhi.config.wiring import client_for
+from vidhi.config.wiring import MissingTokenError, client_for
 from vidhi.core.constants import AGENT_SLUG_VARIABLE, AGENT_TOKEN_VARIABLE
 from vidhi.core.github import Comment, GitHub, GitHubError
 from vidhi.core.ledger import Ledger
@@ -374,7 +374,11 @@ def main() -> None:
         sys.exit(2)
     try:
         project = load_project(Path.cwd())
-        github = client_for(project)
+        try:
+            github = client_for(project)
+        except MissingTokenError as error:
+            print(error, file=sys.stderr)
+            sys.exit(2)
         code = run_step(
             sys.argv[1],
             int(sys.argv[2]),

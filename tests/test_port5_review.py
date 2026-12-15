@@ -30,22 +30,20 @@ def test_b1_unicode_digits_make_a_record_malformed_not_a_crash() -> None:
 
 
 @pytest.mark.AC45
-def test_b1_the_export_skips_and_counts_such_a_record(
-    example_repo: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_b1_the_export_skips_and_counts_such_a_record(example_repo: Path) -> None:
     """A record with "turns=²" from a trusted account is counted as malformed."""
     source = FakeSource()
     source.comment(12, RECORD.format(turns="²"))
     out = example_repo / "export.jsonl"
-    code = run_export(
+    outcome = run_export(
         source,
         project=load_project(example_repo),
         approvers=frozenset({"the-owner"}),
         trusted=TRUSTED,
         out=out,
     )
-    assert code == 0
-    assert "Skipped 1 malformed record." in capsys.readouterr().out
+    assert outcome.code == 0
+    assert "Skipped 1 malformed record." in outcome.stdout
 
 
 def _finding(**changes: object) -> dict[str, object]:
@@ -150,20 +148,18 @@ def test_n7_only_the_owner_judges(author: str) -> None:
 
 
 @pytest.mark.AC45
-def test_n7_a_quoted_marker_is_not_counted_as_malformed(
-    example_repo: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_n7_a_quoted_marker_is_not_counted_as_malformed(example_repo: Path) -> None:
     """Text that only quotes a marker is not a broken record."""
     source = FakeSource()
     source.comment(12, "We discussed " + RECORD.format(turns="x") + " earlier.")
-    run_export(
+    outcome = run_export(
         source,
         project=load_project(example_repo),
         approvers=frozenset({"the-owner"}),
         trusted=TRUSTED,
         out=example_repo / "export.jsonl",
     )
-    assert "Skipped 0 malformed records." in capsys.readouterr().out
+    assert "Skipped 0 malformed records." in outcome.stdout
 
 
 @pytest.mark.AC45
@@ -180,7 +176,7 @@ def test_n3_a_bot_cannot_be_the_owner(
     example_repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """An owner login ending in [bot] stops the run before anything is read."""
-    from vidhi.services.metrics import main
+    from vidhi.cli.metrics import main
 
     monkeypatch.chdir(example_repo)
     monkeypatch.setenv("HARNESS_OWNER", "acme-team[bot]")
