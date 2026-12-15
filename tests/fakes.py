@@ -3,7 +3,7 @@ No network."""
 
 from dataclasses import dataclass, field, replace
 
-from vidhi.github import Comment, GitHubError, PullRequest
+from vidhi.github import Comment, GitHubError, LabelEvent, PullRequest
 from vidhi.ledger import Ledger
 from vidhi.metrics import PrRecord
 
@@ -26,8 +26,16 @@ class FakeGitHub:
     statuses: list[tuple[str, str, str, str]] = field(
         default_factory=list[tuple[str, str, str, str]]
     )
+    # The PR's state as GitHub reports it (spec 004): open or closed, merged, draft, and the
+    # repositories its head branch and base branch live in (different for a fork's PR).
+    state: str = "open"
+    merged: bool = False
     # Whether the PR is a draft; mark_ready turns it off.
     draft: bool = False
+    head_repo: str = "acme/example"
+    base_repo: str = "acme/example"
+    # Every label added or taken off, oldest first, with who did it (the issue events API).
+    events: list[LabelEvent] = field(default_factory=list[LabelEvent])
     # When True, every comment edit fails, as when GitHub refuses the save (spec 006 AC13).
     refuse_updates: bool = False
 
@@ -40,8 +48,9 @@ class FakeGitHub:
         return [(comment.id, comment.body) for comment in self.stored]
 
     def create_comment(self, pr: int, body: str) -> int:
-        """Store a comment as posted by self.author and return its id."""
-        new_id = len(self.stored) + 1
+        """Store a comment as posted by self.author and return its id (never reused, even after
+        a delete)."""
+        new_id = max((c.id for c in self.stored), default=0) + 1
         self.stored.append(Comment(id=new_id, body=body, author=self.author))
         return new_id
 
@@ -56,25 +65,42 @@ class FakeGitHub:
         ]
 
     def add_labels(self, pr: int, labels: list[str]) -> None:
-        """Add labels the PR does not have yet."""
-        self.labels.extend(label for label in labels if label not in self.labels)
+        """Add labels the PR does not have yet, recorded as added by self.author."""
+        for label in labels:
+            if label not in self.labels:
+                self.labels.append(label)
+                self.events.append(LabelEvent("labeled", label, self.author))
 
     def remove_label(self, pr: int, label: str) -> None:
-        """Take one label off the PR; a label it does not have is fine."""
-        self.labels = [name for name in self.labels if name != label]
+        """Take a label off, recorded as removed by self.author; a missing label is no error."""
+        if label in self.labels:
+            self.labels.remove(label)
+            self.events.append(LabelEvent("unlabeled", label, self.author))
+
+    def label_events(self, pr: int) -> list[LabelEvent]:
+        """Every label change so far, oldest first."""
+        return list(self.events)
+
+    def delete_comment(self, comment_id: int) -> None:
+        """Remove one stored comment."""
+        self.stored = [c for c in self.stored if c.id != comment_id]
 
     def mark_ready(self, pr: int) -> None:
         """Mark the draft PR ready for review."""
         self.draft = False
 
     def pull_request(self, pr: int) -> PullRequest:
-        """The PR with the configured head and base commits, labels and draft state."""
+        """The PR with the configured commits, labels, draft and open state, and repositories."""
         return PullRequest(
             number=pr,
             head_sha=self.head_sha,
             labels=tuple(self.labels),
             base_sha=self.base_sha,
+            state=self.state,
+            merged=self.merged,
             draft=self.draft,
+            head_repo=self.head_repo,
+            base_repo=self.base_repo,
         )
 
     def viewer_login(self) -> str:
@@ -87,7 +113,8 @@ class FakeGitHub:
 
     def post_as(self, author: str, body: str) -> None:
         """Store a comment as if another account posted it (the owner, mallory...)."""
-        self.stored.append(Comment(id=len(self.stored) + 1, body=body, author=author))
+        new_id = max((c.id for c in self.stored), default=0) + 1
+        self.stored.append(Comment(id=new_id, body=body, author=author))
 
 
 # When the metrics source's PRs were opened.

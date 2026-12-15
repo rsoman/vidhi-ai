@@ -1,9 +1,9 @@
 # 004: Independent review runs on GitHub
 
-- **Status:** draft (awaiting the owner's approval of the ACs)
+- **Status:** approved (spec PR #30 merged 2026-12-15); built in the PR for issue #19
 - **Owner:** Claude-generated
 - **Phase:** v0.2.0 (milestone 1 on GitHub: everything before Vaikhari moves onto the harness)
-- **Technical plan:** `docs/plans/004-review-on-github.md` (written after the ACs are approved)
+- **Technical plan:** `docs/plans/004-review-on-github.md`; decisions in ADR 0005
 - **Source:** issue #19, ADR 0001 sections 5 and 8, spec 001 AC17 and AC23, spec 002 AC14, AC16
   and AC44.
 

@@ -20,6 +20,7 @@ harness-export = "vidhi.export:main"
 harness-walkthrough-check = "vidhi.walkthrough:main"
 harness-doctor = "vidhi.doctor:main"
 harness-init = "vidhi.setupcmd:main"
+harness-review = "vidhi.review:main"
 
 [dependency-groups]
 dev = [

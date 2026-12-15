@@ -13,7 +13,7 @@ flowchart LR
   owner[Owner and approvers] -->|issues, gate comments, merge| gh[GitHub: the project repository]
   owner -->|runs steps by hand| cc[Claude Code with the vidhi plugin]
   cc -->|posts, pushes as the agent App| gh
-  gh -->|events, v1.1| wf[Project workflow callers]
+  gh -->|PR events: review now, pipeline v1.1| wf[Project workflow callers]
   wf -->|uses @vX.Y.Z| rw[vidhi-ai reusable workflows]
   rw -->|harness-step| cc
   cc -->|model calls| claude[Claude, on the owner's subscription]
@@ -40,7 +40,8 @@ One repository, released under one tag `vX.Y.Z`, holds four parts:
 | Python CLI: `harness-doctor` | `src/vidhi/` | as above; run by `test-guard.yml` | built (port PR 7); `--github` (spec 003) |
 | Python CLI: `harness-init`, the setup command (`vidhi.setupcmd`, `vidhi.setupfiles`, `vidhi.ghsettings`) | `src/vidhi/` | `uvx --from git+https://github.com/rsoman/vidhi-ai@vX.Y.Z` in the project folder, before the plugin is installed; the wheel bundles `project-template/` as `vidhi/_template` | built (spec 003) |
 | Reusable workflows: `test-guard`, `walkthrough` | `.github/workflows/` | `uses: rsoman/vidhi-ai/.github/workflows/<x>.yml@vX.Y.Z` from thin callers | built (port PRs 4 and 6) |
-| Reusable workflows: `review`, `step`, `metrics` | `.github/workflows/` | as above | planned |
+| Reusable workflow `review` and `harness-review` (`vidhi.review`) | `.github/workflows/review.yml`, `src/vidhi/review.py` | the caller `vidhi-review.yml` on `pull_request_target` and by hand (ADR 0005) | built (spec 004); not yet run in a project |
+| Reusable workflows: `step`, `metrics` | `.github/workflows/` | as above | planned |
 | Release: `vidhi.release` (version stamps, bump, notes) and `release.yml` | `src/vidhi/release.py`, `.github/workflows/release.yml`, `CHANGELOG.md` | vidhi-ai's own; tags `vX.Y.Z` when a new version reaches `main` | built (port PR 8) |
 | Rule resolution (`vidhi.rules`) | `src/vidhi/rules.py` | `harness-rules show <role>` | built (port PR 2) |
 | Generic rule files: always-on, core, per role, per stack entry (language or framework) | `rules/` (also bundled in the package as `vidhi/_rules`) | resolved with the project's `.harness/rules/` | built (port PR 7) |
@@ -53,13 +54,15 @@ everything (ADR 0001 section 1).
 
 `.claude/settings.json` (marketplace pin, `enabledPlugins`), `.harness/project.toml` (paths, roles,
 owner-only areas, extra secret files, caps, `[rules] stack`, `vidhi_version`), `.harness/rules/`, workflow callers, issue
-forms, repository variables (`HARNESS_OWNER` as the approver list, `VIDHI_AGENT_SLUG`), the
-default branch's ruleset, and all data: ledger and run records on PRs, metrics file. No secret:
-no workflow of this version reads one. The agent App's private key stays on the owner's computer
-(`VIDHI_AGENT_KEY_FILE`, `VIDHI_AGENT_APP_ID`, spec 003 AC3) until a workflow needs it.
-Run transcripts are the exception: they stay on the machine that ran the step, outside the
-repository (`VIDHI_TRANSCRIPTS_DIR`, default `~/.vidhi/transcripts`), named by project, and never
-go on GitHub (spec 002 AC44).
+forms, repository variables (`HARNESS_OWNER` as the approver list, `VIDHI_AGENT_SLUG`,
+`VIDHI_AGENT_APP_ID`, optional `VIDHI_AUTO_REVIEW`), two secrets that only `review.yml` reads
+(`CLAUDE_CODE_OAUTH_TOKEN`, `VIDHI_AGENT_KEY`, spec 004 AC16), the default branch's ruleset, and
+all data: ledger and run records on PRs, metrics file. On the owner's computer the App key stays
+a file outside every repository (`VIDHI_AGENT_KEY_FILE`, `VIDHI_AGENT_APP_ID`, spec 003 AC3).
+Run transcripts are the exception: a local run keeps its own on the machine that ran it, outside
+the repository (`VIDHI_TRANSCRIPTS_DIR`, default `~/.vidhi/transcripts`), named by project
+(spec 002 AC44). A review on GitHub keeps its transcript as a 90-day run artifact only in a
+private repository, and none in a public one (spec 004 AC18).
 The harness never reads one project's data from another (spec 001 AC16).
 
 ## Identity and trust boundaries
@@ -93,7 +96,8 @@ flowchart LR
 ```
 
 In Actions the job mints the App token with `actions/create-github-app-token` and passes it to
-`harness-step` (ADR 0001 section 6).
+`harness-step` (ADR 0001 section 6). The review on GitHub does this through `harness-review run`,
+which calls the same `run_step` with `--plugin-dir` set to the vidhi checkout (ADR 0005).
 
 Before Claude runs, `harness-step` applies the approvers' `block R3` comments and checks the gates
 (an approver's `/approve-spec` before `tests`, no open blocking test finding before `implement`).

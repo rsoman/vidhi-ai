@@ -25,6 +25,12 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 - **Setup guide**, [`docs/setup-guide.md`](docs/setup-guide.md): from no harness files to a first
   team run. It sets up a short `vidhi` command (a shell function over `uvx`) with the computer's
   version in the user variable `VIDHI_VERSION`.
+- **Independent review on GitHub** (spec 004, ADR 0005): the reusable `review.yml` and the
+  project's caller `vidhi-review.yml`. A PR is reviewed when it is opened ready for review, when a
+  draft is marked ready, when a person adds the `re-review` label, or by hand from the Actions
+  tab. The repository variable `VIDHI_AUTO_REVIEW=off` switches automatic review off. Forks get a
+  note instead. Run records say when a run was on GitHub; transcripts are kept for 90 days in
+  private repositories only.
 
 - **Rulings by comment** (spec 006): an approver settles a disputed finding with `/uphold R3` or
   `/dismiss R3 R5: reason` on the PR. The next step applies every waiting ruling before its gates
@@ -36,8 +42,16 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### Upgrade
 
-Nothing to do for a project already set up. To set one up, follow
-[`docs/setup-guide.md`](docs/setup-guide.md).
+To get reviews on GitHub, a project already set up adds the caller file
+`.github/workflows/vidhi-review.yml` (from `project-template/` at this version), the repository
+variable for the agent App's ID and the two secrets the review reads, as listed in step 6 of
+[`docs/setup-guide.md`](docs/setup-guide.md). Without them nothing changes for the project.
+
+A project already set up can also copy the two new optional issue-form fields (`decisions`,
+`open_decisions`) from `feature.yml` and `bug.yml` in `project-template/.github/ISSUE_TEMPLATE/`.
+Its old forms keep working without them.
+
+To set up a new project, follow the guide.
 
 ## 0.1.0
 

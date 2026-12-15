@@ -92,7 +92,11 @@ class RunDetails:
     ":"), since its file name holds the project id. The other values are made by the harness from
     plain characters and are written as they are. started and ended are UTC times
     such as 2026-12-07T13:20:00Z.
-    transcript is the pointer save_transcript returned ("local:<file>" or "missing").
+    transcript is the pointer save_transcript returned ("local:<file>" or "missing"), or for a
+    run on GitHub "artifact:<file>" or "not-kept:public-repository" (spec 004 AC18).
+    ran_on and run_url say where it ran (spec 004 AC17): a run on GitHub adds ran_on=github and
+    run=<link to the Actions run>; a run on the owner's computer adds neither, so its record is
+    as before.
     """
 
     provider: str
@@ -102,6 +106,8 @@ class RunDetails:
     started: str
     ended: str
     transcript: str
+    ran_on: str = "local"
+    run_url: str = ""
 
     def fields(self) -> list[str]:
         """The marker fields, in a fixed order. No models (a run that never reached one) is
@@ -117,7 +123,28 @@ class RunDetails:
             f"ended={self.ended}",
             # The file name holds the project id from the settings; ":" stays readable.
             f"transcript={quote(self.transcript, safe=':')}",
+            *self._place_fields(),
         ]
+
+    def _place_fields(self) -> list[str]:
+        """ran_on and run for a run that was not on the owner's computer; none for one that was.
+        The link is encoded like the other values, so it stays one field."""
+        if self.ran_on == "local":
+            return []
+        return [f"ran_on={self.ran_on}", f"run={quote(self.run_url, safe='') or 'none'}"]
+
+    def summary(self) -> str:
+        """What the run record's first line adds for people: where it ran, with the link, and
+        why a transcript was not kept. Empty for a run on the owner's computer."""
+        if self.ran_on != "github":
+            return ""
+        text = f" Ran on GitHub: {self.run_url or 'no link'}."
+        if self.transcript.startswith("not-kept:"):
+            text += (
+                " Transcript not kept: the repository is public, and anyone signed in to GitHub "
+                "can download a public repository's run files."
+            )
+        return text
 
 
 def format_record(
@@ -163,6 +190,8 @@ def format_record(
     if freeze:
         parts.append(f"freeze={freeze}")
     summary = f"Run record: `{step}` round {round_number} by {role}, {outcome}."
+    if details is not None:
+        summary += details.summary()
     return f"{summary}\n<!-- harness-run v1 {' '.join(parts)} -->"
 
 

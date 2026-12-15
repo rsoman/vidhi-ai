@@ -1,0 +1,195 @@
+name: vidhi review
+
+# Reusable workflow (ADR 0001 section 5, ADR 0005): the independent review of a pull request on
+# GitHub (spec 004). A project calls it from vidhi-review.yml on pull_request_target (opened,
+# ready_for_review, labeled) and on workflow_dispatch. Which events start a review, who may ask,
+# and what a review that did not finish leaves behind are decided by `harness-review`, not here.
+# Claude runs only inside harness-step's run_step, as `harness-step review N` does on the owner's
+# computer (spec 004 AC8). The caller sets permissions: contents and pull-requests read. Posts
+# go out under the agent App's own token, never the workflow's GITHUB_TOKEN (AC10).
+on:
+  workflow_call:
+    inputs:
+      pr:
+        description: The pull request number.
+        type: number
+        required: true
+      approvers:
+        description: The approvers' logins, comma-separated, usually vars.HARNESS_OWNER.
+        type: string
+        required: false
+        default: ""
+      agent_app_id:
+        description: The agent GitHub App's numeric App ID, usually vars.VIDHI_AGENT_APP_ID.
+        type: string
+        required: false
+        default: ""
+      auto_review:
+        description: off switches automatic review off; empty or on keeps it on (spec 004 AC5).
+        type: string
+        required: false
+        default: ""
+    # Not required here, so a missing one fails with a message naming it (AC14) instead of
+    # GitHub's own error.
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: false
+      VIDHI_AGENT_KEY:
+        required: false
+
+jobs:
+  # Whether this event starts a review, a fork note or nothing (AC1, AC2, AC5, AC6, AC7). Reads
+  # only the event and the PR, with the workflow's read-only token; no project checkout.
+  decide:
+    runs-on: ubuntu-latest
+    outputs:
+      action: ${{ steps.decide.outputs.action }}
+    steps:
+      # vidhi itself at this workflow's own version, outside the project's workspace (ADR 0001
+      # section 5). The release script stamps the version below; it must match the tag.
+      - uses: actions/checkout@v7
+        with:
+          repository: rsoman/vidhi-ai
+          ref: v0.1.0
+          path: vidhi-harness
+          persist-credentials: false
+      - name: Move vidhi out of the workspace
+        run: mv vidhi-harness "$RUNNER_TEMP/vidhi"
+      - uses: astral-sh/setup-uv@v7
+      - name: Decide
+        id: decide
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr }}
+          VIDHI_AUTO_REVIEW: ${{ inputs.auto_review }}
+        run: uvx --from "$RUNNER_TEMP/vidhi" harness-review decide --pr "$PR_NUMBER"
+
+  # A fork's PR gets one note and no review (AC6). The fork's code is never checked out.
+  fork-note:
+    needs: decide
+    if: needs.decide.outputs.action == 'fork-note'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: rsoman/vidhi-ai
+          ref: v0.1.0
+          path: vidhi-harness
+          persist-credentials: false
+      - name: Move vidhi out of the workspace
+        run: mv vidhi-harness "$RUNNER_TEMP/vidhi"
+      - uses: astral-sh/setup-uv@v7
+      - name: Check the settings the review needs
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          VIDHI_AGENT_KEY: ${{ secrets.VIDHI_AGENT_KEY }}
+          VIDHI_AGENT_APP_ID: ${{ inputs.agent_app_id }}
+          HARNESS_OWNER: ${{ inputs.approvers }}
+        run: uvx --from "$RUNNER_TEMP/vidhi" harness-review settings
+      - name: Agent App token
+        id: token
+        continue-on-error: true
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ inputs.agent_app_id }}
+          private-key: ${{ secrets.VIDHI_AGENT_KEY }}
+          permission-contents: read
+          permission-pull-requests: write
+          permission-issues: read
+      - name: GitHub refused the token
+        if: steps.token.outcome == 'failure'
+        run: |
+          echo "::error::GitHub refused the agent App's access: check the VIDHI_AGENT_APP_ID variable, the VIDHI_AGENT_KEY secret and that the App is installed on this repository."
+          exit 1
+      - name: Post the fork note
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          VIDHI_AGENT_SLUG: ${{ steps.token.outputs.app-slug }}
+          PR_NUMBER: ${{ inputs.pr }}
+        run: uvx --from "$RUNNER_TEMP/vidhi" harness-review fork-note --pr "$PR_NUMBER"
+
+  # The review itself. One at a time per PR: a second request waits for the running one, and
+  # reviews of different PRs run side by side (AC3).
+  review:
+    needs: decide
+    if: needs.decide.outputs.action == 'review'
+    runs-on: ubuntu-latest
+    # Above the review's own time limit (VIDHI_STEP_TIMEOUT_MIN), so harness-review stops Claude
+    # and leaves its note before GitHub stops the job (AC12).
+    timeout-minutes: 60
+    concurrency:
+      group: vidhi-review-${{ github.repository }}-${{ inputs.pr }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: rsoman/vidhi-ai
+          ref: v0.1.0
+          path: vidhi-harness
+          persist-credentials: false
+      - name: Move vidhi out of the workspace
+        run: mv vidhi-harness "$RUNNER_TEMP/vidhi"
+      - uses: astral-sh/setup-uv@v7
+      # Before any token or Claude work, every missing secret or setting is named (AC14).
+      - name: Check the settings the review needs
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          VIDHI_AGENT_KEY: ${{ secrets.VIDHI_AGENT_KEY }}
+          VIDHI_AGENT_APP_ID: ${{ inputs.agent_app_id }}
+          HARNESS_OWNER: ${{ inputs.approvers }}
+        run: uvx --from "$RUNNER_TEMP/vidhi" harness-review settings
+      # The team's token: it may read the code and post on the PR, but not push, change files or
+      # workflows (AC11). GitHub lets a token that may comment change labels too; harness-review
+      # puts back any label change the review makes.
+      - name: Agent App token
+        id: token
+        continue-on-error: true
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ inputs.agent_app_id }}
+          private-key: ${{ secrets.VIDHI_AGENT_KEY }}
+          permission-contents: read
+          permission-pull-requests: write
+          permission-issues: read
+      - name: GitHub refused the token
+        if: steps.token.outcome == 'failure'
+        run: |
+          echo "::error::GitHub refused the agent App's access: check the VIDHI_AGENT_APP_ID variable, the VIDHI_AGENT_KEY secret and that the App is installed on this repository."
+          exit 1
+      # The PR's own code, from this repository only (forks stop at decide). No token is left
+      # in the checkout's git settings for the review to find. With full history, so
+      # harness-review can put the default branch's .harness/ and .claude/ in place of the PR's.
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/pull/${{ inputs.pr }}/head
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+      - name: Install Claude Code
+        run: npm install --global @anthropic-ai/claude-code
+      - name: Review
+        env:
+          PR_NUMBER: ${{ inputs.pr }}
+          VIDHI_AGENT_TOKEN: ${{ steps.token.outputs.token }}
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          VIDHI_AGENT_SLUG: ${{ steps.token.outputs.app-slug }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          HARNESS_OWNER: ${{ inputs.approvers }}
+          VIDHI_PLUGIN_DIR: ${{ runner.temp }}/vidhi
+          VIDHI_TRANSCRIPTS_DIR: ${{ runner.temp }}/vidhi-transcripts
+          VIDHI_REPO_PRIVATE: ${{ github.event.repository.private }}
+          VIDHI_STEP_TIMEOUT_MIN: "45"
+          VIDHI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: uvx --from "$RUNNER_TEMP/vidhi" harness-review run --pr "$PR_NUMBER"
+      # The masked transcript, kept 90 days, only for a private repository: in a public one every
+      # signed-in GitHub user could download it (AC18, owner decision 2026-12-15).
+      - name: Keep the transcript
+        if: always() && github.event.repository.private
+        uses: actions/upload-artifact@v7
+        with:
+          name: vidhi-transcript-pr${{ inputs.pr }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/vidhi-transcripts
+          retention-days: 90
+          if-no-files-found: ignore

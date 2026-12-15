@@ -10,3 +10,4 @@ Only the old record's status line changes, to name the new one.
 | 0002 | [AI delivery harness with role agents, human gates and enforced guardrails](0002-ai-delivery-harness.md) (carried over from Vaikhari ADR 0006) | accepted |
 | 0003 | [Amendments to ADR 0001 made during the port](0003-amendments-to-adr-0001.md) | proposed (accepted by merging PR #16) |
 | 0004 | [The setup command reads and changes GitHub through the owner's gh](0004-setup-command-changes-github-through-gh.md) | proposed |
+| 0005 | [The review workflow on GitHub: trigger, token, limits and clean-up](0005-review-workflow-on-github.md) | proposed |

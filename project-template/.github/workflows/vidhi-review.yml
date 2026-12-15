@@ -1,0 +1,36 @@
+name: vidhi review
+
+# Calls vidhi's reusable review (spec 004, ADR 0005): the independent review runs on its own when
+# a PR is opened ready for review, when a draft is marked ready, and when a person adds the
+# re-review label. Run it by hand from the Actions tab (Run workflow, with the PR number), also
+# while automatic review is off. Set the repository variable VIDHI_AUTO_REVIEW to off to switch
+# automatic review off. Keep the version after @ equal to vidhi_version in .harness/project.toml.
+#
+# pull_request_target runs this file from the default branch with the project's secrets, so a
+# PR cannot change how it is reviewed; the reusable workflow refuses forks before it checks out
+# any of their code.
+on:
+  pull_request_target:
+    types: [opened, ready_for_review, labeled]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: The pull request number to review.
+        required: true
+        type: number
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  review:
+    uses: rsoman/vidhi-ai/.github/workflows/review.yml@v0.1.0
+    with:
+      pr: ${{ github.event.pull_request.number || inputs.pr }}
+      approvers: ${{ vars.HARNESS_OWNER }}
+      agent_app_id: ${{ vars.VIDHI_AGENT_APP_ID }}
+      auto_review: ${{ vars.VIDHI_AUTO_REVIEW }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      VIDHI_AGENT_KEY: ${{ secrets.VIDHI_AGENT_KEY }}

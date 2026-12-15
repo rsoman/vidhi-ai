@@ -23,7 +23,9 @@ from typing import TextIO
 
 from vidhi.doctor import check_project
 from vidhi.ghsettings import (
+    APP_ID_VARIABLE,
     GUIDE_SECTION,
+    REQUIRED_SECRETS,
     REQUIRED_VARIABLES,
     SLUG,
     SLUG_VARIABLE,
@@ -348,6 +350,7 @@ def _github_step(
         out.write(f"Nothing changed on GitHub. Follow the guide: {guide}\n")
         out.write(f"  {owner_variable} = {', '.join(approvers) or '<approvers>'}\n")
         out.write(f"  {SLUG_VARIABLE} = {args.agent_slug or '<your agent App slug>'}\n")
+        _by_hand(out, guide)
         return 0
     slug = args.agent_slug or ""
     while not SLUG.fullmatch(slug):
@@ -387,7 +390,21 @@ def _github_step(
     )
     if refused or skipped:
         out.write(f"Run harness-init again to finish, or follow the guide: {guide}\n")
+    _by_hand(out, guide)
     return 1 if refused else 0
+
+
+def _by_hand(out: TextIO, guide: str) -> None:
+    """Name what the owner adds by hand: the agent App's ID and the secrets the review workflow
+    reads (spec 004 AC16).
+
+    Why by hand: the command never handles a secret's value (spec 003 AC17), and it does not ask
+    for the App ID, which the owner already has from setting the App up.
+    """
+    out.write(
+        f"Set by hand (the guide shows how): variable {APP_ID_VARIABLE}; secrets "
+        f"{', '.join(REQUIRED_SECRETS)}. {guide}\n"
+    )
 
 
 def _names(names: list[str]) -> str:

@@ -18,10 +18,12 @@ STAMPED = (
     "pyproject.toml",
     ".claude-plugin/plugin.json",
     "hooks/hooks.json",
+    ".github/workflows/review.yml",
     ".github/workflows/test-guard.yml",
     ".github/workflows/walkthrough.yml",
     "project-template/.harness/project.toml",
     "project-template/.claude/settings.json",
+    "project-template/.github/workflows/vidhi-review.yml",
     "project-template/.github/workflows/vidhi-test-guard.yml",
     "project-template/.github/workflows/vidhi-walkthrough.yml",
 )
