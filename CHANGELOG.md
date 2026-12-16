@@ -8,6 +8,9 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **Options for the weekly metrics run** (spec 010, issue #21): `harness-metrics` takes `--since`,
+  `--export`, `--publish BRANCH` and `--summary FILE`. Without options it behaves as before. The
+  GitHub workflow that uses them is not part of this change. To upgrade, nothing is needed.
 - **Design after approval, then a design gate** (spec 009, issues #23 and #17):
   `harness-step design` refuses until an approver has commented `/approve-spec` and the spec PR
   carries the `screens` label applied by an approver. A new optional `[design] system` setting names

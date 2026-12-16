@@ -109,6 +109,8 @@ def run_metrics(
     write_csv(out, rows)
     outcome = Outcome()
     outcome.say(f"Wrote {len(rows)} rows to {out}")
+    if not rows:
+        outcome.say("No pull requests found.")
     if kinds:
         outcome.say(f"Finding kinds on {RECURRING_PRS} or more PRs (monthly ratchet):")
         for rule, numbers in kinds:
@@ -202,7 +204,7 @@ def write_csv(out: Path, rows: list[dict[str, str]]) -> None:
     writer.writerows(rows)
     out.parent.mkdir(parents=True, exist_ok=True)
     partial = out.with_suffix(".csv.partial")
-    partial.write_text(buffer.getvalue(), encoding="utf-8")
+    partial.write_text(buffer.getvalue(), encoding="utf-8", newline="\n")
     partial.replace(out)
 
 
