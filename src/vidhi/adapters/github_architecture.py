@@ -13,7 +13,7 @@ from vidhi.core.secret_scan import mask
 
 
 class ArchitectureClient(GitHubClient):
-    """GitHubClient plus the report issues, merged PRs and releases the architecture review reads."""
+    """GitHubClient plus the report issues, merged PRs and releases the review reads."""
 
     def create_issue(self, title: str, body: str, labels: list[str]) -> int:
         """Open an issue (body and title masked like every post) and return its number."""

@@ -103,8 +103,8 @@ def test_bad_settings_are_reported_and_nothing_else_is_checked(project: Path) ->
 def test_every_problem_is_listed_at_once(project: Path) -> None:
     for caller in (project / ".github" / "workflows").glob("vidhi-*.yml"):
         caller.write_text(caller.read_text("utf-8").replace("@v0.1.0", "@v0.0.9"), "utf-8")
-    # One problem per caller: metrics, pipeline, review, test guard and walkthrough.
-    assert len(_check(project)) == 5
+    # One problem per caller: architecture, metrics, pipeline, review, test guard and walkthrough.
+    assert len(_check(project)) == 6
 
 
 def test_the_command_exits_1_and_prints_each_problem(project: Path) -> None:

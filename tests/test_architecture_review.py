@@ -10,7 +10,7 @@ import pytest
 from vidhi.adapters.claude_cli import ClaudeOutput
 from vidhi.core.architecture_review import DRAFT_MARKER, review_marker
 from vidhi.core.context import PrContext
-from vidhi.core.project import load_project
+from vidhi.core.project import ProjectConfigError, load_project
 from vidhi.core.run_record import read_run_records
 from vidhi.core.steps import STEP_ROLES
 from vidhi.services.architecture_review import post_draft, start_review
@@ -306,7 +306,5 @@ def test_the_settings_name_the_page_and_the_reminder_interval(tmp_path: Path) ->
         10,
     )
     write_settings(tmp_path, "\n[architecture-review]\nremind_after = 0\n")
-    from vidhi.core.project import ProjectConfigError
-
     with pytest.raises(ProjectConfigError, match="remind_after"):
         load_project(tmp_path)

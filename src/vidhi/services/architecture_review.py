@@ -6,19 +6,18 @@ record, the model, the turn cap and the guard are the same as for every other st
 decides whether what Claude left behind may be shown as the report.
 """
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
+from vidhi.adapters.claude_cli import Claude
 from vidhi.adapters.git import commit_id, tracked_files, working_state
+from vidhi.core.architecture_report import Expect, check_report, drop_unevidenced, parse_report
 from vidhi.core.architecture_review import (
     DRAFT_KIND,
     DRAFT_MARKER,
     REVIEW_KIND,
-    Expect,
-    check_report,
-    drop_unevidenced,
     final_body,
-    parse_report,
     review_marker,
     source_files,
     unfinished_body,
@@ -42,7 +41,12 @@ RUNNING_TEXT = """The architecture review is running. This issue becomes the rep
 
 
 def start_review(
-    context: PrContext[ArchitectureGitHub], run: ClaudeRun, *, actor: str, repo: Path
+    context: PrContext[ArchitectureGitHub],
+    run: ClaudeRun[Claude],
+    *,
+    actor: str,
+    repo: Path,
+    on_created: Callable[[int], None] = lambda _number: None,
 ) -> Outcome:
     """Run an architecture review of the checkout in repo, started by `actor`.
 
@@ -55,6 +59,8 @@ def start_review(
     4. judge what is left (_judge); on success the draft becomes the issue body, otherwise the body
        says the review did not finish and why, and the issue is closed;
     5. the draft comment is removed either way, so no partial report stays visible.
+
+    on_created is told the report issue's number as soon as it exists.
     """
     outcome = Outcome()
     github, project = context.github, context.project
@@ -72,6 +78,8 @@ def start_review(
         _running_body(context, len(files), earlier, page_found),
         [ARCHITECTURE_REVIEW_LABEL],
     )
+    # Told at once, so the clean-up job knows which issue to close if this run dies.
+    on_created(number)
     head, state = commit_id(repo, "HEAD"), working_state(repo)
     reason = _run(context, run, number)
     reason = reason or _tree_problem(repo, head, state)
@@ -96,6 +104,21 @@ def start_review(
     github.update_issue(number, body=body)
     outcome.say(f"Architecture review: report on issue #{number}.")
     return outcome
+
+
+def wrong_branch(ref: str, default: str) -> str | None:
+    """Why a review may not start from this branch, or None when it may.
+
+    Why: a workflow run by hand can run from any branch, including one a person with write access
+    just edited. Only the default branch holds reviewed workflow code, so only it may use the
+    agent's key.
+    """
+    if not default or ref != default:
+        return (
+            f"An architecture review starts only from the default branch ({default or 'unknown'}), "
+            f"not from {ref or 'an unknown ref'}."
+        )
+    return None
 
 
 def last_complete_report(context: PrContext[ArchitectureGitHub]) -> ReportIssue | None:
@@ -168,7 +191,7 @@ def _running_body(
     return f"{marker}\n{text}"
 
 
-def _run(context: PrContext[ArchitectureGitHub], run: ClaudeRun, number: int) -> str:
+def _run(context: PrContext[ArchitectureGitHub], run: ClaudeRun[Claude], number: int) -> str:
     """Run the step on the report issue; the reason it failed, or "" when it ended normally."""
     try:
         stepped = run_step(STEP, number, context, run)

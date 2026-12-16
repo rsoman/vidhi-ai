@@ -2,13 +2,10 @@
 
 import pytest
 
+from vidhi.core.architecture_report import Expect, check_report, drop_unevidenced, parse_report
 from vidhi.core.architecture_review import (
-    Expect,
-    check_report,
-    drop_unevidenced,
     final_body,
     parse_raise,
-    parse_report,
     quote_finding,
     release_due,
     reminder_due,

@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from vidhi.adapters.github_pipeline import PipelineClient
+from vidhi.cli.claude_run import claude_run_from_environment
 from vidhi.cli.output import fail, finish
 from vidhi.config.env import approvers, environment, generic_dir, set_default, trusted_accounts
 from vidhi.core.context import PrContext
@@ -28,8 +29,6 @@ from vidhi.core.run_record import vidhi_version
 from vidhi.services.doctor import check_project
 from vidhi.services.pipeline import accept
 from vidhi.services.pipeline_run import Claim, Dispatch, abort, claim, run_claimed
-from vidhi.services.review import DEFAULT_MINUTES, TimedClaude, place_from_env
-from vidhi.services.run_step import ClaudeRun
 
 # The caller file a project copies; a continuation starts it again.
 CALLER = "vidhi-pipeline.yml"
@@ -119,19 +118,11 @@ def _cmd_run(args: argparse.Namespace) -> Outcome:
     A project whose harness versions disagree is refused before Claude; the failed job's clean-up
     then releases the feature.
     """
-    env, root, rules_dir = environment(), Path.cwd(), generic_dir()
-    problems = check_project(root, generic_dir=rules_dir, running_version=vidhi_version())
+    root = Path.cwd()
+    problems = check_project(root, generic_dir=generic_dir(), running_version=vidhi_version())
     if problems:
         fail("The step did not start: " + " ".join(problems), 1)
-    minutes = float(env.get("VIDHI_STEP_TIMEOUT_MIN") or DEFAULT_MINUTES)
-    plugin = env.get("VIDHI_PLUGIN_DIR", "")
-    run = ClaudeRun(
-        TimedClaude(minutes * 60),
-        generic_dir=rules_dir,
-        repo=root,
-        plugin_dir=Path(plugin) if plugin else None,
-        place=place_from_env(env),
-    )
+    run = claude_run_from_environment(root)
     taken = Claim(feature=args.feature, pr=args.pr or None, step=args.step, hops=args.hops)
     return run_claimed(_context(), run, taken, dispatch=_ask_for_next)
 
