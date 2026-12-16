@@ -89,6 +89,10 @@ Exit codes stay: 0 ok, 1 failed, 2 setup missing. `harness-export` is unchanged.
 An orphan branch holding only `prs.csv` and `export.jsonl` at its root. One commit per changed
 run, authored by `github-actions[bot]`, message `Metrics YYYY-MM-DD: N PRs`. Never force-pushed.
 
+After review of the workflow PR, the reusable workflow has two jobs instead of the one above:
+`collect` (no secret) and `publish` (environment and key, standard library only), so third-party
+packages never run beside the key.
+
 ## Changes
 
 ### Read once, within the API quota

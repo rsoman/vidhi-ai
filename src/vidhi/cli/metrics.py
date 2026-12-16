@@ -26,7 +26,8 @@ from vidhi.core.constants import AGENT_SLUG_VARIABLE
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import Project, ProjectConfigError, load_project
 from vidhi.services.metrics import run_metrics
-from vidhi.services.metrics_weekly import Delivery, append_summary, run_weekly
+from vidhi.services.metrics_publish import append_summary
+from vidhi.services.metrics_weekly import Delivery, run_weekly
 
 
 def command_setup(

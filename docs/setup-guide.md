@@ -232,12 +232,13 @@ Add the key once, after the ruleset and the environment (the setup command can c
 the project folder, in a temporary folder outside any repository for the two key files:
 
 ```
-ssh-keygen -t ed25519 -N "" -C vidhi-metrics -f <temp folder>/metrics-key
+ssh-keygen -t ed25519 -C vidhi-metrics -f <temp folder>/metrics-key
 gh repo deploy-key add <temp folder>/metrics-key.pub --allow-write --title vidhi-metrics
 gh secret set VIDHI_METRICS_KEY --env vidhi-metrics < <temp folder>/metrics-key
 ```
 
-Then delete both files. In PowerShell, pipe the file instead of `<`:
+`ssh-keygen` asks for a passphrase twice: press Enter both times, because the workflow cannot type
+one. Then delete both files. In PowerShell, pipe the file instead of `<`:
 `Get-Content -Raw <file> | gh secret set VIDHI_METRICS_KEY --env vidhi-metrics`.
 
 - **By hand on GitHub:** **Settings > Environments > New environment** `vidhi-metrics`, and under
@@ -257,9 +258,10 @@ Then delete both files. In PowerShell, pipe the file instead of `<`:
 vidhi harness-doctor --github
 ```
 
-It checks the variables (not the optional switch), the secrets by name, the ruleset, the required
-checks, and, with your
-local key from step 3, that the agent App is installed. A line that starts with `not checked:`
+It checks the variables (not the optional switch), the secrets by name, the default branch's
+ruleset, the required checks, with your local key from step 3 that the agent App is installed, and,
+when the project has `vidhi-metrics.yml`, the metrics branch's ruleset, the environment and the
+name of its secret. So until the key is added, this reports it missing. A line that starts with `not checked:`
 names what it could not read; fix the cause and run it again.
 
 ## Step 7: Open and merge the setup PR

@@ -1,6 +1,6 @@
 name: vidhi metrics
 
-# Calls vidhi's weekly metrics run (spec 010, ADR 0007): every Monday it updates prs.csv and
+# Calls vidhi's weekly metrics run. Every Monday it updates prs.csv and
 # export.jsonl on the branch vidhi-metrics. Run it by hand from the Actions tab (Run workflow),
 # with a start date if you want only the PRs opened since then; those files are kept with the run.
 # It needs the environment vidhi-metrics, open to the default branch only, holding the secret

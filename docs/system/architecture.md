@@ -72,8 +72,8 @@ which Python shows on stderr when nothing else is set up. Only `config/` reads t
 
 | Layer | Folder | Modules today | Outside systems |
 |---|---|---|---|
-| Entry points | `cli/` | one module per command: `hook`, `step` (harness-step), `review`, `ledger`, `rules`, `test_guard`, `ac_coverage`, `secret_scan`, `walkthrough`, `doctor`, `metrics` (with the setup shared with `export`), `export`, `setup` (harness-init, the conversation with the owner); `output` (prints an Outcome, exits) | the terminal |
-| Use cases | `services/` | `run_step`, `gates` (what each step waits for, one small function per gate, the fix round cap included), `design_comments` (the design gate's replies and the pin of the approved design), `review`, `owner_commands` (ledger changes, owner commands, mark ready), `github_settings` (the variables, secrets, ruleset and checks a version needs, and the changes setup makes), `fix_loop`, `red_check`, `test_guard`, `ac_coverage` (finds the PR's spec and scenarios and runs the coverage check), `metrics`, `export`, `metrics_weekly` (both from one read, published and summarised), `metrics_settings` (the metrics branch ruleset, environment and their checks), `walkthrough`, `doctor`, `setup_files`, `secret_scan` (the PR scan) | only through adapters |
+| Entry points | `cli/` | one module per command: `hook`, `step` (harness-step), `review`, `ledger`, `rules`, `test_guard`, `ac_coverage`, `secret_scan`, `walkthrough`, `doctor`, `metrics` (with the setup shared with `export`), `export`, `metrics_publish` (publishes written metrics files), `setup` (harness-init, the conversation with the owner); `output` (prints an Outcome, exits) | the terminal |
+| Use cases | `services/` | `run_step`, `gates` (what each step waits for, one small function per gate, the fix round cap included), `design_comments` (the design gate's replies and the pin of the approved design), `review`, `owner_commands` (ledger changes, owner commands, mark ready), `github_settings` (the variables, secrets, ruleset and checks a version needs, and the changes setup makes), `fix_loop`, `red_check`, `test_guard`, `ac_coverage` (finds the PR's spec and scenarios and runs the coverage check), `metrics`, `export`, `metrics_weekly` (both from one read, published and summarised), `metrics_publish` (commits the metrics files and writes the summary; standard library only), `metrics_settings` (the metrics branch ruleset, environment and their checks), `walkthrough`, `doctor`, `setup_files`, `secret_scan` (the PR scan) | only through adapters |
 | Wiring | `config/` | `env` (approvers, trusted accounts, rules folder, project folder, run role, transcripts folder, the environment for child processes), `wiring` (`client_for`, the one place a `GitHubClient` is built; the local App check; the agent token added to a run's environment) | the environment |
 | Adapters | `adapters/` | `github_rest` (GitHub REST over httpx), `github_cli` (one `gh api` call with the owner's sign-in), `app_token` (the agent App's token), `git` (`run_git`, the fixed-format diff reader, replacing a folder from another commit), `claude_cli` (`claude -p`: its command line, locked-down environment and output), `processes` (the owner's test runner commands), `transcripts`, `launcher`, `metrics_source`, `git_branch` (commits files to a branch of their own) | GitHub, git, Claude Code, the file system |
 | Core | `core/` | `github` (comment and PR types, the `GitHub` protocols), `project`, `steps` (step to role table, limits), `constants` (shared variable names and PR labels), `commands` (the table of approver commands), `context` (`PrContext`: the project, GitHub client, approvers and trusted accounts every PR operation works with), `outcome`, `json_text` (byte-keeping edits to a JSON file's text), `ledger`, `markers`, `run_record`, `pr_record`, `guard`, `rules`, `owner`, `evidence`, `paths`, `design_gate` (whether the latest design is approved, and the pin's text), `screens` (whether a spec PR changes screens, from the `screens` label and who applied it), `design_system` (reading the `[design] system` paths), `ac_coverage` (reading a spec's criteria and comparing them with tags), `feature_tags` (reading scenarios and their tags from a feature file), `secret_scan` (patterns and masking) | none |
@@ -87,8 +87,10 @@ out of the shipped package.
 owner-only areas, extra secret files, caps, `[rules] stack`, `vidhi_version`), `.harness/rules/`, workflow callers, issue
 forms, repository variables (`HARNESS_OWNER` as the approver list, `VIDHI_AGENT_SLUG`,
 `VIDHI_AGENT_APP_ID`, optional `VIDHI_AUTO_REVIEW`), two secrets that only `review.yml` reads
-(`CLAUDE_CODE_OAUTH_TOKEN`, `VIDHI_AGENT_KEY`, spec 004 AC16), the default branch's ruleset, and
-all data: ledger and run records on PRs, metrics file. On the owner's computer the App key stays
+(`CLAUDE_CODE_OAUTH_TOKEN`, `VIDHI_AGENT_KEY`, spec 004 AC16), the default branch's ruleset, for
+the weekly metrics a deploy key, its private half as `VIDHI_METRICS_KEY` in the environment
+`vidhi-metrics`, and the ruleset of the branch `vidhi-metrics` (ADR 0007), and all data: ledger and
+run records on PRs, metrics files. On the owner's computer the App key stays
 a file outside every repository (`VIDHI_AGENT_KEY_FILE`, `VIDHI_AGENT_APP_ID`, spec 003 AC3).
 Run transcripts are the exception: a local run keeps its own on the machine that ran it, outside
 the repository (`VIDHI_TRANSCRIPTS_DIR`, default `~/.vidhi/transcripts`), named by project
@@ -103,10 +105,14 @@ The harness never reads one project's data from another (spec 001 AC16).
 | Owner, approvers | their own login | pass gates, merge, change settings | (bypass only for the owner, by ruleset) |
 | Agents | the project's agent GitHub App (`<slug>[bot]`, any name; the owner's is `vidhi-agent`) | push branches, open PRs, comment | approve, merge, push to the default branch, write `.github/workflows/` |
 | Workflows | `GITHUB_TOKEN` or the App token | run checks, post status | pass a gate |
+| Metrics run | the project's deploy key (ADR 0007) | write the `vidhi-metrics` branch, and any other branch no rule protects | write the default branch; pass a gate |
 
 Secrets never reach an agent: the guard blocks reading secret files, and `harness-step` gives the
 run only the App token and the Claude token, never the App's key. A CI scan and masking of
 everything the harness posts catch what slips through (spec 001 AC25 to AC28).
+
+The metrics key is used by one job, which only the default branch may run and which installs no
+package; the job that reads GitHub does not have it.
 
 Defences, in layers: the guard hook (role write areas, the floor, secret reads, no merge or approve), the App's
 missing Workflows permission, the branch ruleset (PR only, 1 approval, checks green, owner on the

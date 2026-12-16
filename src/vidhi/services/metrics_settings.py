@@ -21,12 +21,18 @@ ENVIRONMENT_SECRETS: dict[str, str] = {
 RULESET_NAME = "vidhi: metrics branch"
 CALLER = ".github/workflows/vidhi-metrics.yml"
 RULES = ("creation", "update", "deletion", "non_fast_forward")
+# The rules that would stop the run's push when deploy keys may not bypass them.
+PUSH_RULES = frozenset({"creation", "update"})
 # Any of the repository's deploy keys may bypass; only an admin can add one.
 DEPLOY_KEY_BYPASS: dict[str, Any] = {
     "actor_id": None,
     "actor_type": "DeployKey",
     "bypass_mode": "always",
 }
+
+
+class ReadError(Exception):
+    """GitHub did not answer a read, so nothing may be concluded or changed from it."""
 
 
 def wanted_ruleset() -> dict[str, Any]:
@@ -82,39 +88,75 @@ def _ruleset_change(gh: Gh, repository: str) -> Change:
 def _environment_change(gh: Gh, repository: str) -> Change:
     """Make the environment usable by the default branch only.
 
-    How: set the environment to take a list of allowed branches, then remove every entry that is
-    not the default branch and add the default branch if it is missing.
+    How:
+    1. read the environment, the default branch and the allowed branches; if any read fails,
+       offer a change that only reports why, so nothing is altered on a guess;
+    2. set the environment to take a list of allowed branches, sending back its wait timer and
+       reviewers so they stay;
+    3. remove every entry that is not the default branch and add the default branch if missing.
     """
-    check = _environment_check(gh, repository)
+    title = f"environment {ENVIRONMENT}"
     base = f"repos/{repository}/environments/{ENVIRONMENT}"
-    branch = _default_branch(gh, repository)
-    policies = _policies(gh, repository)
-    wanted = [(branch, "branch")]
+    try:
+        found = gh.api("GET", base)
+        if not found.ok and found.status != 404:
+            raise ReadError(reason(found))
+        data = cast(dict[str, Any], found.data) if found.ok else {}
+        branch = _default_branch(gh, repository)
+        policies = _policies(gh, repository)
+        problem = _branch_problem(data, policies, branch) if found.ok else "no such environment"
+    except ReadError as error:
+        today = f"could not read ({error})"
+        return Change(title, today, "not changed", False, "PUT", base, blocked=today)
+    wanted = (branch, "branch")
     steps: list[tuple[str, str, dict[str, Any] | None]] = [
         ("DELETE", f"{base}/deployment-branch-policies/{item['id']}", None)
         for item in policies
-        if (item.get("name"), item.get("type", "branch")) not in wanted
+        if _policy(item) != wanted
     ]
-    if (branch, "branch") not in [(p.get("name"), p.get("type", "branch")) for p in policies]:
+    if wanted not in [_policy(item) for item in policies]:
         body = {"name": branch, "type": "branch"}
         steps.append(("POST", f"{base}/deployment-branch-policies", body))
+    settings = _kept(data)
+    settings["deployment_branch_policy"] = {
+        "protected_branches": False,
+        "custom_branch_policies": True,
+    }
     return Change(
-        f"environment {ENVIRONMENT}",
-        check.detail,
+        title,
+        problem or f"only {branch} may use it",
         f"only {branch} may use it; add the secret {SECRET} to it by hand",
-        check.state == "ok",
+        not problem,
         "PUT",
         base,
-        {"deployment_branch_policy": {"protected_branches": False, "custom_branch_policies": True}},
+        settings,
         tuple(steps),
     )
 
 
+def _kept(environment: dict[str, Any]) -> dict[str, Any]:
+    """The environment's wait timer and reviewers, in the form an update takes, so that changing
+    the allowed branches does not drop them."""
+    kept: dict[str, Any] = {}
+    for rule in cast(list[dict[str, Any]], environment.get("protection_rules") or []):
+        if rule.get("type") == "wait_timer":
+            kept["wait_timer"] = rule.get("wait_timer", 0)
+        if rule.get("type") == "required_reviewers":
+            kept["prevent_self_review"] = bool(rule.get("prevent_self_review"))
+            kept["reviewers"] = [
+                {"type": item["type"], "id": item["reviewer"]["id"]}
+                for item in cast(list[dict[str, Any]], rule.get("reviewers") or [])
+            ]
+    return kept
+
+
 def _protection_check(gh: Gh, repository: str) -> Check:
-    """Whether the branch's rules are all there and only deploy keys and admins bypass them.
+    """Whether the branch's rules are all there, only deploy keys and admins bypass them, and
+    deploy keys can, so the run is able to push.
 
     How: read the active rules on the branch (GitHub lists them even before the branch exists),
-    then each ruleset's bypass list, and count only the rules of rulesets nobody wider bypasses.
+    then each ruleset's bypass list; count only the rules of rulesets nobody wider bypasses, and
+    note any ruleset that stops pushes without letting deploy keys past.
     """
     name = "metrics branch protection"
     rules = gh.api("GET", f"repos/{repository}/rules/branches/{BRANCH}")
@@ -122,6 +164,7 @@ def _protection_check(gh: Gh, repository: str) -> Check:
         return Check(name, "not checked", reason(rules))
     items = cast(list[dict[str, Any]], rules.data or [])
     tight: dict[int, bool] = {}
+    keyless: list[int] = []
     for found in sorted({int(item["ruleset_id"]) for item in items}):
         detail = gh.api("GET", f"repos/{repository}/rulesets/{found}")
         if not detail.ok:
@@ -129,14 +172,22 @@ def _protection_check(gh: Gh, repository: str) -> Check:
         actors = cast(dict[str, Any], detail.data).get("bypass_actors")
         if actors is None:
             return Check(name, "not checked", f"cannot see who may bypass ruleset {found}")
-        tight[found] = all(_allowed(actor) for actor in cast(list[dict[str, Any]], actors))
+        listed = cast(list[dict[str, Any]], actors)
+        tight[found] = all(_allowed(actor) for actor in listed)
+        stops = any(i["type"] in PUSH_RULES for i in items if int(i["ruleset_id"]) == found)
+        if stops and not any(actor.get("actor_type") == "DeployKey" for actor in listed):
+            keyless.append(found)
     present = {item["type"] for item in items if tight[int(item["ruleset_id"])]}
     missing = [rule for rule in RULES if rule not in present]
-    if not missing:
-        return Check(name, "ok", "only deploy keys and admins may write it")
-    if not all(tight.values()):
-        return Check(name, "wrong", "a ruleset lets others than deploy keys and admins bypass it")
-    return Check(name, "missing", f"no rule for: {', '.join(missing)}")
+    if missing:
+        if not all(tight.values()):
+            return Check(name, "wrong", "a ruleset lets others than keys and admins bypass it")
+        return Check(name, "missing", f"no rule for: {', '.join(missing)}")
+    if keyless:
+        return Check(
+            name, "wrong", f"the deploy key cannot push: ruleset {keyless[0]} does not let it by"
+        )
+    return Check(name, "ok", "only deploy keys and admins may write it")
 
 
 def _allowed(actor: dict[str, Any]) -> bool:
@@ -146,20 +197,44 @@ def _allowed(actor: dict[str, Any]) -> bool:
 
 
 def _environment_check(gh: Gh, repository: str) -> Check:
-    """Whether the environment exists and only the default branch may use it."""
+    """Whether the environment exists, only the default branch may use it, and a scheduled run
+    would not wait for someone to approve it."""
     name = "metrics environment"
     found = gh.api("GET", f"repos/{repository}/environments/{ENVIRONMENT}")
     if not found.ok:
         return _unread(name, found, "no such environment")
     data = cast(dict[str, Any], found.data)
-    policy = cast(dict[str, Any], data.get("deployment_branch_policy") or {})
-    if not policy.get("custom_branch_policies"):
-        return Check(name, "wrong", "any branch may use it")
-    allowed = [str(item.get("name")) for item in _policies(gh, repository)]
-    branch = _default_branch(gh, repository)
-    if allowed != [branch]:
-        return Check(name, "wrong", f"allowed: {', '.join(allowed) or 'none'}; want {branch}")
+    try:
+        branch = _default_branch(gh, repository)
+        problem = _branch_problem(data, _policies(gh, repository), branch)
+    except ReadError as error:
+        return Check(name, "not checked", str(error))
+    if not problem and "reviewers" in _kept(data):
+        problem = "every run waits for a reviewer to approve it"
+    if problem:
+        return Check(name, "wrong", problem)
     return Check(name, "ok", f"only {branch} may use it")
+
+
+def _branch_problem(
+    environment: dict[str, Any], policies: list[dict[str, Any]], branch: str
+) -> str:
+    """What is wrong with who may use the environment, or "" when only the default branch may.
+
+    A tag with the same name does not count: it would get the key, and the branch would not.
+    """
+    policy = cast(dict[str, Any], environment.get("deployment_branch_policy") or {})
+    if not policy.get("custom_branch_policies"):
+        return "any branch may use it"
+    if [_policy(item) for item in policies] == [(branch, "branch")]:
+        return ""
+    allowed = ", ".join(f"{name} ({kind})" for name, kind in map(_policy, policies))
+    return f"allowed: {allowed or 'none'}; want the branch {branch}"
+
+
+def _policy(item: dict[str, Any]) -> tuple[str, str]:
+    """An allowed entry as (name, "branch" or "tag"); GitHub leaves the type out for a branch."""
+    return str(item.get("name")), str(item.get("type") or "branch")
 
 
 def _secret_check(gh: Gh, repository: str) -> Check:
@@ -184,16 +259,21 @@ def _unread(name: str, result: GhResult, absent: str) -> Check:
 
 
 def _policies(gh: Gh, repository: str) -> list[dict[str, Any]]:
-    """The branches allowed to use the environment, or none when it cannot be read."""
+    """The entries allowed to use the environment; none when there is no list yet. Any other
+    failed read raises ReadError."""
     path = f"repos/{repository}/environments/{ENVIRONMENT}/deployment-branch-policies"
     result = gh.api("GET", path)
-    if not result.ok:
+    if result.ok:
+        data = cast(dict[str, Any], result.data)
+        return cast(list[dict[str, Any]], data.get("branch_policies", []))
+    if result.status == 404:
         return []
-    return cast(list[dict[str, Any]], cast(dict[str, Any], result.data).get("branch_policies", []))
+    raise ReadError(reason(result))
 
 
 def _default_branch(gh: Gh, repository: str) -> str:
-    """The repository's default branch, "main" when it cannot be read."""
+    """The repository's default branch; raises ReadError rather than guess a name."""
     result = gh.api("GET", f"repos/{repository}")
-    data = cast(dict[str, Any], result.data or {}) if result.ok else {}
-    return str(data.get("default_branch", "main"))
+    if not result.ok:
+        raise ReadError(reason(result))
+    return str(cast(dict[str, Any], result.data)["default_branch"])

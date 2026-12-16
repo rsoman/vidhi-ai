@@ -56,7 +56,8 @@ SLUG = re.compile(r"[a-z0-9][a-z0-9-]*")
 class Change:
     """One setting the command can apply: its value today and the new one, and the call that
     makes it, plus any further calls in then. done means it already has the new value and is not
-    asked about."""
+    asked about. blocked holds why it cannot be made, when what it depends on could not be
+    read."""
 
     name: str
     today: str
@@ -66,6 +67,7 @@ class Change:
     path: str
     body: dict[str, Any] = field(default_factory=dict[str, Any])
     then: tuple[tuple[str, str, dict[str, Any] | None], ...] = ()
+    blocked: str = ""
 
 
 class GitHubUnreachable(Exception):
@@ -198,7 +200,9 @@ def ruleset_id(gh: Gh, repository: str, name: str) -> int | None:
 
 def apply(gh: Gh, change: Change) -> str | None:
     """Make one change, its calls in order; None when GitHub took them all, else the reason it
-    refused the first one it did not (masked)."""
+    refused the first one it did not (masked). A blocked change makes no call."""
+    if change.blocked:
+        return change.blocked
     for method, path, body in ((change.method, change.path, change.body), *change.then):
         result = gh.api(method, path, body)
         if not result.ok:
