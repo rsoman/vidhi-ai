@@ -59,7 +59,10 @@ decision** with the recommended answer written into the AC.
 - **AC1** **Owner decision (answered: a label).** A spec changes screens when its PR carries the
   `screens` label, and only a label an approver applied counts. A label applied by anyone else, the
   agent App included, is ignored and named as ignored. Only a spec that changes screens goes through
-  design and the design gate. (issue #17: "how a spec says changes screens needs a decision")
+  design and the design gate. If an approver applied the label and someone who is not an approver
+  later removed it or applied it again, the design and test steps refuse and name who changed it,
+  until an approver applies or removes it again. (issue #17: "how a spec says changes screens needs
+  a decision"; owner, 2026-12-16: nobody but an approver may switch the design gate off)
 - **AC2** The label is read when the step starts. If it is added or removed after the ACs are
   approved, the design and test steps act on the label as it is then, and the owner sees the change
   in the PR's history. (edge case: never guess)
@@ -99,7 +102,7 @@ decision** with the recommended answer written into the AC.
 - **AC12** Once the design is approved, the spec records which version was approved, with a link,
   so the engineer, QA and later readers build and check against that version. (spec 002 AC6:
   "the approved version is pinned in the spec")
-- **AC13** A spec without the `screens` label goes from approved ACs straight to tests, as today.
+- **AC13** A spec without the `screens` label, where AC1 does not refuse it, goes from approved ACs straight to tests, as today.
   (spec 002 AC6)
 
 ## Decisions
