@@ -129,7 +129,12 @@ def failed(text: str) -> CoverageResult:
 
 
 def compare(
-    spec: str, criteria: list[Criterion], scenarios: list[Scenario], number: int
+    spec: str,
+    criteria: list[Criterion],
+    scenarios: list[Scenario],
+    number: int,
+    *,
+    approved: list[Criterion] | None = None,
 ) -> CoverageResult:
     """Compare the spec's criteria with the criterion tags of the scenarios that belong to it.
 
@@ -142,6 +147,10 @@ def compare(
     4. a criterion with no scenario and no exclusion is missing, named with its text;
     5. nothing missing and nothing wrong passes, with each criterion and its number of scenarios
        (or "excluded" and the reason). Every message ends with HONEST.
+
+    approved is the same spec's criteria as the owner approved them (the base branch's copy), or
+    None when there is none to compare with. An exclusion that is new or has another reason is
+    flagged in the list and in a failure message, and never changes whether the check passes.
     """
     problem = _spec_problem(spec, criteria)
     if problem:
@@ -151,9 +160,10 @@ def compare(
     )
     missing = [f"- AC{c.number}: {c.text}" for c in criteria if _is_missing(c, counts)]
     label = f"spec {number:03d} ({spec})"
+    flagged = [f"- AC{c.number}: {flag}" for c in criteria if (flag := _flag(c, approved))]
     if missing or wrong:
-        return failed(_gaps(label, number, missing, wrong))
-    rows = [_row(c, counts) for c in criteria]
+        return failed(_gaps(label, number, missing, wrong, flagged))
+    rows = [_row(c, counts, approved) for c in criteria]
     table = "\n".join(["| Criterion | Scenarios |", "|---|---|", *rows])
     heading = f"AC coverage for {label}: every criterion has a tagged scenario."
     return CoverageResult(True, f"{heading}\n\n{table}\n\n{HONEST}")
@@ -197,21 +207,48 @@ def _is_missing(criterion: Criterion, counts: Counter[int]) -> bool:
     return not criterion.excluded and counts[criterion.number] == 0
 
 
-def _row(criterion: Criterion, counts: Counter[int]) -> str:
-    """One row of the coverage list: the criterion and its scenario count, or its exclusion."""
+def _flag(criterion: Criterion, approved: list[Criterion] | None) -> str:
+    """What the owner has not approved about an exclusion, or "" when there is nothing to flag.
+
+    Why: the owner approves the spec, exclusions included, before any test exists. An exclusion
+    that appears later, or gets another reason, is the owner's to notice.
+
+    How: only the parsed exclusions are compared with the approved copy, never the spec's wording,
+    so a reason that claims "approved earlier" changes nothing. No approved copy (the spec is new,
+    or the check runs by hand) means no flag. A criterion the approved spec did not exclude, or did
+    not have, is "new in this PR"; one excluded for another reason is "changed in this PR" and
+    shows the old reason.
+    """
+    if approved is None or not criterion.excluded:
+        return ""
+    before = next((c for c in approved if c.number == criterion.number), None)
+    if before is None or not before.excluded:
+        return "new in this PR"
+    if before.excluded != criterion.excluded:
+        return f"changed in this PR, was: {before.excluded}"
+    return ""
+
+
+def _row(criterion: Criterion, counts: Counter[int], approved: list[Criterion] | None) -> str:
+    """One row of the coverage list: the criterion and its scenario count, or its exclusion with
+    its reason and, when the owner has not approved it yet, the flag."""
     if criterion.excluded:
-        return f"| AC{criterion.number} | excluded: {criterion.excluded} |"
+        flag = _flag(criterion, approved)
+        note = f" ({flag})" if flag else ""
+        return f"| AC{criterion.number} | excluded: {criterion.excluded}{note} |"
     return f"| AC{criterion.number} | {counts[criterion.number]} |"
 
 
-def _gaps(label: str, number: int, missing: list[str], wrong: list[str]) -> str:
-    """The failure message: what is missing and which tags are wrong, and how scenarios are matched
-    to the spec, so the engineer knows what to fix."""
+def _gaps(label: str, number: int, missing: list[str], wrong: list[str], flagged: list[str]) -> str:
+    """The failure message: what is missing and which tags are wrong, any flagged exclusions, and
+    how scenarios are matched to the spec, so the engineer knows what to fix."""
     parts = [f"AC coverage check failed for {label}."]
     if missing:
         parts += ["Criteria with no tagged scenario:", "\n".join(missing)]
     if wrong:
         parts += ["Tags the spec does not have:", "\n".join(wrong)]
+    if flagged:
+        parts += ["Exclusions new or changed in this PR:", "\n".join(flagged)]
     parts.append(
         f"Only scenarios tagged `@spec-{number:03d}` (on the scenario, its Rule or its Feature) "
         "count, and only `@ACn` tags on the scenario itself or its Examples."

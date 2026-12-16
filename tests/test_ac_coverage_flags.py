@@ -204,9 +204,13 @@ def test_the_comparison_changes_no_file(git_repo: Path) -> None:
     """The working tree and git's status are the same before and after the check."""
     base = _pr(git_repo, approved=APPROVED, spec=EXCLUDED)
     project: Project = load_project(git_repo)
-    before = {p: p.read_bytes() for p in git_repo.rglob("*") if p.is_file() and ".git/" not in str(p)}
+    before = {
+        p: p.read_bytes() for p in git_repo.rglob("*") if p.is_file() and ".git/" not in str(p)
+    }
     status = git(git_repo, "status", "--porcelain")
     ac_coverage.check_pr_files(git_repo, project, base=base, head="HEAD")
-    after = {p: p.read_bytes() for p in git_repo.rglob("*") if p.is_file() and ".git/" not in str(p)}
+    after = {
+        p: p.read_bytes() for p in git_repo.rglob("*") if p.is_file() and ".git/" not in str(p)
+    }
     assert after == before
     assert git(git_repo, "status", "--porcelain") == status

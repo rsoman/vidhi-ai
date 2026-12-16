@@ -8,6 +8,9 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **Exclusion flag** (spec 016, issue #25): the coverage list marks an exclusion (`Not testable by a
+  scenario: <reason>`) that is new in the PR, or whose reason changed, compared with the spec on
+  the base branch, and shows the old reason. It informs the owner and never fails the check.
 - **AC coverage check** (spec 007, issue #25): a new command `harness-ac-coverage` proves that
   every acceptance criterion of the spec a PR delivers has a scenario tagged with it, and that no
   scenario carries a criterion tag the spec does not have. `harness-step tests` runs it before the
