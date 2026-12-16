@@ -28,7 +28,9 @@ Small assumptions the owner confirms at the AC gate. May be empty.
 Numbered `AC1`, `AC2`... as plain sentences, each naming its source (issue line, ADR or design
 record, answered question). Cover positive, negative (bad input, no auth, another user's data,
 upstream failure) and edge cases (empty, longest, boundaries, repeats). The owner approves these in
-a spec-only PR; the engineer writes the Gherkin scenarios from them.
+a spec-only PR; the engineer writes the Gherkin scenarios from them. A criterion that only review can check (for
+example wording in a guide) says `Not testable by a scenario: <reason>` in its text; it is then listed
+as excluded instead of needing a scenario.
 
 - **AC1** ...
 

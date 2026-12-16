@@ -8,6 +8,13 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **AC coverage check** (spec 007, issue #25): a new command `harness-ac-coverage` proves that
+  every acceptance criterion of the spec a PR delivers has a scenario tagged with it, and that no
+  scenario carries a criterion tag the spec does not have. `harness-step tests` runs it before the
+  red check and posts the coverage list on the PR; `test-guard.yml` runs it on every push once the
+  tests step has run. It proves only that a tag exists; the test review still judges whether each
+  scenario tests its criterion. A criterion that only review can check can say
+  `Not testable by a scenario: <reason>` in the spec and is then listed as excluded.
 - **Requirement interview and cross-spec check** (spec 005, issue #22): `/vidhi:issue` now
   interviews the owner one question at a time until nothing is open, and records each decision in
   the issue; `/vidhi:issue --short` keeps the old few-at-a-time Q&A. `/vidhi:spec` first checks the
@@ -46,6 +53,11 @@ To get reviews on GitHub, a project already set up adds the caller file
 `.github/workflows/vidhi-review.yml` (from `project-template/` at this version), the repository
 variable for the agent App's ID and the two secrets the review reads, as listed in step 6 of
 [`docs/setup-guide.md`](docs/setup-guide.md). Without them nothing changes for the project.
+
+Scenarios now say which spec they belong to: tag the `Feature:` line (or each scenario) with
+`@spec-NNN`, the spec's number, next to the existing `@ACn` tags. A scenario with no spec tag counts
+for no spec, so a spec built before this release shows every criterion as uncovered when it is
+checked.
 
 A project already set up can also copy the two new optional issue-form fields (`decisions`,
 `open_decisions`) from `feature.yml` and `bug.yml` in `project-template/.github/ISSUE_TEMPLATE/`.

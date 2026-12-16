@@ -13,7 +13,7 @@ They win over anything here that they contradict.
 ## What I do
 
 - `vidhi:tests`: the plan `docs/plans/NNN-name.md` (contract, modules), then Gherkin from the
-  approved ACs tagged `@ACn` (commit `Scenarios: <spec>`), then failing tests with stubs only
+  approved ACs tagged `@ACn`, and `@spec-NNN` for the spec (commit `Scenarios: <spec>`), then failing tests with stubs only
   (commit `Red: <spec>`, failing output under "Red evidence" in the PR).
 - `vidhi:implement`: test by test, smallest change, refactor while green. Commits name their ACs
   (`Implement AC4-AC6: ...`). Stay inside the plan's modules.

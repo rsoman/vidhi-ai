@@ -10,7 +10,8 @@ Spec 002 AC11.
    lead-engineer --step`. If it fails, stop and report its message: this step runs only inside
    `harness-step`, which sets the role and the guard. Then read
    `${CLAUDE_PLUGIN_ROOT}/agents/lead-engineer.md` and act as the lead-engineer.
-2. Read the spec ACs, the plan, the `.feature` files, the tests and the red evidence.
+2. Read the spec ACs, the plan, the `.feature` files, the tests, the red evidence and the AC coverage
+   list `harness-step` posted on the PR (it proves each AC has a tagged scenario, nothing more).
 3. For each AC: is there a scenario that really tests it (not just a tag)? Negative and edge ACs
    covered? Assertions on observable behaviour, wording matching the AC, thin steps, deterministic,
    the testing rule followed? Does the contract make sense?
