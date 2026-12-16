@@ -13,14 +13,15 @@ list, without touching the others.
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from vidhi.core.commands import APPROVE_SPEC, FIX, is_command
+from vidhi.core.commands import APPROVE_DESIGN, APPROVE_SPEC, FIX, is_command
 from vidhi.core.constants import SCREENS_LABEL, STUCK_LABEL
 from vidhi.core.context import PrContext
+from vidhi.core.design_gate import design_state
 from vidhi.core.github import Comment, GitHub
 from vidhi.core.ledger import Ledger
 from vidhi.core.owner import is_approver_comment, not_approver_reason
 from vidhi.core.project import Project
-from vidhi.core.screens import screens_check
+from vidhi.core.screens import ScreensCheck, screens_check
 from vidhi.core.steps import MAX_FIX_ROUNDS
 from vidhi.services.owner_commands import load_ledger
 
@@ -68,6 +69,17 @@ def _spec_approved(gate: GateInput) -> str | None:
     return f"Waiting for an approver's {APPROVE_SPEC.word} on PR {gate.pr}.{ignored}"
 
 
+def _screens(gate: GateInput) -> ScreensCheck:
+    """Whether the PR changes screens now, from its labels and their history on GitHub.
+
+    Why read it each time: a label added or taken off takes effect at the next run.
+    """
+    github = gate.context.github
+    return screens_check(
+        github.pull_request(gate.pr).labels, github.label_events(gate.pr), gate.context.approvers
+    )
+
+
 def _changes_screens(gate: GateInput) -> str | None:
     """The design step waits for the spec to say it changes screens: the `screens` label, applied
     by an approver (vidhi.core.screens).
@@ -76,16 +88,43 @@ def _changes_screens(gate: GateInput) -> str | None:
     off after the ACs were approved takes effect at the next run. A label that did not count is
     named in the refusal, with who applied it, so the owner sees why.
     """
-    github = gate.context.github
-    check = screens_check(
-        github.pull_request(gate.pr).labels, github.label_events(gate.pr), gate.context.approvers
-    )
+    check = _screens(gate)
     if check.changes_screens:
         return None
     reason = f" ({check.ignored})" if check.ignored else ""
     return (
         f"PR {gate.pr} does not change screens, so there is nothing to design{reason}. An "
         f"approver puts the {SCREENS_LABEL} label on a spec PR that does."
+    )
+
+
+def _design_approved(gate: GateInput) -> str | None:
+    """On a spec that changes screens, the tests step waits for an approved design.
+
+    How: a spec without a `screens` label an approver applied passes at once. Otherwise the latest
+    design must exist and be approved (vidhi.core.design_gate); approvals that did not count are
+    named in the refusal with the reason.
+    """
+    if not _screens(gate).changes_screens:
+        return None
+    context = gate.context
+    state = design_state(
+        gate.comments,
+        project=context.project.id,
+        trusted=context.trusted,
+        approvers=context.approvers,
+    )
+    if state.version is None:
+        return (
+            f"No design has been posted yet on PR {gate.pr}, so the tests wait. Run the design "
+            f"step, then an approver comments {APPROVE_DESIGN.word}."
+        )
+    if state.approval is not None:
+        return None
+    ignored = "".join(f" ({reason})" for reason in state.ignored)
+    return (
+        f"Waiting for an approver's {APPROVE_DESIGN.word} on the latest design on PR "
+        f"{gate.pr}.{ignored}"
     )
 
 
@@ -142,7 +181,7 @@ def _within_fix_round_cap(gate: GateInput) -> str | None:
 # The gates of each step, in the order they are checked. A step not listed has no gate.
 GATES: dict[str, tuple[Gate, ...]] = {
     "design": (_spec_approved, _changes_screens),
-    "tests": (_spec_approved,),
+    "tests": (_spec_approved, _design_approved),
     "implement": (_no_open_blocking_tests,),
     "fix": (_no_open_disputes, _within_fix_round_cap),
 }

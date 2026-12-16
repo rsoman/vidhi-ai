@@ -33,7 +33,9 @@ APPROVE_SPEC = OwnerCommand(
     "/approve-spec", False, "Passes the spec gate, so the tests step may start (the gates)."
 )
 APPROVE_DESIGN = OwnerCommand(
-    "/approve-design", False, "Passes the design gate. Reserved: no step waits for it yet."
+    "/approve-design",
+    False,
+    "Passes the design gate, so tests may start on a spec that changes screens (the gates).",
 )
 FIX = OwnerCommand(
     "/fix", False, "Allows one more fix round after the loop hit its round cap (the gates)."
