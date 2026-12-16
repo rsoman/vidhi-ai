@@ -269,7 +269,11 @@ def test_a_tag_with_the_default_branch_name_is_not_the_branch(project: Path) -> 
 @pytest.mark.spec010_AC5
 @pytest.mark.parametrize(
     "refused",
-    ["GET repos/acme/shop", "GET repos/acme/shop/environments/.*/deployment-branch-policies"],
+    [
+        "GET repos/acme/shop",
+        "GET repos/acme/shop/environments/vidhi-metrics",
+        "GET repos/acme/shop/environments/.*/deployment-branch-policies",
+    ],
 )
 def test_a_failed_read_is_not_checked_and_changes_nothing(project: Path, refused: str) -> None:
     """Nothing is guessed about the default branch or the allowed branches."""
@@ -301,3 +305,68 @@ def test_an_environment_keeps_its_reviewers_and_wait_timer(project: Path) -> Non
     assert sent["reviewers"] == [{"type": "User", "id": 7}]
     check = metrics_checks(gh, load_project(project))[1]
     assert check.state == "wrong" and "approv" in check.detail
+
+
+@pytest.mark.spec010_AC5
+@pytest.mark.parametrize(
+    "refused",
+    ["GET repos/acme/shop/rules/branches/vidhi-metrics", "GET repos/acme/shop/rulesets/8"],
+)
+def test_unread_branch_rules_are_never_overwritten(project: Path, refused: str) -> None:
+    """A rule the owner added must not be lost because a read failed."""
+    ruleset = good_metrics_ruleset()
+    ruleset["rules"].append({"type": "required_signatures"})
+    gh = FakeGh(rulesets={8: ruleset}, refuse={refused: "boom"})
+    change = metrics_changes(gh, "acme/shop")[0]
+    assert not change.done
+    assert apply(gh, change) is not None
+    assert [call for call in gh.calls if call[0] != "GET"] == []
+
+
+@pytest.mark.spec010_AC5
+def test_a_hidden_bypass_list_is_not_checked(project: Path) -> None:
+    """GitHub leaves the list out for someone who cannot edit the ruleset."""
+    ruleset = good_metrics_ruleset()
+    del ruleset["bypass_actors"]
+    gh = FakeGh(rulesets={8: ruleset})
+    assert metrics_checks(gh, load_project(project))[0].state == "not checked"
+
+
+@pytest.mark.spec010_AC5
+@pytest.mark.parametrize("rule", ["required_signatures", "pull_request", "required_status_checks"])
+def test_another_rule_that_refuses_the_push_is_reported(project: Path, rule: str) -> None:
+    """A ruleset that deploy keys cannot bypass stops the run's unsigned, direct push."""
+    other = good_metrics_ruleset()
+    other["name"], other["bypass_actors"] = "all branches", ADMIN_BYPASS
+    other["rules"] = [{"type": rule}]
+    gh = FakeGh(rulesets={8: good_metrics_ruleset(), 9: other})
+    check = metrics_checks(gh, load_project(project))[0]
+    assert check.state == "wrong" and "ruleset 9" in check.detail
+
+
+@pytest.mark.spec010_AC5
+def test_required_reviewers_are_explained_by_setup_and_the_health_check(project: Path) -> None:
+    """Both say what to remove and where, since setup keeps the reviewers."""
+    environment = good_environment()
+    environment["protection_rules"] = [{"type": "required_reviewers", "reviewers": []}]
+    gh = FakeGh(environments={"vidhi-metrics": environment})
+    check = metrics_checks(gh, load_project(project))[1]
+    change = metrics_changes(gh, "acme/shop")[1]
+    for text in (check.detail, change.today):
+        assert "Settings > Environments" in text, text
+
+
+@pytest.mark.spec010_AC2
+def test_the_publish_job_receives_both_files_from_the_collect_job() -> None:
+    """It waits for that job, takes the same artifact into the folder the command reads, and
+    finds vidhi's code."""
+    collect, publish = jobs()["collect"], jobs()["publish"]
+    assert re.search(r"(?m)^    needs: collect$", publish)
+    upload = collect.split("actions/upload-artifact", 1)[1]
+    download = publish.split("actions/download-artifact", 1)[1]
+    names = [re.search(r"name: (vidhi-metrics-.+)", part) for part in (upload, download)]
+    assert names[0] and names[1] and names[0].group(1) == names[1].group(1)
+    for name in ("prs.csv", "export.jsonl"):
+        assert f".harness/metrics/{name}" in upload
+    assert re.search(r"(?m)^          path: \.harness/metrics$", download)
+    assert 'PYTHONPATH="$RUNNER_TEMP/vidhi/src" python3 -P -m vidhi.cli.metrics_publish' in publish
