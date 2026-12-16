@@ -21,6 +21,10 @@ STEP_ROLES = {
 }
 
 
+# Steps around the design gate: each answers an /approve-design that counted for nothing.
+DESIGN_APPROVAL_STEPS = {"design", "tests"}
+
+
 # Steps whose clean run sets the test freeze point.
 FREEZE_STEPS = {"review-tests", "bug-check"}
 

@@ -45,12 +45,7 @@ def design_state(
     4. of the /approve-design comments after that run, one an approver wrote themselves approves;
        the others are listed with why they did not count.
     """
-    runs = [
-        (comment, record.fields.get("outcome"))
-        for comment in comments
-        for record in read_run_records([comment], project=project, trusted=trusted)
-        if record.fields.get("step") == "design"
-    ]
+    runs = _design_runs(comments, project=project, trusted=trusted)
     finished = [comment for comment, outcome in runs if outcome == "ok"]
     if not finished:
         return DesignState(None)
@@ -63,3 +58,28 @@ def design_state(
         if c not in approvals
     )
     return DesignState(finished[-1], approvals[-1] if approvals else None, ignored)
+
+
+def first_design(comments: list[Comment], *, project: str, trusted: frozenset[str]) -> int | None:
+    """The comment id of the first design run that ended ok, or None when there is none.
+
+    Why: an approval older than it was given when there was nothing to approve.
+    """
+    runs = _design_runs(comments, project=project, trusted=trusted)
+    return next((comment.id for comment, outcome in runs if outcome == "ok"), None)
+
+
+def _design_runs(
+    comments: list[Comment], *, project: str, trusted: frozenset[str]
+) -> list[tuple[Comment, object]]:
+    """Each design run record comment of this project with its outcome, oldest first.
+
+    Only whole comments from trusted accounts count (vidhi.core.run_record), so a record quoted by
+    an agent or posted by anyone else is not one.
+    """
+    return [
+        (comment, record.fields.get("outcome"))
+        for comment in comments
+        for record in read_run_records([comment], project=project, trusted=trusted)
+        if record.fields.get("step") == "design"
+    ]

@@ -147,3 +147,44 @@ Feature: Design starts from approved ACs, and tests wait for an approved design
     Then the command fails
     And Claude did not run
     And the refusal mentions "acme-team[bot] changed the screens label"
+
+  @spec009_AC11
+  Scenario: An approval posted before any design gets one reply, and is not repeated
+    Given "the-owner" put the "screens" label on the PR
+    And "the-owner" commented "/approve-spec"
+    And "the-owner" commented "/approve-design"
+    When the owner runs "harness-step tests 7"
+    And the owner runs "harness-step tests 7"
+    Then PR 7 has 1 reply saying "no design had been posted"
+
+  @spec009_AC11
+  Scenario: The design step also answers an approval posted before any design
+    Given "the-owner" put the "screens" label on the PR
+    And "the-owner" commented "/approve-spec"
+    And "the-owner" commented "/approve-design"
+    When the owner runs "harness-step design 7"
+    Then PR 7 has 1 reply saying "no design had been posted"
+
+  @spec009_AC11
+  Scenario: An approval on a spec without screens gets a reply, and tests still start
+    Given "the-owner" commented "/approve-spec"
+    And "the-owner" commented "/approve-design"
+    When the owner runs "harness-step tests 7"
+    Then Claude ran "/vidhi:tests 7" with role "engineer"
+    And PR 7 has 1 reply saying "does not change screens"
+
+  @spec009_AC11
+  Scenario: An approval that came after a design gets no such reply
+    Given "the-owner" put the "screens" label on the PR
+    And "the-owner" commented "/approve-spec"
+    And PR 7 already has a run record for step "design"
+    And "the-owner" commented "/approve-design"
+    When the owner runs "harness-step tests 7"
+    Then PR 7 has 0 replies saying "counts for nothing"
+
+  @spec009_AC11
+  Scenario: The agent App's approval gets no reply
+    Given "the-owner" commented "/approve-spec"
+    And "acme-team[bot]" commented "/approve-design"
+    When the owner runs "harness-step tests 7"
+    Then PR 7 has 0 replies saying "counts for nothing"
