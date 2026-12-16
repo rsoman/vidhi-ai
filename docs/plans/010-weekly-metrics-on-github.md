@@ -24,13 +24,17 @@ Tested in a temporary public repository on a personal account, 2026-12-16.
 | The same with `secrets: inherit` | The key is read and pushes |
 | Run from a branch other than the default uses the environment | Blocked by GitHub |
 
-With the reusable workflow in **another** repository than the caller, tested the same day:
-`secrets: inherit` passes the key, and without it the key is empty.
+With the reusable workflow in **another** repository than the caller, tested the same day with a
+dummy value:
 
-**Open, settle before PR B:** ADR 0001 section 5 says secrets are passed by name, not with
-`secrets: inherit`. Test whether a secret declared by the reusable workflow and passed by name
-receives the environment's value. If it does not, `inherit` needs an ADR amendment approved by the
-owner. The caller contract and C8 below assume `inherit` until then.
+| The caller | The workflow, which declares the secret and names the environment, receives |
+|---|---|
+| passes `VIDHI_METRICS_KEY` by name | the environment's value |
+| uses `secrets: inherit` | the environment's value |
+| passes nothing | empty |
+
+So the key is passed by name, as ADR 0001 section 5 asks. The ADR still needs a short amendment
+before PR B, because it says the metrics workflow takes no secrets.
 
 A `DeployKey` bypass covers every deploy key with write access, and only an admin can add one.
 
@@ -43,15 +47,16 @@ A `DeployKey` bypass covers every deploy key with write access, and only an admi
 - `permissions`: `contents: read`, `pull-requests: read`, `issues: read`, `checks: read`.
 - `uses: rsoman/vidhi-ai/.github/workflows/metrics.yml@vX.Y.Z` with `since`,
   `approvers: ${{ vars.HARNESS_OWNER }}`, `agent_slug: ${{ vars.VIDHI_AGENT_SLUG }}`, and
-  `secrets: inherit`. `inherit` passes every repository secret to vidhi's workflow, which names
-  only `VIDHI_METRICS_KEY`.
+  `secrets:` with `VIDHI_METRICS_KEY: ${{ secrets.VIDHI_METRICS_KEY }}`. The line looks empty to
+  the caller, which has no environment, but it is what lets the environment's value through.
 
 New: the environment `vidhi-metrics`, limited to the default branch, holding the secret
 `VIDHI_METRICS_KEY` (the private half of a deploy key with write access).
 
 ### Reusable `.github/workflows/metrics.yml`
 
-One job with `environment: vidhi-metrics`, `concurrency: vidhi-metrics-${{ github.repository }}`,
+Declares the secret `VIDHI_METRICS_KEY` under `on.workflow_call`, not required. One job with
+`environment: vidhi-metrics`, `concurrency: vidhi-metrics-${{ github.repository }}`,
 `cancel-in-progress: false`, `timeout-minutes: 30`.
 
 1. Check out the project's **default branch** (never the ref the run was started from) with
@@ -126,7 +131,7 @@ near 80 PRs.
 
 1. Spec PR #67 merged.
 2. PR A (CLI): C1 to C7.
-3. Settle how the secret is passed (above), with the ADR amendment if one is needed.
+3. ADR amendment for the key, approved by the owner.
 4. PR B (GitHub): C8 to C10, shown failing; then the workflow, caller, ruleset, environment,
    doctor, setup guide, changelog and system docs.
 5. After the release, and once vaikhari-ai is on the harness: run by hand, confirm the branch and
@@ -144,7 +149,7 @@ near 80 PRs.
 - C6 (AC8): a missing token, 401, rate limit or both owner labels publishes nothing, leaves the
   branch as it was and puts the reason in the summary.
 - C7 (AC8): a push rejected because the branch moved fails the run; it is never forced.
-- C8 (AC1, AC10, AC11): the caller holds only triggers, permissions, `uses` and `secrets: inherit`;
+- C8 (AC1, AC10, AC11): the caller holds only triggers, permissions, `uses` and the one secret passed by name;
   the workflow reads no secret but `VIDHI_METRICS_KEY`; vidhi is checked out at the stamped version;
   no Claude step.
 - C9 (AC5): the wanted ruleset has the four rules and only the admin role and `DeployKey` as bypass
