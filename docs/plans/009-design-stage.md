@@ -58,8 +58,8 @@ system = ["docs/design/"]
 ```
 
 - Absent table or empty list: the project has no design system (AC7).
-- A named path that does not exist counts as "cannot be found" (AC7). `harness-doctor` does not report it: a failing doctor would turn CI red for a project that
-  names a system the designer is about to propose.
+- A named path that does not exist counts as "cannot be found" (AC7). `harness-doctor` does not report it: a failing doctor would turn CI red for a
+  project that names a system the designer is about to propose.
 - Names are checked as paths inside the repository (no `..`, not absolute), like the other path
   lists.
 - The designer role may write under these paths, so an approved addition (AC6) or a first minimal
