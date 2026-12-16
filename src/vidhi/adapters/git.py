@@ -251,3 +251,21 @@ def replace_folder_from(repo: Path, ref: str, folder: str) -> None:
             capture_output=True,
             check=True,
         )
+
+
+def tracked_files(repo: Path) -> list[str]:
+    """Every file git tracks in repo, as paths with forward slashes, in git's order.
+
+    How: `ls-files -z` separates names with a NUL byte, so a name with a space or a newline in it
+    is not split, and git does not quote it.
+    """
+    return [name for name in run_git(repo, "ls-files", "-z").split("\0") if name]
+
+
+def working_state(repo: Path) -> str:
+    """What `git status --porcelain` says: one line per changed, deleted or new (not ignored) file.
+
+    Compared before and after a run, an unchanged text proves the run touched no file, even in a
+    checkout that was not clean to begin with.
+    """
+    return run_git(repo, "status", "--porcelain")

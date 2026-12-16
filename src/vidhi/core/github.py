@@ -158,3 +158,53 @@ class PipelineGitHub(GitHub, Protocol):
     def changed_files(self, pr: int) -> list[str]:
         """The paths the PR changes."""
         ...
+
+
+@dataclass(frozen=True)
+class ReportIssue:
+    """An architecture review's issue: its number, body, who opened it, when (ISO 8601 UTC), open or
+    closed, its label names and its title."""
+
+    number: int
+    body: str
+    author: str
+    created_at: str
+    state: str
+    labels: tuple[str, ...]
+    title: str = ""
+
+
+@dataclass(frozen=True)
+class MergedPull:
+    """A merged PR's number and merge time (ISO 8601 UTC), which the reminder counts and orders."""
+
+    number: int
+    merged_at: str
+
+
+class ArchitectureGitHub(ReviewGitHub, Protocol):
+    """What the architecture review needs beyond GitHub: report issues, merged PRs and releases."""
+
+    def create_issue(self, title: str, body: str, labels: list[str]) -> int:
+        """Open an issue and return its number."""
+        ...
+
+    def update_issue(self, number: int, *, body: str | None = None, close: bool = False) -> None:
+        """Replace an issue's body, and close it (as not planned) when close is set."""
+        ...
+
+    def get_issue(self, number: int) -> ReportIssue:
+        """One issue with its body."""
+        ...
+
+    def report_issues(self) -> list[ReportIssue]:
+        """Every issue carrying the architecture review label, open or closed, newest first."""
+        ...
+
+    def merged_pulls_since(self, since: str) -> list[MergedPull]:
+        """The PRs merged after this time ("" means all of them)."""
+        ...
+
+    def latest_release_time(self) -> str | None:
+        """When the latest published release went out, or None when there is none."""
+        ...

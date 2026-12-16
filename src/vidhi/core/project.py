@@ -14,6 +14,8 @@ from vidhi.core.design_system import DesignSystemError, read_design_system
 from vidhi.core.steps import STEP_ROLES
 
 SETTINGS_FILE = Path(".harness") / "project.toml"
+DEFAULT_ARCHITECTURE_PAGE = "docs/system/architecture.md"
+DEFAULT_REVIEW_EVERY = 10
 
 # Always forbidden to every role, whatever the project's list says. Without it, a project that
 # leaves .claude/ out would let a role switch the guard off.
@@ -88,6 +90,10 @@ class Project:
     # Where the project's design system lives: tokens, components, patterns and the visual-language
     # record, as files or folders in the repository ([design] system). Empty means it has none.
     design_system: tuple[str, ...] = ()
+    # The project's architecture page (the review reads it; a missing page is a finding), and after
+    # how many merged PRs the harness reminds the owner that a review is due.
+    architecture_page: str = DEFAULT_ARCHITECTURE_PAGE
+    architecture_every: int = DEFAULT_REVIEW_EVERY
 
     def model_for(self, step: str) -> StepModel:
         """The model a step runs on: its own [models] line if it has one, else the project's.
@@ -138,6 +144,7 @@ def load_project(root: Path) -> Project:
         vidhi_version=_optional_text(project, "vidhi_version"),
         models=_models(data.get("models", {})),
         design_system=design_system,
+        **_architecture_review(data.get("architecture-review", {})),
     )
 
 
@@ -276,3 +283,23 @@ def _models(value: object) -> dict[str, str]:
             )
         models[step] = model
     return models
+
+
+def _architecture_review(value: object) -> dict[str, Any]:
+    """The [architecture-review] table as Project fields: page and remind_after, both optional.
+
+    remind_after must be a whole number of 1 or more (a flag such as true is not one), so a typo
+    cannot switch the reminder off by accident or make it fire on every merge.
+    """
+    if not isinstance(value, dict):
+        raise ProjectConfigError("[architecture-review] must be a table.")
+    table = cast(dict[str, Any], value)
+    found: dict[str, Any] = {}
+    if "page" in table:
+        found["architecture_page"] = _text(table, "page")
+    if "remind_after" in table:
+        every = table["remind_after"]
+        if isinstance(every, bool) or not isinstance(every, int) or every < 1:
+            raise ProjectConfigError("[architecture-review] remind_after must be 1 or more.")
+        found["architecture_every"] = every
+    return found
