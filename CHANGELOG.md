@@ -10,7 +10,13 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 - **Options for the weekly metrics run** (spec 010, issue #21): `harness-metrics` takes `--since`,
   `--export`, `--publish BRANCH` and `--summary FILE`. Without options it behaves as before. The
-  GitHub workflow that uses them is not part of this change. To upgrade, nothing is needed.
+  GitHub workflow below uses them. To upgrade, nothing is needed.
+- **Weekly metrics on GitHub** (spec 010, ADR 0007, issue #21): a new reusable `metrics.yml` and
+  its caller `vidhi-metrics.yml` keep `prs.csv` and `export.jsonl` on the branch `vidhi-metrics`
+  every week. `harness-init` offers the branch's ruleset and the environment, and
+  `harness-doctor --github` checks them in a project that has the caller. To upgrade and use it:
+  add `.github/workflows/vidhi-metrics.yml`, run `harness-init` for the ruleset and environment,
+  and add the deploy key and its `VIDHI_METRICS_KEY` secret as `docs/setup-guide.md` says.
 - **Design after approval, then a design gate** (spec 009, issues #23 and #17):
   `harness-step design` refuses until an approver has commented `/approve-spec` and the spec PR
   carries the `screens` label applied by an approver. A new optional `[design] system` setting names

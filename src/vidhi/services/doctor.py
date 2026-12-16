@@ -23,6 +23,7 @@ from vidhi.core.outcome import Outcome
 from vidhi.core.project import SETTINGS_FILE, Project, ProjectConfigError, load_project
 from vidhi.core.rules import RulesError, resolve_rule, resolve_rules
 from vidhi.services.github_settings import github_checks
+from vidhi.services.metrics_settings import metrics_checks
 
 # The plugin's marketplace name and its repository.
 MARKETPLACE = "vidhi"
@@ -157,7 +158,8 @@ def diagnose(
             outcome.warn("not checked: GitHub: the project's settings cannot be read.")
             outcome.code = 1
             return outcome
-        for check in github_checks(github, project, app_slug=app_slug or _no_app_check):
+        checks = github_checks(github, project, app_slug=app_slug or _no_app_check)
+        for check in checks + metrics_checks(github, project):
             if check.state == "ok":
                 outcome.say(check.line())
             else:

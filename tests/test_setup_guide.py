@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from vidhi.services.github_settings import OPTIONAL_VARIABLES, REQUIRED_SECRETS, REQUIRED_VARIABLES
+from vidhi.services.metrics_settings import ENVIRONMENT_SECRETS
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "setup-guide.md"
@@ -88,7 +89,9 @@ def test_every_setting_a_workflow_reads_is_in_the_settings_and_the_guide() -> No
     table = _guide().split("### GitHub settings this version needs", 1)[1].split("\n## ", 1)[0]
     for kind, name in sorted(read):
         listed = (
-            {**REQUIRED_VARIABLES, **OPTIONAL_VARIABLES} if kind == "vars" else REQUIRED_SECRETS
+            {**REQUIRED_VARIABLES, **OPTIONAL_VARIABLES}
+            if kind == "vars"
+            else {**REQUIRED_SECRETS, **ENVIRONMENT_SECRETS}
         )
         assert name in listed, f"{kind}.{name} is read by a workflow but not in ghsettings"
         assert f"`{name}`" in table, f"{kind}.{name} is read by a workflow but not in the guide"

@@ -493,7 +493,8 @@ def test_both_ways_name_what_only_the_owner_sets_by_hand(repo: Path, choice: str
     script = Script({**YES_MANUAL, "GitHub settings": choice, "Agent App slug": "acme-team"})
     _, out = _run(repo, script, gh=FakeGh())
     reminder = out.split("Set by hand", 1)[1]
-    for name in ("VIDHI_AGENT_APP_ID", "CLAUDE_CODE_OAUTH_TOKEN", "VIDHI_AGENT_KEY"):
+    names = ("VIDHI_AGENT_APP_ID", "CLAUDE_CODE_OAUTH_TOKEN", "VIDHI_AGENT_KEY")
+    for name in (*names, "VIDHI_METRICS_KEY"):
         assert name in reminder, name
     assert "docs/setup-guide.md#step-6-set-up-github" in reminder
 
@@ -511,12 +512,14 @@ def test_applying_shows_each_change_and_asks_before_each(repo: Path) -> None:
     code, out = _run(repo, script, gh=gh)
     assert code == 0, out
     applies = [prompt for prompt in script.prompts if prompt.startswith("Apply")]
-    assert len(applies) == 3
+    assert len(applies) == 5
     assert "variable HARNESS_OWNER" in out and "today: someone-else" in out and "new: acme" in out
     assert "variable VIDHI_AGENT_SLUG" in out and "today: not set" in out
     assert "ruleset vidhi: default branch" in out
     assert gh.variables == {"HARNESS_OWNER": "acme", "VIDHI_AGENT_SLUG": "acme-team"}
-    (ruleset,) = gh.rulesets.values()
+    ruleset, metrics = gh.rulesets.values()
+    assert metrics["name"] == "vidhi: metrics branch"
+    assert gh.environments["vidhi-metrics"]["policies"] == {1: {"name": "main", "type": "branch"}}
     assert ruleset["conditions"]["ref_name"]["include"] == ["~DEFAULT_BRANCH"]
     assert ruleset["bypass_actors"] == [
         {"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}
@@ -525,7 +528,7 @@ def test_applying_shows_each_change_and_asks_before_each(repo: Path) -> None:
     assert types["pull_request"]["required_approving_review_count"] == 1
     contexts = {c["context"] for c in types["required_status_checks"]["required_status_checks"]}
     assert contexts == {"harness/walkthrough", "test-guard / test-guard"}
-    assert "Made: 3" in out
+    assert "Made: 5" in out
 
 
 @pytest.mark.spec003_AC15
@@ -536,7 +539,7 @@ def test_only_confirmed_changes_are_made_and_the_rest_are_listed_as_skipped(repo
     assert code == 0, out
     assert gh.variables == {"HARNESS_OWNER": "acme"}
     assert gh.rulesets == {}
-    assert "Made: 1" in out and "Skipped: 2" in out
+    assert "Made: 1" in out and "Skipped: 4" in out
 
 
 @pytest.mark.spec003_AC15
@@ -545,7 +548,11 @@ def test_a_setting_that_already_matches_is_not_asked(repo: Path) -> None:
     script = Script({**NOW, "Apply": "y"})
     _run(repo, script, gh=gh)
     applies = [prompt for prompt in script.prompts if prompt.startswith("Apply")]
-    assert applies == ["Apply: ruleset vidhi: default branch? [y/N]: "]
+    assert applies == [
+        "Apply: ruleset vidhi: default branch? [y/N]: ",
+        "Apply: ruleset vidhi: metrics branch? [y/N]: ",
+        "Apply: environment vidhi-metrics? [y/N]: ",
+    ]
 
 
 # AC17 ------------------------------------------------------------------------------------------
@@ -586,9 +593,10 @@ def test_a_refused_change_is_named_with_its_reason_and_the_rest_are_kept(repo: P
     code, out = _run(repo, script, gh=gh)
     assert code == 0, out
     assert [p for p in script.prompts if p.startswith("Apply")] == [
-        "Apply: ruleset vidhi: default branch? [y/N]: "
+        "Apply: ruleset vidhi: default branch? [y/N]: ",
+        "Apply: ruleset vidhi: metrics branch? [y/N]: ",
     ]
-    assert len(gh.rulesets) == 1
+    assert len(gh.rulesets) == 2
 
 
 @pytest.mark.spec003_AC18

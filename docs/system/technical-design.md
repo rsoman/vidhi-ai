@@ -215,7 +215,14 @@ to a branch that holds only those two files, one commit per run that changes the
 and any branch holding other files). `--since DATE` reads only PRs
 opened from that day and cannot be combined with `--publish`. `--summary FILE` appends what
 happened, including why it could not start or why reading
-or publishing failed. The workflow that calls it is planned.
+or publishing failed. `metrics.yml` calls it (spec 010, ADR 0007): the caller runs weekly and by hand, the workflow
+has two jobs on the default branch: `collect` installs vidhi from its lock file, runs the health
+check and writes the files without any secret; `publish` holds the deploy key from the
+`vidhi-metrics` environment and runs `python -m vidhi.cli.metrics_publish` on the runner's own
+Python, with nothing installed. A run with a start date keeps its files with the run and skips
+`publish`. `vidhi.services.metrics_settings`
+plans and checks the branch's ruleset (only deploy keys and admins may write it) and the
+environment (default branch only); the checks run only in a project that has the caller.
 
 - `vidhi.services.metrics` (`harness-metrics`, command in `vidhi.cli.metrics`, port PR 5, from vaikhari-ai PR 63): needs `GITHUB_TOKEN`
   (or `GH_TOKEN`), at least one approver in the variable `owner_variable` names, and
@@ -624,7 +631,9 @@ stdin), so the command never holds a token. A refusal's text is passed through
 `secretscan.mask`. Changes, in order, each shown with today's value and asked: the approvers'
 variable (compared as a set of logins), `VIDHI_AGENT_SLUG`, and the ruleset `vidhi: default branch`
 (target `~DEFAULT_BRANCH`, PR with 1 approval, required checks `harness/walkthrough` and
-`test-guard / test-guard`, bypass `RepositoryRole` 5 only), created or updated by name. A setting
+`test-guard / test-guard`, bypass `RepositoryRole` 5 only), created or updated by name. Then the metrics branch's
+ruleset and environment (`vidhi.services.metrics_settings`); an existing environment keeps its wait
+timer and reviewers. A setting
 already in place is not asked. The protection counts as in place when the branch's active rules
 (`GET rules/branches/<b>`), from rulesets that only the admin may bypass, include the PR rule and
 both checks. Classic branch protection is not read.
@@ -635,7 +644,9 @@ the review's `CLAUDE_CODE_OAUTH_TOKEN` and `VIDHI_AGENT_KEY` must be there; the 
 `VIDHI_AUTO_REVIEW` is not checked),
 the protection and the required checks from the same reading, and the agent App, which signs in as
 the App with the owner's local key (`apptoken.installed_app_slug`: installation lookup and
-`GET /app`, no token minted) and compares the slug with the variable. A read that fails or is
+`GET /app`, no token minted) and compares the slug with the variable. In a project with the metrics caller
+it also checks that branch's rules (including that deploy keys may bypass every rule that would refuse the push), the environment
+(default branch only, no required reviewer) and the secret's name. A read that fails or is
 refused is `not checked`, which fails the run. `ok` lines go to stdout, the rest to stderr.
 
 Known limits: the check name `test-guard / test-guard` follows GitHub's `<caller job> / <called

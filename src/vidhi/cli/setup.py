@@ -39,6 +39,7 @@ from vidhi.services.github_settings import (
     apply,
     planned_changes,
 )
+from vidhi.services.metrics_settings import ENVIRONMENT, SECRET, metrics_changes
 from vidhi.services.setup_files import (
     REPOSITORY,
     Answers,
@@ -376,6 +377,7 @@ def _github_step(  # noqa: PLR0913
         out.write(f"Could not read {repository} on GitHub: {error}\n")
         out.write(f"Nothing changed on GitHub. Run again, or follow the guide: {guide}\n")
         return 1
+    changes += metrics_changes(gh, repository)
     made, skipped, refused = _apply_changes(asker, args, gh, changes)
     out.write(
         f"\nMade: {len(made)}{_names(made)}. Skipped: {len(skipped)}{_names(skipped)}. "
@@ -446,15 +448,16 @@ def _apply_changes(
 
 
 def _by_hand(out: TextIO, guide: str) -> None:
-    """Name what the owner adds by hand: the agent App's ID and the secrets the review workflow
-    reads.
+    """Name what the owner adds by hand: the agent App's ID, the secrets the review workflow
+    reads and the metrics run's key.
 
     Why by hand: the command never handles a secret's value, and it does not ask for the App ID,
     which the owner already has from setting the App up.
     """
     out.write(
         f"Set by hand (the guide shows how): variable {APP_ID_VARIABLE}; secrets "
-        f"{', '.join(REQUIRED_SECRETS)}. {guide}\n"
+        f"{', '.join(REQUIRED_SECRETS)}; a deploy key with write access, its private half as "
+        f"{SECRET} in the environment {ENVIRONMENT}. {guide}\n"
     )
 
 

@@ -9,12 +9,12 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
-from vidhi.adapters.git_branch import PublishError, publish_files
 from vidhi.core.outcome import Outcome
 from vidhi.core.pr_record import MetricsSource, PrRecord
 from vidhi.core.project import Project
 from vidhi.services.export import run_export
 from vidhi.services.metrics import run_metrics
+from vidhi.services.metrics_publish import FILES, append_summary, publish
 
 
 class ReadOnce:
@@ -65,7 +65,7 @@ def run_weekly(
     """
     once = ReadOnce(source)
     folder = project.root / ".harness" / "metrics"
-    files = {name: folder / name for name in ("prs.csv", "export.jsonl")}
+    files = {name: folder / name for name in FILES}
     outcome = run_metrics(
         once,
         project=project,
@@ -86,30 +86,7 @@ def run_weekly(
     if outcome.code == 0 and delivery.publish:
         count = len(once.metric_prs())
         message = f"Metrics {delivery.today.isoformat()}: {count} PR{'' if count == 1 else 's'}"
-        _publish(outcome, project.root, delivery.publish, files, message)
+        publish(outcome, project.root, delivery.publish, message)
     if delivery.summary:
         append_summary(delivery.summary, outcome)
     return outcome
-
-
-def _publish(
-    outcome: Outcome, repo: Path, branch: str, files: dict[str, Path], message: str
-) -> None:
-    """Commit the files to the branch and say what happened; a refusal fails the outcome."""
-    try:
-        changed = publish_files(repo, branch, files, message)
-    except PublishError as error:
-        outcome.warn(f"Branch {branch} unchanged: {error}")
-        outcome.code = 1
-        return
-    outcome.say(
-        f"Published to {branch}." if changed else f"Nothing changed, so no commit on {branch}."
-    )
-
-
-def append_summary(summary: Path, outcome: Outcome) -> None:
-    """Add the run's lines to the summary file as a markdown list, keeping what is there."""
-    title = "## vidhi metrics" + ("" if outcome.code == 0 else ": failed")
-    lines = [f"- {line.text.strip()}" for line in outcome.lines]
-    with summary.open("a", encoding="utf-8") as file:
-        file.write("\n".join([title, "", *lines, ""]))
