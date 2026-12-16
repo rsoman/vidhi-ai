@@ -2,6 +2,7 @@
 their own and the run's summary. Git runs against a local bare repository and GitHub is faked, so
 nothing reaches the network."""
 
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -10,9 +11,11 @@ import pytest
 
 from tests.conftest import git, write_settings
 from tests.test_metricsource import handler
+from vidhi.adapters.git import run_git
 from vidhi.adapters.github_rest import GitHubClient
 from vidhi.adapters.metrics_source import GitHubMetricsSource
-from vidhi.core.github import GitHubError
+from vidhi.core.github import Comment, GitHubError
+from vidhi.core.ledger import Ledger
 from vidhi.core.outcome import Outcome
 from vidhi.core.pr_record import PrRecord
 from vidhi.core.project import load_project
@@ -238,3 +241,131 @@ def test_the_command_refuses_a_bad_date_and_publishing_a_partial_period(
     with pytest.raises(SystemExit) as stopped:
         main()
     assert stopped.value.code == 2
+
+
+def add_branch(repo: Path, branch: str) -> None:
+    """Push the clone's main, which holds other files, to another branch of origin."""
+    git(repo, "push", "-q", "origin", f"main:refs/heads/{branch}")
+
+
+@pytest.mark.spec010_AC4
+@pytest.mark.parametrize("branch", ["main", "feature/work"])
+def test_publishing_refuses_a_branch_that_holds_other_files(
+    project_repo: Path, branch: str
+) -> None:
+    """The default branch and any branch with other files are left as they are."""
+    if branch != "main":
+        add_branch(project_repo, branch)
+    before = on_branch(project_repo, "rev-parse", branch)
+    outcome = run(project_repo, Source(record(1)), publish=branch)
+    assert outcome.code == 1
+    assert on_branch(project_repo, "rev-parse", branch) == before
+
+
+@pytest.mark.spec010_AC4
+def test_publishing_refuses_the_default_branch_even_with_only_the_two_files(
+    project_repo: Path,
+) -> None:
+    """The default branch is never published to, whatever it holds."""
+    run(project_repo, Source(record(1)))
+    on_branch(project_repo, "symbolic-ref", "HEAD", f"refs/heads/{BRANCH}")
+    outcome = run(project_repo, Source(record(1), record(2)))
+    assert outcome.code == 1
+    assert "default branch" in outcome.stderr
+    assert commits(project_repo) == 1
+
+
+@pytest.mark.spec010_AC4
+def test_a_branch_whose_name_ends_the_same_is_not_mistaken_for_it(project_repo: Path) -> None:
+    """Only the exact branch name counts."""
+    add_branch(project_repo, f"x/refs/heads/{BRANCH}")
+    assert run(project_repo, Source(record(1))).code == 0
+    assert commits(project_repo) == 1
+
+
+@pytest.mark.spec010_AC8
+def test_c7_a_branch_that_moved_is_not_overwritten(
+    project_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Someone else's commit, made between the read and the push, survives and the run fails."""
+    run(project_repo, Source(record(1)))
+    other: list[str] = []
+
+    def moving(repo: Path, *args: str) -> str:
+        """Git as usual, but the branch gains a commit on origin just before the push."""
+        if args[0] == "push":
+            tree = on_branch(project_repo, "rev-parse", f"{BRANCH}^{{tree}}")
+            identity = ("-c", "user.name=Other", "-c", "user.email=other@example.invalid")
+            commit = (*identity, "commit-tree", tree, "-p", BRANCH, "-m", "other")
+            other.append(on_branch(project_repo, *commit))
+            on_branch(project_repo, "update-ref", f"refs/heads/{BRANCH}", other[0])
+        return run_git(repo, *args)
+
+    monkeypatch.setattr("vidhi.adapters.git_branch.run_git", moving)
+    outcome = run(project_repo, Source(record(1), record(2)))
+    assert outcome.code == 1
+    assert on_branch(project_repo, "rev-parse", BRANCH) == other[0]
+
+
+@pytest.mark.spec010_AC7
+def test_c5_the_summary_lists_the_repeated_finding_kinds(
+    project_repo: Path, tmp_path: Path
+) -> None:
+    """A rule cited on three PRs is named in the summary file, with the PRs."""
+    finding = {
+        "id": "R1",
+        "step": "review",
+        "round": 1,
+        "blocking": True,
+        "confidence": "high",
+        "rule": "B7",
+        "file": None,
+        "line_start": None,
+        "line_end": None,
+        "evidence": "seen",
+    }
+    body = Ledger().add_dict(finding).to_comment("example")
+    ledger = Comment(id=1, body=body, author="the-owner")
+    prs = [replace(record(number), comments=(ledger,)) for number in (1, 2, 3)]
+    summary = tmp_path / "summary.md"
+    assert run(project_repo, Source(*prs), summary=summary).code == 0
+    assert "B7: 3 PRs (#1, #2, #3)" in summary.read_text("utf-8")
+
+
+@pytest.mark.spec010_AC3
+def test_the_published_files_have_unix_line_endings(project_repo: Path) -> None:
+    """The same data publishes the same bytes from any computer."""
+    run(project_repo, Source(record(1), record(2)))
+    folder = project_repo / ".harness" / "metrics"
+    assert b"\r" not in (folder / "prs.csv").read_bytes()
+    exported = Comment(id=1, body="", author="the-owner")
+    run(project_repo, Source(replace(record(3), comments=(exported,))))
+    assert b"\r" not in (folder / "export.jsonl").read_bytes()
+
+
+@pytest.mark.spec010_AC8
+@pytest.mark.parametrize(
+    ("missing", "reason"), [("GITHUB_TOKEN", "GITHUB_TOKEN"), ("HARNESS_OWNER", "HARNESS_OWNER")]
+)
+def test_c6_a_setup_failure_reaches_the_summary(
+    example_repo: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    missing: str,
+    reason: str,
+) -> None:
+    """A run that cannot start says why on its page too."""
+    from vidhi.cli.metrics import main
+
+    summary = tmp_path / "summary.md"
+    monkeypatch.chdir(example_repo)
+    for name, value in (("HARNESS_OWNER", "the-owner"), ("GITHUB_TOKEN", "t")):
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("VIDHI_AGENT_SLUG", "acme-team")
+    monkeypatch.delenv(missing)
+    monkeypatch.delenv("GH_TOKEN", raising=False)
+    monkeypatch.setattr("sys.argv", ["harness-metrics", "--export", "--summary", str(summary)])
+    with pytest.raises(SystemExit) as stopped:
+        main()
+    assert stopped.value.code == 2
+    assert reason in summary.read_text("utf-8")
