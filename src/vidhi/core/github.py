@@ -111,14 +111,14 @@ class GitHub(Protocol):
         """The login the token signs in as (GET /user)."""
         ...
 
-
-class ReviewGitHub(GitHub, Protocol):
-    """What the review on GitHub needs beyond GitHub: reading who changed labels, and removing a
-    comment (a ledger a review that did not finish created)."""
-
     def label_events(self, pr: int) -> list[LabelEvent]:
         """Every label added to or taken off the PR, oldest first, with who did it."""
         ...
+
+
+class ReviewGitHub(GitHub, Protocol):
+    """What the review on GitHub needs beyond GitHub: removing a comment (a ledger a review that did
+    not finish created)."""
 
     def delete_comment(self, comment_id: int) -> None:
         """Delete one comment."""
