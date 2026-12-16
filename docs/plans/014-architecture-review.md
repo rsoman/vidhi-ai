@@ -181,6 +181,10 @@ only as the first line of an approver's own comment on a report issue.
 
 - The workflow, the release label and `pull_request_target` are unverified until the first run in a
   project (no runner here).
+- The read-only check compares `git status` before and after the run. If Claude Code or the plugin
+  drops an untracked file into the checkout on a runner, every review would be marked unfinished;
+  check this on the first run.
+- The remind job counts only PRs merged into the default branch.
 - One review at a time per repository; a second start waits (concurrency group, no cancel).
 - The harness cannot tell which files Claude actually read; the Coverage section is the agent's
   statement, checked only for consistency.

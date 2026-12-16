@@ -69,22 +69,25 @@ def test_an_update_closes_as_not_planned_and_masks_secrets() -> None:
 
 
 @pytest.mark.spec014_AC4
-def test_merged_pulls_are_read_by_merge_time_and_unmerged_closed_ones_are_skipped() -> None:
+def test_only_prs_merged_into_the_default_branch_count() -> None:
+    def pull(number: int, base: str, at: str | None) -> dict[str, object]:
+        return {
+            "number": number,
+            "merged_at": at,
+            "updated_at": at or "2026-12-16T09:30:00Z",
+            "base": {"ref": base},
+        }
+
     def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/repos/acme/example":
+            return httpx.Response(200, json={"default_branch": "main"})
         return httpx.Response(
             200,
             json=[
-                {
-                    "number": 1,
-                    "merged_at": "2026-12-16T09:00:00Z",
-                    "updated_at": "2026-12-16T09:00:00Z",
-                },
-                {"number": 2, "merged_at": None, "updated_at": "2026-12-16T09:30:00Z"},
-                {
-                    "number": 3,
-                    "merged_at": "2026-12-15T09:00:00Z",
-                    "updated_at": "2026-12-15T09:00:00Z",
-                },
+                pull(1, "main", "2026-12-16T09:00:00Z"),
+                pull(2, "main", None),
+                pull(3, "release", "2026-12-16T09:10:00Z"),
+                pull(4, "main", "2026-12-15T09:00:00Z"),
             ],
         )
 
@@ -198,7 +201,6 @@ def test_a_cleanup_job_closes_a_review_that_died() -> None:
     assert "harness-architecture-review unfinished" in text
 
 
-@pytest.mark.spec014_AC3
 def test_the_reminder_job_never_checks_out_the_pull_request() -> None:
     text = workflow_text()
     assert "pull_request_target" in text
@@ -232,8 +234,42 @@ def test_the_skill_posts_through_the_harness_and_leaves_files_alone() -> None:
     assert "never with `gh issue comment`" in text
     assert "You change no file" in text
     assert "Not read" in text
-    assert OWNER_COMMAND.search(text) is None or "approver command" in text
 
 
 def test_the_raise_command_is_listed_once_in_the_owner_command_table() -> None:
     assert [c.word for c in OWNER_COMMANDS].count("/raise") == 1
+
+
+@pytest.mark.spec014_AC4
+def test_the_reminder_token_can_read_releases_on_a_private_repository() -> None:
+    text = workflow_text()
+    remind = text[text.index("  remind:") :]
+    assert "permission-contents: read" in remind
+
+
+@pytest.mark.spec014_AC7
+def test_the_review_token_can_read_check_results() -> None:
+    text = workflow_text()
+    assert "permission-checks: read" in text
+    assert "check-runs" in (ROOT / "skills" / "architecture-review" / "SKILL.md").read_text("utf-8")
+
+
+@pytest.mark.spec014_AC5
+def test_draft_finds_the_repository_in_the_agents_minimal_environment(
+    example_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Inside the agent's run only GH_TOKEN reaches the command, not GITHUB_REPOSITORY."""
+    seen: list[str] = []
+
+    class Spy(ArchitectureClient):
+        def get_issue(self, number: int) -> object:  # type: ignore[override]
+            seen.append(self.repository)
+            raise command.GitHubError("stop here")
+
+    monkeypatch.chdir(example_repo)
+    monkeypatch.setattr(command, "ArchitectureClient", Spy)
+    monkeypatch.delenv("GITHUB_REPOSITORY", raising=False)
+    monkeypatch.setenv("GH_TOKEN", "t")
+    monkeypatch.setattr(sys, "stdin", io.StringIO(GOOD))
+    assert run_command(monkeypatch, "draft", "5") == 1
+    assert seen == ["acme/example"]

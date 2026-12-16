@@ -82,17 +82,30 @@ def parse_raise(body: str) -> tuple[str, ...] | None:
     return tuple(FINDING_ID.findall(match.group(1)))
 
 
+# A zero-width space: invisible, but it stops GitHub reading `@name`, `#12`, `<!--` or `![` as the
+# thing it looks like.
+ZWSP = "\u200b"
+
+
+def defuse_report(text: str) -> str:
+    """A report's text made safe to publish: no mention that notifies, no image, no harness marker.
+
+    Why: the report is written by an agent that read code, which may hold text meant to steer it.
+    Issue links (`#40`) stay, since a report points at its earlier report; everything else that
+    could notify, load a picture from elsewhere or forge a marker is broken with a zero-width space.
+    """
+    text = text.replace("<!--", f"<!{ZWSP}--").replace("![", f"!{ZWSP}[")
+    return re.sub(r"@(?=\w)", f"@{ZWSP}", text)
+
+
 def quote_finding(text: str) -> str:
     """A finding's text made safe to repeat in a new issue.
 
-    Why: findings come from an agent that read code, which may hold text meant to steer it. Quoted
-    as they are, one could notify people (`@name`), link issues (`#12`), forge a harness marker or
-    spell an approver command. A zero-width space breaks each of them without changing how it reads.
+    Why: besides what defuse_report breaks, a quoted finding must not link issues (`#12`) or spell
+    an approver command; a zero-width space breaks each without changing how it reads.
     """
-    text = text.replace("<!--", "<!​--")
-    text = re.sub(r"@(?=\w)", "@​", text)
-    text = re.sub(r"#(?=\d)", "#​", text)
-    return owner_command_pattern().sub(lambda m: m.group(0)[0] + "​" + m.group(0)[1:], text)
+    text = re.sub(r"#(?=\d)", f"#{ZWSP}", defuse_report(text))
+    return owner_command_pattern().sub(lambda m: m.group(0)[0] + ZWSP + m.group(0)[1:], text)
 
 
 def reminder_due(rank: int, every: int) -> bool:

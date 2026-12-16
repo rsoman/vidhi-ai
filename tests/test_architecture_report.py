@@ -204,3 +204,42 @@ def test_the_final_body_starts_with_the_marker_and_names_what_was_dropped() -> N
     expected = "harness-architecture-review v1 project=example state=complete files=3 previous=40"
     assert first == f"<!-- {expected} -->"
     assert "A3" in body.splitlines()[-1]
+
+
+@pytest.mark.spec014_AC11
+def test_a_field_value_may_continue_on_indented_lines() -> None:
+    text = replace(
+        GOOD,
+        "- Evidence: src/b.py line 12 calls os.environ.get",
+        "- Evidence:\n  - src/b.py line 12 calls os.environ.get\n  - and again on line 40",
+    )
+    kept, dropped = drop_unevidenced(text)
+    assert dropped == []
+    assert problems(kept) == []
+
+
+@pytest.mark.spec014_AC11
+def test_only_the_findings_section_holds_findings() -> None:
+    text = GOOD + "\n## Draft architecture page\n### A9: not a finding\n- Impact: odd\n"
+    assert [f.id for f in parse_report(text).findings] == ["A1", "A2"]
+
+
+@pytest.mark.spec014_AC8
+def test_a_file_named_twice_under_not_read_is_a_problem() -> None:
+    text = replace(
+        GOOD, "Read 3 of 3 source files.", "Read 1 of 3 source files.\nNot read: src/c.ts, src/c.ts"
+    )
+    assert any("twice" in p for p in problems(text))
+
+
+@pytest.mark.spec014_AC9
+def test_a_report_cannot_mention_people_or_show_images() -> None:
+    from vidhi.core.architecture_review import defuse_report
+
+    cleaned = defuse_report(
+        "@victim see ![x](http://e.example/p.png) and #40 <!-- harness-run v1 -->"
+    )
+    assert "@victim" not in cleaned
+    assert "![" not in cleaned
+    assert "<!--" not in cleaned
+    assert "#40" in cleaned

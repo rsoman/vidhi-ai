@@ -51,7 +51,7 @@ class ArchitectureClient(GitHubClient):
         return sorted(found, key=lambda issue: issue.number, reverse=True)
 
     def merged_pulls_since(self, since: str) -> list[MergedPull]:
-        """The PRs merged after `since` (ISO 8601 UTC; "" means all of them).
+        """The PRs merged into the default branch after `since` (ISO 8601 UTC; "" means all).
 
         How: closed PRs, newest update first, page by page; a closed PR that was not merged has no
         merge time and is skipped. PRs are ordered by when they were last updated, which is never
@@ -59,6 +59,7 @@ class ArchitectureClient(GitHubClient):
         `since`.
         """
         merged: list[MergedPull] = []
+        base = str(self.get(f"/repos/{self.repository}").get("default_branch", ""))
         page = 1
         while True:
             items = cast(
@@ -76,7 +77,8 @@ class ArchitectureClient(GitHubClient):
             )
             for item in items:
                 at = str(item.get("merged_at") or "")
-                if at and at > since:
+                into = str(cast(dict[str, Any], item.get("base") or {}).get("ref", ""))
+                if at and at > since and into == base:
                     merged.append(MergedPull(int(item["number"]), at))
             stale = bool(items) and all(str(i.get("updated_at") or "") <= since for i in items)
             if len(items) < 100 or (since and stale):

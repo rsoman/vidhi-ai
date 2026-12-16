@@ -221,6 +221,9 @@ jobs:
           private-key: ${{ secrets.VIDHI_AGENT_KEY }}
           permission-issues: write
           permission-pull-requests: read
+          # The latest release is read through the contents API, which a private repository needs
+          # this for; without it "no release" would hide a real one.
+          permission-contents: read
       - name: Remind
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}

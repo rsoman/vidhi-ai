@@ -308,3 +308,50 @@ def test_the_settings_name_the_page_and_the_reminder_interval(tmp_path: Path) ->
     write_settings(tmp_path, "\n[architecture-review]\nremind_after = 0\n")
     with pytest.raises(ProjectConfigError, match="remind_after"):
         load_project(tmp_path)
+
+
+@pytest.mark.spec014_AC17
+def test_the_report_is_written_before_the_draft_is_deleted(repo: Path, hub: Hub) -> None:
+    order: list[str] = []
+    real_update, real_delete = hub.update_issue, hub.delete_comment
+    hub.update_issue = lambda *a, **k: (order.append("update"), real_update(*a, **k))[1]  # type: ignore[method-assign]
+    hub.delete_comment = lambda cid: (order.append("delete"), real_delete(cid))[1]  # type: ignore[method-assign]
+    start(repo, hub, Reviewer(hub, repo))
+    assert order == ["update", "delete"]
+
+
+@pytest.mark.spec014_AC17
+def test_a_report_too_long_for_a_github_issue_is_unfinished(repo: Path, hub: Hub) -> None:
+    draft = GOOD + "\n## Draft architecture page\n" + "x" * 70000
+    code, _, err = start(repo, hub, Reviewer(hub, repo, draft=draft))
+    assert code == 1
+    assert "too long" in err
+
+
+@pytest.mark.spec014_AC9
+def test_the_report_cannot_notify_anyone(repo: Path, hub: Hub) -> None:
+    draft = replace(
+        GOOD, "The codebase is mostly sound.", "Ask @victim, the codebase is mostly sound."
+    )
+    code, _, _ = start(repo, hub, Reviewer(hub, repo, draft=draft))
+    assert code == 0
+    assert "@victim" not in hub.issues[report_issue(hub)].body
+
+
+@pytest.mark.spec014_AC14
+def test_the_review_sets_no_status_label_or_review_decision(repo: Path, hub: Hub) -> None:
+    # Hub raises on add_labels, remove_label, create_status and mark_ready, so a pass proves it.
+    code, _, _ = start(repo, hub, Reviewer(hub, repo))
+    assert code == 0
+
+
+def test_the_running_issue_names_the_repository(repo: Path, hub: Hub) -> None:
+    seen: list[str] = []
+
+    class Peek(Reviewer):
+        def __call__(self, command: list[str], env: dict[str, str]) -> str:
+            seen.append(self.hub.issues[int(command[2].split()[-1])].body)
+            return super().__call__(command, env)
+
+    start(repo, hub, Peek(hub, repo))
+    assert "acme/example" in seen[0]

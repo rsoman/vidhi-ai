@@ -62,17 +62,20 @@ def parse_report(text: str) -> Report:
     """Cut a report into sections and findings.
 
     How: walk the lines; a `## ` line opens a section, a `### A<n>: ` line inside "Findings" opens
-    a finding, and every other line belongs to the one open now. Text before the first heading is
+    a finding (the same line elsewhere, say in a draft page, is plain text), and every other line
+    belongs to the one open now. Text before the first heading is
     ignored (the harness's marker lives there).
     """
     sections: dict[str, list[str]] = {}
     blocks: list[tuple[str, str, list[str]]] = []
     current: list[str] | None = None
+    name = ""
     for line in text.splitlines():
         heading, finding = SECTION.match(line), FINDING.match(line)
         if heading:
-            current = sections.setdefault(heading.group(1).strip(), [])
-        elif finding and current is not None:
+            name = heading.group(1).strip()
+            current = sections.setdefault(name, [])
+        elif finding and current is not None and name == "Findings":
             blocks.append((finding.group(1), finding.group(2).strip(), [line]))
             current = blocks[-1][2]
         elif current is not None:
@@ -84,10 +87,15 @@ def parse_report(text: str) -> Report:
 def _finding(finding_id: str, title: str, lines: list[str]) -> FindingBlock:
     """A finding block: its `- Key: value` lines read into fields, keys case-insensitive."""
     fields: dict[str, str] = {}
+    key = ""
     for line in lines[1:]:
         match = FIELD.match(line)
         if match:
-            fields[match.group(1).capitalize()] = match.group(2).strip()
+            key = match.group(1).capitalize()
+            fields[key] = match.group(2).strip()
+        elif key and line[:1] in (" ", "\t") and line.strip():
+            # A value may go on in indented lines, for example a nested list of evidence.
+            fields[key] = f"{fields[key]} {line.strip()}".strip()
     return FindingBlock(finding_id, title, fields, "\n".join(lines).rstrip())
 
 
@@ -153,6 +161,8 @@ def _coverage(report: Report, expect: Expect) -> list[str]:
     names = [n.strip() for n in listed.group(1).split(",") if n.strip()] if listed else []
     if read < total and not names:
         return ["Coverage reads fewer files than there are but has no 'Not read:' list."]
+    if len(set(names)) != len(names):
+        return ["Coverage names a file twice under 'Not read'."]
     unknown = [n for n in names if n not in expect.files]
     problems = [f"'Not read' names a file that is not a source file: {n}." for n in unknown]
     if read + len(names) != total:

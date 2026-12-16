@@ -17,6 +17,7 @@ from vidhi.core.architecture_review import (
     DRAFT_KIND,
     DRAFT_MARKER,
     REVIEW_KIND,
+    defuse_report,
     final_body,
     review_marker,
     source_files,
@@ -30,11 +31,14 @@ from vidhi.core.outcome import Outcome
 from vidhi.services.run_step import ClaudeRun, run_step
 
 STEP = "architecture-review"
+# A GitHub issue body holds at most 65536 characters; leave room for the marker and the notes.
+MAX_REPORT = 60000
 # The project's files the report is written about. Shown in the running issue so the reviewer reads
 # the same list the harness checks against.
 RUNNING_TEXT = """The architecture review is running. This issue becomes the report when it is done.
 
 - Source files to read: {files}
+- Repository: {repository}
 - Architecture page: {page} ({present})
 - Earlier report: {earlier}
 """
@@ -92,16 +96,22 @@ def start_review(
     )
     kept, dropped = drop_unevidenced(text)
     reason = reason or _draft_problem(draft_id, kept, expect)
+    previous = earlier.number if earlier else None
+    if reason:
+        github.update_issue(number, body=unfinished_body(project.id, reason), close=True)
+    else:
+        body = final_body(
+            project.id, defuse_report(kept), total=len(files), previous=previous, dropped=dropped
+        )
+        github.update_issue(number, body=body)
+    # After the write: if it failed, the draft is still there to read, and the clean-up job closes
+    # the issue.
     if draft_id:
         github.delete_comment(draft_id)
     if reason:
-        github.update_issue(number, body=unfinished_body(project.id, reason), close=True)
         outcome.warn(f"The architecture review did not finish: {reason}")
         outcome.code = 1
         return outcome
-    previous = earlier.number if earlier else None
-    body = final_body(project.id, kept, total=len(files), previous=previous, dropped=dropped)
-    github.update_issue(number, body=body)
     outcome.say(f"Architecture review: report on issue #{number}.")
     return outcome
 
@@ -184,6 +194,7 @@ def _running_body(
     )
     text = RUNNING_TEXT.format(
         files=total,
+        repository=project.repository,
         page=project.architecture_page,
         present="present" if page else "missing",
         earlier=f"#{earlier.number}" if earlier else "none",
@@ -236,6 +247,8 @@ def _draft_problem(draft_id: int, text: str, expect: Expect) -> str:
     """Why the draft cannot be the report, or "" when it can."""
     if not draft_id:
         return "no report was posted by the reviewer."
+    if len(text) > MAX_REPORT:
+        return f"the report is too long for a GitHub issue ({len(text)} characters)."
     problems = check_report(parse_report(text), expect)
     if problems:
         return "the report was incomplete: " + " ".join(problems)

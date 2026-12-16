@@ -47,10 +47,12 @@ def _context() -> PrContext[ArchitectureGitHub]:
     """
     env = environment()
     token = env.get("GH_TOKEN") or env.get("VIDHI_AGENT_TOKEN", "")
-    repository = env.get("GITHUB_REPOSITORY", "")
-    if not token or not repository:
-        fail("Set GITHUB_REPOSITORY and GH_TOKEN.", 2)
+    if not token:
+        fail("Set GH_TOKEN.", 2)
     project = load_project(Path.cwd())
+    # Inside the agent's run only the token and the slug are passed on, so the repository comes from
+    # the project's settings when the variable is missing.
+    repository = env.get("GITHUB_REPOSITORY") or project.repository
     set_default(project.owner_variable, env.get("HARNESS_OWNER", ""))
     client = ArchitectureClient(token=token, repository=repository)
     return PrContext(project, client, approvers(project), trusted_accounts(project))

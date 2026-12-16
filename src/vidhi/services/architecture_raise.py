@@ -47,7 +47,7 @@ def raise_findings(context: PrContext[ArchitectureGitHub], issue: int, comment: 
         else:
             block = findings[finding_id]
             made = context.github.create_issue(
-                f"{block.title} (architecture review #{issue}, {finding_id})",
+                f"{quote_finding(block.title)} (architecture review #{issue}, {finding_id})",
                 _issue_body(issue, finding_id, quote_finding(block.text)),
                 [],
             )
