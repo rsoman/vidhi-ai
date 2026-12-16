@@ -177,8 +177,8 @@ vidhi harness-doctor
 ## Step 6: Set up GitHub
 
 **What it is for:** the harness's checks read the approvers and the agent App's slug from the
-project's GitHub variables, and the default branch's ruleset makes sure nothing merges without a
-PR, your approval and the harness checks.
+project's GitHub variables, the default branch's ruleset makes sure nothing merges without a PR,
+your approval and the harness checks, and the weekly metrics run gets a branch only it can write.
 
 The setup command asks, after the files, whether to apply these settings now with `gh` or by hand
 from this guide. If you choose now, it shows each change (the value today and the new value) and
@@ -196,9 +196,12 @@ which and why, keeps what it already made, and you can run it again to finish.
 | Claude subscription token | repository secret | `CLAUDE_CODE_OAUTH_TOKEN` | the token `claude setup-token` prints; read by `review.yml`, which runs the review on your subscription |
 | Agent App key | repository secret | `VIDHI_AGENT_KEY` | the whole contents of the `.pem` file from step 3; read by `review.yml`, which posts as your agent App |
 | Default branch | repository ruleset | `vidhi: default branch` | target the default branch; require a pull request with 1 approval; require the status checks `harness/walkthrough` and `test-guard / test-guard`; bypass list: Repository admin only |
+| Metrics branch | repository ruleset | `vidhi: metrics branch` | target the branch `vidhi-metrics`; restrict creations, updates and deletions and block force pushes; bypass list: Deploy keys and Repository admin |
+| Metrics environment | environment | `vidhi-metrics` | deployment branches: the default branch only |
+| Metrics write key | environment secret, in `vidhi-metrics` | `VIDHI_METRICS_KEY` | the private half of a deploy key with write access; read by `metrics.yml` |
 
-The two secrets are the only ones this version needs, and only `review.yml` reads them. The
-setup command never sets or prints a secret: add them by hand. Each review on GitHub uses part
+The two repository secrets are read only by `review.yml`, and the environment's secret only by
+`metrics.yml`. The setup command never sets or prints a secret: add them by hand. Each review on GitHub uses part
 of your Claude subscription's limits, like a review on your computer.
 
 By hand:
@@ -215,7 +218,38 @@ By hand:
    approval and **Require status checks to pass** with the two checks above. GitHub suggests a
    check's name only after it has run once; type it in if the list is empty.
 
-Rulesets on a private repository need a paid GitHub plan.
+Rulesets on a private repository need a paid GitHub plan, and limiting an environment to one
+branch may need one too.
+
+### The weekly metrics run
+
+`vidhi-metrics.yml` runs every Monday and keeps `prs.csv` (one row per PR) and `export.jsonl`
+(run records and findings) on the branch `vidhi-metrics`. It uses no Claude model. It writes with a
+deploy key of its own, because GitHub does not let a personal repository name a workflow as a
+branch's only writer.
+
+Add the key once, after the ruleset and the environment (the setup command can create both). From
+the project folder, in a temporary folder outside any repository for the two key files:
+
+```
+ssh-keygen -t ed25519 -N "" -C vidhi-metrics -f <temp folder>/metrics-key
+gh repo deploy-key add <temp folder>/metrics-key.pub --allow-write --title vidhi-metrics
+gh secret set VIDHI_METRICS_KEY --env vidhi-metrics < <temp folder>/metrics-key
+```
+
+Then delete both files. In PowerShell, pipe the file instead of `<`:
+`Get-Content -Raw <file> | gh secret set VIDHI_METRICS_KEY --env vidhi-metrics`.
+
+- **By hand on GitHub:** **Settings > Environments > New environment** `vidhi-metrics`, and under
+  **Deployment branches and tags** choose **Selected branches and tags** and add only the default
+  branch.
+- **Run it now:** **Actions > vidhi metrics > Run workflow**. With a start date it covers only the
+  PRs opened since then, keeps the files with that run for 90 days and leaves the branch alone.
+- **Read earlier weeks:** `git log -p origin/vidhi-metrics -- prs.csv`.
+- **Replace the key:** add a new deploy key and secret the same way, then delete the old key.
+- GitHub switches scheduled workflows off in a public repository after 60 days without activity;
+  switch it on again in the Actions tab.
+- If your hosting builds every branch, exclude `vidhi-metrics`.
 
 **It worked when:** this prints only `ok:` lines:
 
@@ -352,5 +386,8 @@ approved.
   project.
 - **The review run says Claude refused the subscription token:** run `claude setup-token` again
   and replace the `CLAUDE_CODE_OAUTH_TOKEN` secret.
+- **The metrics run fails naming `VIDHI_METRICS_KEY`:** add the key to the environment (step 6).
+  A push refused by a rule means the deploy key is missing, has no write access, or the ruleset's
+  bypass list lacks Deploy keys.
 - **`harness-doctor` names a version mismatch:** every place must name the same version. Upgrades
   are a separate command (issue #40); until then, change all of them together.

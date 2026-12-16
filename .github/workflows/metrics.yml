@@ -1,0 +1,93 @@
+name: vidhi metrics
+
+# Reusable workflow (ADR 0001 section 5, ADR 0007): the weekly metrics run of a project (spec 010).
+# It reads the project's pull requests and keeps prs.csv and export.jsonl on the branch
+# vidhi-metrics, which only this run's deploy key and the repository admin may write. With a start
+# date it keeps the files with the run instead. A project calls it from vidhi-metrics.yml on a
+# schedule and by hand. The caller sets permissions: contents, pull-requests, issues and checks
+# read, and passes the key by name.
+on:
+  workflow_call:
+    inputs:
+      since:
+        description: YYYY-MM-DD, to cover only PRs opened since then. Empty covers all of them.
+        type: string
+        required: false
+        default: ""
+      approvers:
+        description: The approvers' logins, comma-separated, usually vars.HARNESS_OWNER.
+        type: string
+        required: true
+      agent_slug:
+        description: The slug of the project's agent GitHub App; its comments are trusted.
+        type: string
+        required: false
+        default: ""
+    # Held in the caller's vidhi-metrics environment. Not required here, so a missing one fails
+    # with a message naming it instead of GitHub's own error.
+    secrets:
+      VIDHI_METRICS_KEY:
+        required: false
+
+jobs:
+  metrics:
+    runs-on: ubuntu-latest
+    # Only the default branch may use this environment, so only its runs get the key.
+    environment: vidhi-metrics
+    # One run at a time: the push to the branch is never forced, so a second would be refused.
+    concurrency:
+      group: vidhi-metrics-${{ github.repository }}
+      cancel-in-progress: false
+    timeout-minutes: 30
+    steps:
+      # Without this, an empty ssh-key would make the checkout fall back to the workflow's token.
+      - name: Check the write key
+        env:
+          KEY: ${{ secrets.VIDHI_METRICS_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::Missing secret VIDHI_METRICS_KEY in the environment vidhi-metrics: see the setup guide." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+      # The default branch, never the branch the run was started from, so the settings in
+      # .harness/ are the reviewed ones.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          ssh-key: ${{ secrets.VIDHI_METRICS_KEY }}
+      # vidhi itself at this workflow's own version, outside the project's workspace (ADR 0001
+      # section 5). The release script stamps the version below; it must match the tag.
+      - uses: actions/checkout@v7
+        with:
+          repository: rsoman/vidhi-ai
+          ref: v0.1.0
+          path: vidhi-harness
+          persist-credentials: false
+      - name: Move vidhi out of the workspace
+        run: mv vidhi-harness "$RUNNER_TEMP/vidhi"
+      - uses: astral-sh/setup-uv@v7
+      # The project names one vidhi version everywhere.
+      - name: Harness doctor
+        run: uvx --from "$RUNNER_TEMP/vidhi" harness-doctor
+      - name: Metrics
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          HARNESS_OWNER: ${{ inputs.approvers }}
+          VIDHI_AGENT_SLUG: ${{ inputs.agent_slug }}
+          SINCE: ${{ inputs.since }}
+        run: |
+          if [ -n "$SINCE" ]; then
+            uvx --from "$RUNNER_TEMP/vidhi" harness-metrics --export --since "$SINCE" --summary "$GITHUB_STEP_SUMMARY"
+          else
+            uvx --from "$RUNNER_TEMP/vidhi" harness-metrics --export --publish vidhi-metrics --summary "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Keep the files of a dated run
+        if: inputs.since != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: vidhi-metrics-since-${{ inputs.since }}-${{ github.run_id }}
+          path: |
+            .harness/metrics/prs.csv
+            .harness/metrics/export.jsonl
+          include-hidden-files: true
+          retention-days: 90

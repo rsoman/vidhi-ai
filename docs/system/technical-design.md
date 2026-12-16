@@ -215,7 +215,11 @@ to a branch that holds only those two files, one commit per run that changes the
 and any branch holding other files). `--since DATE` reads only PRs
 opened from that day and cannot be combined with `--publish`. `--summary FILE` appends what
 happened, including why it could not start or why reading
-or publishing failed. The workflow that calls it is planned.
+or publishing failed. `metrics.yml` calls it (spec 010, ADR 0007): the caller runs weekly and by hand, the workflow
+checks out the default branch with a deploy key held in the `vidhi-metrics` environment, and a run
+with a start date uploads its files with the run instead of publishing. `vidhi.services.metrics_settings`
+plans and checks the branch's ruleset (only deploy keys and admins may write it) and the
+environment (default branch only); the checks run only in a project that has the caller.
 
 - `vidhi.services.metrics` (`harness-metrics`, command in `vidhi.cli.metrics`, port PR 5, from vaikhari-ai PR 63): needs `GITHUB_TOKEN`
   (or `GH_TOKEN`), at least one approver in the variable `owner_variable` names, and

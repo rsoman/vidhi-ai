@@ -3,7 +3,7 @@
 Technical plan for `specs/010-weekly-metrics-on-github.md` (issue #21). The spec says what and why;
 this plan says how. Tests are tagged `spec010_ACn`. No new dependency.
 
-**Status:** approved by the owner (2026-12-16). The spec changes are in PR #67.
+**Status:** approved by the owner (2026-12-16) and built, in PRs #68 and the workflow PR.
 
 ## Decisions (owner, 2026-12-16)
 

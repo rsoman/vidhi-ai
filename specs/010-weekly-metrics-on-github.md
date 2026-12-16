@@ -1,6 +1,6 @@
 # 010: Weekly metrics run on GitHub
 
-- **Status:** approved (spec PR #36 merged 2026-12-15; AC3, AC4, AC5 and AC10 amended 2026-12-16)
+- **Status:** approved and built, plan 010 (spec PR #36 merged 2026-12-15; AC3, AC4, AC5 and AC10 amended 2026-12-16)
 - **Owner:** Claude-generated
 - **Phase:** v0.2.0 (milestone 1 on GitHub: everything before Vaikhari moves onto the harness)
 - **Technical plan:** `docs/plans/010-weekly-metrics-on-github.md` (written after the ACs are

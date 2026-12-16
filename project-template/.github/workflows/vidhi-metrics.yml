@@ -1,0 +1,34 @@
+name: vidhi metrics
+
+# Calls vidhi's weekly metrics run (spec 010, ADR 0007): every Monday it updates prs.csv and
+# export.jsonl on the branch vidhi-metrics. Run it by hand from the Actions tab (Run workflow),
+# with a start date if you want only the PRs opened since then; those files are kept with the run.
+# It needs the environment vidhi-metrics, open to the default branch only, holding the secret
+# VIDHI_METRICS_KEY (see the setup guide). Keep the version after @ equal to vidhi_version in
+# .harness/project.toml.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+    inputs:
+      since:
+        description: "Only PRs opened since this date (YYYY-MM-DD). Leave empty for all."
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+  checks: read
+
+jobs:
+  metrics:
+    uses: rsoman/vidhi-ai/.github/workflows/metrics.yml@v0.1.0
+    with:
+      since: ${{ inputs.since || '' }}
+      approvers: ${{ vars.HARNESS_OWNER }}
+      agent_slug: ${{ vars.VIDHI_AGENT_SLUG }}
+    # Empty here; passing it by name lets the value in the environment reach the workflow.
+    secrets:
+      VIDHI_METRICS_KEY: ${{ secrets.VIDHI_METRICS_KEY }}

@@ -55,7 +55,8 @@ SLUG = re.compile(r"[a-z0-9][a-z0-9-]*")
 @dataclass(frozen=True)
 class Change:
     """One setting the command can apply: its value today and the new one, and the call that
-    makes it. done means it already has the new value and is not asked about."""
+    makes it, plus any further calls in then. done means it already has the new value and is not
+    asked about."""
 
     name: str
     today: str
@@ -64,6 +65,7 @@ class Change:
     method: str
     path: str
     body: dict[str, Any] = field(default_factory=dict[str, Any])
+    then: tuple[tuple[str, str, dict[str, Any] | None], ...] = ()
 
 
 class GitHubUnreachable(Exception):
@@ -128,7 +130,7 @@ def planned_changes(
         f"ruleset '{RULESET_NAME}': PR with 1 approval, required checks "
         f"{', '.join(REQUIRED_CHECKS)}, only admins bypass"
     )
-    existing = _ruleset_id(gh, repository, RULESET_NAME)
+    existing = ruleset_id(gh, repository, RULESET_NAME)
     method, path = (
         ("PUT", f"repos/{repository}/rulesets/{existing}")
         if existing is not None
@@ -182,7 +184,7 @@ def _logins(text: str) -> frozenset[str]:
     return frozenset(piece.strip() for piece in text.split(",") if piece.strip())
 
 
-def _ruleset_id(gh: Gh, repository: str, name: str) -> int | None:
+def ruleset_id(gh: Gh, repository: str, name: str) -> int | None:
     """The id of the repository's ruleset with this name, or None."""
     result = gh.api("GET", f"repos/{repository}/rulesets")
     data: object = result.data
@@ -195,9 +197,13 @@ def _ruleset_id(gh: Gh, repository: str, name: str) -> int | None:
 
 
 def apply(gh: Gh, change: Change) -> str | None:
-    """Make one change; None when GitHub took it, else the reason it refused (masked)."""
-    result = gh.api(change.method, change.path, change.body)
-    return None if result.ok else reason(result)
+    """Make one change, its calls in order; None when GitHub took them all, else the reason it
+    refused the first one it did not (masked)."""
+    for method, path, body in ((change.method, change.path, change.body), *change.then):
+        result = gh.api(method, path, body)
+        if not result.ok:
+            return reason(result)
+    return None
 
 
 # Reading the protection (shared by the command and the doctor) ----------------------------------
