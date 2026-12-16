@@ -10,7 +10,13 @@ from pathlib import Path
 
 import pytest
 
-from tests.ghfake import ADMIN_BYPASS, FakeGh, good_ruleset
+from tests.ghfake import (
+    ADMIN_BYPASS,
+    FakeGh,
+    good_environment,
+    good_metrics_ruleset,
+    good_ruleset,
+)
 from vidhi.adapters.github_cli import AppCheckError
 from vidhi.core.project import load_project
 from vidhi.services.doctor import diagnose
@@ -40,7 +46,8 @@ def _good_gh() -> FakeGh:
             "VIDHI_AGENT_APP_ID": "123456",
         },
         secrets=["CLAUDE_CODE_OAUTH_TOKEN", "VIDHI_AGENT_KEY", "SOMETHING_ELSE"],
-        rulesets={7: good_ruleset(REQUIRED_CHECKS)},
+        rulesets={7: good_ruleset(REQUIRED_CHECKS), 8: good_metrics_ruleset()},
+        environments={"vidhi-metrics": good_environment()},
     )
 
 

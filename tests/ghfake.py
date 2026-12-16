@@ -28,6 +28,8 @@ class FakeGh:
     secrets: list[str] = field(default_factory=list[str])
     rulesets: dict[int, dict[str, Any]] = field(default_factory=dict[int, dict[str, Any]])
     refuse: dict[str, str] = field(default_factory=dict[str, str])
+    # name -> {"deployment_branch_policy": ..., "policies": {id: {...}}, "secrets": [names]}
+    environments: dict[str, dict[str, Any]] = field(default_factory=dict[str, dict[str, Any]])
     calls: list[tuple[str, str, Any]] = field(default_factory=list[tuple[str, str, Any]])
 
     def api(self, method: str, path: str, body: dict[str, Any] | None = None) -> GhResult:
@@ -74,16 +76,51 @@ class FakeGh:
             assert body is not None
             self.rulesets[int(ruleset.group(1))] = dict(body)
             return _ok({"id": int(ruleset.group(1)), **body})
-        if method == "GET" and path == f"{repo}/rules/branches/{self.default_branch}":
-            return _ok(self._branch_rules())
+        branch = re.fullmatch(rf"{repo}/rules/branches/([A-Za-z0-9_-]+)", path)
+        if method == "GET" and branch:
+            return _ok(self._branch_rules(branch.group(1)))
+        if path.startswith(f"{repo}/environments/"):
+            answer = self._environment(method, path.removeprefix(f"{repo}/environments/"), body)
+            if answer is not None:
+                return answer
         raise AssertionError(f"unexpected gh api call: {method} {path}")
 
-    def _branch_rules(self) -> list[dict[str, Any]]:
-        """The rules of every active ruleset aimed at the default branch, as GitHub lists them."""
+    def _environment(self, method: str, rest: str, body: dict[str, Any] | None) -> GhResult | None:
+        """The environment endpoints, or None for one the harness does not use."""
+        name, _, tail = rest.partition("/")
+        found = self.environments.get(name)
+        if method == "PUT" and not tail:
+            assert body is not None
+            found = self.environments.setdefault(name, {"policies": {}, "secrets": []})
+            found.update(body)
+            return _ok({"name": name, **body})
+        if found is None:
+            return GhResult(ok=False, status=404, data=None, error="Not Found (HTTP 404)")
+        if method == "GET" and not tail:
+            policy = found.get("deployment_branch_policy")
+            return _ok({"name": name, "deployment_branch_policy": policy})
+        if method == "GET" and tail == "secrets":
+            return _ok({"secrets": [{"name": secret} for secret in found["secrets"]]})
+        policies: dict[int, dict[str, str]] = found["policies"]
+        if method == "GET" and tail == "deployment-branch-policies":
+            return _ok({"branch_policies": [{"id": k, **v} for k, v in policies.items()]})
+        if method == "POST" and tail == "deployment-branch-policies":
+            assert body is not None
+            policies[max(policies, default=0) + 1] = dict(body)
+            return _ok(body)
+        removed = re.fullmatch(r"deployment-branch-policies/(\d+)", tail)
+        if method == "DELETE" and removed:
+            del policies[int(removed.group(1))]
+            return _ok(None)
+        return None
+
+    def _branch_rules(self, branch: str) -> list[dict[str, Any]]:
+        """The rules of every active ruleset aimed at the branch, as GitHub lists them."""
         rules: list[dict[str, Any]] = []
         for key, value in self.rulesets.items():
             include = value.get("conditions", {}).get("ref_name", {}).get("include", [])
-            aimed = "~DEFAULT_BRANCH" in include or f"refs/heads/{self.default_branch}" in include
+            default = branch == self.default_branch and "~DEFAULT_BRANCH" in include
+            aimed = default or f"refs/heads/{branch}" in include
             if value.get("enforcement") == "active" and aimed:
                 rules += [{**rule, "ruleset_id": key} for rule in value.get("rules", [])]
         return rules
@@ -92,6 +129,30 @@ class FakeGh:
 def _ok(data: Any) -> GhResult:
     """A successful answer carrying data."""
     return GhResult(ok=True, status=200, data=data, error="")
+
+
+def good_environment() -> dict[str, Any]:
+    """The metrics environment as it should be: default branch only, holding the key."""
+    return {
+        "deployment_branch_policy": {"protected_branches": False, "custom_branch_policies": True},
+        "policies": {1: {"name": "main", "type": "branch"}},
+        "secrets": ["VIDHI_METRICS_KEY"],
+    }
+
+
+def good_metrics_ruleset() -> dict[str, Any]:
+    """The ruleset of the metrics branch: only deploy keys and the admin may write it."""
+    return {
+        "name": "vidhi: metrics branch",
+        "target": "branch",
+        "enforcement": "active",
+        "conditions": {"ref_name": {"include": ["refs/heads/vidhi-metrics"], "exclude": []}},
+        "bypass_actors": [
+            *ADMIN_BYPASS,
+            {"actor_id": None, "actor_type": "DeployKey", "bypass_mode": "always"},
+        ],
+        "rules": [{"type": t} for t in ("creation", "update", "deletion", "non_fast_forward")],
+    }
 
 
 def good_ruleset(checks: tuple[str, ...]) -> dict[str, Any]:
