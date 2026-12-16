@@ -53,13 +53,15 @@ class ArchitectureClient(GitHubClient):
     def merged_pulls_since(self, since: str) -> list[MergedPull]:
         """The PRs merged into the default branch after `since` (ISO 8601 UTC; "" means all).
 
-        How: closed PRs, newest update first, page by page; a closed PR that was not merged has no
-        merge time and is skipped. PRs are ordered by when they were last updated, which is never
-        earlier than the merge, so reading stops at the first whole page last updated before
-        `since`.
+        How: one read for the default branch, then closed PRs, newest update first, page by page. A
+        closed PR that was not merged has no merge time and is skipped, and so is one merged into
+        another branch. PRs are ordered by when they were last updated, which is never earlier than
+        the merge, so reading stops at the first whole page last updated before `since`.
         """
         merged: list[MergedPull] = []
         base = str(self.get(f"/repos/{self.repository}").get("default_branch", ""))
+        if not base:
+            raise GitHubError("GitHub did not say which branch is the default.")
         page = 1
         while True:
             items = cast(

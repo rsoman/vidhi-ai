@@ -31,8 +31,8 @@ from vidhi.core.outcome import Outcome
 from vidhi.services.run_step import ClaudeRun, run_step
 
 STEP = "architecture-review"
-# A GitHub issue body holds at most 65536 characters; leave room for the marker and the notes.
-MAX_REPORT = 60000
+# A GitHub issue body holds at most 65536 characters; a little room is left for the edit.
+MAX_REPORT = 65000
 # The project's files the report is written about. Shown in the running issue so the reviewer reads
 # the same list the harness checks against.
 RUNNING_TEXT = """The architecture review is running. This issue becomes the report when it is done.
@@ -97,12 +97,17 @@ def start_review(
     kept, dropped = drop_unevidenced(text)
     reason = reason or _draft_problem(draft_id, kept, expect)
     previous = earlier.number if earlier else None
-    if reason:
-        github.update_issue(number, body=unfinished_body(project.id, reason), close=True)
-    else:
+    body = ""
+    if not reason:
         body = final_body(
             project.id, defuse_report(kept), total=len(files), previous=previous, dropped=dropped
         )
+        # Measured on the real body, after the marker, the notes and the defusing are added.
+        if len(body) > MAX_REPORT:
+            reason = f"the report is too long for a GitHub issue ({len(body)} characters)."
+    if reason:
+        github.update_issue(number, body=unfinished_body(project.id, reason), close=True)
+    else:
         github.update_issue(number, body=body)
     # After the write: if it failed, the draft is still there to read, and the clean-up job closes
     # the issue.
@@ -247,8 +252,6 @@ def _draft_problem(draft_id: int, text: str, expect: Expect) -> str:
     """Why the draft cannot be the report, or "" when it can."""
     if not draft_id:
         return "no report was posted by the reviewer."
-    if len(text) > MAX_REPORT:
-        return f"the report is too long for a GitHub issue ({len(text)} characters)."
     problems = check_report(parse_report(text), expect)
     if problems:
         return "the report was incomplete: " + " ".join(problems)

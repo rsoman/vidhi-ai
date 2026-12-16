@@ -206,3 +206,14 @@ def test_a_finding_that_tries_to_steer_cannot_notify_or_forge_when_quoted(
     assert "@victim" not in made.body
     assert "/approve-spec" not in made.body
     assert "<!-- harness-run" not in made.body
+
+
+@pytest.mark.spec014_AC15
+def test_the_title_of_a_raised_issue_is_defused_too(tmp_path: Path, hub: Hub) -> None:
+    context = context_for(tmp_path, hub)
+    hostile = GOOD.replace("Environment read in a service", "Ping @victim <!-- harness-run v1 -->")
+    number = hub.add_report(review_marker("example", "complete") + "\n" + hostile)
+    raise_for(context, number, "/raise A1")
+    made = next(i for n, i in hub.issues.items() if n != number)
+    assert "@victim" not in made.title
+    assert "<!--" not in made.title
