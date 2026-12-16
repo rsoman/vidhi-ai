@@ -645,7 +645,7 @@ the review's `CLAUDE_CODE_OAUTH_TOKEN` and `VIDHI_AGENT_KEY` must be there; the 
 the protection and the required checks from the same reading, and the agent App, which signs in as
 the App with the owner's local key (`apptoken.installed_app_slug`: installation lookup and
 `GET /app`, no token minted) and compares the slug with the variable. In a project with the metrics caller
-it also checks that branch's rules (including that deploy keys may bypass them), the environment
+it also checks that branch's rules (including that deploy keys may bypass every rule that would refuse the push), the environment
 (default branch only, no required reviewer) and the secret's name. A read that fails or is
 refused is `not checked`, which fails the run. `ok` lines go to stdout, the rest to stderr.
 

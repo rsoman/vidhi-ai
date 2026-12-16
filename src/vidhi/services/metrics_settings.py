@@ -11,6 +11,11 @@ from vidhi.adapters.github_cli import Gh, GhResult, reason
 from vidhi.core.project import Project
 from vidhi.services.github_settings import ADMIN_BYPASS, Change, Check, ruleset_id
 
+# Said by the health check and by setup, which keeps an environment's reviewers as they are.
+REVIEWERS_NOTE = (
+    "every run waits for a reviewer to approve it; remove the reviewers under "
+    "Settings > Environments > vidhi-metrics"
+)
 # The names the workflow and the caller use; the setup guide lists the same ones.
 BRANCH = "vidhi-metrics"
 ENVIRONMENT = "vidhi-metrics"
@@ -21,8 +26,11 @@ ENVIRONMENT_SECRETS: dict[str, str] = {
 RULESET_NAME = "vidhi: metrics branch"
 CALLER = ".github/workflows/vidhi-metrics.yml"
 RULES = ("creation", "update", "deletion", "non_fast_forward")
-# The rules that would stop the run's push when deploy keys may not bypass them.
-PUSH_RULES = frozenset({"creation", "update"})
+# The rules that would stop the run's push when deploy keys may not bypass them: its commit is
+# unsigned, pushed directly, and has no checks of its own.
+PUSH_RULES = frozenset(
+    {"creation", "update", "required_signatures", "pull_request", "required_status_checks"}
+)
 # Any of the repository's deploy keys may bypass; only an admin can add one.
 DEPLOY_KEY_BYPASS: dict[str, Any] = {
     "actor_id": None,
@@ -66,7 +74,11 @@ def metrics_checks(gh: Gh, project: Project) -> list[Check]:
 
 
 def _ruleset_change(gh: Gh, repository: str) -> Change:
-    """Create the branch's ruleset, or update the one by that name when it falls short."""
+    """Create the branch's ruleset, or update the one by that name when it falls short.
+
+    When the rules could not be read, the change only reports why: replacing the ruleset then
+    could drop rules the owner added.
+    """
     check = _protection_check(gh, repository)
     existing = ruleset_id(gh, repository, RULESET_NAME)
     method, path = (
@@ -82,6 +94,7 @@ def _ruleset_change(gh: Gh, repository: str) -> Change:
         method,
         path,
         wanted_ruleset(),
+        blocked=f"could not read ({check.detail})" if check.state == "not checked" else "",
     )
 
 
@@ -122,9 +135,12 @@ def _environment_change(gh: Gh, repository: str) -> Change:
         "protected_branches": False,
         "custom_branch_policies": True,
     }
+    today = problem or f"only {branch} may use it"
+    if "reviewers" in settings:
+        today = f"{today}; {REVIEWERS_NOTE}"
     return Change(
         title,
-        problem or f"only {branch} may use it",
+        today,
         f"only {branch} may use it; add the secret {SECRET} to it by hand",
         not problem,
         "PUT",
@@ -210,7 +226,7 @@ def _environment_check(gh: Gh, repository: str) -> Check:
     except ReadError as error:
         return Check(name, "not checked", str(error))
     if not problem and "reviewers" in _kept(data):
-        problem = "every run waits for a reviewer to approve it"
+        problem = REVIEWERS_NOTE
     if problem:
         return Check(name, "wrong", problem)
     return Check(name, "ok", f"only {branch} may use it")
