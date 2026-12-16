@@ -72,8 +72,14 @@ class Usage:
 
 
 def outcome_of(result: dict[str, Any]) -> str:
-    """ok, stuck (the turn cap was reached) or error, from the result message's subtype."""
+    """ok, stuck (the turn cap was reached) or error, from the result message.
+
+    A result that says is_error is an error even when its subtype is "success": Claude Code
+    reports a failed request (a refused model, a missing sign-in) that way.
+    """
     subtype = result.get("subtype")
+    if result.get("is_error") is True and subtype == "success":
+        return "error"
     if subtype == "success":
         return "ok"
     if subtype == "error_max_turns":
@@ -107,6 +113,10 @@ class RunDetails:
     transcript: str
     ran_on: str = "local"
     run_url: str = ""
+    # The model the harness asked for (Project.model_for) and where it came from: "step" or
+    # "project". Empty only in records built without it.
+    model: str = ""
+    model_from: str = ""
 
     def fields(self) -> list[str]:
         """The marker fields, in a fixed order. No models (a run that never reached one) is
@@ -116,6 +126,7 @@ class RunDetails:
         return [
             f"provider={self.provider}",
             f"models={quote(','.join(sorted(self.models)), safe='') or 'none'}",
+            *self._model_fields(),
             f"command={quote(shlex.join(self.command), safe='')}",
             f"prompt={quote(self.prompt, safe='')}",
             f"started={self.started}",
@@ -124,6 +135,13 @@ class RunDetails:
             f"transcript={quote(self.transcript, safe=':')}",
             *self._place_fields(),
         ]
+
+    def _model_fields(self) -> list[str]:
+        """model and model_from, when known. The model comes from the project's settings, so it
+        is encoded like models: a crafted name must stay one field."""
+        if not self.model:
+            return []
+        return [f"model={quote(self.model, safe='')}", f"model_from={self.model_from}"]
 
     def _place_fields(self) -> list[str]:
         """ran_on and run for a run that was not on the owner's computer; none for one that was.
@@ -236,7 +254,8 @@ def harness_hash(project: Project, *, step: str, generic_dir: Path | None) -> st
 
     How: hash the vidhi version (which fixes the plugin's agents, skills and generic rules), the
     resolved rules for the step's role (so a project's rule override counts), the project's own
-    settings files, and the model and turn cap of the step.
+    settings files, and the model and turn cap of the step (the step's own model when the project
+    names one, else the project's).
     """
     digest = hashlib.sha256()
     digest.update(vidhi_version().encode())
@@ -247,5 +266,5 @@ def harness_hash(project: Project, *, step: str, generic_dir: Path | None) -> st
         if path.is_file():
             digest.update(name.encode())
             digest.update(path.read_bytes())
-    digest.update(f"{project.model}:{project.caps.get(step, 0)}".encode())
+    digest.update(f"{project.model_for(step).name}:{project.caps.get(step, 0)}".encode())
     return digest.hexdigest()[:12]

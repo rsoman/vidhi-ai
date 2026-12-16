@@ -31,7 +31,7 @@ from vidhi.core.run_record import WHOLE_RECORD, read_run_records
 
 # Run record fields that harness-step percent-encodes (vidhi.core.run_record.RunDetails); the export
 # decodes them, so a reader gets the plain values.
-ENCODED = ("models", "command", "prompt", "transcript")
+ENCODED = ("models", "model", "command", "prompt", "transcript")
 # The owner's word on a finding, as the first words of a comment: "valid R3", "invalid R3", and
 # "block R3" (vidhi.core.ledger.BLOCK_COMMAND), which makes a finding blocking.
 VERDICT = re.compile(rf"\A\s*({VALID.word}|{INVALID.word})\s+({FINDING_ID})\b")

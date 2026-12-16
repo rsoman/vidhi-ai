@@ -1,13 +1,16 @@
 """Project settings, read from .harness/project.toml.
 
 The harness code names no project. Everything that belongs to one project (its id, repository,
-protected paths, role areas and turn caps) comes from this file in that project's repository.
+protected paths, role areas, turn caps and models) comes from this file in that project's
+repository.
 """
 
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, cast
+
+from vidhi.core.steps import STEP_ROLES
 
 SETTINGS_FILE = Path(".harness") / "project.toml"
 
@@ -38,6 +41,25 @@ class Runner:
 
 
 @dataclass(frozen=True)
+class StepModel:
+    """The model one step runs on, and where that came from.
+
+    source is "step" when the step has its own line under [models], "project" when it falls back
+    to [project] model.
+    """
+
+    name: str
+    source: str
+    step: str
+
+    @property
+    def setting(self) -> str:
+        """The setting the model came from, as a person finds it in the file, for messages:
+        "[models] review" or "[project] model"."""
+        return "[project] model" if self.source == "project" else f"[models] {self.step}"
+
+
+@dataclass(frozen=True)
 class Project:
     """A project's settings, validated, as the rest of the harness uses them.
 
@@ -60,6 +82,18 @@ class Project:
     secrets: tuple[str, ...] = ()
     runners: tuple[Runner, ...] = ()
     vidhi_version: str = ""
+    # Steps that run on another model than `model`: step name to model ([models]).
+    models: dict[str, str] = field(default_factory=dict[str, str])
+
+    def model_for(self, step: str) -> StepModel:
+        """The model a step runs on: its own [models] line if it has one, else the project's.
+
+        Why one place: the command line, the run's environment, the run record and the harness
+        hash must all agree on the model, so they all ask here.
+        """
+        if step in self.models:
+            return StepModel(self.models[step], "step", step)
+        return StepModel(self.model, "project", step)
 
 
 def load_project(root: Path) -> Project:
@@ -94,6 +128,7 @@ def load_project(root: Path) -> Project:
         caps=_caps(data.get("caps", {})),
         runners=_runners(data.get("runners", [])),
         vidhi_version=_optional_text(project, "vidhi_version"),
+        models=_models(data.get("models", {})),
     )
 
 
@@ -189,3 +224,28 @@ def _caps(value: object) -> dict[str, int]:
             raise ProjectConfigError(f"[caps] {step} must be a whole number from 1.")
         caps[step] = turns
     return caps
+
+
+def _models(value: object) -> dict[str, str]:
+    """The model per step ([models] step = "model"), or ProjectConfigError naming the bad setting.
+
+    Why so strict: a typo in a step name would otherwise be ignored and that step would quietly
+    run on the project's model, and an empty model would only fail later inside Claude. Both
+    messages list the valid steps, so the fix is plain from the message alone. The model text is
+    not checked against a list: Claude Code's model names change between its releases, and a name
+    it refuses is reported when the step runs.
+    """
+    valid = f"Valid steps: {', '.join(sorted(STEP_ROLES))}."
+    if not isinstance(value, dict):
+        raise ProjectConfigError(f'[models] must be a table of step = "model". {valid}')
+    models: dict[str, str] = {}
+    for step, model in cast(dict[str, object], value).items():
+        if step not in STEP_ROLES:
+            raise ProjectConfigError(f"[models] {step} is not a step. {valid}")
+        if not isinstance(model, str) or not model.strip():
+            raise ProjectConfigError(
+                f"[models] {step} must name a model, or leave the step out to use "
+                f"[project] model. {valid}"
+            )
+        models[step] = model
+    return models

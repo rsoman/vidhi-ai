@@ -100,6 +100,41 @@ def claude_command(
     return command
 
 
+# Claude Code's messages for a model it cannot use (unknown, not included, restricted), and the
+# API's "not found" answer naming the model. Matched in the result text.
+MODEL_REFUSED = re.compile(
+    r"issue with the selected model|not a recognized model|model not found|isn't recognized"
+    r"|restricted by your organization|not_found_error[^\n]*model",
+    re.IGNORECASE,
+)
+
+
+def step_model_env(model: str) -> dict[str, str]:
+    """The environment variables that put every subagent of a step on the step's model.
+
+    Why: a step can start subagents, and Claude Code would otherwise let a subagent's definition,
+    or Claude itself, pick another model for them. With CLAUDE_CODE_SUBAGENT_MODEL_FORCE on,
+    Claude Code ignores both and uses CLAUDE_CODE_SUBAGENT_MODEL for every subagent (Claude Code
+    2.1.257 or later).
+    """
+    return {"CLAUDE_CODE_SUBAGENT_MODEL": model, "CLAUDE_CODE_SUBAGENT_MODEL_FORCE": "1"}
+
+
+def model_refused(result: dict[str, Any]) -> bool:
+    """Whether the run ended because Claude Code refused the model it was given.
+
+    Why it can only be read afterwards: Claude Code does not check --model at start; the run
+    starts and its first request fails, so the run ends with an error result.
+
+    How: the result must be an error, no model may have done any work (modelUsage empty), and its
+    text must match one of the refusal messages (MODEL_REFUSED). All three, so an ordinary error,
+    such as a missing sign-in, is never blamed on the model.
+    """
+    if not result.get("is_error") or result.get("modelUsage"):
+        return False
+    return bool(MODEL_REFUSED.search(str(result.get("result") or "")))
+
+
 def result_message(stdout: str) -> dict[str, Any] | None:
     """Claude Code's result message from its output, or None if there is none.
 
