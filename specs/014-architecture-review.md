@@ -1,6 +1,6 @@
 # 014: An independent architecture review of the whole codebase
 
-- **Status:** draft (awaiting the owner's approval of the ACs)
+- **Status:** built in the PR that closes issue #47; not yet run on GitHub
 - **Owner:** Claude-generated
 - **Phase:** v0.2.0 (milestone 1 on GitHub: everything before Vaikhari moves onto the harness)
 - **Technical plan:** `docs/plans/014-architecture-review.md` (written after the ACs are approved)

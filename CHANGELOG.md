@@ -8,6 +8,13 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **Architecture review of the whole codebase** (spec 014, issue #47): a new step
+  `architecture-review`, a new reusable `architecture.yml` with its caller
+  `vidhi-architecture.yml`, and the command `harness-architecture-review`. An approver starts it from
+  the Actions tab; the report is an issue, findings become issues with `/raise A2`, and the
+  approvers are reminded after every 10th merged PR or a PR labelled `release`. New optional setting
+  `[architecture-review]` (`page`, `remind_after`). To upgrade and use it: add
+  `.github/workflows/vidhi-architecture.yml`; nothing else is needed.
 - **A step that reproduces a bug** (spec 002, issue #20): `harness-step bug-repro <issue>` writes
   the failing test and opens the bug's PR, after `bug` has finished. To upgrade, nothing is needed.
 - **The pipeline runs on GitHub** (spec 011, issue #20): a new reusable `step.yml` and its caller

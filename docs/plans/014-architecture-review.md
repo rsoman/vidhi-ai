@@ -1,6 +1,6 @@
 # Plan 014: Whole-codebase architecture review, technical design
 
-Technical plan for `specs/014-architecture-review.md` (issue #47). The spec says what and why; this
+Technical plan for `specs/014-architecture-review.md` (issue #47). Status: built in the PR that closes issue #47; not yet run on GitHub. The spec says what and why; this
 plan says how. Tests are tagged `spec014_ACn`. No new dependency and no new decision record: it
 uses the layers of ADR 0006 and the GitHub model of ADR 0005 (the agent App posts, the workflow
 holds no rules).
