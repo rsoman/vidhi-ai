@@ -188,3 +188,46 @@ Feature: Design starts from approved ACs, and tests wait for an approved design
     And "acme-team[bot]" commented "/approve-design"
     When the owner runs "harness-step tests 7"
     Then PR 7 has 0 replies saying "counts for nothing"
+
+  @spec009_AC12
+  Scenario: The first run past the design gate pins the approved screens
+    Given "the-owner" put the "screens" label on the PR
+    And "the-owner" commented "/approve-spec"
+    And the designer posted the screens
+    And PR 7 already has a run record for step "design"
+    And "the-owner" commented "/approve-design"
+    When the owner runs "harness-step tests 7"
+    And the owner runs "harness-step tests 7"
+    Then PR 7 has 1 design pin
+    And the newest pin links the screens comment and the approval
+
+  @spec009_AC12
+  Scenario: A newly approved version gets its own pin
+    Given "the-owner" put the "screens" label on the PR
+    And "the-owner" commented "/approve-spec"
+    And the designer posted the screens
+    And PR 7 already has a run record for step "design"
+    And "the-owner" commented "/approve-design"
+    When the owner runs "harness-step tests 7"
+    And the designer posted the screens
+    And PR 7 already has a run record for step "design"
+    And "the-owner" commented "/approve-design"
+    And the owner runs "harness-step tests 7"
+    Then PR 7 has 2 design pins
+    And the newest pin links the screens comment and the approval
+
+  @spec009_AC12
+  Scenario: With no marked screens comment the pin links the design run record
+    Given "the-owner" put the "screens" label on the PR
+    And "the-owner" commented "/approve-spec"
+    And PR 7 already has a run record for step "design"
+    And "the-owner" commented "/approve-design"
+    When the owner runs "harness-step tests 7"
+    Then PR 7 has 1 design pin
+    And the newest pin links the design run record
+
+  @spec009_AC13
+  Scenario: A spec without screens gets no pin
+    Given "the-owner" commented "/approve-spec"
+    When the owner runs "harness-step tests 7"
+    Then PR 7 has 0 design pins

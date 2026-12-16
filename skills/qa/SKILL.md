@@ -11,7 +11,8 @@ Spec 002 AC15, AC16.
    which sets the role and the guard. Then read `${CLAUDE_PLUGIN_ROOT}/agents/qa.md` and act as the
    qa.
 2. Check out the PR head. Round 2 or later (an earlier `harness-qa` marker exists): note the files
-   changed since that run.
+   changed since that run. If the PR has a `Design approved` comment, check the screens against
+   the version it links (the newest comment).
 3. Run every suite the project has, and its accessibility and screenshot checks where it has them.
 4. Probe: about 10 per new endpoint or screen (round 2: only where code changed), as throwaway
    scripts in the system temp folder.

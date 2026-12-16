@@ -1,12 +1,13 @@
-"""The one-time reply to an /approve-design that counted for nothing.
+"""What harness-step posts on the PR about the design gate: replies and the pin.
 
 Why: an approver who approves too early, or on a spec with no screens, would otherwise think the
-design gate is passed. The reply says why nothing happened.
+gate is passed, so the reply says why nothing happened. And once a design is approved, the engineer
+and QA need to know which version, so the pin records it on the PR.
 """
 
 from vidhi.core.commands import APPROVE_DESIGN, is_command
 from vidhi.core.context import PrContext
-from vidhi.core.design_gate import first_design
+from vidhi.core.design_gate import design_state, first_design, pin_text, screens_comment
 from vidhi.core.github import Comment, GitHub
 from vidhi.core.markers import read_markers
 from vidhi.core.owner import is_approver_comment
@@ -61,3 +62,44 @@ def reply_to_empty_approvals(
             f"`{APPROVE_DESIGN.word}` from {comment.author} counts for nothing: {why}.\n"
             f"<!-- harness-command v1 project={project} comment={comment.id} -->",
         )
+
+
+def pin_approved_design(context: PrContext[GitHub], *, pr: int, comments: list[Comment]) -> None:
+    """Post which design was approved, once for each approved version.
+
+    Why here: the design gate has just passed, so the approval is known to count. A spec without
+    screens, or with no approved design, gets no pin.
+
+    How: find the approved version and its approval, link the designer's screens comment, and post
+    the pin unless a trusted pin already names the same two comments.
+    """
+    project = context.project.id
+    screens = screens_check(
+        context.github.pull_request(pr).labels, context.github.label_events(pr), context.approvers
+    )
+    if not screens.changes_screens:
+        return
+    state = design_state(
+        comments, project=project, trusted=context.trusted, approvers=context.approvers
+    )
+    if state.version is None or state.approval is None:
+        return
+    design = screens_comment(comments, state.version, project=project, trusted=context.trusted)
+    pinned = {
+        (marker.fields["design"], marker.fields["approval"])
+        for comment in comments
+        if comment.author in context.trusted
+        for marker in read_markers(comment.body, kind="design-pin", project=project)
+    }
+    if (design.id, state.approval.id) in pinned:
+        return
+    context.github.create_comment(
+        pr,
+        pin_text(
+            repository=context.project.repository,
+            pr=pr,
+            project=project,
+            design=design,
+            approval=state.approval,
+        ),
+    )
