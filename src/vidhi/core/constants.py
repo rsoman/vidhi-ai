@@ -46,3 +46,6 @@ NEEDS_SPEC_LABEL = "ai:needs-spec"
 # An approver marks a spec PR as one that changes screens, so it goes through design. Only a label
 # an approver applied counts (vidhi.core.screens).
 SCREENS_LABEL = "screens"
+# The issue that holds an architecture review's report. Only the agent's own issue counts: the label
+# alone is no proof, because anyone who can triage can add it.
+ARCHITECTURE_REVIEW_LABEL = "ai:architecture-review"
