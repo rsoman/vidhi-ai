@@ -24,7 +24,7 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | DES-7 | With no design system, or one that cannot be found, the designer proposes a minimal one for approval and never invents tokens inside a screen. | [spec 009 AC7](../../specs/009-design-stage.md#acceptance-criteria) | built |
 | DES-8 | For a spec that changes screens, tests wait for an approver's `/approve-design` on the spec PR; approvals from anyone else are named as ignored. | [spec 009 AC8, AC9](../../specs/009-design-stage.md#acceptance-criteria) | planned |
 | DES-9 | An approval counts for the latest design before it; a revised design needs a new approval; an approval with no design, or on a spec with no screens, counts for nothing. | [spec 009 AC10, AC11](../../specs/009-design-stage.md#acceptance-criteria) | planned |
-| DES-10 | The approved design version is recorded in the spec with a link; specs without screen changes go straight to tests. | [spec 009 AC12, AC13](../../specs/009-design-stage.md#acceptance-criteria) | planned |
+| DES-10 | The approved design version is recorded on the spec PR with a link; specs without screen changes go straight to tests. | [spec 009 AC12, AC13](../../specs/009-design-stage.md#acceptance-criteria) | planned |
 
 ## History
 
