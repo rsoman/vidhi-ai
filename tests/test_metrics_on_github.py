@@ -2,13 +2,17 @@
 that let only the run write the metrics branch. Workflows are checked as text (no YAML library is
 part of the stack) and GitHub is FakeGh."""
 
+import os
 import re
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
-from tests.ghfake import FakeGh, good_environment, good_metrics_ruleset
+from tests.conftest import git
+from tests.ghfake import ADMIN_BYPASS, FakeGh, good_environment, good_metrics_ruleset
 from vidhi.core.project import load_project
 from vidhi.services.github_settings import apply
 from vidhi.services.metrics_settings import metrics_changes, metrics_checks
@@ -48,15 +52,37 @@ def test_the_caller_holds_only_the_triggers_permissions_and_the_call() -> None:
     assert "write" not in text.split("permissions:", 1)[1].split("jobs:", 1)[0]
 
 
+def jobs() -> dict[str, str]:
+    """The text of each job of the reusable workflow, by the job's name."""
+    body = workflow().split("\njobs:\n", 1)[1]
+    parts = re.split(r"(?m)^  ([a-z-]+):\n", body)
+    return dict(zip(parts[1::2], parts[2::2], strict=True))
+
+
+def shell_lines(text: str) -> list[str]:
+    """Every line a shell runs: one-line run steps and all the lines of run blocks."""
+    lines: list[str] = []
+    block = None
+    for line in text.splitlines():
+        indent = len(line) - len(line.lstrip())
+        if block is not None and (not line.strip() or indent > block):
+            lines.append(line)
+            continue
+        block = None
+        if line.strip().startswith(("run:", "- run:")):
+            lines.append(line)
+            block = indent if line.rstrip().endswith(("|", ">", ">-")) else None
+    return lines
+
+
 @pytest.mark.spec010_AC2
 def test_a_start_date_is_passed_on_and_is_not_published() -> None:
-    """The owner's date reaches the command; only a run without one publishes."""
+    """The owner's date reaches the command, and only a run without one publishes."""
     assert "since: ${{ inputs.since || '' }}" in CALLER.read_text("utf-8")
-    text = workflow()
-    dated = next(line for line in text.splitlines() if '--since "$SINCE"' in line)
-    assert "--publish" not in dated
-    assert "--publish vidhi-metrics" in text
-    upload = text.split("actions/upload-artifact", 1)[1]
+    collect, publish = jobs()["collect"], jobs()["publish"]
+    assert '--since "$SINCE"' in collect and "--publish" not in workflow()
+    assert re.search(r"(?m)^    if: inputs\.since == ''$", publish)
+    upload = collect.split("actions/upload-artifact", 1)[1]
     assert "include-hidden-files: true" in upload  # the files sit under .harness/
     assert "retention-days: 90" in upload
 
@@ -68,29 +94,67 @@ def test_the_only_secret_is_the_write_key_passed_by_name_and_no_claude_runs() ->
     assert set(re.findall(r"secrets\.([A-Z0-9_]+)", text + caller)) == {"VIDHI_METRICS_KEY"}
     assert "VIDHI_METRICS_KEY: ${{ secrets.VIDHI_METRICS_KEY }}" in caller
     assert "secrets: inherit" not in caller
-    assert "environment: vidhi-metrics" in text
     assert "claude" not in text.lower()
 
 
 @pytest.mark.spec010_AC5
-def test_the_workflow_checks_out_the_default_branch_with_the_key() -> None:
+def test_only_the_publish_job_holds_the_key_and_it_installs_nothing() -> None:
+    """The key is kept away from the job that downloads and runs third-party packages."""
+    collect, publish = jobs()["collect"], jobs()["publish"]
+    assert "environment: vidhi-metrics" in publish and "environment:" not in collect
+    assert "VIDHI_METRICS_KEY" not in collect
+    assert "persist-credentials: false" in collect.split("actions/checkout", 2)[1]
+    for tool in ("setup-uv", "uvx", "uv sync", "uv run", "pip ", "npm "):
+        assert tool not in publish, tool
+    assert "python3 -P -m vidhi.cli.metrics_publish" in publish
+    assert "uvx" not in workflow()
+    assert 'uv sync --locked --no-dev --project "$RUNNER_TEMP/vidhi"' in collect
+
+
+@pytest.mark.spec010_AC5
+def test_the_workflow_checks_out_the_default_branch_and_needs_the_key() -> None:
     """The reviewed settings are used, and a missing key stops the run before the checkout, which
     would otherwise fall back to the workflow's own token."""
-    text = workflow()
-    assert "ref: ${{ github.event.repository.default_branch }}" in text
-    assert "ssh-key: ${{ secrets.VIDHI_METRICS_KEY }}" in text
-    assert text.index('if [ -z "$KEY" ]') < text.index("actions/checkout")
-    for line in text.splitlines():
-        if line.strip().startswith(("run:", "uvx")):
-            assert "${{" not in line
+    publish = jobs()["publish"]
+    assert workflow().count("ref: ${{ github.event.repository.default_branch }}") == 2
+    assert "ssh-key: ${{ secrets.VIDHI_METRICS_KEY }}" in publish
+    assert publish.index('if [ -z "$KEY" ]') < publish.index("actions/checkout")
+    ran = shell_lines(workflow())
+    assert any("harness-metrics" in line for line in ran)
+    assert not [line for line in ran if "${{" in line]
 
 
 @pytest.mark.spec010_AC11
 def test_the_workflow_runs_the_stamped_version_after_the_health_check() -> None:
     """The project's version pins are checked before anything is read."""
     text = workflow()
-    assert re.search(r"repository: rsoman/vidhi-ai\s+ref: v\d+\.\d+\.\d+", text)
-    assert text.index("harness-doctor") < text.index("harness-metrics --export")
+    assert len(re.findall(r"repository: rsoman/vidhi-ai\s+ref: v\d+\.\d+\.\d+", text)) == 2
+    assert text.index("harness-doctor") < text.index("harness-metrics")
+
+
+@pytest.mark.spec010_AC5
+def test_publishing_needs_no_installed_package(tmp_path: Path) -> None:
+    """The publish command runs on a bare Python, with no third-party package to import."""
+    origin, work = tmp_path / "origin.git", tmp_path / "work"
+    origin.mkdir()
+    git(origin, "init", "-q", "--bare", "-b", "main")
+    work.mkdir()
+    git(work, "init", "-q", "-b", "main")
+    git(work, "remote", "add", "origin", str(origin))
+    folder = work / ".harness" / "metrics"
+    folder.mkdir(parents=True)
+    (folder / "prs.csv").write_text("number\n1\n2\n", "utf-8", newline="\n")
+    (folder / "export.jsonl").write_text("", "utf-8")
+    summary = tmp_path / "summary.md"
+    command = [sys.executable, "-S", "-P", "-m", "vidhi.cli.metrics_publish"]
+    command += ["--branch", "vidhi-metrics", "--summary", str(summary)]
+    environment = {**os.environ, "PYTHONPATH": str(ROOT / "src")}
+    done = subprocess.run(
+        command, cwd=work, env=environment, capture_output=True, text=True, check=False
+    )
+    assert done.returncode == 0, done.stderr
+    assert git(origin, "log", "-1", "--format=%s", "vidhi-metrics").endswith(": 2 PRs")
+    assert "Published to vidhi-metrics." in summary.read_text("utf-8")
 
 
 @pytest.mark.spec010_AC5
@@ -165,11 +229,75 @@ def test_the_guide_and_the_release_notes_cover_the_new_setup() -> None:
     for needed in (
         "vidhi-metrics.yml",
         "vidhi: metrics branch",
-        "ssh-keygen",
+        "ssh-keygen -t ed25519 -C vidhi-metrics",
         "gh repo deploy-key add",
         "gh secret set VIDHI_METRICS_KEY --env vidhi-metrics",
         "60 days",
     ):
         assert needed in guide, needed
+    assert '-N ""' not in guide  # Windows PowerShell drops an empty argument
     changelog = (ROOT / "CHANGELOG.md").read_text("utf-8").split("## Unreleased", 1)[1]
     assert "vidhi-metrics.yml" in changelog.split("\n## ", 1)[0]
+
+
+@pytest.mark.spec010_AC5
+@pytest.mark.parametrize("actors", [[], ADMIN_BYPASS])
+def test_a_ruleset_that_shuts_out_the_key_is_wrong_and_setup_repairs_it(
+    project: Path, actors: list[dict[str, object]]
+) -> None:
+    """Without deploy keys on the list the run could not push."""
+    ruleset = good_metrics_ruleset()
+    ruleset["bypass_actors"] = actors
+    gh = FakeGh(rulesets={8: ruleset})
+    check = metrics_checks(gh, load_project(project))[0]
+    assert check.state == "wrong" and "deploy key" in check.detail
+    change = metrics_changes(gh, "acme/shop")[0]
+    assert not change.done and change.method == "PUT"
+    assert apply(gh, change) is None
+    assert metrics_checks(gh, load_project(project))[0].state == "ok"
+
+
+@pytest.mark.spec010_AC5
+def test_a_tag_with_the_default_branch_name_is_not_the_branch(project: Path) -> None:
+    """A tag policy would give the key to a tag and refuse the branch."""
+    gh = FakeGh(environments={"vidhi-metrics": good_environment()})
+    gh.environments["vidhi-metrics"]["policies"] = {1: {"name": "main", "type": "tag"}}
+    assert metrics_checks(gh, load_project(project))[1].state == "wrong"
+    assert not metrics_changes(gh, "acme/shop")[1].done
+
+
+@pytest.mark.spec010_AC5
+@pytest.mark.parametrize(
+    "refused",
+    ["GET repos/acme/shop", "GET repos/acme/shop/environments/.*/deployment-branch-policies"],
+)
+def test_a_failed_read_is_not_checked_and_changes_nothing(project: Path, refused: str) -> None:
+    """Nothing is guessed about the default branch or the allowed branches."""
+    gh = FakeGh(environments={"vidhi-metrics": good_environment()}, refuse={refused: "boom"})
+    assert metrics_checks(gh, load_project(project))[1].state == "not checked"
+    change = metrics_changes(gh, "acme/shop")[1]
+    assert not change.done
+    assert apply(gh, change) is not None
+    assert [call for call in gh.calls if call[0] != "GET"] == []
+
+
+@pytest.mark.spec010_AC5
+def test_an_environment_keeps_its_reviewers_and_wait_timer(project: Path) -> None:
+    """What the project set on the environment is sent back unchanged."""
+    environment = good_environment()
+    environment["deployment_branch_policy"] = None
+    environment["protection_rules"] = [
+        {"type": "wait_timer", "wait_timer": 5},
+        {
+            "type": "required_reviewers",
+            "prevent_self_review": True,
+            "reviewers": [{"type": "User", "reviewer": {"id": 7}}],
+        },
+    ]
+    gh = FakeGh(environments={"vidhi-metrics": environment})
+    assert apply(gh, metrics_changes(gh, "acme/shop")[1]) is None
+    (sent,) = [body for method, _, body in gh.calls if method == "PUT"]
+    assert sent["wait_timer"] == 5 and sent["prevent_self_review"] is True
+    assert sent["reviewers"] == [{"type": "User", "id": 7}]
+    check = metrics_checks(gh, load_project(project))[1]
+    assert check.state == "wrong" and "approv" in check.detail

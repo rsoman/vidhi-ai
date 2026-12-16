@@ -98,7 +98,10 @@ class FakeGh:
             return GhResult(ok=False, status=404, data=None, error="Not Found (HTTP 404)")
         if method == "GET" and not tail:
             policy = found.get("deployment_branch_policy")
-            return _ok({"name": name, "deployment_branch_policy": policy})
+            rules = found.get("protection_rules", [])
+            return _ok(
+                {"name": name, "deployment_branch_policy": policy, "protection_rules": rules}
+            )
         if method == "GET" and tail == "secrets":
             return _ok({"secrets": [{"name": secret} for secret in found["secrets"]]})
         policies: dict[int, dict[str, str]] = found["policies"]
