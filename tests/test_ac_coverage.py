@@ -151,6 +151,9 @@ def test_tests_step_checks_coverage_before_the_red_check(repo: Path, base: str) 
     assert code == 1
     assert coverage and red, bodies
     assert coverage[0] < red[0]
+    # The run is recorded as failed, so nothing treats the tests as written.
+    record = next(body for body in bodies if body.startswith("Run record"))
+    assert "outcome=error" in record
 
 
 @pytest.mark.spec007_AC1
