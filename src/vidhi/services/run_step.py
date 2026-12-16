@@ -36,6 +36,7 @@ from vidhi.core.run_record import (
     step_rules_hash,
 )
 from vidhi.core.steps import FREEZE_STEPS, ISSUE_STEPS, STEP_ROLES
+from vidhi.services.ac_coverage import check_pr_files
 from vidhi.services.gates import GateInput, gate_refusal, open_blocking_tests
 from vidhi.services.owner_commands import apply_owner_commands
 from vidhi.services.red_check import red_check
@@ -96,7 +97,8 @@ def run_step(step: str, pr: int, context: PrContext[GitHub], run: ClaudeRun[Clau
        project's model and the step's cap;
     4. a clean test review with no open blocking test findings records the head as the freeze point;
     5. post the run record. No result message from Claude means nothing is posted and the run fails;
-    6. after a clean tests step, run the red check in repo (_red_check); a bad red fails the step.
+    6. after a clean tests step, check in repo that every criterion has a tagged scenario, then run
+       the red check (_check_new_tests); a gap or a bad red fails the step.
     """
     project, github = context.project, context.github
     claude, plugin_dir, place = run.claude, run.plugin_dir, run.place
@@ -182,9 +184,9 @@ def run_step(step: str, pr: int, context: PrContext[GitHub], run: ClaudeRun[Clau
     if outcome_of(result) != "ok":
         outcome.code = 1
     elif step == "tests" and run.repo is not None:
-        red = _red_check(github, project, pr, run.repo)
-        outcome.include(red)
-        outcome.code = red.code
+        checked = _check_new_tests(github, project, pr, run.repo)
+        outcome.include(checked)
+        outcome.code = checked.code
     return outcome
 
 
@@ -212,6 +214,22 @@ def _keep_transcript(place: RunPlace, name: str, output: str, known: tuple[str, 
     if place.ran_on == "github" and pointer.startswith("local:"):
         return "artifact:" + pointer.removeprefix("local:")
     return pointer
+
+
+def _check_new_tests(github: GitHub, project: Project, pr: int, repo: Path) -> Outcome:
+    """The two mechanical checks after a clean tests step: AC coverage, then the red check.
+
+    Why this order: tests that miss a criterion are sent back before anyone spends time running
+    them. A failed coverage check stops here, so the red check runs on the engineer's next round.
+
+    How: the coverage list or the gaps are posted on the PR either way, so the owner sees the
+    result; a gap returns the failure, and a pass goes on to the red check.
+    """
+    coverage = check_pr_files(repo, project, base=github.pull_request(pr).base_sha, head="HEAD")
+    github.create_comment(pr, coverage.message)
+    if not coverage.passed:
+        return _stop(Outcome(), 1, coverage.message)
+    return _red_check(github, project, pr, repo)
 
 
 def _red_check(github: GitHub, project: Project, pr: int, repo: Path) -> Outcome:

@@ -44,7 +44,7 @@ passes a gate.
 | `/vidhi:issue` (interactive) | product-owner | the owner's answers, open issues, specs, product pages, ADRs, design records | a GitHub issue with the interview's decisions, after the owner's OK |
 | `/vidhi:spec` | product-owner | the issue and its comments, specs, product pages, design records, ADRs | cross-spec questions on the issue, or a spec with numbered ACs, product pages, draft PR with a cross-spec check section |
 | `/vidhi:design` (screens only) | designer | approved ACs, visual language record, design canvas | artboards in the canvas, the approved version in the spec |
-| `/vidhi:tests` | engineer | approved spec, system pages | plan (contract), Gherkin scenarios tagged `@ACn`, failing tests |
+| `/vidhi:tests` | engineer | approved spec, system pages | plan (contract), Gherkin scenarios tagged `@spec-NNN` and `@ACn`, failing tests |
 | `/vidhi:review-tests` | lead-engineer | ACs, plan, scenarios, red output | AC coverage table, findings `T1`... |
 | `/vidhi:implement` | engineer | spec, plan, frozen tests | code, unit tests, system pages |
 | `/vidhi:review` | lead-engineer | diff, spec, plan, product and system pages, CI | findings `R1`..., including page drift |
@@ -361,6 +361,20 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   reply is never applied again; a reply from anyone else does not count. The ledger is saved
   before the replies are posted, so a failed save leaves every command unanswered.
 - Rulings on disputes by comment (spec 006, plan 006): see "Rulings on disputes by comment" below.
+- AC coverage check (spec 007, plan 007): `harness-ac-coverage`. After a clean `tests` step,
+  `harness-step` runs it before the red check and posts its result on the PR; a gap fails the step
+  and the red check waits for the next round. `test-guard.yml` runs it on every push
+  (`--pr N --base SHA`, even after an earlier step failed), once the PR has a `Scenarios:` commit or
+  a trusted run record for the tests step; before that it passes, saying nothing is checked yet.
+  The spec is the one `specs/NNN-*.md` file the PR adds (else changes). Its criteria are the
+  `- **ACn** text` bullets under its "Acceptance criteria" heading; a criterion containing
+  `Not testable by a scenario: <reason>` is listed as excluded. A scenario belongs to the spec when
+  it, its Rule or its Feature carries `@spec-NNN` (read as a number); only `@ACn` tags on the
+  scenario or its Examples count, and a tag that looks like one but is not exact (`@ac3`) is named
+  as wrong. Only `.feature` files git tracks under `[paths] tests` are read. It runs `git diff`,
+  `git log` and `git ls-files` and writes nothing. Reading the feature files is
+  `vidhi.core.feature_tags`; the comparison `vidhi.core.ac_coverage`; git and the PR
+  `vidhi.services.ac_coverage`.
 - Red check (spec 002 AC10): `vidhi.services.red_check`, run by `harness-step` after a clean `tests` step
   in the current checkout. Each test file added or changed since the PR's base (`PullRequest
   .base_sha`) runs once with the project's runner and its `junit` arguments (`[[runners]] junit`,

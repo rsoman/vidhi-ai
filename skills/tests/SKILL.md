@@ -16,9 +16,12 @@ Spec 002 AC8 to AC10. `harness-step` has already checked an approver's spec appr
    system pages that will change). Owner-only areas: shape only. A new ADR is needed? Comment the
    question, label `ai:needs-human`, stop.
 4. Scenarios from the ACs through the public API or UI, each tagged `@ACn`; every AC has at least
-   one. Commit `Scenarios: <spec>`.
+   one. Tag the Feature line (or each scenario) `@spec-NNN` with the spec's number, because every
+   spec numbers its ACs from AC1 and the tag says which spec a scenario belongs to. Put `@ACn` only
+   on scenarios, never on the Feature or in prose. Commit `Scenarios: <spec>`.
 5. Tests plus stubs only (`NotImplementedError`, 501 routes). Run them; they must fail by assertion
    or `NotImplementedError`. Commit `Red: <spec>`, push, and paste the failing output under "Red
    evidence" in the PR.
-6. After you finish, `harness-step` runs the mechanical red check; fix any test it names with a new
-   `Red:` commit.
+6. After you finish, `harness-step` checks that every AC has a tagged scenario and posts the list on
+   the PR; add the scenarios it names with a new `Scenarios:` commit. Then it runs the mechanical
+   red check; fix any test it names with a new `Red:` commit.

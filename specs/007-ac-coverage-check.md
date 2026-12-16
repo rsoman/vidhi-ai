@@ -1,9 +1,9 @@
 # 007: Every acceptance criterion has a tagged scenario
 
-- **Status:** draft (awaiting the owner's approval of the ACs)
+- **Status:** approved (built, plan 007)
 - **Owner:** Claude-generated
 - **Phase:** v0.2.0 (milestone 1 on GitHub: everything before Vaikhari moves onto the harness)
-- **Technical plan:** `docs/plans/007-ac-coverage-check.md` (written after the ACs are approved)
+- **Technical plan:** `docs/plans/007-ac-coverage-check.md`
 - **Source:** issue #25, spec 002 AC9 to AC11.
 
 ## Goal

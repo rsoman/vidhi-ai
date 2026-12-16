@@ -8,7 +8,8 @@ Applies to all code. **B** = blocking, **N** = non-blocking.
    positive, negative and edge cases. Technical design goes in the plan, not in the spec.
 2. The spec goes in a spec-only PR. An approver approves the ACs before any code for it starts.
 3. The engineer writes Given/When/Then scenarios from the ACs, each tagged with the AC it covers
-   (`@AC3`), then the failing tests. The lead engineer reviews them against the ACs before any code.
+   (`@AC3`) and with the spec it belongs to (`@spec-007`), then the failing tests. A mechanical check
+   fails any AC with no tagged scenario and any tag the spec does not have. The lead engineer reviews them against the ACs before any code.
 4. The code implements exactly those ACs. Changing an AC means changing the spec, with the
    owner's approval. Never change acceptance criteria to make a test pass.
 
