@@ -53,6 +53,17 @@ class PullRequest:
     draft: bool = False
     head_repo: str = ""
     base_repo: str = ""
+    # The head branch's name, so the pipeline can check it out and push to it.
+    head_ref: str = ""
+
+
+@dataclass(frozen=True)
+class Issue:
+    """The parts of an issue the pipeline reads: its number, label names and open or closed."""
+
+    number: int
+    labels: tuple[str, ...]
+    state: str = "open"
 
 
 @dataclass(frozen=True)
@@ -122,4 +133,28 @@ class ReviewGitHub(GitHub, Protocol):
 
     def delete_comment(self, comment_id: int) -> None:
         """Delete one comment."""
+        ...
+
+
+class PipelineGitHub(GitHub, Protocol):
+    """What the pipeline needs beyond GitHub: finding its features and the PRs that close them."""
+
+    def issue(self, number: int) -> Issue:
+        """One issue's labels and state."""
+        ...
+
+    def open_issues(self, label: str) -> list[Issue]:
+        """The open issues (not PRs) carrying the label."""
+        ...
+
+    def pulls_closing(self, issue: int) -> list[PullRequest]:
+        """Every PR, open or closed, whose description says it closes the issue."""
+        ...
+
+    def issue_closed_by(self, pr: int) -> int | None:
+        """The issue the PR's description says it closes, or None."""
+        ...
+
+    def changed_files(self, pr: int) -> list[str]:
+        """The paths the PR changes."""
         ...

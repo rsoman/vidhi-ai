@@ -101,11 +101,11 @@ def run_step(step: str, pr: int, context: PrContext[GitHub], run: ClaudeRun[Clau
        step's model (Project.model_for) for the step and every subagent it starts, and the step's
        cap;
     4. a clean test review with no open blocking test findings records the head as the freeze point;
-    5. post the run record, with the model and where it came from. No result message from Claude
-       means nothing is posted and the run fails; a model Claude refused fails the step with a
-       message naming the step, the model and its setting;
-    6. after a clean tests step, check in repo that every criterion has a tagged scenario, then run
-       the red check (_check_new_tests); a gap or a bad red fails the step.
+    5. after a clean tests step, check in repo that every criterion has a tagged scenario, then run
+       the red check (_check_new_tests); a gap or a bad red fails the step;
+    6. post the run record, with the model and where it came from, as an error when those checks
+       failed. No result message from Claude means nothing is posted and the run fails; a model
+       Claude refused fails the step with a message naming the step, the model and its setting.
     """
     project, github = context.project, context.github
     claude, plugin_dir, place = run.claude, run.plugin_dir, run.place
@@ -178,6 +178,9 @@ def run_step(step: str, pr: int, context: PrContext[GitHub], run: ClaudeRun[Clau
     if step in FREEZE_STEPS and outcome_of(result) == "ok":
         # Any open blocking test finding keeps the tests unfrozen.
         freeze = None if open_blocking_tests(github, project, pr) else head
+    checked = None
+    if step == "tests" and outcome_of(result) == "ok" and run.repo is not None:
+        checked = _check_new_tests(github, project, pr, run.repo)
     record = format_record(
         project,
         role=role,
@@ -187,7 +190,8 @@ def run_step(step: str, pr: int, context: PrContext[GitHub], run: ClaudeRun[Clau
         rules=step_rules_hash(project, role=role, generic_dir=run.generic_dir),
         head=head,
         usage=Usage.from_result(result),
-        outcome=outcome_of(result),
+        # Tests that fail the mechanical checks are not written yet, so the run is not ok.
+        outcome="error" if checked and checked.code else outcome_of(result),
         freeze=freeze,
         details=details,
     )
@@ -195,8 +199,7 @@ def run_step(step: str, pr: int, context: PrContext[GitHub], run: ClaudeRun[Clau
     if outcome_of(result) != "ok":
         outcome.code = 1
         _explain_refused_model(outcome, result, model)
-    elif step == "tests" and run.repo is not None:
-        checked = _check_new_tests(github, project, pr, run.repo)
+    elif checked:
         outcome.include(checked)
         outcome.code = checked.code
     return outcome

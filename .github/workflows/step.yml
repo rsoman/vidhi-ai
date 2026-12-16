@@ -1,0 +1,232 @@
+name: vidhi pipeline
+
+# Reusable workflow: runs the team's steps on GitHub from an approver's ready label and gate
+# comments. A project calls it from vidhi-pipeline.yml. What an event starts, which step runs
+# next and where it stops are decided by `harness-pipeline`, not here. Claude runs only inside
+# run_step, as `harness-step` does on the owner's computer.
+#
+# accept queues a feature; run takes one and runs exactly one step, then starts the next run;
+# cleanup releases a feature whose run died.
+on:
+  workflow_call:
+    inputs:
+      pipeline:
+        description: on runs the pipeline; anything else, empty included, leaves it off.
+        type: string
+        required: false
+        default: ""
+      approvers:
+        description: The approvers' logins, comma-separated, usually vars.HARNESS_OWNER.
+        type: string
+        required: false
+        default: ""
+      agent_app_id:
+        description: The agent GitHub App's numeric App ID, usually vars.VIDHI_AGENT_APP_ID.
+        type: string
+        required: false
+        default: ""
+      feature:
+        description: The issue of the feature a dispatched run continues; 0 for the next waiting.
+        type: number
+        required: false
+        default: 0
+      hops:
+        description: How many runs have followed one another without the owner.
+        type: number
+        required: false
+        default: 0
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: false
+      VIDHI_AGENT_KEY:
+        required: false
+
+jobs:
+  # Reads the event and queues the feature. No Claude work. Skipped while the pipeline is off, so
+  # nothing that happens then is ever replayed.
+  accept:
+    if: >-
+      inputs.pipeline == 'on' && ((github.event_name == 'issues' && github.event.label.name == 'ready') ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+      (startsWith(github.event.comment.body, '/approve-') || startsWith(github.event.comment.body, '/fix') ||
+      startsWith(github.event.comment.body, '/uphold') || startsWith(github.event.comment.body, '/dismiss'))))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # One event at a time, so two rulings never save the findings record over each other.
+    concurrency:
+      group: vidhi-pipeline-accept-${{ github.repository }}
+      cancel-in-progress: false
+      queue: max
+    outputs:
+      queued: ${{ steps.accept.outputs.queued }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: rsoman/vidhi-ai
+          ref: v0.1.0
+          path: vidhi-harness
+          persist-credentials: false
+      - name: Move vidhi out of the workspace
+        run: mv vidhi-harness "$RUNNER_TEMP/vidhi"
+      - uses: astral-sh/setup-uv@v7
+      - name: Agent App token
+        id: token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ inputs.agent_app_id }}
+          private-key: ${{ secrets.VIDHI_AGENT_KEY }}
+          permission-contents: read
+          permission-pull-requests: write
+          permission-issues: write
+      - name: Accept
+        id: accept
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          VIDHI_AGENT_SLUG: ${{ steps.token.outputs.app-slug }}
+          HARNESS_OWNER: ${{ inputs.approvers }}
+        run: uvx --from "$RUNNER_TEMP/vidhi" harness-pipeline accept
+
+  # One step. One run at a time per project; the others wait their turn and none is dropped.
+  # A dispatched run also comes here while the pipeline is off, to release what was running.
+  run:
+    needs: accept
+    if: always() && (github.event_name == 'workflow_dispatch' || needs.accept.outputs.queued == 'true')
+    runs-on: ubuntu-latest
+    # Above the step's own time limit, so harness-pipeline stops Claude before GitHub stops the job.
+    timeout-minutes: 60
+    concurrency:
+      group: vidhi-pipeline-${{ github.repository }}
+      cancel-in-progress: false
+      queue: max
+    outputs:
+      feature: ${{ steps.claim.outputs.claimed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: rsoman/vidhi-ai
+          ref: v0.1.0
+          path: vidhi-harness
+          persist-credentials: false
+      - name: Move vidhi out of the workspace
+        run: mv vidhi-harness "$RUNNER_TEMP/vidhi"
+      - uses: astral-sh/setup-uv@v7
+      - name: Agent App token
+        id: token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ inputs.agent_app_id }}
+          private-key: ${{ secrets.VIDHI_AGENT_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+      # The default branch, with full history, and no token left in the git settings.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Claim
+        id: claim
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          VIDHI_AGENT_SLUG: ${{ steps.token.outputs.app-slug }}
+          VIDHI_DISPATCH_TOKEN: ${{ github.token }}
+          VIDHI_PIPELINE: ${{ inputs.pipeline }}
+          VIDHI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          HARNESS_OWNER: ${{ inputs.approvers }}
+          FEATURE: ${{ inputs.feature }}
+          HOPS: ${{ inputs.hops }}
+        run: uvx --from "$RUNNER_TEMP/vidhi" harness-pipeline claim --feature "$FEATURE" --hops "$HOPS"
+      - name: Check out the feature's branch
+        if: steps.claim.outputs.ref != ''
+        env:
+          REF: ${{ steps.claim.outputs.ref }}
+        run: git switch "$REF"
+      - uses: actions/setup-node@v7
+        if: steps.claim.outputs.feature != ''
+        with:
+          node-version: lts/*
+      - name: Install Claude Code
+        if: steps.claim.outputs.feature != ''
+        run: npm install --global @anthropic-ai/claude-code
+      - name: Run the step
+        id: step
+        if: steps.claim.outputs.feature != ''
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          VIDHI_AGENT_TOKEN: ${{ steps.token.outputs.token }}
+          VIDHI_AGENT_SLUG: ${{ steps.token.outputs.app-slug }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          HARNESS_OWNER: ${{ inputs.approvers }}
+          VIDHI_PLUGIN_DIR: ${{ runner.temp }}/vidhi
+          VIDHI_TRANSCRIPTS_DIR: ${{ runner.temp }}/vidhi-transcripts
+          VIDHI_REPO_PRIVATE: ${{ github.event.repository.private }}
+          VIDHI_STEP_TIMEOUT_MIN: "45"
+          FEATURE: ${{ steps.claim.outputs.feature }}
+          PR_NUMBER: ${{ steps.claim.outputs.pr }}
+          STEP: ${{ steps.claim.outputs.step }}
+          HOPS: ${{ inputs.hops }}
+        run: >-
+          uvx --from "$RUNNER_TEMP/vidhi" harness-pipeline run
+          --feature "$FEATURE" --pr "$PR_NUMBER" --step "$STEP" --hops "$HOPS"
+      # A step of its own, after Claude has exited, so nothing it ran could have used this token.
+      - name: Start the next run
+        if: always() && steps.step.outputs.next_feature != ''
+        env:
+          VIDHI_DISPATCH_TOKEN: ${{ github.token }}
+          VIDHI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          FEATURE: ${{ steps.step.outputs.next_feature }}
+          HOPS: ${{ steps.step.outputs.next_hops }}
+        run: uvx --from "$RUNNER_TEMP/vidhi" harness-pipeline dispatch --feature "$FEATURE" --hops "$HOPS"
+      # The masked transcript, kept 90 days, only for a private repository: in a public one every
+      # signed-in GitHub user could download it.
+      - name: Keep the transcript
+        if: always() && github.event.repository.private && steps.claim.outputs.feature != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: vidhi-transcript-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/vidhi-transcripts
+          retention-days: 90
+          if-no-files-found: ignore
+
+  # A run that failed or was cancelled after claiming must not hold the queue for ever.
+  cleanup:
+    needs: run
+    if: >-
+      always() && (needs.run.result == 'failure' || needs.run.result == 'cancelled') &&
+      (needs.run.outputs.feature || inputs.feature) != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: rsoman/vidhi-ai
+          ref: v0.1.0
+          path: vidhi-harness
+          persist-credentials: false
+      - name: Move vidhi out of the workspace
+        run: mv vidhi-harness "$RUNNER_TEMP/vidhi"
+      - uses: astral-sh/setup-uv@v7
+      - name: Agent App token
+        id: token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ inputs.agent_app_id }}
+          private-key: ${{ secrets.VIDHI_AGENT_KEY }}
+          permission-pull-requests: write
+          permission-issues: write
+      - name: Release the feature
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          VIDHI_AGENT_SLUG: ${{ steps.token.outputs.app-slug }}
+          VIDHI_DISPATCH_TOKEN: ${{ github.token }}
+          VIDHI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          HARNESS_OWNER: ${{ inputs.approvers }}
+          FEATURE: ${{ needs.run.outputs.feature || inputs.feature }}
+        run: uvx --from "$RUNNER_TEMP/vidhi" harness-pipeline abort --feature "$FEATURE"

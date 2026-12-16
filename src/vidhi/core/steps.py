@@ -16,6 +16,7 @@ STEP_ROLES = {
     "triage": "engineer",
     "fix": "engineer",
     "bug": "lead-engineer",
+    "bug-repro": "engineer",
     "bug-check": "lead-engineer",
     "walkthrough": "engineer",
 }
@@ -30,7 +31,7 @@ FREEZE_STEPS = {"review-tests", "bug-check"}
 
 
 # Steps that run on an issue, not a PR.
-ISSUE_STEPS = {"issue", "spec", "bug"}
+ISSUE_STEPS = {"issue", "spec", "bug", "bug-repro"}
 
 
 # After this many fix rounds the loop stops; each further round needs the owner's /fix.

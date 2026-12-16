@@ -46,7 +46,8 @@ Spec 002 AC3 to AC5, with the cross-spec check of spec 005 AC9 to AC16.
 7. Update or add the capability page in `docs/product/`. A criterion the new spec replaces moves to
    the page's History table with its old wording, its source and what replaced it.
 8. Branch `spec-NNN-name`, commit, push, open a draft PR labelled `owner:ai` and `ai:spec-review`
-   that closes the issue. The PR body has a `## Cross-spec check` section: what was compared (each
+   whose body has the line
+   `Closes #<issue>`. The body also has a `## Cross-spec check` section: what was compared (each
    spec and product page, or "nothing to compare: the project has no specs yet"), then what was
    found: overlaps, contradictions, blind spots and enhancements, each with the owner's answer or
    "not answered". A kind with no finding says "Nothing found"; never leave one out. Say in the PR

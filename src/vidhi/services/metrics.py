@@ -62,6 +62,7 @@ STEP_COLUMNS = {
     "triage": "tokens_triage",
     "fix": "tokens_fix",
     "bug": "tokens_bug",
+    "bug-repro": "tokens_bug",
     "bug-check": "tokens_bug",
 }
 # Steps whose second and later rounds are rework.

@@ -33,6 +33,16 @@ STUCK_LABEL = "ai:stuck"
 DISPUTED_LABEL = "ai:disputed"
 # The owner's /vidhi:run says the PR is ready to merge. No role may add it.
 READY_TO_MERGE_LABEL = "ai:ready-to-merge"
+# The pipeline's marks on a feature's issue: started by the pipeline (also put on its PR, so the
+# automatic review leaves that PR alone), waiting its turn, running now, stopped because Claude
+# refused all work, and stopped until the owner looks.
+PIPELINE_LABEL = "ai:pipeline"
+QUEUED_LABEL = "ai:queued"
+RUNNING_LABEL = "ai:running"
+HALTED_LABEL = "ai:pipeline-halted"
+NEEDS_HUMAN_LABEL = "ai:needs-human"
+# The bug triage found no criterion that covers the bug, so a spec has to say what is right first.
+NEEDS_SPEC_LABEL = "ai:needs-spec"
 # An approver marks a spec PR as one that changes screens, so it goes through design. Only a label
 # an approver applied counts (vidhi.core.screens).
 SCREENS_LABEL = "screens"

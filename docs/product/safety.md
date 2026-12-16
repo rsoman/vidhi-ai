@@ -30,7 +30,7 @@ list) instead.
 | SAFE-7 | The owner can run any single step, or run all steps up to the next gate, which says what the owner needs to do. Closed PRs and refused issues run nothing. | [spec 002 AC27](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
 | SAFE-8 | A command naming an unknown finding changes nothing and replies with the open ones. | [spec 002 AC28](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
 | SAFE-9 | Each team member can change only its own area. No team member can change the harness, its settings or the project rules. When in doubt the harness blocks. | [spec 002 AC29](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
-| SAFE-10 | (v1.1) The pipeline starts when the owner labels an issue ready, runs one feature at a time, and can be switched off with one setting. | [spec 002 AC30](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
+| SAFE-10 | (v1.1) The pipeline starts when the owner labels an issue ready, runs one feature at a time, and can be switched off with one setting. | [spec 002 AC30](../../specs/002-harness-v1.md#acceptance-criteria) | built |
 | SAFE-11 | No team member can approve or merge a pull request; only the owner merges. | [spec 002 AC24](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
 | SAFE-12 | No team member can read, print or copy a secret file: environment files, private keys, SSH keys, the computer's GitHub sign-in, or any other file the project names as secret. The harness blocks it and says why. | [spec 001 AC25](../../specs/001-adopt-the-harness.md#acceptance-criteria) | planned |
 | SAFE-13 | A team run gets only the access its step needs: the team's own short-lived GitHub access and the Claude token, never the key that creates that access nor the owner's own sign-ins. | [spec 001 AC26](../../specs/001-adopt-the-harness.md#acceptance-criteria) | built |
@@ -43,14 +43,14 @@ list) instead.
 | SAFE-20 | Each run's record names the model the step ran on and whether it came from the step's setting or the project's. | [spec 008 AC5](../../specs/008-model-per-step.md#acceptance-criteria) | built |
 | SAFE-21 | A step with two roles runs both on the step's model; no team member can change the step models. | [spec 008 AC6, AC7](../../specs/008-model-per-step.md#acceptance-criteria) | built |
 | SAFE-22 | The setup guide and the template show the setting and say stronger models use the subscription limits faster. | [spec 008 AC8](../../specs/008-model-per-step.md#acceptance-criteria) | built |
-| SAFE-23 | An approver's ready label starts the pipeline on an issue; their `/approve-spec`, `/approve-design` and `/fix` continue it, and their rulings start one fix round once no dispute is left open. | [spec 011 AC1, AC2, AC3](../../specs/011-pipeline-on-github.md#acceptance-criteria) | planned |
-| SAFE-24 | The same label or comments from anyone else, the team, or Claude in an approver's session start nothing and use no Claude work. | [spec 011 AC4](../../specs/011-pipeline-on-github.md#acceptance-criteria) | planned |
-| SAFE-25 | Each step runs as its own run, exactly as by hand, until the next gate, where one comment says what the owner needs to do; it never passes a gate. | [spec 011 AC5, AC6](../../specs/011-pipeline-on-github.md#acceptance-criteria) | planned |
-| SAFE-26 | One feature at a time per project; others wait in order and say what they are queued behind. | [spec 011 AC7](../../specs/011-pipeline-on-github.md#acceptance-criteria) | planned |
-| SAFE-27 | A PR the pipeline is working on is not also reviewed by the automatic review. | [spec 011 AC8](../../specs/011-pipeline-on-github.md#acceptance-criteria) | planned |
-| SAFE-28 | A failed or refused step stops that feature and says why; a refused token or reached limit stops all further steps until the owner restarts. | [spec 011 AC9, AC10](../../specs/011-pipeline-on-github.md#acceptance-criteria) | planned |
-| SAFE-29 | Closed or refused work runs nothing and leaves the queue; the owner restarts a stopped feature by re-labelling or by the awaited gate comment. | [spec 011 AC11, AC12](../../specs/011-pipeline-on-github.md#acceptance-criteria) | planned |
-| SAFE-30 | One setting turns the pipeline off and on, off by default in a new project; turning it on does not replay missed events. | [spec 011 AC13, AC14](../../specs/011-pipeline-on-github.md#acceptance-criteria) | planned |
+| SAFE-23 | An approver's ready label starts the pipeline on an issue; their `/approve-spec`, `/approve-design` and `/fix` continue it, and their rulings start one fix round once no dispute is left open. | [spec 011 AC1, AC2, AC3](../../specs/011-pipeline-on-github.md#acceptance-criteria) | built |
+| SAFE-24 | The same label or comments from anyone else, the team, or Claude in an approver's session start nothing and use no Claude work. | [spec 011 AC4](../../specs/011-pipeline-on-github.md#acceptance-criteria) | built |
+| SAFE-25 | Each step runs as its own run, exactly as by hand, until the next gate, where one comment says what the owner needs to do; it never passes a gate. | [spec 011 AC5, AC6](../../specs/011-pipeline-on-github.md#acceptance-criteria) | built |
+| SAFE-26 | One feature at a time per project; others wait in order and say what they are queued behind. | [spec 011 AC7](../../specs/011-pipeline-on-github.md#acceptance-criteria) | built |
+| SAFE-27 | A PR the pipeline is working on is not also reviewed by the automatic review. | [spec 011 AC8](../../specs/011-pipeline-on-github.md#acceptance-criteria) | built |
+| SAFE-28 | A failed or refused step stops that feature and says why; a refused token or reached limit stops all further steps until the owner restarts. | [spec 011 AC9, AC10](../../specs/011-pipeline-on-github.md#acceptance-criteria) | built |
+| SAFE-29 | Closed or refused work runs nothing and leaves the queue; the owner restarts a stopped feature by re-labelling or by the awaited gate comment. | [spec 011 AC11, AC12](../../specs/011-pipeline-on-github.md#acceptance-criteria) | built |
+| SAFE-30 | One setting turns the pipeline off and on, off by default in a new project; turning it on does not replay missed events. | [spec 011 AC13, AC14](../../specs/011-pipeline-on-github.md#acceptance-criteria) | built |
 
 ## History
 
