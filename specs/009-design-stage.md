@@ -1,6 +1,6 @@
 # 009: Design from the approved spec and the project's design system, then a design gate
 
-- **Status:** draft (awaiting the owner's approval of the ACs)
+- **Status:** draft (awaiting the owner's approval of the ACs; AC1 reworded 2026-12-16)
 - **Owner:** Claude-generated
 - **Phase:** v0.2.0 (milestone 1 on GitHub: everything before Vaikhari moves onto the harness)
 - **Technical plan:** `docs/plans/009-design-stage.md` (written after the ACs are approved)
@@ -30,8 +30,8 @@ then match what the owner approved and what the product already looks like.
 
 ## Journeys
 
-1. **Mark it.** When writing a spec, the product owner states whether it changes screens. The owner
-   sees that statement when approving the ACs and can correct it.
+1. **Mark it.** An approver puts the `screens` label on the spec PR when the spec changes screens.
+   The owner sees the label when approving the ACs and can add or remove it.
 2. **Design after approval.** Once the ACs are approved, the designer reads the spec, the project's
    design system and the existing screens the spec touches, and draws every state. Before the ACs
    are approved, the design step refuses and says why.
@@ -56,18 +56,20 @@ decision** with the recommended answer written into the AC.
 
 ### Which specs need a design
 
-- **AC1** **Owner decision.** Every spec states whether it changes screens. The product owner fills
-  it in; the owner approves it with the ACs. Only a spec that says it changes screens goes through
+- **AC1** **Owner decision (answered: a label).** A spec changes screens when its PR carries the
+  `screens` label, and only a label an approver applied counts. A label applied by anyone else, the
+  agent App included, is ignored and named as ignored. Only a spec that changes screens goes through
   design and the design gate. (issue #17: "how a spec says changes screens needs a decision")
-- **AC2** A spec that does not state it is treated as not ready: the design and test steps refuse
-  it and name the missing statement. (edge case: never guess)
+- **AC2** The label is read when the step starts. If it is added or removed after the ACs are
+  approved, the design and test steps act on the label as it is then, and the owner sees the change
+  in the PR's history. (edge case: never guess)
 
 ### Design starts after the ACs are approved
 
 - **AC3** The design step refuses a spec until an approver has approved its ACs, and the refusal
   says what is missing. Approvals from anyone else, the agent App included, do not count and
   are named as ignored. (issue #23 scope 1, spec 002 AC8)
-- **AC4** The design step refuses a spec that says it changes no screens, and says so. (edge case)
+- **AC4** The design step refuses a spec without the `screens` label, and says so. (edge case)
 
 ### The design system
 
@@ -92,12 +94,12 @@ decision** with the recommended answer written into the AC.
 - **AC10** An approval counts for the latest design posted before it. When the designer posts a
   revised design after an approval, the gate is closed again until the owner approves the new
   version. (edge case, spec 002 AC7: revisions have no round limit)
-- **AC11** `/approve-design` posted before any design exists, or on a spec that changes no screens,
+- **AC11** `/approve-design` posted before any design exists, or on a spec without the `screens` label,
   counts for nothing and gets a reply saying why. (edge case)
 - **AC12** Once the design is approved, the spec records which version was approved, with a link,
   so the engineer, QA and later readers build and check against that version. (spec 002 AC6:
   "the approved version is pinned in the spec")
-- **AC13** A spec that changes no screens goes from approved ACs straight to tests, as today.
+- **AC13** A spec without the `screens` label goes from approved ACs straight to tests, as today.
   (spec 002 AC6)
 
 ## Decisions
@@ -106,8 +108,7 @@ decision** with the recommended answer written into the AC.
   approved first; no round cap (owner, 2026-12-05 and 2026-12-06).
 - Issues #23 and #17 are one spec because they share the "changes screens" decision and one journey
   (approved ACs, design, design approval). Say if you want them split.
-- **Owner decision needed on AC1.** Options: (a) a statement in the spec, filled in by the product
-  owner and approved with the ACs (recommended, written in); (b) a label on the spec PR; (c) worked
-  out from which files the code changes. (a) is approved at gate 1 and visible to every reader. A
-  label can be changed by anyone who can label, the agent App included, and nobody approves
-  it. Files are only known after the code exists, which is too late.
+- **AC1 decided (owner, 2026-12-16): a PR label.** A label can be changed by anyone who can label,
+  the agent App included, and nobody approves it. To keep the gate safe, AC1 counts only a label an
+  approver applied (GitHub records who applied it). If you would rather any label counted, say so
+  and AC1 is reworded.
