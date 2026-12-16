@@ -73,3 +73,57 @@ def test_the_answer_follows_the_label_as_it_is_now() -> None:
     assert not screens_check((), events, APPROVERS).changes_screens
     events.append(_labeled("the-owner"))
     assert screens_check(LABEL, events, APPROVERS).changes_screens
+
+
+BOT = "acme-team[bot]"
+
+
+@pytest.mark.spec009_AC1
+@pytest.mark.parametrize(
+    ("labels", "events"),
+    [
+        ((), [_labeled("the-owner"), _unlabeled(BOT)]),
+        (LABEL, [_labeled("the-owner"), _unlabeled(BOT), _labeled(BOT)]),
+    ],
+    ids=["removed", "removed and applied again"],
+)
+def test_someone_else_changing_an_approvers_label_is_reported(
+    labels: tuple[str, ...], events: list[LabelEvent]
+) -> None:
+    check = screens_check(labels, events, APPROVERS)
+    assert not check.changes_screens
+    assert BOT in check.overridden
+
+
+@pytest.mark.spec009_AC1
+@pytest.mark.parametrize(
+    ("labels", "events", "screens"),
+    [
+        (LABEL, [_labeled("the-owner"), _unlabeled(BOT), _labeled("the-owner")], True),
+        (
+            (),
+            [
+                _labeled("the-owner"),
+                _unlabeled(BOT),
+                _labeled("the-owner"),
+                _unlabeled("the-owner"),
+            ],
+            False,
+        ),
+    ],
+    ids=["applied again", "applied then removed"],
+)
+def test_an_approver_settles_it_again(
+    labels: tuple[str, ...], events: list[LabelEvent], screens: bool
+) -> None:
+    check = screens_check(labels, events, APPROVERS)
+    assert check.changes_screens is screens
+    assert check.overridden == ""
+
+
+@pytest.mark.spec009_AC1
+def test_after_an_approver_removed_it_others_changes_override_nothing() -> None:
+    events = [_labeled("the-owner"), _unlabeled("the-owner"), _labeled(BOT), _unlabeled(BOT)]
+    check = screens_check((), events, APPROVERS)
+    assert check.overridden == ""
+    assert not check.changes_screens

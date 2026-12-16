@@ -33,7 +33,9 @@ APPROVE_SPEC = OwnerCommand(
     "/approve-spec", False, "Passes the spec gate, so the tests step may start (the gates)."
 )
 APPROVE_DESIGN = OwnerCommand(
-    "/approve-design", False, "Passes the design gate. Reserved: no step waits for it yet."
+    "/approve-design",
+    False,
+    "Passes the design gate, so tests may start on a spec that changes screens (the gates).",
 )
 FIX = OwnerCommand(
     "/fix", False, "Allows one more fix round after the loop hit its round cap (the gates)."
@@ -73,6 +75,16 @@ OWNER_COMMANDS: tuple[OwnerCommand, ...] = (
 
 # A finding id: R for review, T for test review, Q for QA, then its number.
 FINDING_ID = r"[RTQ]\d+"
+
+
+def is_command(body: str, command: str) -> bool:
+    """Whether the comment's first line is exactly this command, spaces around it aside.
+
+    Why the whole first line: "I will /approve-spec tomorrow" must not pass a gate, and a command
+    followed by a note on later lines still counts.
+    """
+    lines = body.strip().splitlines()
+    return bool(lines) and lines[0].strip() == command
 
 
 def owner_command_pattern() -> re.Pattern[str]:

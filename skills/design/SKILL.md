@@ -30,4 +30,6 @@ Spec 002 AC6, AC7 and spec 009 AC5 to AC7. Active from v1.1.
    in a separate comment, say which screen and state need it, and wait for the owner's reply. Once
    the owner approves it, add it to the design system files, and only then use it.
 6. Post one comment on the PR: per screen, the link, which AC and which state it shows. Revise from
-   the owner's comments; there is no round limit.
+   the owner's comments; there is no round limit. End this comment with the line
+   `<!-- harness-design v1 project=<id> -->`, with the project's id, so the approved version can be
+   linked.

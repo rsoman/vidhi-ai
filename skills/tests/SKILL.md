@@ -10,7 +10,9 @@ Spec 002 AC8 to AC10. `harness-step` has already checked an approver's spec appr
    engineer --step`. If it fails, stop and report its message: this step runs only inside
    `harness-step`, which sets the role and the guard. Then read
    `${CLAUDE_PLUGIN_ROOT}/agents/engineer.md` and act as the engineer.
-2. Read the approved spec, existing `.feature` files and helpers, and the rules you loaded.
+2. Read the approved spec, existing `.feature` files and helpers, and the rules you loaded. If the
+   PR has a `Design approved` comment, the newest one names the screens to build: read the version
+   it links.
 3. Plan: write or extend `docs/plans/NNN-name.md` from `docs/plans/_template.md` if the project has
    one, else `${CLAUDE_PLUGIN_ROOT}/templates/plan.md` (endpoints, shapes, error codes, modules, the
    system pages that will change). Owner-only areas: shape only. A new ADR is needed? Comment the

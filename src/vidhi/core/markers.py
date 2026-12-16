@@ -20,6 +20,8 @@ SCHEMAS: dict[str, dict[str, type]] = {
     "run": {"role": str, "step": str, "round": int, "outcome": str},
     # The harness's reply to an owner command names the comment it answered.
     "command": {"comment": int},
+    # The pin of an approved design names the design and the approval by their comment ids.
+    "design-pin": {"design": int, "approval": int},
 }
 # Fields that may be missing (records written before they existed), but must be whole numbers
 # when present.

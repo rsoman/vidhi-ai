@@ -311,7 +311,9 @@ Change it in a PR like any other harness setting: no team member can change `.ha
 ## Name your design system
 
 A spec that changes screens goes through the designer. An approver marks such a spec by putting the
-`screens` label on its PR; a label put there by anyone else, the agent App included, is ignored.
+`screens` label on its PR; a label put there by anyone else, the agent App included, is ignored. If
+someone else removes or re-applies your label, `design` and `tests` refuse until you apply it again,
+or apply and remove it.
 Once the ACs are approved, the designer draws every state of each screen from your design system.
 Name where it lives under `[design]` in `.harness/project.toml`:
 
@@ -332,6 +334,11 @@ system = ["docs/design/"]
   for you to approve first. It never invents tokens inside a screen.
 
 Change it in a PR like any other harness setting: no team member can change `.harness/`.
+
+When you are happy with the screens, comment `/approve-design` on the spec PR. The tests do not
+start on a spec with screens until you do, and a design revised afterwards needs a new approval.
+Before the tests start, the harness posts a `Design approved` comment linking the version you
+approved.
 
 ## When something goes wrong
 

@@ -78,3 +78,16 @@ def test_the_setup_guide_explains_the_design_setting() -> None:
     assert "[design]" in text
     assert 'system = ["docs/design/"]' in text
     assert "screens" in text
+
+
+@pytest.mark.spec009_AC12
+def test_the_designer_marks_its_screens_comment() -> None:
+    assert "<!-- harness-design v1 project=<id> -->" in SKILL
+
+
+@pytest.mark.spec009_AC12
+@pytest.mark.parametrize("skill", ["tests", "qa"])
+def test_later_steps_build_against_the_approved_design(skill: str) -> None:
+    text = _text("skills", skill, "SKILL.md")
+    assert "design approved" in text
+    assert "version it links" in text

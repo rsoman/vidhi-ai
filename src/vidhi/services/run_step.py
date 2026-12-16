@@ -38,8 +38,9 @@ from vidhi.core.run_record import (
     read_run_records,
     step_rules_hash,
 )
-from vidhi.core.steps import FREEZE_STEPS, ISSUE_STEPS, STEP_ROLES
+from vidhi.core.steps import DESIGN_APPROVAL_STEPS, FREEZE_STEPS, ISSUE_STEPS, STEP_ROLES
 from vidhi.services.ac_coverage import check_pr_files
+from vidhi.services.design_comments import pin_approved_design, reply_to_empty_approvals
 from vidhi.services.gates import GateInput, gate_refusal, open_blocking_tests
 from vidhi.services.owner_commands import apply_owner_commands
 from vidhi.services.red_check import red_check
@@ -124,7 +125,7 @@ def run_step(step: str, pr: int, context: PrContext[GitHub], run: ClaudeRun[Clau
         if commands.code:
             outcome.code = 1
             return outcome
-    refusal = gate_refusal(GateInput(step, context, pr, comments, round_number))
+    refusal = _pass_gates(GateInput(step, context, pr, comments, round_number))
     if refusal:
         return _stop(outcome, 1, refusal)
 
@@ -199,6 +200,21 @@ def run_step(step: str, pr: int, context: PrContext[GitHub], run: ClaudeRun[Clau
         outcome.include(checked)
         outcome.code = checked.code
     return outcome
+
+
+def _pass_gates(gate: GateInput) -> str | None:
+    """Check the step's gates, with what the design gate posts around them.
+
+    How: for the design and tests steps, first answer an /approve-design that counted for nothing,
+    so the answer arrives even when the step is refused. Then check the gates. A tests step that
+    passed them pins the design that was approved.
+    """
+    if gate.step in DESIGN_APPROVAL_STEPS:
+        reply_to_empty_approvals(gate.context, pr=gate.pr, comments=gate.comments)
+    refusal = gate_refusal(gate)
+    if refusal is None and gate.step == "tests":
+        pin_approved_design(gate.context, pr=gate.pr, comments=gate.comments)
+    return refusal
 
 
 def _stop(outcome: Outcome, code: int, message: str) -> Outcome:
