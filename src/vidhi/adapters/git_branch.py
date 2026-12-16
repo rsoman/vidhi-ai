@@ -9,13 +9,17 @@ import subprocess
 from pathlib import Path
 
 from vidhi.adapters.git import run_git
+from vidhi.core.constants import ACTIONS_BOT
 
-# The commit's author and committer: the account GitHub shows for a workflow's own commits.
+# The commit's author and committer: GitHub's own Actions bot, not a person, the same for every
+# project. The number is that account's GitHub user id; with it in the noreply address, GitHub
+# shows the commit as the bot's. It gives no access: the push is allowed by the checkout's key.
+ACTIONS_BOT_ID = 41898282
 IDENTITY = (
     "-c",
-    "user.name=github-actions[bot]",
+    f"user.name={ACTIONS_BOT}",
     "-c",
-    "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+    f"user.email={ACTIONS_BOT_ID}+{ACTIONS_BOT}@users.noreply.github.com",
 )
 
 
