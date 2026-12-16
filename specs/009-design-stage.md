@@ -99,9 +99,10 @@ decision** with the recommended answer written into the AC.
   version. (edge case, spec 002 AC7: revisions have no round limit)
 - **AC11** `/approve-design` posted before any design exists, or on a spec without the `screens` label,
   counts for nothing and gets a reply saying why. (edge case)
-- **AC12** Once the design is approved, the spec records which version was approved, with a link,
-  so the engineer, QA and later readers build and check against that version. (spec 002 AC6:
-  "the approved version is pinned in the spec")
+- **AC12** Once the design is approved, a comment on the spec PR records which version was
+  approved, with a link, so the engineer, QA and later readers build and check against that version.
+  (spec 002 AC6: "the approved version is pinned in the spec"; owner, 2026-12-16: the pin is a
+  comment on the spec PR, because no role writes into the spec after it is approved)
 - **AC13** A spec without the `screens` label, where AC1 does not refuse it, goes from approved ACs straight to tests, as today.
   (spec 002 AC6)
 
