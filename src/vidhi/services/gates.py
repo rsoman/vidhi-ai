@@ -13,7 +13,7 @@ list, without touching the others.
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from vidhi.core.commands import APPROVE_SPEC, FIX
+from vidhi.core.commands import APPROVE_SPEC, FIX, is_command
 from vidhi.core.constants import SCREENS_LABEL, STUCK_LABEL
 from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, GitHub
@@ -58,7 +58,7 @@ def _spec_approved(gate: GateInput) -> str | None:
             f"{gate.context.project.owner_variable} to the approvers' GitHub logins, separated "
             "by commas."
         )
-    approvals = [c for c in gate.comments if _is_command(c.body, APPROVE_SPEC.word)]
+    approvals = [c for c in gate.comments if is_command(c.body, APPROVE_SPEC.word)]
     if any(is_approver_comment(c, gate.context.approvers) for c in approvals):
         return None
     ignored = "".join(
@@ -160,16 +160,6 @@ def gate_refusal(gate: GateInput) -> str | None:
         if refusal:
             return refusal
     return None
-
-
-def _is_command(body: str, command: str) -> bool:
-    """Whether the comment's first line is exactly this command, spaces around it aside.
-
-    Why the whole first line: "I will /approve-spec tomorrow" must not pass a gate, and a command
-    followed by a note on later lines still counts.
-    """
-    lines = body.strip().splitlines()
-    return bool(lines) and lines[0].strip() == command
 
 
 def open_blocking_tests(github: GitHub, project: Project, pr: int) -> list[str]:

@@ -75,6 +75,16 @@ OWNER_COMMANDS: tuple[OwnerCommand, ...] = (
 FINDING_ID = r"[RTQ]\d+"
 
 
+def is_command(body: str, command: str) -> bool:
+    """Whether the comment's first line is exactly this command, spaces around it aside.
+
+    Why the whole first line: "I will /approve-spec tomorrow" must not pass a gate, and a command
+    followed by a note on later lines still counts.
+    """
+    lines = body.strip().splitlines()
+    return bool(lines) and lines[0].strip() == command
+
+
 def owner_command_pattern() -> re.Pattern[str]:
     """The pattern that finds any approver command anywhere in a text, for the tool guard.
 
