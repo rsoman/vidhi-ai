@@ -2,7 +2,8 @@
 (the command is vidhi.cli.step).
 
 Runs `claude -p "/vidhi:<step> <pr>" --output-format json` with HARNESS_ROLE set for the step's
-role, the project's model and the step's turn cap, in a minimal environment (see minimal_env),
+role, the step's model (its own, or the project's) and the step's turn cap, in a minimal
+environment (see minimal_env),
 then posts one run record built from Claude's result message. If there is no result message,
 nothing is posted and the command fails.
 """
@@ -17,7 +18,9 @@ from vidhi.adapters.claude_cli import (
     Claude,
     claude_command,
     minimal_env,
+    model_refused,
     result_message,
+    step_model_env,
 )
 from vidhi.adapters.transcripts import provider_of, save_transcript
 from vidhi.config.env import environment, transcripts_folder
@@ -25,7 +28,7 @@ from vidhi.config.wiring import with_agent_token
 from vidhi.core.context import PrContext
 from vidhi.core.github import GitHub
 from vidhi.core.outcome import Outcome
-from vidhi.core.project import Project
+from vidhi.core.project import SETTINGS_FILE, Project, StepModel
 from vidhi.core.run_record import (
     RunDetails,
     Usage,
@@ -94,9 +97,12 @@ def run_step(step: str, pr: int, context: PrContext[GitHub], run: ClaudeRun[Clau
        (apply_owner_commands), then check the gates (gate_refusal), the fix round cap among them: a
        step that may not start yet prints why and stops before Claude runs;
     3. run `claude -p "/vidhi:<step> <pr>"` in a minimal environment with HARNESS_ROLE set, the
-       project's model and the step's cap;
+       step's model (Project.model_for) for the step and every subagent it starts, and the step's
+       cap;
     4. a clean test review with no open blocking test findings records the head as the freeze point;
-    5. post the run record. No result message from Claude means nothing is posted and the run fails;
+    5. post the run record, with the model and where it came from. No result message from Claude
+       means nothing is posted and the run fails; a model Claude refused fails the step with a
+       message naming the step, the model and its setting;
     6. after a clean tests step, check in repo that every criterion has a tagged scenario, then run
        the red check (_check_new_tests); a gap or a bad red fails the step.
     """
@@ -124,8 +130,9 @@ def run_step(step: str, pr: int, context: PrContext[GitHub], run: ClaudeRun[Clau
 
     # Plugin skills are namespaced by the plugin's name, so the step's skill is /vidhi:<step>.
     prompt = f"/vidhi:{step} {pr}"
+    model = project.model_for(step)
     command = claude_command(
-        prompt, model=project.model, max_turns=project.caps.get(step), plugin_dir=plugin_dir
+        prompt, model=model.name, max_turns=project.caps.get(step), plugin_dir=plugin_dir
     )
     # Two empty folders, removed after the run: the GitHub CLI's config, so the agent cannot use
     # a stored sign-in, and the run's own home (see minimal_env).
@@ -140,6 +147,7 @@ def run_step(step: str, pr: int, context: PrContext[GitHub], run: ClaudeRun[Clau
             keep=(project.owner_variable,),
             home=home,
         )
+        env.update(step_model_env(model.name))
         started = _utc_now()
         output = claude(command, env)
         ended = _utc_now()
@@ -162,6 +170,8 @@ def run_step(step: str, pr: int, context: PrContext[GitHub], run: ClaudeRun[Clau
         transcript=transcript,
         ran_on=place.ran_on,
         run_url=place.run_url,
+        model=model.name,
+        model_from=model.source,
     )
     freeze = None
     if step in FREEZE_STEPS and outcome_of(result) == "ok":
@@ -183,6 +193,7 @@ def run_step(step: str, pr: int, context: PrContext[GitHub], run: ClaudeRun[Clau
     github.create_comment(pr, record)
     if outcome_of(result) != "ok":
         outcome.code = 1
+        _explain_refused_model(outcome, result, model)
     elif step == "tests" and run.repo is not None:
         checked = _check_new_tests(github, project, pr, run.repo)
         outcome.include(checked)
@@ -195,6 +206,20 @@ def _stop(outcome: Outcome, code: int, message: str) -> Outcome:
     outcome.warn(message)
     outcome.code = code
     return outcome
+
+
+def _explain_refused_model(outcome: Outcome, result: dict[str, Any], model: StepModel) -> None:
+    """Add an error line naming the step, the model and its setting, when Claude refused the model.
+
+    Why: Claude's own message names only the model; the owner also needs to know which line of
+    the settings to change, and whether it was the step's own model or the project's.
+    """
+    if model_refused(result):
+        outcome.warn(
+            f"Step '{model.step}' did not start: Claude refused the model '{model.name}' (from "
+            f"{model.setting} in {SETTINGS_FILE.as_posix()}). Choose a model Claude Code knows "
+            "and the subscription includes."
+        )
 
 
 def _keep_transcript(place: RunPlace, name: str, output: str, known: tuple[str, ...]) -> str:

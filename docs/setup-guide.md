@@ -163,6 +163,7 @@ Open `.harness/project.toml` and check:
 - `[paths] tests`: where the tests live; the test guard freezes them after the test gate.
 - `[roles.engineer] write`: the folders the engineer may change; add any code folder missing.
 - `[rules] stack`: the languages and frameworks whose rules load.
+- `[models]`: optional, a model for some steps; see [Choose a model per step](#choose-a-model-per-step).
 
 After any change, run the health check again:
 
@@ -278,6 +279,33 @@ delete it or set `on` to switch it back on. A review that runs past 45 minutes o
 records no findings and leaves a note: add `re-review` to try again. In a private repository the
 run keeps the review's masked transcript for 90 days; in a public one it keeps none, because
 anyone signed in to GitHub could download it.
+
+## Choose a model per step
+
+Every step runs on `[project] model` unless you name another model for it under `[models]` in
+`.harness/project.toml`. For example, to spend the strongest model where judgement matters most:
+
+```toml
+[models]
+review = "opus"
+review-tests = "opus"
+```
+
+- A key is a step name: `issue`, `spec`, `design`, `tests`, `review-tests`, `implement`, `review`,
+  `qa`, `triage`, `fix`, `bug`, `bug-check` or `walkthrough`. A value is any model name Claude Code
+  accepts, such as `sonnet`, `opus`, `haiku` or a full model id.
+- The step runs on that model wherever it runs, on your computer or in the review on GitHub, and
+  so does every subagent it starts.
+- Stronger models use the shared subscription limits faster. Name a stronger model only for the
+  steps where it pays off, and watch your limits for the first few runs.
+- A step name the harness does not know, or an empty model, stops every command with a message
+  that lists the valid steps; `harness-doctor` reports the same. A model Claude Code refuses fails
+  that step before it does any work, naming the step, the model and the line to change.
+- Each run record says which model the step ran on (`model=`) and whether it came from the step's
+  own line or the project's (`model_from=step` or `project`), so `harness-metrics` and
+  `harness-export` can compare steps and models.
+
+Change it in a PR like any other harness setting: no team member can change `.harness/`.
 
 ## When something goes wrong
 
