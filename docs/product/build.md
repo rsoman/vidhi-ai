@@ -10,6 +10,7 @@ The project owner, who approves at the gates and merges; later, other approvers 
 
 - **Watch it built.** The engineer writes a technical plan and failing tests for every AC. The lead engineer checks the tests against the ACs before any code, and the owner sees one table: AC, tests, verdict. Then the engineer writes the code. ([spec 002 journey 4](../../specs/002-harness-v1.md#journeys))
 - **Coverage checked.** After the tests are written, and on every later push, a check names any criterion with no tagged scenario and any tag the spec does not have. ([spec 007 journeys](../../specs/007-ac-coverage-check.md#journeys))
+- **Exclusions stay visible.** A criterion left out of the scenario check after the owner approved the spec is flagged in the coverage list with its reason, so it cannot slip through unseen. ([spec 016 journeys](../../specs/016-flag-excluded-criteria.md#journeys))
 - **Approve the plan.** Before any test is written, the engineer posts the implementation plan; the owner asks questions until satisfied and approves with `/approve-plan`, unless the spec said the change is small. The review then checks the code against that plan. ([spec 012 journeys](../../specs/012-plan-review-before-tests.md#journeys))
 
 ## Current criteria
@@ -37,6 +38,8 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | BUILD-19 | Each spec states whether it needs a plan review, approved with the ACs; one that does not say needs it. | [spec 012 AC11, AC12](../../specs/012-plan-review-before-tests.md#acceptance-criteria) | planned |
 | BUILD-20 | The review compares the code with the approved plan and raises unexplained differences as findings; plan changes during the build are made in the PR and raised for the owner. | [spec 012 AC13, AC14](../../specs/012-plan-review-before-tests.md#acceptance-criteria) | planned |
 | BUILD-21 | The plan approval is recorded on the PR and the walkthrough points to the approved plan. | [spec 012 AC15](../../specs/012-plan-review-before-tests.md#acceptance-criteria) | planned |
+| BUILD-22 | When a PR excludes a criterion from the scenario check that the base branch's spec did not exclude, or changes an exclusion's reason, the coverage list flags it and shows the reason (and the old one). An exclusion unchanged from the base branch, or in a spec the PR adds, has no flag. | [spec 016 AC1, AC2, AC3, AC4](../../specs/016-flag-excluded-criteria.md#acceptance-criteria) | planned |
+| BUILD-23 | The flag comes from comparing the base branch's spec with the PR's, cannot be written away in the spec, does not fail the check, appears wherever the coverage list does, and changes no file. | [spec 016 AC5, AC6, AC7, AC8](../../specs/016-flag-excluded-criteria.md#acceptance-criteria) | planned |
 
 ## History
 
