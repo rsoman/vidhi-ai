@@ -58,7 +58,8 @@ system = ["docs/design/"]
 ```
 
 - Absent table or empty list: the project has no design system (AC7).
-- A named path that does not exist counts as "cannot be found" (AC7); `harness-doctor` reports it.
+- A named path that does not exist counts as "cannot be found" (AC7). `harness-doctor` does not report it: a failing doctor would turn CI red for a
+  project that names a system the designer is about to propose.
 - Names are checked as paths inside the repository (no `..`, not absolute), like the other path
   lists.
 - The designer role may write under these paths, so an approved addition (AC6) or a first minimal
@@ -131,11 +132,12 @@ PR A:
   read it. `GitHubClient` and the test fake already have it; no other implementer.
 - `core/screens.py` (new, pure): `changes_screens(labels, events, approvers) -> ScreensCheck`
   (`yes`, and the ignored reason when the label was applied by a non-approver).
-- `core/project.py`: `Project.design_system: tuple[str, ...]`, loaded from `[design] system`
-  (`_texts`, plus the inside-the-repository check); designer write areas include them.
+- `core/project.py`: `Project.design_system: tuple[str, ...]`, loaded from `[design] system`;
+  designer write areas include them.
 - `services/gates.py`: `_changes_screens`, and `"design": (_spec_approved, _changes_screens)` in
   `GATES`.
-- `services/doctor.py`: warn on a `[design] system` path that does not exist.
+- `core/design_system.py` (new, pure): reads and checks the `[design] system` paths, so
+  `core/project.py` stays under the file size limit.
 - `skills/design/SKILL.md`, `rules/roles/designer.md`: the behaviour above.
 - `project-template/.harness/project.toml`: the `[design]` table, commented.
 - Docs: `docs/product/design.md` (DES-4 to DES-7 built), `docs/system/technical-design.md` (the

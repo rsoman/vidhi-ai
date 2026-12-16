@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, cast
 
+from vidhi.core.design_system import DesignSystemError, read_design_system
 from vidhi.core.steps import STEP_ROLES
 
 SETTINGS_FILE = Path(".harness") / "project.toml"
@@ -84,6 +85,9 @@ class Project:
     vidhi_version: str = ""
     # Steps that run on another model than `model`: step name to model ([models]).
     models: dict[str, str] = field(default_factory=dict[str, str])
+    # Where the project's design system lives: tokens, components, patterns and the visual-language
+    # record, as files or folders in the repository ([design] system). Empty means it has none.
+    design_system: tuple[str, ...] = ()
 
     def model_for(self, step: str) -> StepModel:
         """The model a step runs on: its own [models] line if it has one, else the project's.
@@ -113,6 +117,10 @@ def load_project(root: Path) -> Project:
     if not isinstance(rules, dict):
         raise ProjectConfigError("[rules] must be a table.")
 
+    try:
+        design_system = read_design_system(data.get("design", {}))
+    except DesignSystemError as error:
+        raise ProjectConfigError(str(error)) from error
     return Project(
         root=root,
         id=_text(project, "id"),
@@ -122,14 +130,33 @@ def load_project(root: Path) -> Project:
         forbidden=_with_floor(_texts(paths, "forbidden")),
         owner_only=_texts(paths, "owner_only"),
         tests=_texts(paths, "tests"),
-        role_writes={name: _texts(_table(roles, name), "write") for name in roles},
+        role_writes=_role_writes(roles, design_system),
         stack=_texts(rules, "stack"),  # pyright: ignore[reportUnknownArgumentType]
         secrets=_texts(paths, "secrets"),
         caps=_caps(data.get("caps", {})),
         runners=_runners(data.get("runners", [])),
         vidhi_version=_optional_text(project, "vidhi_version"),
         models=_models(data.get("models", {})),
+        design_system=design_system,
     )
+
+
+def _role_writes(
+    roles: dict[str, Any], design_system: tuple[str, ...]
+) -> dict[str, tuple[str, ...]]:
+    """Each role's write areas from [roles.<name>], with the design system added to the designer's.
+
+    Why: the designer writes the design system when the owner approves a first system or an
+    addition, so those files are reviewed on the spec PR like any other change. It gets nothing
+    else, and no other role gets these paths. A project with no design system and no designer role
+    adds no designer role, as before.
+    """
+    writes = {name: _texts(_table(roles, name), "write") for name in roles}
+    if design_system:
+        writes["designer"] = writes.get("designer", ()) + tuple(
+            path for path in design_system if path not in writes.get("designer", ())
+        )
+    return writes
 
 
 def _table(data: dict[str, Any], key: str) -> dict[str, Any]:

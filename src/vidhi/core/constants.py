@@ -33,3 +33,6 @@ STUCK_LABEL = "ai:stuck"
 DISPUTED_LABEL = "ai:disputed"
 # The owner's /vidhi:run says the PR is ready to merge. No role may add it.
 READY_TO_MERGE_LABEL = "ai:ready-to-merge"
+# An approver marks a spec PR as one that changes screens, so it goes through design. Only a label
+# an approver applied counts (vidhi.core.screens).
+SCREENS_LABEL = "screens"

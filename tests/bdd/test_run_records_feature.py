@@ -1,7 +1,8 @@
 """Step definitions for features/run_records.feature (spec 002 AC12, AC31, AC43, AC44) and
 features/gates.feature (spec 002 AC8, AC12, AC24; spec 001 AC13 to AC15) and
 features/block_command.feature (spec 002 AC42, its own steps in block_steps.py) and
-features/rule_command.feature (spec 006, its own steps in rule_steps.py), which share the
+features/rule_command.feature (spec 006, its own steps in rule_steps.py) and
+features/design_gates.feature (spec 009, its own steps in design_steps.py), which share the
 PR, the fake Claude and the "owner runs harness-step" step."""
 
 import json
@@ -16,6 +17,7 @@ import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
 from tests.bdd.block_steps import *  # noqa: F403 (registers the block command steps)
+from tests.bdd.design_steps import *  # noqa: F403 (registers the design gate steps)
 from tests.bdd.rule_steps import *  # noqa: F403 (registers the ruling command steps)
 from tests.fakes import BOT, FakeGitHub
 from vidhi.core.context import PrContext
@@ -30,6 +32,7 @@ scenarios("run_records.feature")
 scenarios("gates.feature")
 scenarios("block_command.feature")
 scenarios("rule_command.feature")
+scenarios("design_gates.feature")
 
 TRUSTED = frozenset({BOT, "the-owner"})
 # The approvers unless a scenario names others: the owner alone, as HARNESS_OWNER="the-owner".

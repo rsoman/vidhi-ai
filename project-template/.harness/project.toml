@@ -50,3 +50,10 @@ implement = 60
 # off. A key must be a step name (harness-doctor lists them if one is wrong). For example:
 # review = "opus"
 # review-tests = "opus"
+
+[design]
+# Optional: where the project's design system lives, as files or folders in the repository:
+# tokens, components, patterns and the visual-language record. The designer reads them, uses only
+# what they hold, and may write them once the owner approves a change. Leave it out if the project
+# has none yet: the designer then proposes a minimal one for the owner to approve. For example:
+# system = ["docs/design/"]
