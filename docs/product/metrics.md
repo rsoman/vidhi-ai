@@ -29,7 +29,7 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | MET-12 | No team member can change the metrics files or their history; the owner can. | [spec 010 AC5](../../specs/010-weekly-metrics-on-github.md#acceptance-criteria) | planned |
 | MET-13 | The run's summary lists finding kinds seen on 3 or more PRs and the number of PRs read; a period with no PRs gives empty files and says so. | [spec 010 AC7, AC9](../../specs/010-weekly-metrics-on-github.md#acceptance-criteria) | planned |
 | MET-14 | A failed run says why and leaves the last good files as they were. | [spec 010 AC8](../../specs/010-weekly-metrics-on-github.md#acceptance-criteria) | planned |
-| MET-15 | The run uses no Claude model, one key that only runs on the default branch can use, and the project's pinned harness version. | [spec 010 AC10, AC11](../../specs/010-weekly-metrics-on-github.md#acceptance-criteria) | planned |
+| MET-15 | The run uses no Claude model and only one secret, a write key that only runs on the default branch can use; it runs the harness version the project pins. | [spec 010 AC10, AC11](../../specs/010-weekly-metrics-on-github.md#acceptance-criteria) | planned |
 
 ## History
 

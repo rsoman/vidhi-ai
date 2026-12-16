@@ -43,11 +43,12 @@ good file.
 - To write the metrics files, the run needs one key of its own, which the owner adds once. GitHub
   does not let a personal repository name the workflow itself as the only writer (tested
   2026-12-16).
+- The project's repository is public, or on a GitHub plan that gives a private repository branch
+  rules and secrets limited to one branch. AC5 and AC10 rely on both.
 
 ## Acceptance criteria
 
-Sources: issue #21, spec 002 AC32 to AC35 and AC45, ADR 0001 section 5. Questions for the owner are
-marked **Owner decision** with the recommended answer written into the AC.
+Sources: issue #21, spec 002 AC32 to AC35 and AC45, ADR 0001 section 5.
 
 - **AC1** A project gets a weekly metrics run by adding one small caller file. The caller sets the
   schedule and holds no metrics logic. (issue #21, ADR 0001 section 5)
@@ -79,7 +80,7 @@ marked **Owner decision** with the recommended answer written into the AC.
 
 ## Decisions
 
-- ADR 0001 section 5: reusable `metrics.yml`, input `since`, no secrets, weekly schedule in the
+- ADR 0001 section 5: reusable `metrics.yml`, input `since`, weekly schedule in the
   caller.
 - Owner, 2026-12-16: the files go on a metrics-only branch (AC4). Weekly pull requests and
   files kept only with a run were rejected: the first costs a review every week, the second keeps no
