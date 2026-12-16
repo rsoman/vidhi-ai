@@ -89,6 +89,8 @@ def _changes_screens(gate: GateInput) -> str | None:
     named in the refusal, with who applied it, so the owner sees why.
     """
     check = _screens(gate)
+    if check.overridden:
+        return f"PR {gate.pr}: {check.overridden}"
     if check.changes_screens:
         return None
     reason = f" ({check.ignored})" if check.ignored else ""
@@ -101,11 +103,15 @@ def _changes_screens(gate: GateInput) -> str | None:
 def _design_approved(gate: GateInput) -> str | None:
     """On a spec that changes screens, the tests step waits for an approved design.
 
-    How: a spec without a `screens` label an approver applied passes at once. Otherwise the latest
-    design must exist and be approved (vidhi.core.design_gate); approvals that did not count are
-    named in the refusal with the reason.
+    How: if someone who is not an approver changed an approver's `screens` label, refuse. A spec
+    without a label an approver applied passes at once. Otherwise the latest design must exist and
+    be approved (vidhi.core.design_gate); approvals that did not count are named in the refusal
+    with the reason.
     """
-    if not _screens(gate).changes_screens:
+    screens = _screens(gate)
+    if screens.overridden:
+        return f"PR {gate.pr}: {screens.overridden}"
+    if not screens.changes_screens:
         return None
     context = gate.context
     state = design_state(

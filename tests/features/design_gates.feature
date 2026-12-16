@@ -127,3 +127,23 @@ Feature: Design starts from approved ACs, and tests wait for an approved design
     Given "the-owner" commented "/approve-spec"
     When the owner runs "harness-step tests 7"
     Then Claude ran "/vidhi:tests 7" with role "engineer"
+
+  @spec009_AC13
+  Scenario: The tests step refuses when someone else took an approver's screens label off
+    Given "the-owner" put the "screens" label on the PR
+    And "the-owner" commented "/approve-spec"
+    And "acme-team[bot]" took the "screens" label off the PR
+    When the owner runs "harness-step tests 7"
+    Then the command fails
+    And Claude did not run
+    And the refusal mentions "acme-team[bot] changed the screens label"
+
+  @spec009_AC1
+  Scenario: The design step refuses when someone else took an approver's screens label off
+    Given "the-owner" put the "screens" label on the PR
+    And "the-owner" commented "/approve-spec"
+    And "acme-team[bot]" took the "screens" label off the PR
+    When the owner runs "harness-step design 7"
+    Then the command fails
+    And Claude did not run
+    And the refusal mentions "acme-team[bot] changed the screens label"
