@@ -1,6 +1,6 @@
 # 009: Design from the approved spec and the project's design system, then a design gate
 
-- **Status:** approved (AC1 to AC7 built, plan 009; AC8 to AC13 next)
+- **Status:** approved (built, plan 009)
 - **Owner:** Claude-generated
 - **Phase:** v0.2.0 (milestone 1 on GitHub: everything before Vaikhari moves onto the harness)
 - **Technical plan:** `docs/plans/009-design-stage.md` 

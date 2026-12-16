@@ -156,6 +156,16 @@ PR B:
 - Docs: DES-8 to DES-10 built, technical design (the gate, the pin; delete "not built yet"),
   architecture if a module is added, spec status, changelog.
 
+## Added while building PR B
+
+- **Stricter label rule** (owner, 2026-12-16, spec AC1): if an approver applied the label and
+  someone else later removed or re-applied it, the design and tests steps refuse.
+- **Pin link:** the run record shows no screens, so the design skill marks its screens comment
+  (`harness-design`) and the pin links it, else the run record.
+- **Modules:** `core/design_gate.py` (the rule and pin text) and `services/design_comments.py` (the
+  replies and the pin); `run_step` calls them around the gates.
+- A design run of any outcome closes an earlier approval; only a finished run is a version.
+
 ## Checks
 
 - C1 (AC1): an approver's `screens` label counts; the same label applied by the agent App does not,

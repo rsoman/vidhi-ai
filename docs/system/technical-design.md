@@ -114,7 +114,7 @@ App. `harness-step` checks gate 1 and the absence of open blocking `T` findings 
 Claude runs (built, port PR 6; see "Gates, red check, walkthrough, App token and run home").
 Disputes are decided by an approver's `/uphold <id>` or `/dismiss <id>` comment (built, spec 006;
 see "Rulings on disputes by comment"), or with `harness-ledger move <pr> <id> upheld|dismissed`
-under an approver's sign-in. The design gate (`/approve-design`) is not built yet.
+under an approver's sign-in.
 
 ### The design step's gates (spec 009, plan 009)
 
@@ -126,6 +126,29 @@ approver, or whose history is not found, is ignored and the refusal says which. 
 each time the step starts, so adding or removing it after the ACs were approved takes effect at
 the next run. A label applied by Claude in an approver's own session carries the approver's login
 and cannot be told apart; the label and its history are on the PR for the owner to see.
+
+If the last thing an approver did to the label was to apply it, and someone who is not an approver
+changed it since, both the design and tests steps refuse and name who, until an approver applies it
+again or applies and removes it.
+
+### The design gate before tests
+
+`harness-step tests` has a second gate after `/approve-spec`. A spec without screens passes at
+once. Otherwise (`vidhi.core.design_gate`):
+
+- a design version is a `design` run record from a trusted account whose outcome is ok; with none,
+  the step refuses;
+- an approver's own `/approve-design` (whole first line) must have a higher comment id than the
+  latest design run of any outcome, so a revised design, or a run that stopped part way, closes the
+  gate again. Other approvals are named as ignored, with the reason.
+
+For the `design` and `tests` steps, `harness-step` first answers an approver's `/approve-design`
+that counted for nothing (no screens, or written before any finished design), once, with a
+`harness-command` marker (`vidhi.services.design_comments`). When the tests gate passes it posts
+`Design approved: <screens>, approved in <approval>.` with a `harness-design-pin` marker, once for
+each approved version. It links the designer's screens comment (marked `harness-design` by the
+design skill) posted between the previous design run and the approved one, else the run record.
+The tests and qa skills build and check against the newest pin.
 
 ### The design system setting
 
