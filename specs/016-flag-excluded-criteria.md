@@ -1,9 +1,9 @@
 # 016: The coverage list flags criteria excluded since the spec was approved
 
-- **Status:** draft (awaiting the owner's approval of the ACs)
+- **Status:** approved (built, plan 016)
 - **Owner:** Claude-generated
 - **Phase:** v0.2.0 (milestone 1 on GitHub: everything before Vaikhari moves onto the harness)
-- **Technical plan:** `docs/plans/016-flag-excluded-criteria.md` (written after the ACs are approved)
+- **Technical plan:** `docs/plans/016-flag-excluded-criteria.md`
 - **Source:** issue #25, spec 007 AC9, the owner's question of 2026-12-16 on who decides that a
   criterion needs no scenario.
 
