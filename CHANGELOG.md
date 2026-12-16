@@ -8,6 +8,15 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **Design after approval, with the design system** (spec 009, issues #23 and #17, first half):
+  `harness-step design` now refuses until an approver has commented `/approve-spec` and the spec PR
+  carries the `screens` label applied by an approver; a label applied by anyone else, the agent App
+  included, is ignored and the refusal names who applied it. A new optional `[design] system`
+  setting in `.harness/project.toml` names the files or folders that hold the design system. The
+  designer reads them and the existing screens, uses only what they hold, proposes anything new in
+  a separate comment, and with no design system proposes a minimal one for the owner to approve. It
+  may write those files, and no others. To upgrade, nothing is needed; add `[design]` to use it.
+  The `/approve-design` gate before tests is the second half and is not built yet.
 - **Model per step** (spec 008, issue #27): an optional `[models]` table in
   `.harness/project.toml` names a model for some steps, for example `review = "opus"`; every
   other step runs on `[project] model` as before. Every subagent of the step runs on the same

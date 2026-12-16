@@ -43,7 +43,7 @@ passes a gate.
 |---|---|---|---|
 | `/vidhi:issue` (interactive) | product-owner | the owner's answers, open issues, specs, product pages, ADRs, design records | a GitHub issue with the interview's decisions, after the owner's OK |
 | `/vidhi:spec` | product-owner | the issue and its comments, specs, product pages, design records, ADRs | cross-spec questions on the issue, or a spec with numbered ACs, product pages, draft PR with a cross-spec check section |
-| `/vidhi:design` (screens only) | designer | approved ACs, visual language record, design canvas | artboards in the canvas, the approved version in the spec |
+| `/vidhi:design` (screens only) | designer | approved ACs, the project's design system (`[design] system`), the existing screens the spec touches, design canvas | artboards in the canvas, the approved version in the spec |
 | `/vidhi:tests` | engineer | approved spec, system pages | plan (contract), Gherkin scenarios tagged `@spec-NNN` and `@ACn`, failing tests |
 | `/vidhi:review-tests` | lead-engineer | ACs, plan, scenarios, red output | AC coverage table, findings `T1`... |
 | `/vidhi:implement` | engineer | spec, plan, frozen tests | code, unit tests, system pages |
@@ -115,6 +115,27 @@ Claude runs (built, port PR 6; see "Gates, red check, walkthrough, App token and
 Disputes are decided by an approver's `/uphold <id>` or `/dismiss <id>` comment (built, spec 006;
 see "Rulings on disputes by comment"), or with `harness-ledger move <pr> <id> upheld|dismissed`
 under an approver's sign-in. The design gate (`/approve-design`) is not built yet.
+
+### The design step's gates (spec 009, plan 009)
+
+`harness-step design` has two gates, checked in this order before Claude runs: an approver's own
+`/approve-spec` (the same gate the tests step has), then the `screens` label. A spec PR changes
+screens when it carries the label and the last `labeled` event for it came from an approver
+(`vidhi.core.screens`, read from the issue events list). A label whose last applier is not an
+approver, or whose history is not found, is ignored and the refusal says which. The label is read
+each time the step starts, so adding or removing it after the ACs were approved takes effect at
+the next run. A label applied by Claude in an approver's own session carries the approver's login
+and cannot be told apart; the label and its history are on the PR for the owner to see.
+
+### The design system setting
+
+`[design] system = [paths]` in `.harness/project.toml` lists files or folders in the repository
+(`vidhi.core.design_system` refuses an empty, absolute, drive or `..` path). `Project.design_system`
+holds them and the designer's write areas include them, so a first system or an approved addition
+is a reviewed file on the spec PR; no other role gets them. With none named, or a path that does
+not exist, the designer says so and proposes a minimal system for the owner's approval before it
+draws; the approval is the owner's reply on the proposal, not a command. `harness-doctor` does not
+report a missing path.
 
 ## Labels
 
@@ -360,8 +381,8 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   from it, so a command added there is blocked for every role. Each reader keeps its own matching
   rule today (whole first line for `/approve-spec`, first word for `/allow-*`, whole comment for
   `/fix`, command then ids for the rest).
-- Labels: `vidhi.core.constants` holds `owner:ai`, `owner:human`, `ai:stuck`, `ai:disputed` and
-  `ai:ready-to-merge`; no module spells a label itself.
+- Labels: `vidhi.core.constants` holds `owner:ai`, `owner:human`, `ai:stuck`, `ai:disputed`,
+  `ai:ready-to-merge` and `screens`; no module spells a label itself.
 - `block R3` (spec 002 AC42): `harness-ledger commands <pr>` (`apply_owner_commands`), and
   `harness-step` before its gates on every PR step. A comment starting `block <id>` from an
   approver makes the finding blocking (`Ledger.make_blocking`, the note says `Made blocking by the
