@@ -14,12 +14,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from vidhi.core.commands import APPROVE_SPEC, FIX
-from vidhi.core.constants import STUCK_LABEL
+from vidhi.core.constants import SCREENS_LABEL, STUCK_LABEL
 from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, GitHub
 from vidhi.core.ledger import Ledger
 from vidhi.core.owner import is_approver_comment, not_approver_reason
 from vidhi.core.project import Project
+from vidhi.core.screens import screens_check
 from vidhi.core.steps import MAX_FIX_ROUNDS
 from vidhi.services.owner_commands import load_ledger
 
@@ -43,7 +44,7 @@ Gate = Callable[[GateInput], str | None]
 
 
 def _spec_approved(gate: GateInput) -> str | None:
-    """The tests step waits for an approver's own /approve-spec.
+    """The design and tests steps wait for an approver's own /approve-spec.
 
     How: with no approver named, refuse and name the variable to set. Otherwise look for comments
     whose first line is exactly /approve-spec; one an approver wrote themselves passes (their
@@ -65,6 +66,27 @@ def _spec_approved(gate: GateInput) -> str | None:
         for c in approvals
     )
     return f"Waiting for an approver's {APPROVE_SPEC.word} on PR {gate.pr}.{ignored}"
+
+
+def _changes_screens(gate: GateInput) -> str | None:
+    """The design step waits for the spec to say it changes screens: the `screens` label, applied
+    by an approver (vidhi.core.screens).
+
+    Why read it now: the label is looked at each time the step starts, so a label added or taken
+    off after the ACs were approved takes effect at the next run. A label that did not count is
+    named in the refusal, with who applied it, so the owner sees why.
+    """
+    github = gate.context.github
+    check = screens_check(
+        github.pull_request(gate.pr).labels, github.label_events(gate.pr), gate.context.approvers
+    )
+    if check.changes_screens:
+        return None
+    reason = f" ({check.ignored})" if check.ignored else ""
+    return (
+        f"PR {gate.pr} does not change screens, so there is nothing to design{reason}. An "
+        f"approver puts the {SCREENS_LABEL} label on a spec PR that does."
+    )
 
 
 def _no_open_blocking_tests(gate: GateInput) -> str | None:
@@ -119,6 +141,7 @@ def _within_fix_round_cap(gate: GateInput) -> str | None:
 
 # The gates of each step, in the order they are checked. A step not listed has no gate.
 GATES: dict[str, tuple[Gate, ...]] = {
+    "design": (_spec_approved, _changes_screens),
     "tests": (_spec_approved,),
     "implement": (_no_open_blocking_tests,),
     "fix": (_no_open_disputes, _within_fix_round_cap),
