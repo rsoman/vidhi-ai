@@ -14,8 +14,8 @@ The project owner, who approves at the gates and merges; later, other approvers 
 
 | Id | Criterion | Source | Status |
 |---|---|---|---|
-| BUG-1 | A bug report is first tied to the spec and AC it breaks; one that breaks no AC goes back to the product owner as a spec change. | [spec 002 AC25](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
-| BUG-2 | A bug is reproduced by a failing test, checked by the lead engineer, before any fix. It then goes through review, QA and merge like a feature. | [spec 002 AC26](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
+| BUG-1 | A bug report is first tied to the spec and AC it breaks; one that breaks no AC goes back to the product owner as a spec change. | [spec 002 AC25](../../specs/002-harness-v1.md#acceptance-criteria) | built |
+| BUG-2 | A bug is reproduced by a failing test, checked by the lead engineer, before any fix. It then goes through review, QA and merge like a feature. | [spec 002 AC26](../../specs/002-harness-v1.md#acceptance-criteria) | built |
 
 ## History
 

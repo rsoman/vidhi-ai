@@ -19,18 +19,19 @@ from vidhi.core.secret_scan import mask
 REQUIRED_VARIABLES: dict[str, str] = {
     "HARNESS_OWNER": "the approvers' GitHub logins, comma-separated",
     "VIDHI_AGENT_SLUG": "the agent App's slug (the name in its URL)",
-    "VIDHI_AGENT_APP_ID": "the agent App's numeric App ID, read by review.yml",
+    "VIDHI_AGENT_APP_ID": "the agent App's numeric App ID, read by review.yml and step.yml",
 }
 # Variables a workflow reads but a project may leave unset: the doctor does not ask for them.
 OPTIONAL_VARIABLES: dict[str, str] = {
     "VIDHI_AUTO_REVIEW": "off switches automatic review off; unset or on keeps it on (review.yml)",
+    "VIDHI_PIPELINE": "on lets an approver's ready label and gate comments run steps (step.yml)",
 }
 # Secrets the version's workflows read, each naming the workflow that needs it. review.yml is the
 # first: it runs Claude on the owner's subscription and posts as the agent App, so it needs the
 # subscription token and the App's private key.
 REQUIRED_SECRETS: dict[str, str] = {
-    "CLAUDE_CODE_OAUTH_TOKEN": "the owner's Claude subscription token, read by review.yml",
-    "VIDHI_AGENT_KEY": "the agent App's private key (the .pem contents), read by review.yml",
+    "CLAUDE_CODE_OAUTH_TOKEN": "the owner's Claude token, read by review.yml and step.yml",
+    "VIDHI_AGENT_KEY": "the agent App's private key (the .pem), read by review.yml and step.yml",
 }
 APP_ID_VARIABLE = "VIDHI_AGENT_APP_ID"
 # The checks a PR must pass before merge: the test guard's check run (the caller job's name, a

@@ -1,6 +1,6 @@
 # 011: The pipeline runs on GitHub from the owner's label and gate comments
 
-- **Status:** draft (awaiting the owner's approval of the ACs)
+- **Status:** approved (spec PR #37 merged 2026-12-15); built in the PR for issue #20, plan 011
 - **Owner:** Claude-generated
 - **Phase:** v0.2.0 (milestone 1 on GitHub: everything before Vaikhari moves onto the harness)
 - **Technical plan:** `docs/plans/011-pipeline-on-github.md` (written after the ACs are approved)

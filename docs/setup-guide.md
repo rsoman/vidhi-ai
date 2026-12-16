@@ -94,8 +94,8 @@ the project as an installed repository.
 
 **What it is for:** the private key lets anyone act as your agent App.
 The private key stays on your computer, outside every repository. The one copy that leaves it
-is the GitHub secret `VIDHI_AGENT_KEY`, because the review workflow `review.yml` posts on GitHub
-as your agent App (step 6). No other workflow of this version needs the key.
+is the GitHub secret `VIDHI_AGENT_KEY`, because the workflows `review.yml` and `step.yml` work on
+GitHub as your agent App (step 6). No other workflow of this version needs the key.
 
 1. Move the `.pem` file to a folder outside any repository, for example `~/.vidhi/` (on Windows
    `C:\Users\<you>\.vidhi\`).
@@ -191,16 +191,17 @@ which and why, keeps what it already made, and you can run it again to finish.
 |---|---|---|---|
 | Approvers | repository variable | `HARNESS_OWNER` (the `owner_variable` in `.harness/project.toml`) | the approvers' GitHub logins, comma-separated |
 | Agent App | repository variable | `VIDHI_AGENT_SLUG` | the agent App's slug from step 2 |
-| Agent App ID | repository variable | `VIDHI_AGENT_APP_ID` | the App ID from step 2 (a number); read by `review.yml` |
+| Agent App ID | repository variable | `VIDHI_AGENT_APP_ID` | the App ID from step 2 (a number); read by `review.yml` and `step.yml` |
+| Pipeline switch | repository variable, optional | `VIDHI_PIPELINE` | `on` lets your `ready` label and gate comments run steps; unset or anything else keeps it off. Read by `step.yml` |
 | Automatic review switch | repository variable, optional | `VIDHI_AUTO_REVIEW` | `off` stops reviews from starting on their own; unset or `on` keeps them on. Read by `review.yml` |
-| Claude subscription token | repository secret | `CLAUDE_CODE_OAUTH_TOKEN` | the token `claude setup-token` prints; read by `review.yml`, which runs the review on your subscription |
-| Agent App key | repository secret | `VIDHI_AGENT_KEY` | the whole contents of the `.pem` file from step 3; read by `review.yml`, which posts as your agent App |
+| Claude subscription token | repository secret | `CLAUDE_CODE_OAUTH_TOKEN` | the token `claude setup-token` prints; read by `review.yml` and `step.yml`, which run Claude on your subscription |
+| Agent App key | repository secret | `VIDHI_AGENT_KEY` | the whole contents of the `.pem` file from step 3; read by `review.yml` and `step.yml`, which work as your agent App |
 | Default branch | repository ruleset | `vidhi: default branch` | target the default branch; require a pull request with 1 approval; require the status checks `harness/walkthrough` and `test-guard / test-guard`; bypass list: Repository admin only |
 | Metrics branch | repository ruleset | `vidhi: metrics branch` | target the branch `vidhi-metrics`; restrict creations, updates and deletions and block force pushes; bypass list: Deploy keys and Repository admin |
 | Metrics environment | environment | `vidhi-metrics` | deployment branches: the default branch only |
 | Metrics write key | environment secret, in `vidhi-metrics` | `VIDHI_METRICS_KEY` | the private half of a deploy key with write access; read by `metrics.yml` |
 
-The two repository secrets are read only by `review.yml`, and the environment's secret only by
+The two repository secrets are read only by `review.yml` and `step.yml`, and the environment's secret only by
 `metrics.yml`. The setup command never sets or prints a secret: add them by hand. Each review on GitHub uses part
 of your Claude subscription's limits, like a review on your computer.
 
@@ -317,6 +318,27 @@ records no findings and leaves a note: add `re-review` to try again. In a privat
 run keeps the review's masked transcript for 90 days; in a public one it keeps none, because
 anyone signed in to GitHub could download it.
 
+## The pipeline on GitHub
+
+With the variable `VIDHI_PIPELINE` set to `on`, you work from GitHub: label an issue `ready` and
+the team writes the spec and stops for you. After each of your gate comments (`/approve-spec`,
+`/approve-design`, `/uphold`, `/dismiss`, `/fix`) it carries on to the next gate. It is off until
+you set the variable; see one feature through by hand first. It runs on your Claude subscription.
+
+- Your agent App needs Contents, Issues and Pull requests read and write (step 2).
+- One feature runs at a time. Others wait, and their issue says behind which.
+- When it stops, one comment says what you need to do. To restart a stopped feature, remove the
+  `ready` label from its issue and add it again.
+- If Claude refuses the token or your limit is reached, the whole pipeline halts until you restart.
+- Set the variable to anything but `on` to switch it off. Steps still run by hand.
+- A bug is triaged, then reproduced by a failing test on its own PR, then built like a feature. A
+  bug no criterion covers stops after triage.
+- The workflow does not install your project's dependencies; your test runner command must.
+- If an issue keeps the label `ai:running` while no `vidhi pipeline` run is active, remove that
+  label by hand, then re-add `ready`.
+- A PR belongs to its issue only when its description has a line starting `Closes #<issue>`.
+- The automatic review leaves the pipeline's PRs alone, since the pipeline reviews them itself.
+
 ## Choose a model per step
 
 Every step runs on `[project] model` unless you name another model for it under `[models]` in
@@ -329,7 +351,7 @@ review-tests = "opus"
 ```
 
 - A key is a step name: `issue`, `spec`, `design`, `tests`, `review-tests`, `implement`, `review`,
-  `qa`, `triage`, `fix`, `bug`, `bug-check` or `walkthrough`. A value is any model name Claude Code
+  `qa`, `triage`, `fix`, `bug`, `bug-repro`, `bug-check` or `walkthrough`. A value is any model name Claude Code
   accepts, such as `sonnet`, `opus`, `haiku` or a full model id.
 - The step runs on that model wherever it runs, on your computer or in the review on GitHub, and
   so does every subagent it starts.

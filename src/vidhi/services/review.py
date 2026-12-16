@@ -15,7 +15,7 @@ from typing import Any, cast
 
 from vidhi.adapters.claude_cli import ClaudeOutput, result_message, run_claude_process
 from vidhi.adapters.git import replace_folder_from
-from vidhi.core.constants import DISPUTED_LABEL, STUCK_LABEL
+from vidhi.core.constants import DISPUTED_LABEL, PIPELINE_LABEL, STUCK_LABEL
 from vidhi.core.context import PrContext
 from vidhi.core.github import GitHubError, LabelEvent, PullRequest, ReviewGitHub
 from vidhi.core.ledger import Ledger
@@ -95,7 +95,8 @@ def decide(
        switched off stops all of these, and a value that is neither on nor off stops them too,
        saying what to set, so a typo cannot spend the subscription;
     3. any other event counts for nothing;
-    4. then the PR itself: closed or merged, or a draft for an automatic start, starts nothing; a
+    4. a PR the pipeline works on is not reviewed on its own, since the pipeline reviews it;
+    5. then the PR itself: closed or merged, or a draft for an automatic start, starts nothing; a
        head branch outside this repository (a fork, or a deleted fork) gets the fork note instead of
        a review.
     Nothing here looks at who wrote the PR, so a person's PR is reviewed like the team's.
@@ -111,6 +112,10 @@ def decide(
         refusal = _automatic_refusal(event, switch)
         if refusal:
             return Decision("skip", refusal)
+        # The pipeline runs its own review; a person can still ask for one with the label.
+        if PIPELINE_LABEL in pr.labels and event.get("action") != "labeled":
+            reason = f"PR {pr.number} is the pipeline's, which reviews it itself."
+            return Decision("skip", reason)
     if pr.state != "open":
         return Decision("skip", f"PR {pr.number} is {'merged' if pr.merged else 'closed'}.")
     if pr.draft and not by_hand:

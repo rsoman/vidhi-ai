@@ -12,6 +12,5 @@ Spec 002 AC25, AC26.
    `${CLAUDE_PLUGIN_ROOT}/agents/lead-engineer.md` and act as the lead-engineer.
 2. Find the spec and AC the bug breaks and post a triage comment naming them. None? Label the issue
    `ai:needs-spec`, say which spec it would change, stop.
-3. Say in the triage comment what the reproduction test should show. The engineer then adds it on
-   branch `bug-<issue>` (commit `Red: bug #<issue>`, draft PR labelled `owner:ai` and `bug`), and
-   `harness-step bug-check <pr>` checks it.
+3. Say in the triage comment what the reproduction test should show. The engineer then writes it
+   in `harness-step bug-repro <issue>`, and `harness-step bug-check <pr>` checks it.

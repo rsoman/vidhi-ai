@@ -25,8 +25,15 @@ from pathlib import Path
 from typing import Any
 
 from vidhi.core.commands import owner_command_pattern
-from vidhi.core.constants import READY_TO_MERGE_LABEL
+from vidhi.core.constants import (
+    HALTED_LABEL,
+    PIPELINE_LABEL,
+    QUEUED_LABEL,
+    READY_TO_MERGE_LABEL,
+    RUNNING_LABEL,
+)
 from vidhi.core.paths import matches
+from vidhi.core.pipeline import READY
 from vidhi.core.project import Project
 
 FILE_WRITE_TOOLS = {
@@ -118,6 +125,11 @@ READY_GATE = (
     "Mark a PR ready with `harness-ledger ready <pr>` (add --label for ai:ready-to-merge): it "
     "refuses while a dispute is open."
 )
+# The labels that start the pipeline or steer it: only people and the harness set them.
+PIPELINE_LABELS = frozenset({READY, PIPELINE_LABEL, QUEUED_LABEL, RUNNING_LABEL, HALTED_LABEL})
+PIPELINE_GATE = "The pipeline's labels are set by approvers and the harness; no role may add them."
+# A label given to `gh api` as a field, such as -f labels[]=ready.
+API_LABEL = re.compile(r"labels(?:\[\])?=(\S+)")
 GRAPHQL_READY = re.compile(r"\bmarkPullRequestReadyForReview\b")
 DEFAULT_BRANCHES = {"main", "master"}
 # Redirects: >, >>, 2>, >&, >|, &>, &>>. The & and | inside them are not separators (SEGMENT).
@@ -377,7 +389,26 @@ def _gh_gate(rest: list[str]) -> str | None:
         return READY_GATE
     if _adds_ready_label(rest):
         return READY_GATE
+    if _adds_pipeline_label(rest):
+        return PIPELINE_GATE
     return None
+
+
+def _adds_pipeline_label(rest: list[str]) -> bool:
+    """Whether a gh command (global flags removed) puts one of the pipeline's labels on.
+
+    Only the values of label flags and of `gh api` label fields count, matched whole, because
+    "ready" is an ordinary word. Best effort, like the rest of the guard.
+    """
+    values: list[str] = []
+    for index, word in enumerate(rest):
+        if word in ("--add-label", "--label", "-l"):
+            values += rest[index + 1 : index + 2]
+        elif word.startswith(("--add-label=", "--label=")):
+            values.append(word.split("=", 1)[1])
+        elif rest[:1] == ["api"]:
+            values += API_LABEL.findall(word)
+    return any(name.strip() in PIPELINE_LABELS for value in values for name in value.split(","))
 
 
 def _adds_ready_label(rest: list[str]) -> bool:

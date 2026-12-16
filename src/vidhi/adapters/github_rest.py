@@ -201,6 +201,7 @@ class GitHubClient:
             draft=bool(data.get("draft", False)),
             head_repo=str(head_repo.get("full_name", "")),
             base_repo=str(base_repo.get("full_name", "")),
+            head_ref=str(data["head"].get("ref", "")),
         )
 
     def viewer_login(self) -> str:

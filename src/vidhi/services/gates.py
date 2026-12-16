@@ -21,6 +21,7 @@ from vidhi.core.github import Comment, GitHub
 from vidhi.core.ledger import Ledger
 from vidhi.core.owner import is_approver_comment, not_approver_reason
 from vidhi.core.project import Project
+from vidhi.core.run_record import read_run_records
 from vidhi.core.screens import ScreensCheck, screens_check
 from vidhi.core.steps import MAX_FIX_ROUNDS
 from vidhi.services.owner_commands import load_ledger
@@ -134,6 +135,17 @@ def _design_approved(gate: GateInput) -> str | None:
     )
 
 
+def _bug_triaged(gate: GateInput) -> str | None:
+    """The reproduction of a bug waits until its triage has finished, so the test is written for
+    a named criterion."""
+    records = read_run_records(
+        gate.comments, project=gate.context.project.id, trusted=gate.context.trusted
+    )
+    if any(r.fields["step"] == "bug" and r.fields["outcome"] == "ok" for r in records):
+        return None
+    return f"Bug {gate.pr} has not been triaged yet. Run the bug step first."
+
+
 def _no_open_blocking_tests(gate: GateInput) -> str | None:
     """The implement step waits while the ledger has an open blocking test finding (T...)."""
     open_ids = open_blocking_tests(gate.context.github, gate.context.project, gate.pr)
@@ -188,6 +200,7 @@ def _within_fix_round_cap(gate: GateInput) -> str | None:
 GATES: dict[str, tuple[Gate, ...]] = {
     "design": (_spec_approved, _changes_screens),
     "tests": (_spec_approved, _design_approved),
+    "bug-repro": (_bug_triaged,),
     "implement": (_no_open_blocking_tests,),
     "fix": (_no_open_disputes, _within_fix_round_cap),
 }

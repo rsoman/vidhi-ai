@@ -51,7 +51,8 @@ passes a gate.
 | `/vidhi:qa` | qa | ACs, test suites, running app when there is one | acceptance sign-off table, findings `Q1`... |
 | `/vidhi:triage` | engineer | open findings | accept, accept-and-defer, or reject with evidence, per finding |
 | `/vidhi:fix` | engineer | accepted and upheld findings | fixes, system pages if they change |
-| `/vidhi:bug` | lead-engineer, then engineer | bug issue, specs, code | triage comment, reproduction test, fix |
+| `/vidhi:bug` | lead-engineer | bug issue, specs, code | triage comment |
+| `/vidhi:bug-repro` | engineer | bug issue, triage comment, spec | failing test on branch `bug-<issue>`, draft PR that closes the issue (refused before a finished triage) |
 | `/vidhi:walkthrough` | engineer | final diff, spec, plan | walkthrough PR comment, a copy in the owner's local learning folder |
 
 **Requirement interview and cross-spec check (spec 005, plan 005).** Both live only in the
@@ -702,13 +703,33 @@ Each project keeps `docs/product/` (what it does, per capability, stable criteri
 that changes specs without product pages, or code without system pages unless the body says
 `Docs: no system change - <reason>`. `/review` checks the pages match the change.
 
-## Automation (v1.1)
+## The pipeline on GitHub (spec 011, plan 011)
 
-The `step` reusable workflow maps events to the same commands: label `ready` on an issue runs
-`/spec` (or `/bug`); `/approve-spec` or `/approve-design` runs tests through triage, then
-implement through triage, as separate jobs; `/fix`, `/uphold`, `/dismiss` run a fix round. One
-pipeline run at a time per project, queued not cancelled. Each job has a turn cap and a 30-minute
-timeout.
+`step.yml` runs `harness-pipeline`, which holds every rule; the caller only has triggers. It is on
+only while the variable `VIDHI_PIPELINE` is `on`.
+
+- **accept** (`vidhi.services.pipeline`): an approver's `ready` label or gate comment queues the
+  feature (its issue): labels `ai:pipeline` and `ai:queued`, and a `harness-pipeline` comment whose
+  id gives the queue order. Anyone else's label is noted; their `/uphold` or `/dismiss` gets the
+  usual reply. Rulings queue only once no dispute is open, so one fix round follows.
+- **run** (`vidhi.services.pipeline_run`): one job at a time per repository (`queue: max`). `claim`
+  takes the running feature named by a dispatch, or the next queued one, and works out the next
+  step with `vidhi.core.pipeline.next_move` from run records, ledger, gate comments and
+  walkthrough markers. `run` runs that one step through `run_step`, then stops with one comment or
+  asks for the next run, which a later workflow step dispatches (the step running Claude holds no
+  token that may start runs). At most 20 runs follow one another.
+- **cleanup**: releases a feature whose run job failed or was cancelled.
+- Stops: a failed step labels `ai:needs-human`; a refused token or reached limit labels
+  `ai:pipeline-halted` and starts nothing until the owner restarts; a PR changing `.harness/` or
+  `.claude/` is not run.
+- A gate frees the running slot; the gate comment queues the feature again.
+- The automatic review skips a PR labelled `ai:pipeline`, except when a person adds `re-review`.
+  Every stop but a finished PR takes the label off.
+- A queued feature needs the harness's queued comment and an approver's `ready` label event, so a
+  label alone starts nothing; the guard blocks a role from adding the pipeline's labels.
+- A PR is linked to its issue only by a line that starts `Closes #<issue>` (or fixes, resolves).
+- A tests run whose mechanical checks fail is recorded with `outcome=error`.
+- Not yet run on GitHub; plan 011 lists what is unverified.
 
 ## Guard (built, port PR 2)
 

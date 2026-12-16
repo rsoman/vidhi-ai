@@ -10,8 +10,8 @@ own guarded run through `harness-step`, which sets the role.
 1. Read the state: open or closed, labels, the ledger (`uvx --from "${CLAUDE_PLUGIN_ROOT}"
    harness-ledger show <pr>`), run records.
 2. Closed or merged PR, or an issue labelled `ai:needs-human`: run nothing; say why.
-3. Issue with no PR: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-step spec <issue>`, or `bug` if
-   labelled `bug`.
+3. Issue with no PR: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-step spec <issue>`. A bug (labelled
+   `bug`): `bug`, then `bug-repro`, which opens the PR; then `bug-check`.
 4. PR: pick the next step from the pipeline (`tests`, `review-tests`, `triage`, `implement`,
    `review`, `qa`, `triage`, `fix`, `walkthrough`) and run it with `uvx --from
    "${CLAUDE_PLUGIN_ROOT}" harness-step <step> <pr>`. Repeat until a gate.

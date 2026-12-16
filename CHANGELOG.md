@@ -8,6 +8,13 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **A step that reproduces a bug** (spec 002, issue #20): `harness-step bug-repro <issue>` writes
+  the failing test and opens the bug's PR, after `bug` has finished. To upgrade, nothing is needed.
+- **The pipeline runs on GitHub** (spec 011, issue #20): a new reusable `step.yml` and its caller
+  `vidhi-pipeline.yml`. An approver's `ready` label and gate comments run the team's steps, one
+  per run and one feature at a time, up to the next gate. It is off until the variable
+  `VIDHI_PIPELINE` is `on`. To upgrade and use it: add `.github/workflows/vidhi-pipeline.yml`,
+  set the variables and secrets the review already uses, then set `VIDHI_PIPELINE`.
 - **Options for the weekly metrics run** (spec 010, issue #21): `harness-metrics` takes `--since`,
   `--export`, `--publish BRANCH` and `--summary FILE`. Without options it behaves as before. The
   GitHub workflow below uses them. To upgrade, nothing is needed.
