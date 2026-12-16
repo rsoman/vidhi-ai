@@ -4,12 +4,14 @@ Reads git and the working tree only; it changes nothing. The rules (what a crite
 tag is, how they are compared) are in vidhi.core.ac_coverage.
 """
 
+import subprocess
 from pathlib import Path
 
 from vidhi.adapters.git import commit_id, run_git
 from vidhi.core.ac_coverage import (
     SPEC_FILE,
     CoverageResult,
+    Criterion,
     compare,
     failed,
     read_criteria,
@@ -27,17 +29,40 @@ SPECS_FOLDER = "specs/"
 SCENARIOS_COMMIT = "Scenarios:"
 
 
-def check_spec(repo: Path, project: Project, spec: str) -> CoverageResult:
+def check_spec(
+    repo: Path, project: Project, spec: str, *, approved: list[Criterion] | None = None
+) -> CoverageResult:
     """Compare one spec (a path inside repo, like specs/007-name.md) with the project's scenarios.
 
     How: the spec's number comes from its file name; a name that is not a spec file, or a file
-    that is not there, fails and says which spec was looked for.
+    that is not there, fails and says which spec was looked for. approved is the spec's criteria
+    as the base branch has them (approved_criteria), used to flag exclusions the owner has not
+    approved; None, as in a run by hand, flags nothing.
     """
     found = SPEC_FILE.match(spec)
     if found is None or not (repo / spec).is_file():
         return failed(f"The check looked for spec {spec} and could not find it.")
     criteria = read_criteria((repo / spec).read_text(encoding="utf-8"))
-    return compare(spec, criteria, project_scenarios(repo, project), int(found.group(1)))
+    scenarios = project_scenarios(repo, project)
+    return compare(spec, criteria, scenarios, int(found.group(1)), approved=approved)
+
+
+def approved_criteria(repo: Path, base: str, spec: str) -> list[Criterion] | None:
+    """The spec's criteria as the base commit has them, or None when the base has no such file.
+
+    Why: what the base branch holds is what the owner approved, because a spec reaches it through
+    its own PR. A spec the PR adds has no approved copy yet: it is being approved right now.
+
+    How: `git cat-file -e base:spec` tells whether the file exists at base (it fails when not),
+    then `git show` reads it. The base is resolved first, so a value that looks like an option is
+    refused.
+    """
+    revision = f"{commit_id(repo, base)}:{spec}"
+    try:
+        run_git(repo, "cat-file", "-e", revision)
+    except subprocess.CalledProcessError:
+        return None
+    return read_criteria(run_git(repo, "show", revision))
 
 
 def project_scenarios(repo: Path, project: Project) -> list[Scenario]:
@@ -84,7 +109,7 @@ def check_pr_files(repo: Path, project: Project, *, base: str, head: str) -> Cov
     spec, reason = spec_of_pr(repo, base=base, head=head)
     if spec is None:
         return failed(reason)
-    return check_spec(repo, project, spec)
+    return check_spec(repo, project, spec, approved=approved_criteria(repo, base, spec))
 
 
 def check_pr(repo: Path, context: PrContext[GitHub], *, pr: int, base: str) -> CoverageResult:

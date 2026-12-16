@@ -386,6 +386,11 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   `git log` and `git ls-files` and writes nothing. Reading the feature files is
   `vidhi.core.feature_tags`; the comparison `vidhi.core.ac_coverage`; git and the PR
   `vidhi.services.ac_coverage`.
+  Exclusion flag (spec 016, plan 016): `approved_criteria` reads the spec at the PR's base commit
+  (`git cat-file -e` then `git show`; None when the PR adds the spec). An exclusion the base did
+  not have, or whose reason differs, is marked `new in this PR` or `changed in this PR, was: <old>`
+  in the coverage list and in a failure message. Only the parsed exclusions are compared, never
+  prose, and a flag never changes pass or fail. A run by hand (`--spec`) has no base and no flags.
 - Red check (spec 002 AC10): `vidhi.services.red_check`, run by `harness-step` after a clean `tests` step
   in the current checkout. Each test file added or changed since the PR's base (`PullRequest
   .base_sha`) runs once with the project's runner and its `junit` arguments (`[[runners]] junit`,
