@@ -24,9 +24,13 @@ Tested in a temporary public repository on a personal account, 2026-12-16.
 | The same with `secrets: inherit` | The key is read and pushes |
 | Run from a branch other than the default uses the environment | Blocked by GitHub |
 
-Still unverified: the same when the reusable workflow is in **another** repository (vidhi-ai) than
-the caller. Test it before PR B; if it fails, the publish step has to move into the caller, which
-changes AC1.
+With the reusable workflow in **another** repository than the caller, tested the same day:
+`secrets: inherit` passes the key, and without it the key is empty.
+
+**Open, settle before PR B:** ADR 0001 section 5 says secrets are passed by name, not with
+`secrets: inherit`. Test whether a secret declared by the reusable workflow and passed by name
+receives the environment's value. If it does not, `inherit` needs an ADR amendment approved by the
+owner. The caller contract and C8 below assume `inherit` until then.
 
 A `DeployKey` bypass covers every deploy key with write access, and only an admin can add one.
 
@@ -70,7 +74,7 @@ Inputs reach the shell only through `env`, never inside `run:`.
 | none | As today: writes `.harness/metrics/prs.csv` |
 | `--since YYYY-MM-DD` | Only PRs created on or after the date. A bad date exits 2 |
 | `--export` | Also writes `export.jsonl`, from the same reads |
-| `--publish BRANCH` | Writes both files, commits them to the branch and pushes; refused with `--since` |
+| `--publish BRANCH` | Writes both files, commits them to the branch and pushes; refused with `--since`, for the default branch and for a branch holding other files |
 | `--summary FILE` | Appends a short markdown summary, also when reading or publishing fails |
 
 Exit codes stay: 0 ok, 1 failed, 2 setup missing. `harness-export` is unchanged.
@@ -122,7 +126,7 @@ near 80 PRs.
 
 1. Spec PR #67 merged.
 2. PR A (CLI): C1 to C7.
-3. Test the reusable workflow from another repository.
+3. Settle how the secret is passed (above), with the ADR amendment if one is needed.
 4. PR B (GitHub): C8 to C10, shown failing; then the workflow, caller, ruleset, environment,
    doctor, setup guide, changelog and system docs.
 5. After the release, and once vaikhari-ai is on the harness: run by hand, confirm the branch and

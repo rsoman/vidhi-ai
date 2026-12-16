@@ -88,7 +88,7 @@ def run_weekly(
         message = f"Metrics {delivery.today.isoformat()}: {count} PR{'' if count == 1 else 's'}"
         _publish(outcome, project.root, delivery.publish, files, message)
     if delivery.summary:
-        _append_summary(delivery.summary, outcome)
+        append_summary(delivery.summary, outcome)
     return outcome
 
 
@@ -107,7 +107,7 @@ def _publish(
     )
 
 
-def _append_summary(summary: Path, outcome: Outcome) -> None:
+def append_summary(summary: Path, outcome: Outcome) -> None:
     """Add the run's lines to the summary file as a markdown list, keeping what is there."""
     title = "## vidhi metrics" + ("" if outcome.code == 0 else ": failed")
     lines = [f"- {line.text.strip()}" for line in outcome.lines]

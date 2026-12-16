@@ -199,5 +199,5 @@ def _write(out: Path, lines: list[dict[str, object]]) -> None:
     text = "".join(json.dumps(line) + "\n" for line in lines)
     out.parent.mkdir(parents=True, exist_ok=True)
     partial = out.with_suffix(".jsonl.partial")
-    partial.write_text(text, encoding="utf-8")
+    partial.write_text(text, encoding="utf-8", newline="\n")
     partial.replace(out)

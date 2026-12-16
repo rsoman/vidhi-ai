@@ -211,9 +211,11 @@ The weekly run (`vidhi.services.metrics_weekly`, spec 010) uses options of the s
 `--export` also writes the export of the same PRs, read once, because each PR costs several requests
 and a workflow's token has an hourly limit. `--publish BRANCH` commits `prs.csv` and `export.jsonl`
 to a branch that holds only those two files, one commit per run that changes them, never forced
-(`vidhi.adapters.git_branch`, which leaves the working tree alone). `--since DATE` reads only PRs
+(`vidhi.adapters.git_branch`, which leaves the working tree alone and refuses the default branch
+and any branch holding other files). `--since DATE` reads only PRs
 opened from that day and cannot be combined with `--publish`. `--summary FILE` appends what
-happened, including why reading or publishing failed. The workflow that calls it is planned.
+happened, including why it could not start or why reading
+or publishing failed. The workflow that calls it is planned.
 
 - `vidhi.services.metrics` (`harness-metrics`, command in `vidhi.cli.metrics`, port PR 5, from vaikhari-ai PR 63): needs `GITHUB_TOKEN`
   (or `GH_TOKEN`), at least one approver in the variable `owner_variable` names, and

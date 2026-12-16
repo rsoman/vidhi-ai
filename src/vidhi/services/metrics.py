@@ -204,7 +204,7 @@ def write_csv(out: Path, rows: list[dict[str, str]]) -> None:
     writer.writerows(rows)
     out.parent.mkdir(parents=True, exist_ok=True)
     partial = out.with_suffix(".csv.partial")
-    partial.write_text(buffer.getvalue(), encoding="utf-8")
+    partial.write_text(buffer.getvalue(), encoding="utf-8", newline="\n")
     partial.replace(out)
 
 
