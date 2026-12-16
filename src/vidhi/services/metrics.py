@@ -109,6 +109,8 @@ def run_metrics(
     write_csv(out, rows)
     outcome = Outcome()
     outcome.say(f"Wrote {len(rows)} rows to {out}")
+    if not rows:
+        outcome.say("No pull requests found.")
     if kinds:
         outcome.say(f"Finding kinds on {RECURRING_PRS} or more PRs (monthly ratchet):")
         for rule, numbers in kinds:

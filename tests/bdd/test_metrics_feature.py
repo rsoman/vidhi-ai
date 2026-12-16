@@ -65,8 +65,14 @@ def metrics_run_github(state: dict[str, object]) -> None:
 
 
 @when("the metrics command runs")
-def metrics_command(state: dict[str, object], capsys: pytest.CaptureFixture[str]) -> None:
+def metrics_command(
+    state: dict[str, object],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     """Run the harness-metrics entry point, which reads its setup from the environment."""
+    # The command reads options, so give it none instead of pytest's.
+    monkeypatch.setattr("sys.argv", ["harness-metrics"])
     with pytest.raises(SystemExit) as stopped:
         main()
     state["exit"] = stopped.value.code

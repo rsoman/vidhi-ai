@@ -5,6 +5,7 @@ the first commit CI ran on, and its spec. About five requests per PR, all reads.
 """
 
 import re
+from datetime import date
 from typing import Any, cast
 
 from vidhi.adapters.github_rest import GitHubClient
@@ -16,15 +17,22 @@ SPEC_PATH = re.compile(r"specs/\d{3}-[\w-]+\.md")
 class GitHubMetricsSource:
     """The metrics' MetricsSource on the real GitHub: reads only, through one GitHubClient."""
 
-    def __init__(self, client: GitHubClient) -> None:
-        """Read through client, for the repository the client was made for."""
+    def __init__(self, client: GitHubClient, *, since: date | None = None) -> None:
+        """Read through client, for the repository the client was made for. With since, only PRs
+        opened on or after that day (UTC) are read."""
         self._client = client
+        self._since = since
         self._base = f"/repos/{client.repository}"
 
     def metric_prs(self) -> list[PrRecord]:
-        """Every PR (state=all) as a PrRecord, about five reads per PR."""
+        """Every PR (state=all) as a PrRecord, about five reads per PR.
+
+        Older PRs are dropped from the list before their reads, which saves the hourly quota. The
+        first ten characters of GitHub's time are the date, so they compare as text.
+        """
         listed = self._client.pages(f"{self._base}/pulls", {"state": "all"})
-        return [self._record(item) for item in listed]
+        first = self._since.isoformat() if self._since else ""
+        return [self._record(item) for item in listed if str(item["created_at"])[:10] >= first]
 
     def escaped_defect_bodies(self) -> list[str]:
         """The bodies of issues labelled escaped-defect, leaving out PRs."""

@@ -182,6 +182,8 @@ def test_n3_a_bot_cannot_be_the_owner(
     monkeypatch.setenv("HARNESS_OWNER", "acme-team[bot]")
     monkeypatch.setenv("VIDHI_AGENT_SLUG", "acme-team")
     monkeypatch.setenv("GITHUB_TOKEN", "t")
+    # The command reads options now, so give it none instead of pytest's.
+    monkeypatch.setattr("sys.argv", ["harness-metrics"])
     with pytest.raises(SystemExit) as stopped:
         main()
     assert stopped.value.code == 2

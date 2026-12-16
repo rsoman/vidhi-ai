@@ -16,7 +16,7 @@ from vidhi.core.github import GitHubError
 from vidhi.core.outcome import Outcome
 from vidhi.core.pr_record import PrRecord
 from vidhi.core.project import load_project
-from vidhi.services.metrics_weekly import run_weekly
+from vidhi.services.metrics_weekly import Delivery, run_weekly
 
 BRANCH = "vidhi-metrics"
 TODAY = date(2026, 12, 16)
@@ -87,9 +87,7 @@ def run(
         project=load_project(repo),
         approvers=frozenset({"the-owner"}),
         trusted=frozenset({"the-owner"}),
-        publish=publish,
-        summary=summary,
-        today=TODAY,
+        delivery=Delivery(publish, summary, TODAY),
     )
 
 
