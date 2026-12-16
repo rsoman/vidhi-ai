@@ -164,6 +164,7 @@ Open `.harness/project.toml` and check:
 - `[roles.engineer] write`: the folders the engineer may change; add any code folder missing.
 - `[rules] stack`: the languages and frameworks whose rules load.
 - `[models]`: optional, a model for some steps; see [Choose a model per step](#choose-a-model-per-step).
+- `[design]`: optional, where the design system lives; see [Name your design system](#name-your-design-system).
 
 After any change, run the health check again:
 
@@ -304,6 +305,31 @@ review-tests = "opus"
 - Each run record says which model the step ran on (`model=`) and whether it came from the step's
   own line or the project's (`model_from=step` or `project`), so `harness-metrics` and
   `harness-export` can compare steps and models.
+
+Change it in a PR like any other harness setting: no team member can change `.harness/`.
+
+## Name your design system
+
+A spec that changes screens goes through the designer. An approver marks such a spec by putting the
+`screens` label on its PR; a label put there by anyone else, the agent App included, is ignored.
+Once the ACs are approved, the designer draws every state of each screen from your design system.
+Name where it lives under `[design]` in `.harness/project.toml`:
+
+```toml
+[design]
+system = ["docs/design/"]
+```
+
+- Each entry is a file or a folder inside the repository: tokens (colours, type, spacing),
+  components, patterns and the visual-language record. An absolute path, or one with `..`, stops
+  every command with a message naming the setting.
+- The designer reads these and the existing screens the spec touches, and uses only what they
+  hold. When a design needs something new, it proposes the addition in a separate comment and waits
+  for your reply before any screen uses it. It may write these files once you approve, so the
+  change is reviewed on the spec PR.
+- With no `[design]` setting, an empty list, or a path that does not exist, the designer says so and
+  proposes a minimal design system (colours, type, spacing and the few components the spec needs)
+  for you to approve first. It never invents tokens inside a screen.
 
 Change it in a PR like any other harness setting: no team member can change `.harness/`.
 
