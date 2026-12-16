@@ -33,8 +33,8 @@ dummy value:
 | uses `secrets: inherit` | the environment's value |
 | passes nothing | empty |
 
-So the key is passed by name, as ADR 0001 section 5 asks. The ADR still needs a short amendment
-before PR B, because it says the metrics workflow takes no secrets.
+So the key is passed by name, as ADR 0001 section 5 asks. ADR 0007 records the key, superseding
+that section's "no secrets" for `metrics.yml`.
 
 A `DeployKey` bypass covers every deploy key with write access, and only an admin can add one.
 
@@ -131,7 +131,7 @@ near 80 PRs.
 
 1. Spec PR #67 merged.
 2. PR A (CLI): C1 to C7.
-3. ADR amendment for the key, approved by the owner.
+3. ADR 0007, approved by the owner.
 4. PR B (GitHub): C8 to C10, shown failing; then the workflow, caller, ruleset, environment,
    doctor, setup guide, changelog and system docs.
 5. After the release, and once vaikhari-ai is on the harness: run by hand, confirm the branch and
