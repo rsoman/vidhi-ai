@@ -1,6 +1,6 @@
 # 008: Choose the model per step
 
-- **Status:** draft (awaiting the owner's approval of the ACs)
+- **Status:** approved (owner, 2026-12-15); built in the PR for issue #27
 - **Owner:** Claude-generated
 - **Phase:** v0.2.0 (milestone 1 on GitHub: everything before Vaikhari moves onto the harness)
 - **Technical plan:** `docs/plans/008-model-per-step.md` (written after the ACs are approved)
@@ -75,5 +75,5 @@ Sources: issue #27, spec 001 AC4 and AC12, spec 002 AC43. Questions for the owne
 
 - Issue #27: per step, like the existing turn caps per step, falling back to the project's model.
 - Spec 002 Decisions: Sonnet on Pro for all (owner, 2026-12-05) stays the default.
-- **Owner decision needed on AC9.** Recommended no (per step only). Say yes if you would rather set
-  "all lead-engineer steps on Opus" in one line.
+- AC9: no, per step only. Read as the recommended answer when the owner approved all v0.2.0 specs
+  (2026-12-15); not built.

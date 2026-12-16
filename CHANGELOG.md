@@ -8,6 +8,13 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **Model per step** (spec 008, issue #27): an optional `[models]` table in
+  `.harness/project.toml` names a model for some steps, for example `review = "opus"`; every
+  other step runs on `[project] model` as before. Every subagent of the step runs on the same
+  model. An unknown step or an empty model stops every command and `harness-doctor` names it; a
+  model Claude Code refuses fails the step, naming the step, the model and the setting. Run
+  records add `model` and `model_from` (`step` or `project`). A Claude result marked as an error
+  is now recorded as `error` even when Claude Code calls it a success.
 - **AC coverage check** (spec 007, issue #25): a new command `harness-ac-coverage` proves that
   every acceptance criterion of the spec a PR delivers has a scenario tagged with it, and that no
   scenario carries a criterion tag the spec does not have. `harness-step tests` runs it before the
@@ -64,6 +71,10 @@ A project already set up can also copy the two new optional issue-form fields (`
 Its old forms keep working without them.
 
 To set up a new project, follow the guide.
+
+Nothing to do for the model per step: without `[models]` every step runs as before. To use it,
+copy the commented `[models]` example from `project-template/.harness/project.toml`. Team runs need
+Claude Code 2.1.257 or later for every subagent to follow the step's model.
 
 ## 0.1.0
 

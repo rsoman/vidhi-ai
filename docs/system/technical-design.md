@@ -208,7 +208,8 @@ when the whole run succeeds.
   over every model in Claude Code's `modelUsage`, so subagents count.
 - `vidhi.services.run_step` (`harness-step <step> <pr>`, command in `vidhi.cli.step`): picks the step's role, counts the round from trusted
   run records, stops a fix loop past 2 rounds unless the owner posted `/fix` (label `ai:stuck`),
-  runs `claude -p` with `HARNESS_ROLE`, the model and the cap, and posts the run record. A clean
+  runs `claude -p` with `HARNESS_ROLE`, the step's model (`Project.model_for`: its `[models]` line,
+  else `[project] model`) and the cap, and posts the run record. A clean
   test review with no open blocking `T` finding records the freeze point. It takes a
   `PrContext` (project, GitHub client, approvers, trusted accounts) and a `ClaudeRun` (the Claude
   runner, rules folder, checkout, plugin folder and place); the review, the test guard's
@@ -220,6 +221,16 @@ when the whole run succeeds.
   and `ended` (UTC, to the second) and `transcript`. `models`, `command`, `prompt` and
   `transcript` are percent-encoded, so a model name from Claude's output cannot add a field such
   as `freeze=` or end the comment early.
+- Model per step (spec 008): the record also carries `model` (the model the harness asked for,
+  percent-encoded) and `model_from` (`step` or `project`); records written before have neither.
+  The run's environment sets `CLAUDE_CODE_SUBAGENT_MODEL` to the step's model and
+  `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1`, so every subagent the step starts runs on it (Claude Code
+  2.1.257 or later); the plugin's agent files name no model. Claude Code does not check `--model`
+  at start, so a refused model shows as an error result with no model usage and a refusal message
+  (`claude_cli.model_refused`); `harness-step` then names the step, the model and its setting. A
+  model blocked by an organization's `availableModels` at start is replaced with a warning and is
+  not caught; the record's `models` field shows what really ran. A result with `is_error: true` is
+  recorded as `error` even when its subtype is `success`.
 - The provider is read from the model ids the run used, because the harness cannot see every
   place it can be chosen (environment, Claude Code settings files, a gateway): `bedrock` for ids
   holding `anthropic.claude` or Bedrock ARNs, `vertex` for `claude-...@version`, `anthropic`
@@ -276,8 +287,8 @@ when the whole run succeeds.
 - Commands are namespaced: `harness-step` runs `claude -p "/vidhi:<step> <pr>"`.
 - Harness version (spec 001 AC10): the record carries `vidhi=<version>` and `rules=<hash>` (the
   same hash `harness-rules show <role>` prints for the step's role), and `harness=<hash>` over the
-  version, that rules hash, `.claude/settings.json`, `.harness/project.toml`, the model and the
-  step's cap. `harness-step` refuses to start (exit 2) when it cannot find the generic rules.
+  version, that rules hash, `.claude/settings.json`, `.harness/project.toml`, the step's model and
+  the step's cap. `harness-step` refuses to start (exit 2) when it cannot find the generic rules.
 - Minimal environment (spec 001 AC26, AC30): Claude gets only the basics that are present (`PATH`,
   `HOME`, `USER`, `SHELL`, temp and locale; on Windows `USERPROFILE`, `SYSTEMROOT`, `WINDIR`,
   `COMSPEC`, `PATHEXT`), `VIDHI_AGENT_TOKEN` passed on as `GH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`,
@@ -700,6 +711,10 @@ for the bug-fix regression check) and checks every `[caps]` value is a whole num
 converting it: whole numbers from 1, not `true`, `0` or `"60"`. A runner needs a non-empty
 `command`, and its `prefix` and `cwd` are matched by whole folder names, so `pkg/` never matches
 `pkg_other/`.
+Spec 008 adds an optional `[models]` table, step name to model, like `[caps]`. A key must be one
+of the team's steps and a value a non-empty string; anything else fails loading with the setting's
+name and the list of valid steps, so every command, `harness-doctor` included, stops on it. Model
+names are not checked against a list, because Claude Code's names change between releases.
 The approver list is read by `vidhi.config.env.approvers` (port PR 6, row 1): the logins in the variable
 `owner_variable` names, separated by commas, spaces trimmed and empty entries skipped. Unset or
 empty means no approver; a login ending in `[bot]` raises `ValueError` naming the variable.
