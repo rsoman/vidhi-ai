@@ -4,7 +4,8 @@ description: Write a functional spec with numbered ACs from a ready issue, after
 disable-model-invocation: true
 ---
 
-Spec 002 AC3 to AC5, with the cross-spec check of spec 005 AC9 to AC16.
+Spec 002 AC3 to AC5, with the cross-spec check of spec 005 AC9 to AC16, criteria that read one way
+(spec 018) and the split of large or mixed issues (spec 019).
 
 1. Check the role and load your rules: run `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-rules show
    product-owner --step`. If it fails, stop and report its message: this step runs only inside
@@ -23,7 +24,7 @@ Spec 002 AC3 to AC5, with the cross-spec check of spec 005 AC9 to AC16.
      restate it in the new spec: point to the existing AC instead.
    - **Contradictions**: an approved AC the requirement would break or reverse. Name each with the
      spec and AC. A contradiction with an approved AC stops the spec until the owner answers which
-     should hold; ask it in step 5 with a recommendation. Never change or override an approved AC
+     should hold; ask it in step 6 with a recommendation. Never change or override an approved AC
      without the owner's answer.
    - **Blind spots**: cases the issue does not cover: bad input, missing access, another user's
      data, failure upstream, empty, longest, repeats, boundaries. Each becomes a question with a
@@ -31,21 +32,38 @@ Spec 002 AC3 to AC5, with the cross-spec check of spec 005 AC9 to AC16.
    - **Enhancements**: at most three enhancements beyond the original ask, each an optional
      question with a recommendation and its cost to the owner (time, money, or a later gate). None
      is required.
-5. Questions. Contradictions, blind spots and enhancements, together with the gaps the issue leaves
+5. Size and focus. If the issue would need more than 12 criteria, or would touch more than one
+   capability page in `docs/product/`, or still holds more than one independent goal, propose a
+   split in the question round of step 6 instead of writing the spec: name the parts, each one
+   that could ship alone, in order. When the owner keeps it whole, the spec says so and why, in
+   its Decisions section.
+6. Questions. A split proposed in step 5, contradictions, blind spots and enhancements, together with the gaps the issue leaves
    open and any conflict with an accepted ADR or design record, go out in one round of numbered
    questions on the issue, each with a recommended answer and naming the spec, AC, ADR or record
    it concerns. Label the issue `ai:needs-human` and stop. A second round only when the answers open
    new gaps. Never ask what the issue, its comments or an earlier answer already answer. Nothing
    to ask: go on.
-6. Write `specs/NNN-name.md` with the next free number, from `specs/_template.md` if the project has
+7. Write `specs/NNN-name.md` with the next free number, from `specs/_template.md` if the project has
    one, else `${CLAUDE_PLUGIN_ROOT}/templates/spec.md`: goal, out of scope, journeys, assumptions
    (possibly empty), ACs with a source each, citing the owner's answers. An enhancement becomes an
    AC only when the owner said yes; one declined or left unanswered goes into out of scope as
    offered and not taken. Where an answer changes an approved AC, the new spec names the AC it
-   replaces; never edit the older spec.
-7. Update or add the capability page in `docs/product/`. A criterion the new spec replaces moves to
+   replaces; never edit the older spec. Fill in the plan-review line. Write each criterion so it
+   can only be read one way:
+   - One behaviour per criterion: who acts, what they do and what they observe.
+   - A word such as fast, clear, easy or properly appears only with a number or the exact text
+     that makes it testable.
+   - A criterion that cannot be shown by a scenario says `Not testable by a scenario: <reason>`
+     in its text, so the owner sees it before approving.
+   - For each input, setting or access the feature depends on, criteria say that the problem is
+     found before any change is made and before slow or costly work starts, that the message names
+     what failed and what to do, and that several problems found together are reported together.
+   - Use the glossary (the "Words used" table on `docs/product/README.md`) with its meanings. A
+     new term the spec relies on is defined in the spec and added to the glossary in the same PR.
+     A project with no glossary yet gets one, a "Words used" table, in that PR.
+8. Update or add the capability page in `docs/product/`. A criterion the new spec replaces moves to
    the page's History table with its old wording, its source and what replaced it.
-8. Branch `spec-NNN-name`, commit, push, open a draft PR labelled `owner:ai` and `ai:spec-review`
+9. Branch `spec-NNN-name`, commit, push, open a draft PR labelled `owner:ai` and `ai:spec-review`
    whose body has the line
    `Closes #<issue>`. The body also has a `## Cross-spec check` section: what was compared (each
    spec and product page, or "nothing to compare: the project has no specs yet"), then what was
