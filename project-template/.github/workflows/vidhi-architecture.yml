@@ -1,0 +1,30 @@
+name: vidhi architecture review
+
+# Calls vidhi's architecture review. Run it by hand from the Actions tab (Run workflow) on the
+# default branch; only an approver's run is accepted. It also answers an approver's /raise A2 on a
+# report issue, and reminds the approvers when a review is due (every 10th merged PR, or a PR an
+# approver labels "release"). Keep the version after @ equal to vidhi_version in
+# .harness/project.toml.
+on:
+  workflow_dispatch:
+  issue_comment:
+    types: [created]
+  # pull_request_target so the reminder works for every PR. The reusable workflow checks out only
+  # the default branch, never the PR.
+  pull_request_target:
+    types: [closed, labeled]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  architecture:
+    uses: rsoman/vidhi-ai/.github/workflows/architecture.yml@v0.1.0
+    with:
+      approvers: ${{ vars.HARNESS_OWNER }}
+      agent_app_id: ${{ vars.VIDHI_AGENT_APP_ID }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      VIDHI_AGENT_KEY: ${{ secrets.VIDHI_AGENT_KEY }}

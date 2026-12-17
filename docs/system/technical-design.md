@@ -734,6 +734,47 @@ only while the variable `VIDHI_PIPELINE` is `on`.
 - A tests run whose mechanical checks fail is recorded with `outcome=error`.
 - Not yet run on GitHub; plan 011 lists what is unverified.
 
+## The architecture review (spec 014, plan 014)
+
+`architecture-review` is a team step of the lead engineer, run on an issue that becomes the report
+(`ISSUE_STEPS`), so `run_step` writes its run record there like any other step. `architecture.yml`
+has four jobs by event; the caller `vidhi-architecture.yml` holds only triggers.
+
+- **start** (`workflow_dispatch`, `harness-architecture-review start`): refused unless the run is on
+  the default branch (before the agent's key is used) and the triggering actor is an approver.
+  Opens the issue (label `ai:architecture-review`, a `harness-architecture-review` marker with
+  `state=running`), runs the step, then judges what is left: the checkout must be unchanged (same
+  `git status` and HEAD as before), a draft comment from a trusted account must exist, findings with
+  no Evidence are dropped (ids are not reused), and `check_report` must find nothing wrong. Then the
+  draft becomes the issue body (`state=complete`); otherwise the body says the review did not
+  finish and why and the issue is closed as not planned. The draft is deleted either way.
+- The reviewer posts its draft with `harness-architecture-review draft <issue>` (text on standard
+  input), not with `gh`, because the tool guard refuses backticks and owner-command words in a
+  shell command. It is accepted only on a running report opened by a trusted account.
+- A single `settings` job runs `harness-architecture-review settings` (`vidhi.services.architecture_settings`)
+  and the review, raise and remind jobs wait for its `ready` output. It names each missing variable
+  or secret (approvers, App ID and key, and for a review started by hand Claude's token). A review
+  started by hand fails there with that message; a merge or comment event skips the work with a
+  note, so a project without the App set up gets no red run on every merge. The inputs and secrets
+  of the reusable workflow are `required: false` on purpose: a required one would fail the caller
+  with GitHub's generic message before this check can name the value and where to set it.
+- **cleanup**: closes a report issue still marked running after the start job failed or was cancelled.
+- **remind** (`pull_request_target`): after a merge, the PR whose place among the PRs merged since
+  the last complete report is a multiple of `[architecture-review] remind_after` (default 10) gets one
+  comment naming the approvers; a PR an approver labels `release` gets one when no report is newer
+  than the previous release. Only the default branch is checked out; the PR number comes through env.
+- **raise** (`issue_comment`): an approver's own `/raise A2 A5` on a finished report made by a
+  trusted account makes one issue per finding (quoted with `@`, `#n`, markers and owner commands
+  broken, so a finding cannot notify or forge), links both ways, and never makes a second issue for
+  the same finding.
+- "The last review" is the newest complete report whose body a trusted account wrote; a review that
+  did not finish is never it. From the second review the report must say, for every earlier finding,
+  fixed or still open.
+- The checks on the report are about shape and honesty (counts, lists, ranks, evidence present), not
+  whether a finding is right; the verdict length is checked by size, not by counting sentences. The
+  harness cannot prove a file was read.
+- Not yet run on GitHub; plan 014 lists what is unverified.
+
 ## Guard (built, port PR 2)
 
 `vidhi.core.guard.decide(role, tool, input, project)`; `harness-hook` wraps it and exits 0 or 2, never 1.

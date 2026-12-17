@@ -54,6 +54,11 @@ ALLOW_PROTECTED_CHANGE = OwnerCommand(
     False,
     "Lets an AI-built PR change the project's protected paths (the test guard).",
 )
+RAISE = OwnerCommand(
+    "/raise",
+    False,
+    "Turns findings of an architecture report into issues, as in /raise A2 A5 (the review).",
+)
 BLOCK = OwnerCommand("block", True, "Makes a finding blocking (the ledger).")
 VALID = OwnerCommand("valid", True, "The owner's verdict that a finding was right (the metrics).")
 INVALID = OwnerCommand(
@@ -68,6 +73,7 @@ OWNER_COMMANDS: tuple[OwnerCommand, ...] = (
     DISMISS,
     ALLOW_TEST_CHANGE,
     ALLOW_PROTECTED_CHANGE,
+    RAISE,
     BLOCK,
     VALID,
     INVALID,

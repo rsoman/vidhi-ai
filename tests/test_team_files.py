@@ -170,6 +170,7 @@ def test_the_project_template_is_a_valid_project_on_this_version(tmp_path: Path)
     assert settings["enabledPlugins"] == {"vidhi@vidhi": True}
     callers = sorted((tmp_path / ".github" / "workflows").glob("vidhi-*.yml"))
     assert [c.name for c in callers] == [
+        "vidhi-architecture.yml",
         "vidhi-metrics.yml",
         "vidhi-pipeline.yml",
         "vidhi-review.yml",

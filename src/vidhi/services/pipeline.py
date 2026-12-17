@@ -115,8 +115,8 @@ def _enqueue(context: PrContext[PipelineGitHub], issue: Issue) -> Accepted:
     github.remove_label(number, NEEDS_HUMAN_LABEL)
     github.remove_label(number, HALTED_LABEL)
     github.add_labels(number, [PIPELINE_LABEL, QUEUED_LABEL])
-    running = [other.number for other in github.open_issues(RUNNING_LABEL)]
-    halted = [other.number for other in github.open_issues(HALTED_LABEL)]
+    running = [other.number for other in github.labeled_issues(RUNNING_LABEL)]
+    halted = [other.number for other in github.labeled_issues(HALTED_LABEL)]
     if halted:
         note = f"Queued. The pipeline is halted; see #{halted[0]}."
     elif running:
@@ -137,7 +137,7 @@ def queue(context: PrContext[PipelineGitHub]) -> list[Issue]:
     """
     waiting = [
         (at, issue)
-        for issue in context.github.open_issues(QUEUED_LABEL)
+        for issue in context.github.labeled_issues(QUEUED_LABEL)
         if (at := _queued_at(context, issue)) and _started_by_approver(context, issue)
     ]
     return [issue for _, issue in sorted(waiting, key=lambda pair: pair[0])]

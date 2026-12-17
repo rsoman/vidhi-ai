@@ -51,8 +51,8 @@ def client(server: Server) -> PipelineClient:
 
 
 @pytest.mark.spec011_AC7
-def test_open_issues_leaves_pull_requests_out() -> None:
-    assert [i.number for i in client(Server()).open_issues("ai:queued")] == [1]
+def test_labeled_issues_leaves_pull_requests_out() -> None:
+    assert [i.number for i in client(Server()).labeled_issues("ai:queued")] == [1]
 
 
 @pytest.mark.spec011_AC2

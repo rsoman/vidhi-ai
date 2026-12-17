@@ -36,6 +36,11 @@ module builds the real adapters and hands them to the entry points.
   (the same subprocess, the same request) is extracted into that adapter.
 - **B** The layer direction is checked by a tool in CI (the stack rule names it), not by review
   alone.
+- **B** Fail early, and say how to fix it. Check input, settings, access and every other
+  precondition at the start, before any slow or costly work and before any change is made, so a
+  problem shows up at the earliest point and not halfway through. Every error says what failed,
+  where, and what to do about it, and never prints a secret. Several problems found together are
+  reported together.
 - **N** The same logic in two places is extracted once it appears a second time.
 - **N** A function reads at one level: a use case reads like a table of contents, with the detail
   one call down.

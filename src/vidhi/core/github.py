@@ -59,11 +59,17 @@ class PullRequest:
 
 @dataclass(frozen=True)
 class Issue:
-    """The parts of an issue the pipeline reads: its number, label names and open or closed."""
+    """An issue: its number, label names, open or closed, and what the readers of it need beyond
+    that. The pipeline reads the first three; the architecture review also reads the title, the
+    body, who opened it and when (ISO 8601 UTC). A deleted author shows as the empty login."""
 
     number: int
     labels: tuple[str, ...]
     state: str = "open"
+    title: str = ""
+    body: str = ""
+    author: str = ""
+    created_at: str = ""
 
 
 @dataclass(frozen=True)
@@ -136,16 +142,20 @@ class ReviewGitHub(GitHub, Protocol):
         ...
 
 
-class PipelineGitHub(GitHub, Protocol):
-    """What the pipeline needs beyond GitHub: finding its features and the PRs that close them."""
+class IssueReader(GitHub, Protocol):
+    """What the pipeline and the architecture review both read: issues, one or by label."""
 
     def issue(self, number: int) -> Issue:
-        """One issue's labels and state."""
+        """One issue with its labels, state, title, body and author."""
         ...
 
-    def open_issues(self, label: str) -> list[Issue]:
-        """The open issues (not PRs) carrying the label."""
+    def labeled_issues(self, label: str, state: str = "open") -> list[Issue]:
+        """The issues (not PRs) with the label, newest first; state is open, closed or all."""
         ...
+
+
+class PipelineGitHub(IssueReader, Protocol):
+    """What the pipeline needs beyond reading issues: the PRs that close a feature and dispatch."""
 
     def pulls_closing(self, issue: int) -> list[PullRequest]:
         """Every PR, open or closed, whose description says it closes the issue."""
@@ -157,4 +167,33 @@ class PipelineGitHub(GitHub, Protocol):
 
     def changed_files(self, pr: int) -> list[str]:
         """The paths the PR changes."""
+        ...
+
+
+@dataclass(frozen=True)
+class MergedPull:
+    """A merged PR's number and merge time (ISO 8601 UTC), which the reminder counts and orders."""
+
+    number: int
+    merged_at: str
+
+
+class ArchitectureGitHub(IssueReader, ReviewGitHub, Protocol):
+    """What the architecture review needs beyond the shared reads: writing issues, merged PRs and
+    releases."""
+
+    def create_issue(self, title: str, body: str, labels: list[str]) -> int:
+        """Open an issue and return its number."""
+        ...
+
+    def update_issue(self, number: int, *, body: str | None = None, close: bool = False) -> None:
+        """Replace an issue's body, and close it (as not planned) when close is set."""
+        ...
+
+    def merged_pulls_since(self, since: str) -> list[MergedPull]:
+        """The PRs merged after this time ("" means all of them)."""
+        ...
+
+    def latest_release_time(self) -> str | None:
+        """When the latest published release went out, or None when there is none."""
         ...

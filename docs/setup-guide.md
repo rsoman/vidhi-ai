@@ -339,6 +339,29 @@ you set the variable; see one feature through by hand first. It runs on your Cla
 - A PR belongs to its issue only when its description has a line starting `Closes #<issue>`.
 - The automatic review leaves the pipeline's PRs alone, since the pipeline reviews them itself.
 
+## The architecture review
+
+A review of the whole codebase, which a review of one PR cannot give you. It needs the file
+`.github/workflows/vidhi-architecture.yml` (`harness-init` writes it) and the settings the review
+already uses; nothing new to set.
+
+- Start one: **Actions > vidhi architecture review > Run workflow**, on the default branch. Only an
+  approver's run counts. It reads every source file, so it costs much more than a PR review, and
+  it can take over an hour in a large project.
+- The report is an issue labelled `ai:architecture-review`: verdict first, then what each part is
+  for, findings ranked with evidence, and what to keep. A review that did not finish says so in the
+  issue and is closed. It advises; it blocks no merge or release.
+- To act on findings, comment `/raise A2 A5` on the report. Each finding becomes its own issue,
+  linked to the report. The next review says which findings are fixed and which stand.
+- You are reminded once (a comment naming the approvers) after every 10th merged PR since the last
+  review, and when you label a release PR `release` and no review ran since the previous release.
+  Change the 10 with `remind_after` under `[architecture-review]` in `.harness/project.toml`; name
+  another architecture page with `page` there (default `docs/system/architecture.md`).
+- If a variable or secret is missing, the review's run fails and names it; the reminder and
+  `/raise` jobs skip with a note instead of failing.
+- The agent App needs Issues read and write, and Checks and Actions read, to include the project's
+  check results; without them the report says it could not read them.
+
 ## Choose a model per step
 
 Every step runs on `[project] model` unless you name another model for it under `[models]` in

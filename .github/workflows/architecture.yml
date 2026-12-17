@@ -1,0 +1,281 @@
+name: vidhi architecture review
+
+# Reusable workflow: the architecture review of a project's whole codebase. A project calls it from
+# vidhi-architecture.yml. What counts and what is refused is decided by
+# `harness-architecture-review`, not here. Claude runs only inside run_step, as in the pipeline.
+#
+# Three jobs, by event:
+#   review  an approver starts it by hand (Run workflow); needs the default branch
+#   raise   an approver's /raise comment on a report issue turns findings into issues
+#   remind  a merged PR, or a PR an approver labelled "release", may remind the approvers
+#
+# The PR events are pull_request_target so the agent App's key is available for every PR, forks
+# included. That is safe only because no job checks out anything from the PR: each uses the default
+# branch, and the PR's number is the only value taken from the event, passed through env.
+on:
+  workflow_call:
+    inputs:
+      approvers:
+        description: The approvers' logins, comma-separated, usually vars.HARNESS_OWNER.
+        type: string
+        required: false
+        default: ""
+      agent_app_id:
+        description: The agent GitHub App's numeric App ID, usually vars.VIDHI_AGENT_APP_ID.
+        type: string
+        required: false
+        default: ""
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: false
+      VIDHI_AGENT_KEY:
+        required: false
+
+jobs:
+  # The one place the settings are checked, for every job below: a missing variable or secret is
+  # named here, instead of surfacing as the App-token action's own error. A review started by hand
+  # fails here and says what is missing; a merge or comment event skips quietly, so a project that
+  # has not set this up is not failed on every merged PR.
+  #
+  # The inputs and secrets above are `required: false` on purpose. A required one would fail the
+  # caller with GitHub's generic message, before this check can say which value and where to set it.
+  settings:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issue_comment' && !github.event.issue.pull_request &&
+      startsWith(github.event.comment.body, '/raise')) ||
+      (github.event_name == 'pull_request_target' &&
+      ((github.event.action == 'closed' && github.event.pull_request.merged) ||
+      (github.event.action == 'labeled' && github.event.label.name == 'release')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: rsoman/vidhi-ai
+          ref: v0.1.0
+          path: vidhi-harness
+          persist-credentials: false
+      - name: Move vidhi out of the workspace
+        run: mv vidhi-harness "$RUNNER_TEMP/vidhi"
+      - uses: astral-sh/setup-uv@v7
+      - name: Check the settings
+        id: check
+        env:
+          HARNESS_OWNER: ${{ inputs.approvers }}
+          VIDHI_AGENT_APP_ID: ${{ inputs.agent_app_id }}
+          VIDHI_AGENT_KEY: ${{ secrets.VIDHI_AGENT_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: uvx --from "$RUNNER_TEMP/vidhi" harness-architecture-review settings
+
+  review:
+    needs: settings
+    if: needs.settings.outputs.ready == 'true' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    # Above the step's own time limit, so harness-architecture-review stops Claude before GitHub
+    # stops the job.
+    timeout-minutes: 90
+    # One review at a time; a second one waits its turn.
+    concurrency:
+      group: vidhi-architecture-${{ github.repository }}
+      cancel-in-progress: false
+    outputs:
+      issue: ${{ steps.start.outputs.issue }}
+    steps:
+      # Refused before the agent's key is used: only the default branch holds reviewed workflow
+      # code, and a run by hand can start from any branch.
+      - name: Only the default branch
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [ "$REF_NAME" != "$DEFAULT_BRANCH" ]; then
+            echo "::error::An architecture review starts only from the default branch ($DEFAULT_BRANCH), not from $REF_NAME." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: rsoman/vidhi-ai
+          ref: v0.1.0
+          path: vidhi-harness
+          persist-credentials: false
+      - name: Move vidhi out of the workspace
+        run: mv vidhi-harness "$RUNNER_TEMP/vidhi"
+      - uses: astral-sh/setup-uv@v7
+      # Read-only on code and CI results; issues write for the report and its comments.
+      - name: Agent App token
+        id: token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ inputs.agent_app_id }}
+          private-key: ${{ secrets.VIDHI_AGENT_KEY }}
+          permission-contents: read
+          permission-issues: write
+          permission-checks: read
+          permission-actions: read
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+      - name: Install Claude Code
+        run: npm install --global @anthropic-ai/claude-code
+      - name: Review
+        id: start
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          VIDHI_AGENT_TOKEN: ${{ steps.token.outputs.token }}
+          VIDHI_AGENT_SLUG: ${{ steps.token.outputs.app-slug }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          HARNESS_OWNER: ${{ inputs.approvers }}
+          VIDHI_PLUGIN_DIR: ${{ runner.temp }}/vidhi
+          VIDHI_TRANSCRIPTS_DIR: ${{ runner.temp }}/vidhi-transcripts
+          VIDHI_REPO_PRIVATE: ${{ github.event.repository.private }}
+          VIDHI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          VIDHI_STEP_TIMEOUT_MIN: "75"
+        run: uvx --from "$RUNNER_TEMP/vidhi" harness-architecture-review start
+      # The masked transcript, kept 90 days, only for a private repository: in a public one every
+      # signed-in GitHub user could download it.
+      - name: Keep the transcript
+        if: always() && github.event.repository.private
+        uses: actions/upload-artifact@v7
+        with:
+          name: vidhi-transcript-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/vidhi-transcripts
+          retention-days: 90
+          if-no-files-found: ignore
+
+  # A run that died (cancelled, timed out, the job failed) after opening its report issue must not
+  # leave it saying "running" for ever.
+  cleanup:
+    needs: review
+    if: >-
+      always() && (needs.review.result == 'failure' || needs.review.result == 'cancelled') &&
+      needs.review.outputs.issue != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: rsoman/vidhi-ai
+          ref: v0.1.0
+          path: vidhi-harness
+          persist-credentials: false
+      - name: Move vidhi out of the workspace
+        run: mv vidhi-harness "$RUNNER_TEMP/vidhi"
+      - uses: astral-sh/setup-uv@v7
+      - name: Agent App token
+        id: token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ inputs.agent_app_id }}
+          private-key: ${{ secrets.VIDHI_AGENT_KEY }}
+          permission-issues: write
+      - name: Mark the running review as not finished
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          VIDHI_AGENT_SLUG: ${{ steps.token.outputs.app-slug }}
+          HARNESS_OWNER: ${{ inputs.approvers }}
+          ISSUE: ${{ needs.review.outputs.issue }}
+        run: uvx --from "$RUNNER_TEMP/vidhi" harness-architecture-review unfinished "$ISSUE"
+
+  raise:
+    needs: settings
+    if: >-
+      needs.settings.outputs.ready == 'true' && github.event_name == 'issue_comment' &&
+      !github.event.issue.pull_request &&
+      startsWith(github.event.comment.body, '/raise')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # One at a time, so two comments cannot raise the same finding twice.
+    concurrency:
+      group: vidhi-architecture-raise-${{ github.repository }}
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: rsoman/vidhi-ai
+          ref: v0.1.0
+          path: vidhi-harness
+          persist-credentials: false
+      - name: Move vidhi out of the workspace
+        run: mv vidhi-harness "$RUNNER_TEMP/vidhi"
+      - uses: astral-sh/setup-uv@v7
+      - name: Agent App token
+        id: token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ inputs.agent_app_id }}
+          private-key: ${{ secrets.VIDHI_AGENT_KEY }}
+          permission-issues: write
+      - name: Raise the findings
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          VIDHI_AGENT_SLUG: ${{ steps.token.outputs.app-slug }}
+          HARNESS_OWNER: ${{ inputs.approvers }}
+        run: uvx --from "$RUNNER_TEMP/vidhi" harness-architecture-review raise
+
+  remind:
+    needs: settings
+    if: >-
+      needs.settings.outputs.ready == 'true' && github.event_name == 'pull_request_target' &&
+      ((github.event.action == 'closed' && github.event.pull_request.merged) ||
+      (github.event.action == 'labeled' && github.event.label.name == 'release'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: vidhi-architecture-remind-${{ github.repository }}
+      cancel-in-progress: false
+      queue: max
+    steps:
+      # The default branch, never the PR's code.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: rsoman/vidhi-ai
+          ref: v0.1.0
+          path: vidhi-harness
+          persist-credentials: false
+      - name: Move vidhi out of the workspace
+        run: mv vidhi-harness "$RUNNER_TEMP/vidhi"
+      - uses: astral-sh/setup-uv@v7
+      - name: Agent App token
+        id: token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ inputs.agent_app_id }}
+          private-key: ${{ secrets.VIDHI_AGENT_KEY }}
+          permission-issues: write
+          permission-pull-requests: read
+          # The latest release is read through the contents API, which a private repository needs
+          # this for; without it "no release" would hide a real one.
+          permission-contents: read
+      - name: Remind
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          VIDHI_AGENT_SLUG: ${{ steps.token.outputs.app-slug }}
+          HARNESS_OWNER: ${{ inputs.approvers }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          ACTION: ${{ github.event.action }}
+        run: |
+          if [ "$ACTION" = "labeled" ]; then
+            uvx --from "$RUNNER_TEMP/vidhi" harness-architecture-review remind --pr "$PR_NUMBER" --release
+          else
+            uvx --from "$RUNNER_TEMP/vidhi" harness-architecture-review remind --pr "$PR_NUMBER"
+          fi

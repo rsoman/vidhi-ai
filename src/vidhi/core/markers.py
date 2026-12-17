@@ -22,11 +22,17 @@ SCHEMAS: dict[str, dict[str, type]] = {
     "command": {"comment": int},
     # The pin of an approved design names the design and the approval by their comment ids.
     "design-pin": {"design": int, "approval": int},
+    # An architecture review's report issue: running, complete or unfinished.
+    "architecture-review": {"state": str},
+    # The reminder on a PR that a review is due, and the answer to /raise for one finding.
+    "architecture-reminder": {"why": str},
+    "architecture-raised": {"finding": str, "issue": int},
 }
 # Fields that may be missing (records written before they existed), but must be whole numbers
 # when present.
 OPTIONAL_INTS: dict[str, tuple[str, ...]] = {
     "run": ("turns", "duration_s", "in", "out", "cache_read", "cache_write"),
+    "architecture-review": ("files", "previous"),
 }
 
 
