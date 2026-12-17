@@ -4,6 +4,7 @@
 - **Owner:** Claude-generated | hand-written
 - **Phase:** 0 | 1 | 2 | 3 | 4
 - **Technical plan:** `docs/plans/NNN-name.md` (written by the engineer after the ACs are approved)
+- **Plan review:** needed | not needed (the owner approves this with the ACs; left out, a plan review is needed)
 
 Functional, in the product owner's voice: what and why, not how. No code, file or library names
 unless the owner asks for one (ADR 0001).
