@@ -273,3 +273,16 @@ def test_draft_finds_the_repository_in_the_agents_minimal_environment(
     monkeypatch.setattr(sys, "stdin", io.StringIO(GOOD))
     assert run_command(monkeypatch, "draft", "5") == 1
     assert seen == ["acme/example"]
+
+
+@pytest.mark.spec014_AC5
+def test_the_architecture_rule_and_the_review_both_ask_for_early_and_helpful_failures() -> None:
+    """A failure should be caught as early as possible and say what failed, where and how to fix
+    it; the review checks the code for it."""
+    rule = (ROOT / "rules" / "core" / "architecture.md").read_text(encoding="utf-8")
+    assert "Fail early" in rule
+    assert "what failed" in rule
+    skill = (ROOT / "skills" / "architecture-review" / "SKILL.md").read_text(encoding="utf-8")
+    assert "fail early" in skill.lower()
+    lead = (ROOT / "rules" / "roles" / "lead-engineer.md").read_text(encoding="utf-8")
+    assert "fail early" in lead.lower()

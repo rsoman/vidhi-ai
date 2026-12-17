@@ -9,4 +9,7 @@
   files, the rule or decision it breaks and its evidence (a count, an import, a duplicated passage);
   without evidence it is not reported. It says exactly which files it did not read, and never claims
   to have read the whole codebase when it did not.
+- **B** An architecture review checks that failures are caught early and explained: fail early
+  (preconditions checked before costly work or changes) and every error says what failed, where and
+  what to do. A late or silent failure is a finding with the file and the evidence.
 - **N** An architecture review advises. It never says a merge or a release must wait.
