@@ -18,6 +18,9 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 - **The architecture review runs on vidhi-ai itself**: vidhi-ai has its own `.harness/project.toml`
   and caller workflow, and `architecture.yml` has a new optional input `vidhi_ref`. A project
   needs to do nothing; leave the input out.
+- **Agent App permissions**: the architecture review asks the agent App for Checks: read and
+  Actions: read. To upgrade, add both to the App (Settings > Developer settings > GitHub Apps) and
+  accept the update on each installation.
 - **Accented file names on Windows** (issue #75): git output is read as UTF-8 on every computer,
   so the test guard no longer crashes on such names, and the red check finds them. A change to
   only the line endings of a frozen test is now reported. To upgrade, nothing is needed.
