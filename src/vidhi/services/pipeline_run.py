@@ -78,8 +78,8 @@ def claim(  # noqa: PLR0913
     4. work out the next move; a stop is reported and the slot freed for the next feature.
     """
     github = context.github
-    running = github.open_issues(RUNNING_LABEL)
-    if not enabled or github.open_issues(HALTED_LABEL):
+    running = github.labeled_issues(RUNNING_LABEL)
+    if not enabled or github.labeled_issues(HALTED_LABEL):
         for issue in running:
             _interrupt(context, issue.number)
         return _nothing("The pipeline is off or halted; nothing runs.")
@@ -245,6 +245,6 @@ def _release(context: PrContext[PipelineGitHub], number: int, dispatch: Dispatch
 
 def abort(context: PrContext[PipelineGitHub], feature: int, *, dispatch: Dispatch) -> None:
     """Release a feature whose run died part way, so the queue does not wait for it for ever."""
-    if any(i.number == feature for i in context.github.open_issues(RUNNING_LABEL)):
+    if any(i.number == feature for i in context.github.labeled_issues(RUNNING_LABEL)):
         message = f"The pipeline's run stopped before it finished; see the Actions log. {RESTART}"
         _stop(context, feature, None, Move(None, message), dispatch)

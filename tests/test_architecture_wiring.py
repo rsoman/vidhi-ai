@@ -42,7 +42,7 @@ def issue_json(number: int, body: str = "b", login: str = "bot[bot]") -> dict[st
     }
 
 
-def test_report_issues_skip_prs_and_come_newest_first() -> None:
+def test_labeled_issues_skip_prs_and_come_newest_first() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.url.params["labels"] == "ai:architecture-review"
         assert request.url.params["state"] == "all"
@@ -50,7 +50,7 @@ def test_report_issues_skip_prs_and_come_newest_first() -> None:
             200, json=[issue_json(3), {**issue_json(9), "pull_request": {}}, issue_json(5)]
         )
 
-    found = client(httpx.MockTransport(handler)).report_issues()
+    found = client(httpx.MockTransport(handler)).labeled_issues("ai:architecture-review", "all")
     assert [i.number for i in found] == [5, 3]
     assert found[0].author == "bot[bot]"
 
@@ -263,7 +263,7 @@ def test_draft_finds_the_repository_in_the_agents_minimal_environment(
     seen: list[str] = []
 
     class Spy(ArchitectureClient):
-        def get_issue(self, number: int) -> object:  # type: ignore[override]
+        def issue(self, number: int) -> object:  # type: ignore[override]
             seen.append(self.repository)
             raise command.GitHubError("stop here")
 

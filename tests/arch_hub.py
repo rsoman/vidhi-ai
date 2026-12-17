@@ -3,7 +3,7 @@ and releases. No network."""
 
 from dataclasses import dataclass, field, replace
 
-from vidhi.core.github import Comment, LabelEvent, MergedPull, PullRequest, ReportIssue
+from vidhi.core.github import Comment, Issue, LabelEvent, MergedPull, PullRequest
 
 from .fakes import BOT
 
@@ -14,7 +14,7 @@ OWNER = "owner"
 class Hub:
     """Report issues and PRs with their comments, and what the review reads about merges."""
 
-    issues: dict[int, ReportIssue] = field(default_factory=dict[int, ReportIssue])
+    issues: dict[int, Issue] = field(default_factory=dict[int, Issue])
     said: dict[int, list[Comment]] = field(default_factory=dict[int, list[Comment]])
     merged: list[MergedPull] = field(default_factory=list[MergedPull])
     release: str | None = None
@@ -34,8 +34,8 @@ class Hub:
         self.next_number += 1
         number = self.next_number
         when = created_at or self.clock()
-        self.issues[number] = ReportIssue(
-            number, body, author, when, state, ("ai:architecture-review",)
+        self.issues[number] = Issue(
+            number, ("ai:architecture-review",), state, body=body, author=author, created_at=when
         )
         return number
 
@@ -80,8 +80,14 @@ class Hub:
 
     def create_issue(self, title: str, body: str, labels: list[str]) -> int:
         self.next_number += 1
-        self.issues[self.next_number] = ReportIssue(
-            self.next_number, body, BOT, self.clock(), "open", tuple(labels), title
+        self.issues[self.next_number] = Issue(
+            self.next_number,
+            tuple(labels),
+            "open",
+            title=title,
+            body=body,
+            author=BOT,
+            created_at=self.clock(),
         )
         return self.next_number
 
@@ -93,11 +99,11 @@ class Hub:
             state="closed" if close else issue.state,
         )
 
-    def get_issue(self, number: int) -> ReportIssue:
+    def issue(self, number: int) -> Issue:
         return self.issues[number]
 
-    def report_issues(self) -> list[ReportIssue]:
-        found = [i for i in self.issues.values() if "ai:architecture-review" in i.labels]
+    def labeled_issues(self, label: str, state: str = "open") -> list[Issue]:
+        found = [i for i in self.issues.values() if label in i.labels and state in ("all", i.state)]
         return sorted(found, key=lambda issue: issue.number, reverse=True)
 
     def merged_pulls_since(self, since: str) -> list[MergedPull]:

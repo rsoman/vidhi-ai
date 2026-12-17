@@ -7,7 +7,7 @@ from vidhi.core.architecture_report import parse_report
 from vidhi.core.architecture_review import RAISED_KIND, REVIEW_KIND, parse_raise, quote_finding
 from vidhi.core.constants import ARCHITECTURE_REVIEW_LABEL
 from vidhi.core.context import PrContext
-from vidhi.core.github import ArchitectureGitHub, Comment, ReportIssue
+from vidhi.core.github import ArchitectureGitHub, Comment, Issue
 from vidhi.core.markers import read_markers
 from vidhi.core.outcome import Outcome
 from vidhi.core.owner import is_approver_comment
@@ -29,7 +29,7 @@ def raise_findings(context: PrContext[ArchitectureGitHub], issue: int, comment: 
     if ids is None or not is_approver_comment(comment, context.approvers):
         outcome.say("Not an approver's /raise: nothing to do.")
         return outcome
-    report = context.github.get_issue(issue)
+    report = context.github.issue(issue)
     if not _is_finished_report(context, report):
         outcome.say(f"Issue {issue} is not a finished architecture report: nothing to do.")
         return outcome
@@ -60,7 +60,7 @@ def raise_findings(context: PrContext[ArchitectureGitHub], issue: int, comment: 
     return outcome
 
 
-def _is_finished_report(context: PrContext[ArchitectureGitHub], report: ReportIssue) -> bool:
+def _is_finished_report(context: PrContext[ArchitectureGitHub], report: Issue) -> bool:
     """Whether the issue is a report a trusted account wrote and the review completed.
 
     The label is no proof (anyone who can triage adds it); who wrote the body is.

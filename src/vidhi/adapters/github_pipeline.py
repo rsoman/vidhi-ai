@@ -6,8 +6,8 @@ A class of its own, so the everyday client stays small.
 import re
 from typing import Any, cast
 
-from vidhi.adapters.github_rest import GitHubClient
-from vidhi.core.github import Issue, PullRequest
+from vidhi.adapters.github_issues import IssueClient
+from vidhi.core.github import PullRequest
 
 # A line of a PR description that closes an issue. Only a line that starts with the closing word
 # counts, so "this does not fix #12" links nothing.
@@ -17,17 +17,8 @@ CLOSES = re.compile(
 )
 
 
-class PipelineClient(GitHubClient):
-    """GitHubClient plus issues by label, the PRs that close an issue and workflow dispatch."""
-
-    def issue(self, number: int) -> Issue:
-        """One issue's labels and state."""
-        return _issue(self.get(f"/repos/{self.repository}/issues/{number}"))
-
-    def open_issues(self, label: str) -> list[Issue]:
-        """The open issues carrying the label. GitHub lists PRs as issues too; they are left out."""
-        items = self.pages(f"/repos/{self.repository}/issues", {"state": "open", "labels": label})
-        return [_issue(item) for item in items if "pull_request" not in item]
+class PipelineClient(IssueClient):
+    """IssueClient plus the PRs that close an issue and workflow dispatch."""
 
     def pulls_closing(self, issue: int) -> list[PullRequest]:
         """Every PR, open or closed, whose description says it closes the issue."""
@@ -53,14 +44,3 @@ class PipelineClient(GitHubClient):
         """Start a workflow file by hand (workflow_dispatch) on ref with these inputs."""
         path = f"/repos/{self.repository}/actions/workflows/{workflow}/dispatches"
         self._send("POST", path, {"ref": ref, "inputs": inputs})
-
-
-def _issue(data: Any) -> Issue:
-    """An Issue from GitHub's answer."""
-    item = cast(dict[str, Any], data)
-    labels = cast(list[dict[str, Any]], item.get("labels") or [])
-    return Issue(
-        number=int(item["number"]),
-        labels=tuple(str(label["name"]) for label in labels),
-        state=str(item.get("state", "open")),
-    )
