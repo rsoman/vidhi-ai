@@ -1,0 +1,33 @@
+name: vidhi architecture review
+
+# The architecture review of vidhi-ai by itself. Run it by hand from the Actions tab (Run
+# workflow) on the default branch; only an approver's run is accepted. It also answers an
+# approver's /raise A2 on a report issue, and reminds the approvers when a review is due.
+#
+# Unlike a project, vidhi-ai calls the workflow in this same commit (./) and runs the harness from
+# this same commit (vidhi_ref), so a review always judges the code that reviews it, and works before
+# a release exists. A project's own caller is project-template/.github/workflows/.
+on:
+  workflow_dispatch:
+  issue_comment:
+    types: [created]
+  # pull_request_target so the reminder works for every PR. The reusable workflow checks out only
+  # the default branch, never the PR.
+  pull_request_target:
+    types: [closed, labeled]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  architecture:
+    uses: ./.github/workflows/architecture.yml
+    with:
+      approvers: ${{ vars.HARNESS_OWNER }}
+      agent_app_id: ${{ vars.VIDHI_AGENT_APP_ID }}
+      vidhi_ref: ${{ github.sha }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      VIDHI_AGENT_KEY: ${{ secrets.VIDHI_AGENT_KEY }}

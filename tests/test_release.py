@@ -24,6 +24,7 @@ STAMPED = (
     ".github/workflows/step.yml",
     ".github/workflows/test-guard.yml",
     ".github/workflows/walkthrough.yml",
+    ".harness/project.toml",
     "project-template/.harness/project.toml",
     "project-template/.claude/settings.json",
     "project-template/.github/workflows/vidhi-architecture.yml",

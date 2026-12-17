@@ -35,8 +35,12 @@ def test_every_workflow_checks_out_vidhi_at_its_own_version() -> None:
     """A stamped version that differs from the package would run another harness (ADR 0001 s5)."""
     for path in WORKFLOWS.glob("*.yml"):
         text = path.read_text(encoding="utf-8")
-        for block in re.findall(r"repository: rsoman/vidhi-ai\s+ref: (\S+)", text):
-            assert block == f"v{_version()}", path.name
+        for block in re.findall(r"repository: rsoman/vidhi-ai\s+ref: (.+)", text):
+            if block == "${{ inputs.vidhi_ref }}":
+                # The version comes from an input whose default is this version.
+                assert f'default: "v{_version()}"' in text, path.name
+            else:
+                assert block == f"v{_version()}", path.name
 
 
 @pytest.mark.AC23
