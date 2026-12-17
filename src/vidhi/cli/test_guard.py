@@ -8,6 +8,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from vidhi.cli.output import keep_printing
 from vidhi.config.env import approvers, trusted_accounts
 from vidhi.config.wiring import client_for
 from vidhi.core.context import PrContext
@@ -30,6 +31,7 @@ def main() -> None:
     parser.add_argument("--head", default="HEAD")
     parser.add_argument("--allow", action="store_true", help="the owner allowed test changes")
     args = parser.parse_args()
+    keep_printing()
     root = Path.cwd()
     try:
         project = load_project(root)
