@@ -79,6 +79,8 @@ shared with anyone else's projects.
    - **Contents**: read and write
    - **Issues**: read and write
    - **Pull requests**: read and write
+   - **Checks**: read (the architecture review's agent reads CI results)
+   - **Actions**: read (the same)
    - **Workflows**: no access
    - Metadata: read (GitHub sets it)
 5. "Where can this GitHub App be installed?": **Only on this account**.
