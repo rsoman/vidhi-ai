@@ -52,8 +52,8 @@ def test_spaces_do_not_count_and_the_app_id_must_be_digits() -> None:
     ]
 
 
-def run(monkeypatch: pytest.MonkeyPatch, *args: str) -> int:
-    monkeypatch.setattr(sys, "argv", ["harness-architecture-review", "settings", *args])
+def run(monkeypatch: pytest.MonkeyPatch) -> int:
+    monkeypatch.setattr(sys, "argv", ["harness-architecture-review", "settings"])
     with pytest.raises(SystemExit) as stop:
         command.main()
     return int(stop.value.code or 0)
@@ -68,28 +68,34 @@ def bare(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     return out
 
 
-def test_the_hard_check_fails_and_names_what_is_missing(
+def test_a_review_started_by_hand_fails_and_names_what_is_missing(
     bare: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
     assert run(monkeypatch) == 1
     err = capsys.readouterr().err
+    assert "CLAUDE_CODE_OAUTH_TOKEN" in err
     assert "VIDHI_AGENT_KEY" in err
     assert "setup-guide" in err
     assert "ready=false" in bare.read_text(encoding="utf-8")
 
 
-def test_the_soft_check_says_so_and_lets_the_job_skip_its_work(
+def test_the_reminder_and_raise_events_skip_quietly_and_do_not_ask_for_claude(
     bare: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert run(monkeypatch, "--soft") == 0
-    assert "skipped" in capsys.readouterr().out
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request_target")
+    assert run(monkeypatch) == 0
+    out = capsys.readouterr().out
+    assert "skipped" in out
+    assert "CLAUDE_CODE_OAUTH_TOKEN" not in out
     assert "ready=false" in bare.read_text(encoding="utf-8")
 
 
 def test_a_complete_setup_is_ready(bare: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     for name, value in ALL.items():
         monkeypatch.setenv(name, value)
-    assert run(monkeypatch, "--claude") == 0
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+    assert run(monkeypatch) == 0
     assert "ready=true" in bare.read_text(encoding="utf-8")
 
 
@@ -101,18 +107,17 @@ def job(name: str) -> str:
 
 
 @pytest.mark.spec014_AC1
-@pytest.mark.parametrize("name", ["review", "cleanup", "raise", "remind"])
-def test_every_job_checks_its_settings_before_it_uses_the_agent_key(name: str) -> None:
-    text = job(name)
-    assert "harness-architecture-review settings" in text
-    assert text.index("harness-architecture-review settings") < text.index(
-        "create-github-app-token"
-    )
+def test_the_settings_are_checked_once_in_a_job_the_others_wait_for() -> None:
+    assert WORKFLOW.count("harness-architecture-review settings") == 1
+    assert "settings:" in WORKFLOW
+    for name in ("review", "raise", "remind"):
+        text = job(name)
+        assert "needs: settings" in text
+        assert "needs.settings.outputs.ready == 'true'" in text
+    assert "harness-architecture-review settings" not in job("review")
 
 
-def test_the_review_job_stops_on_a_missing_setting_and_the_others_skip_quietly() -> None:
-    assert "settings --claude\n" in job("review") or "settings --claude" in job("review")
-    assert "--soft" not in job("review")
-    for name in ("cleanup", "raise", "remind"):
-        assert "--soft" in job(name)
-        assert "steps.settings.outputs.ready == 'true'" in job(name)
+def test_the_settings_job_needs_nothing_but_the_values_it_checks() -> None:
+    text = job("settings")
+    assert "create-github-app-token" not in text
+    assert "outputs:" in text
