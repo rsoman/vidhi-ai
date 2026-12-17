@@ -12,13 +12,13 @@
 ## Goal
 
 The owner approves a spec once and does not give the same feedback again later. Problems in a
-spec show up before the approval, not at the test or review step: a check finds format problems at
+spec show up before the approval, in every project that uses the harness, not at the test or review step: a check finds format problems at
 once, criteria are written so they can only be read one way, failures are specified, and a
 requirement that is really several requirements is split before it becomes one large spec.
 
 ## Who it is for
 
-- **The owner**, who approves specs and wants fewer review rounds on the work built from them.
+- **The owner of each project that uses the harness**, who approves specs and wants fewer review rounds on the work built from them.
 - **The product owner** (team role), who writes the issues and specs.
 
 ## Out of scope
@@ -48,7 +48,8 @@ requirement that is really several requirements is split before it becomes one l
 
 ## Assumptions
 
-- The glossary is the "Words used" table on the product pages' index page.
+- The glossary is a "Words used" table on the index page of the project's product pages. A
+  project that has none yet gets one from the first spec that needs a term (AC9).
 - "Open decision" means a question in the spec still waiting for the owner's answer. A decision
   already answered, labelled as the owner's decision, is not open.
 
@@ -56,8 +57,9 @@ requirement that is really several requirements is split before it becomes one l
 
 - **AC1** The product owner runs the spec check before it opens a spec PR, and opens the PR only
   when the check passes. (issue #83 decision 1)
-- **AC2** The spec check also runs on GitHub on every PR that adds or changes a spec, and fails
-  the PR when a spec has a problem. (issue #83 decision 1)
+- **AC2** In every project that uses the harness, the spec check also runs on GitHub on every PR
+  that adds or changes a spec, and fails the PR when a spec has a problem. A project gets it with
+  the harness, without writing it itself. (issue #83 decision 1)
 - **AC3** The check finds each of these problems: a required section missing; criteria not
   numbered from 1 without gaps or repeats, or not in the standard criterion form; a criterion
   that names no source; no statement of whether a plan review is needed; an open decision left in
@@ -78,7 +80,8 @@ requirement that is really several requirements is split before it becomes one l
   (issue #83 decision 3)
 - **AC9** A spec uses the glossary's words with the glossary's meanings. Using a word with a
   meaning the glossary says it never has is a blocking finding. A new term the spec relies on is
-  defined in the spec and added to the glossary in the same PR. (issue #83 decision 4)
+  defined in the spec and added to the glossary in the same PR; a project with no glossary yet
+  gets one in that PR. (issue #83 decision 4, edge case: a new project)
 - **AC10** When an issue would need more than 12 criteria, or would change more than one
   capability, the product owner proposes a split in its question round. When the owner keeps it
   whole, the spec says so and why. (issue #83 decision 5)
