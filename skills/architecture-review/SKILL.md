@@ -16,7 +16,10 @@ files there are, where the architecture page is and which earlier report to comp
    `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-architecture-review files` for the exact list of
    source files you must read. Read the architecture page it names, the architecture rule you loaded,
    the stack rules and every accepted decision record under `docs/adr/`.
-3. Read the source files. If there are too many to read in one run, read the ones that matter most
+3. While you read, also look for code that fails late or says little: a check done after the work
+   it should guard, settings read in the middle of a run, an error that does not say what failed,
+   where and what to do. The architecture rule's fail early point is a finding when broken, with
+   the place and the evidence. Read the source files. If there are too many to read in one run, read the ones that matter most
    for the layers and say exactly which you did not read (step 6, Coverage). Never say you read
    everything when you did not.
 4. Read what the project's own checks said on the default branch: the check runs of its latest
