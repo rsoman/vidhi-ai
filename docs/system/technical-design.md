@@ -751,6 +751,43 @@ has four jobs by event; the caller `vidhi-architecture.yml` holds only triggers.
 - The reviewer posts its draft with `harness-architecture-review draft <issue>` (text on standard
   input), not with `gh`, because the tool guard refuses backticks and owner-command words in a
   shell command. It is accepted only on a running report opened by a trusted account.
+- A single `settings` job runs `harness-architecture-review settings` (`vidhi.services.architecture_settings`)
+  and the review, raise and remind jobs wait for its `ready` output. It names each missing variable
+  or secret (approvers, App ID and key, and for a review started by hand Claude's token). A review
+  started by hand fails there with that message; a merge or comment event skips the work with a
+  note, so a project without the App set up gets no red run on every merge. The inputs and secrets
+  of the reusable workflow are `required: false` on purpose: a required one would fail the caller
+  with GitHub's generic message before this check can name the value and where to set it.
+- **cleanup**: releases a feature whose run job failed or was cancelled.
+- Stops: a failed step labels `ai:needs-human`; a refused token or reached limit labels
+  `ai:pipeline-halted` and starts nothing until the owner restarts; a PR changing `.harness/` or
+  `.claude/` is not run.
+- A gate frees the running slot; the gate comment queues the feature again.
+- The automatic review skips a PR labelled `ai:pipeline`, except when a person adds `re-review`.
+  Every stop but a finished PR takes the label off.
+- A queued feature needs the harness's queued comment and an approver's `ready` label event, so a
+  label alone starts nothing; the guard blocks a role from adding the pipeline's labels.
+- A PR is linked to its issue only by a line that starts `Closes #<issue>` (or fixes, resolves).
+- A tests run whose mechanical checks fail is recorded with `outcome=error`.
+- Not yet run on GitHub; plan 011 lists what is unverified.
+
+## The architecture review (spec 014, plan 014)
+
+`architecture-review` is a team step of the lead engineer, run on an issue that becomes the report
+(`ISSUE_STEPS`), so `run_step` writes its run record there like any other step. `architecture.yml`
+has four jobs by event; the caller `vidhi-architecture.yml` holds only triggers.
+
+- **start** (`workflow_dispatch`, `harness-architecture-review start`): refused unless the run is on
+  the default branch (before the agent's key is used) and the triggering actor is an approver.
+  Opens the issue (label `ai:architecture-review`, a `harness-architecture-review` marker with
+  `state=running`), runs the step, then judges what is left: the checkout must be unchanged (same
+  `git status` and HEAD as before), a draft comment from a trusted account must exist, findings with
+  no Evidence are dropped (ids are not reused), and `check_report` must find nothing wrong. Then the
+  draft becomes the issue body (`state=complete`); otherwise the body says the review did not
+  finish and why and the issue is closed as not planned. The draft is deleted either way.
+- The reviewer posts its draft with `harness-architecture-review draft <issue>` (text on standard
+  input), not with `gh`, because the tool guard refuses backticks and owner-command words in a
+  shell command. It is accepted only on a running report opened by a trusted account.
 - Every job first runs `harness-architecture-review settings` (`vidhi.services.architecture_settings`):
   it names each missing variable or secret (approvers, App ID and key, and for the review job
   Claude's token). The review job fails with that message; the cleanup, raise and remind jobs skip

@@ -1,8 +1,8 @@
 """`harness-architecture-review start|draft|files|unfinished|remind|raise`: the architecture review
 on GitHub, run by architecture.yml.
 
-    settings     name each missing variable or secret (--claude also asks for Claude's token,
-                 --soft skips the job instead of failing it)
+    settings     name each missing variable or secret; a run started by hand fails, a merge or
+                 comment event skips quietly
     start        run the review of the checkout, started by an approver
     draft N      post the reviewer's report (read from standard input) on report issue N
     files        print the source files the review must read, one per line
@@ -91,20 +91,27 @@ def _cmd_start(_args: argparse.Namespace) -> Outcome:
     )
 
 
-def _cmd_settings(args: argparse.Namespace) -> Outcome:
-    """`settings [--claude] [--soft]`: name each missing variable or secret, or say all are set.
+def _cmd_settings(_args: argparse.Namespace) -> Outcome:
+    """`settings`: name each missing variable or secret, or say all are set.
 
-    Writes `ready` for the next steps. Hard (the default) fails the job; --soft says the job's work
-    is skipped and succeeds, for the jobs that run on every merge or comment.
+    Why: one job checks this for every job of architecture.yml, so a missing value is named once,
+    here, and the App-token action never has to fail with its own message.
+
+    How: a review started by hand (workflow_dispatch) also needs Claude's token and fails with exit
+    code 1, because someone is waiting for it. Any other event (a merge, a comment) skips quietly
+    with exit code 0, so a project that has not set this up is not told off on every merged PR.
+    Either way `ready=true|false` is written for the jobs that wait for this one.
     """
-    missing = missing_settings(environment(), claude=args.claude)
+    environ = environment()
+    by_hand = environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+    missing = missing_settings(environ, claude=by_hand)
     _write_output("ready", "false" if missing else "true")
     outcome = Outcome()
     if not missing:
         outcome.say("Every variable and secret the architecture review needs is set.")
         return outcome
     names = ", ".join(missing)
-    if args.soft:
+    if not by_hand:
         outcome.say(f"Architecture review skipped. Missing: {names}. See {GUIDE}.")
         return outcome
     outcome.warn(f"The architecture review cannot start. Missing: {names}. See {GUIDE}.")
@@ -172,8 +179,6 @@ def main() -> None:
     parser.add_argument("issue", nargs="?", type=int, default=0)
     parser.add_argument("--pr", type=int, default=0)
     parser.add_argument("--release", action="store_true")
-    parser.add_argument("--claude", action="store_true")
-    parser.add_argument("--soft", action="store_true")
     args = parser.parse_args()
     if args.command in ("draft", "unfinished") and not args.issue:
         parser.error(f"{args.command} needs the report issue number")
