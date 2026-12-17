@@ -327,6 +327,9 @@ environment (default branch only); the checks run only in a project that has the
   attribute or a NUL byte cannot hide its lines), quoted names are decoded,
   and file headers are read only before a file's first hunk, so a content line such as `+++`
   is never mistaken for one. Non-UTF-8 bytes are replaced, not fatal.
+  `run_git` (every other git question) decodes UTF-8 whatever the computer's code page and keeps
+  other bytes (`surrogateescape`), so file contents compare and copy byte for byte, line endings
+  included. Commands that print file names escape characters the console cannot show.
 - `vidhi.adapters.github_rest`: the one REST client (see "Third-party libraries").
 - `harness-test-guard --pr N --base SHA` (CI): guards only PRs labelled `owner:ai`; a protected
   path change needs an approver's `/allow-protected-change`; the freeze point comes from trusted run

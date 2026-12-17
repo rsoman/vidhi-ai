@@ -13,7 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from vidhi.cli.output import fail
+from vidhi.cli.output import fail, keep_printing
 from vidhi.config.env import approvers, trusted_accounts
 from vidhi.config.wiring import client_for
 from vidhi.core.ac_coverage import CoverageResult
@@ -51,5 +51,6 @@ def main() -> None:
 
 def _show(result: CoverageResult) -> None:
     """Print the result and exit: 0 when it passed, 1 when it did not."""
+    keep_printing()
     print(result.message)
     sys.exit(0 if result.passed else 1)

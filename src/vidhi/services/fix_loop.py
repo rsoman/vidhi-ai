@@ -88,7 +88,8 @@ def check_regression(  # noqa: C901
                     False, f"{test_path} leads outside the repository in the commit before the fix"
                 )
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(test_source, encoding="utf-8")
+            # Encoded the way run_git decoded it, so the copy holds the commit's exact bytes.
+            target.write_bytes(test_source.encode("utf-8", errors="surrogateescape"))
             if not _runs_in(runner, test_path):
                 return CheckResult(
                     False,

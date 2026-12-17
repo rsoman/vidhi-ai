@@ -92,11 +92,13 @@ def _team_env(gh_config: Path) -> dict[str, str]:
 def changed_test_files(repo: Path, base: str) -> list[tuple[str, str]]:
     """(path, "A" or "M") for test files added or changed since base, sorted; deleted ones left out.
 
-    How: `git diff --name-status --diff-filter=AM base..HEAD` prints "<status>\\t<path>" per
-    file; lines are split on the tab and only names TEST_FILE accepts are kept.
+    How: `git diff --name-status --diff-filter=AM -z base..HEAD` writes each status and path as
+    its own NUL-terminated field, never quoted (without -z an accented name comes back quoted
+    and escaped, and would be missed). Only names TEST_FILE accepts are kept.
     """
-    lines = run_git(repo, "diff", "--name-status", "--diff-filter=AM", f"{base}..HEAD").splitlines()
-    pairs = [(line.split("\t")[1], line.split("\t")[0]) for line in lines if "\t" in line]
+    out = run_git(repo, "diff", "--name-status", "--diff-filter=AM", "-z", f"{base}..HEAD")
+    fields = out.split("\0")[:-1]  # the output ends with a NUL, which leaves one empty field
+    pairs = [(path, status) for status, path in zip(fields[::2], fields[1::2], strict=True)]
     return sorted((path, status) for path, status in pairs if TEST_FILE.search(path))
 
 

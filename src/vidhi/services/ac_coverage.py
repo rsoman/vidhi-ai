@@ -55,14 +55,16 @@ def approved_criteria(repo: Path, base: str, spec: str) -> list[Criterion] | Non
 
     How: `git cat-file -e base:spec` tells whether the file exists at base (it fails when not),
     then `git show` reads it. The base is resolved first, so a value that looks like an option is
-    refused.
+    refused. A byte that is not UTF-8 is replaced with a placeholder character, because this
+    text is quoted in PR comments, which cannot carry the stand-in characters run_git uses.
     """
     revision = f"{commit_id(repo, base)}:{spec}"
     try:
         run_git(repo, "cat-file", "-e", revision)
     except subprocess.CalledProcessError:
         return None
-    return read_criteria(run_git(repo, "show", revision))
+    text = run_git(repo, "show", revision)
+    return read_criteria(text.encode("utf-8", "surrogateescape").decode("utf-8", "replace"))
 
 
 def project_scenarios(repo: Path, project: Project) -> list[Scenario]:

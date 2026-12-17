@@ -8,6 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from vidhi.cli.output import keep_printing
 from vidhi.services.secret_scan import scan_added_lines
 
 
@@ -21,6 +22,7 @@ def main() -> None:
     parser.add_argument("--base", required=True, help="the PR's base commit")
     parser.add_argument("--head", default="HEAD")
     args = parser.parse_args()
+    keep_printing()
     try:
         hits = scan_added_lines(Path.cwd(), base=args.base, head=args.head)
     except (ValueError, subprocess.CalledProcessError) as error:

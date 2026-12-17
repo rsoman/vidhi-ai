@@ -69,14 +69,25 @@ def run_git(repo: Path, *args: str) -> str:
     safety rules live in one place. The arguments are a list and no shell runs, so a file name can
     never be read as a command. check=True turns a git failure into CalledProcessError instead of
     an empty answer that would look like "nothing changed"; a missing git raises OSError.
+
+    How: git's bytes are decoded here as UTF-8, never with the computer's own code page, which
+    garbles accented file names on Windows. A byte that is not valid UTF-8 (a file saved in
+    another encoding) is kept as a stand-in character ("surrogateescape"), so nothing is lost:
+    two different files never read as equal, and encoding the text the same way gives back
+    git's exact bytes. Line endings are left as they are for the same reason.
     """
+    command = ["git", "-C", str(repo), *args]
     result = subprocess.run(  # noqa: S603 (fixed git arguments, no shell)
-        ["git", "-C", str(repo), *args],  # noqa: S607 (git from PATH)
-        check=True,
+        command,
+        check=False,
         capture_output=True,
-        text=True,
     )
-    return result.stdout
+    output = result.stdout.decode("utf-8", errors="surrogateescape")
+    if result.returncode != 0:
+        # Raised by hand so that callers get the error message as text, not bytes.
+        message = result.stderr.decode("utf-8", errors="replace")
+        raise subprocess.CalledProcessError(result.returncode, command, output, message)
+    return output
 
 
 def commit_id(repo: Path, revision: str) -> str:
@@ -97,7 +108,8 @@ def commit_id(repo: Path, revision: str) -> str:
             f"{revision}^{{commit}}",
         ],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     if result.returncode != 0:
