@@ -13,7 +13,7 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
   `vidhi-architecture.yml`, and the command `harness-architecture-review`. An approver starts it from
   the Actions tab; the report is an issue, findings become issues with `/raise A2`, and the
   approvers are reminded after every 10th merged PR or a PR labelled `release`. New optional setting
-  `[architecture-review]` (`page`, `remind_after`). To upgrade and use it: add
+  `[architecture-review]` (`page`, `remind_after`). It can also be started from your own computer with `harness-architecture-review start`. To upgrade and use it: add
   `.github/workflows/vidhi-architecture.yml`; nothing else is needed.
 - **Accented file names on Windows** (issue #75): git output is read as UTF-8 on every computer,
   so the test guard no longer crashes on such names, and the red check finds them. A change to
