@@ -36,8 +36,9 @@ All three run in one reusable workflow, `architecture.yml`, called by `vidhi-arc
    the issue as not planned (AC17).
 2. **How it starts:** the Actions tab ("Run workflow") on `vidhi-architecture.yml`. The job checks
    `GITHUB_ACTOR` against the approvers and refuses with "only approvers can start an architecture
-   review" (AC1). Not supported yet: starting it from the owner's own computer (the report would not
-   be posted by the agent App, so later reviews could not trust it).
+   review" (AC1). From the owner's own computer too: the actor is the
+   login of the owner's token, the report is still posted by the agent App minted from the local
+   key.
 3. **"A release is being prepared"** (AC4) is read as: a PR that gets the label `release`. The
    spec does not say how a project marks it; this is the cheapest signal GitHub gives without a new
    setting. The previous release is the latest published GitHub release; none means the whole

@@ -348,6 +348,13 @@ already uses; nothing new to set.
 - Start one: **Actions > vidhi architecture review > Run workflow**, on the default branch. Only an
   approver's run counts. It reads every source file, so it costs much more than a PR review, and
   it can take over an hour in a large project.
+- From your own computer: in the project folder, with your App key set up as for `harness-step`
+  and `GITHUB_TOKEN` set to your own sign-in, run `harness-architecture-review start`. The report is
+  still posted by the agent App; your own login decides whether you may start it.
+- vidhi-ai reviews itself the same way. It has its own `.harness/project.toml` and its own caller,
+  which calls the workflow of the same commit and runs the harness from that commit, so it works
+  before a release exists and judges the code that reviews it. Locally, run
+  `harness-architecture-review start` in a vidhi-ai checkout.
 - The report is an issue labelled `ai:architecture-review`: verdict first, then what each part is
   for, findings ranked with evidence, and what to keep. A review that did not finish says so in the
   issue and is closed. It advises; it blocks no merge or release.

@@ -748,9 +748,17 @@ has four jobs by event; the caller `vidhi-architecture.yml` holds only triggers.
   no Evidence are dropped (ids are not reused), and `check_report` must find nothing wrong. Then the
   draft becomes the issue body (`state=complete`); otherwise the body says the review did not
   finish and why and the issue is closed as not planned. The draft is deleted either way.
+- On the owner's computer (`GITHUB_ACTIONS` not `true`) the same command runs: the actor is the
+  login of `GITHUB_TOKEN` (`viewer_login`), the agent token and slug are minted from the App key
+  (`with_agent_token`) and set as defaults, the default-branch rule does not apply, and the run is
+  recorded as local with the installed plugin.
 - The reviewer posts its draft with `harness-architecture-review draft <issue>` (text on standard
   input), not with `gh`, because the tool guard refuses backticks and owner-command words in a
   shell command. It is accepted only on a running report opened by a trusted account.
+- The reusable workflow takes an optional input `vidhi_ref` (default: the version it belongs to,
+  stamped at release) for the harness checkout. A project leaves it alone; vidhi-ai's own caller
+  `.github/workflows/vidhi-architecture.yml` calls `./.github/workflows/architecture.yml` with
+  `vidhi_ref: ${{ github.sha }}`, and `.harness/project.toml` holds its settings.
 - A single `settings` job runs `harness-architecture-review settings` (`vidhi.services.architecture_settings`)
   and the review, raise and remind jobs wait for its `ready` output. It names each missing variable
   or secret (approvers, App ID and key, and for a review started by hand Claude's token). A review

@@ -14,11 +14,18 @@ from vidhi.services.run_step import ClaudeRun
 def claude_run_from_environment(root: Path) -> ClaudeRun[TimedClaude]:
     """The ClaudeRun for a step in the checkout at root.
 
+    On the owner's own computer (not GitHub Actions) the installed plugin is used and the run is
+    recorded as local.
+
     How: the time limit is VIDHI_STEP_TIMEOUT_MIN minutes (default DEFAULT_MINUTES); the plugin is
     loaded from VIDHI_PLUGIN_DIR when set (a runner has nothing installed); the place says the run
     is on GitHub and whether its transcript may be kept.
     """
     env = environment()
+    if env.get("GITHUB_ACTIONS") != "true":
+        # The owner's own computer: the installed plugin, and a record that says the run was local.
+        minutes = float(env.get("VIDHI_STEP_TIMEOUT_MIN") or DEFAULT_MINUTES)
+        return ClaudeRun(TimedClaude(minutes * 60), generic_dir=generic_dir(), repo=root)
     minutes = float(env.get("VIDHI_STEP_TIMEOUT_MIN") or DEFAULT_MINUTES)
     plugin = env.get("VIDHI_PLUGIN_DIR", "")
     return ClaudeRun(

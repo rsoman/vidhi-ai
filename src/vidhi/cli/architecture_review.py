@@ -25,11 +25,13 @@ from vidhi.adapters.github_architecture import ArchitectureClient
 from vidhi.cli.claude_run import claude_run_from_environment
 from vidhi.cli.output import fail, finish
 from vidhi.config.env import approvers, environment, generic_dir, set_default, trusted_accounts
+from vidhi.config.wiring import MissingTokenError, client_for, with_agent_token
 from vidhi.core.architecture_review import source_files
+from vidhi.core.constants import AGENT_SLUG_VARIABLE, AGENT_TOKEN_VARIABLE
 from vidhi.core.context import PrContext
 from vidhi.core.github import ArchitectureGitHub, Comment, GitHubError
 from vidhi.core.outcome import Outcome
-from vidhi.core.project import ProjectConfigError, load_project
+from vidhi.core.project import Project, ProjectConfigError, load_project
 from vidhi.core.run_record import vidhi_version
 from vidhi.services.architecture_raise import raise_findings
 from vidhi.services.architecture_remind import remind_after_merge, remind_for_release
@@ -45,16 +47,35 @@ from vidhi.services.doctor import check_project
 GUIDE = "docs/setup-guide.md (step 6, GitHub settings this version needs)"
 
 
+def _agent_identity(project: Project) -> None:
+    """On the owner's computer, give the agent App's token and slug to this process.
+
+    Why: the report must be written by the agent App, because the next review trusts only reports
+    the agent wrote. In Actions the workflow already set both; locally they are minted from the
+    owner's App key (the way harness-step does) and set as defaults, so run_step and the trusted
+    accounts see them. Nothing is minted when a token is already set or no key file is.
+    """
+    env = environment()
+    if env.get("GH_TOKEN") or env.get("VIDHI_AGENT_TOKEN"):
+        return
+    minted = with_agent_token(dict(env), project)
+    for name in (AGENT_TOKEN_VARIABLE, AGENT_SLUG_VARIABLE):
+        if minted.get(name):
+            set_default(name, minted[name])
+
+
 def _context() -> PrContext[ArchitectureGitHub]:
     """The project in the current folder, its GitHub client as the agent App, and who counts.
 
     Exits 2 when the token or the repository is not set.
     """
     env = environment()
+    project = load_project(Path.cwd())
+    _agent_identity(project)
+    env = environment()
     token = env.get("GH_TOKEN") or env.get("VIDHI_AGENT_TOKEN", "")
     if not token:
-        fail("Set GH_TOKEN.", 2)
-    project = load_project(Path.cwd())
+        fail("Set GH_TOKEN, or VIDHI_AGENT_KEY_FILE and VIDHI_AGENT_APP_ID for a local run.", 2)
     # Inside the agent's run only the token and the slug are passed on, so the repository comes from
     # the project's settings when the variable is missing.
     repository = env.get("GITHUB_REPOSITORY") or project.repository
@@ -71,17 +92,30 @@ def _write_output(name: str, value: str) -> None:
             file.write(f"{name}={value}\n")
 
 
+def _owner_login() -> str:
+    """The login of the person at the keyboard, from their own GitHub sign-in (the one thing a
+    team run cannot fake), or "" when it cannot be read."""
+    try:
+        return client_for(load_project(Path.cwd())).viewer_login()
+    except (MissingTokenError, GitHubError):
+        return ""
+
+
 def _cmd_start(_args: argparse.Namespace) -> Outcome:
     """`start`: the review, refused before anything is created unless it runs on the default branch
     and the project's harness versions agree."""
     env, root = environment(), Path.cwd()
+    # The default-branch rule is for workflow runs, which can start from any branch; a run on the
+    # owner's computer reviews the checkout they chose.
     wrong = wrong_branch(env.get("GITHUB_REF_NAME", ""), env.get("VIDHI_DEFAULT_BRANCH", ""))
-    if wrong:
+    if wrong and env.get("GITHUB_ACTIONS") == "true":
         fail(wrong, 1)
     problems = check_project(root, generic_dir=generic_dir(), running_version=vidhi_version())
     if problems:
         fail("The review did not start: " + " ".join(problems), 1)
     actor = env.get("GITHUB_TRIGGERING_ACTOR") or env.get("GITHUB_ACTOR", "")
+    if env.get("GITHUB_ACTIONS") != "true":
+        actor = _owner_login()
     return start_review(
         _context(),
         claude_run_from_environment(root),

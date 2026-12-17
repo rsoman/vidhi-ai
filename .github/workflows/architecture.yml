@@ -25,6 +25,13 @@ on:
         type: string
         required: false
         default: ""
+      # Where vidhi's own code is taken from. A project leaves it alone and gets the version this
+      # workflow belongs to; vidhi-ai itself passes the commit it is running at.
+      vidhi_ref:
+        description: The vidhi tag, branch or commit to run the review with.
+        type: string
+        required: false
+        default: "v0.1.0"
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN:
         required: false
@@ -55,7 +62,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: rsoman/vidhi-ai
-          ref: v0.1.0
+          ref: ${{ inputs.vidhi_ref }}
           path: vidhi-harness
           persist-credentials: false
       - name: Move vidhi out of the workspace
@@ -102,7 +109,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: rsoman/vidhi-ai
-          ref: v0.1.0
+          ref: ${{ inputs.vidhi_ref }}
           path: vidhi-harness
           persist-credentials: false
       - name: Move vidhi out of the workspace
@@ -166,7 +173,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: rsoman/vidhi-ai
-          ref: v0.1.0
+          ref: ${{ inputs.vidhi_ref }}
           path: vidhi-harness
           persist-credentials: false
       - name: Move vidhi out of the workspace
@@ -208,7 +215,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: rsoman/vidhi-ai
-          ref: v0.1.0
+          ref: ${{ inputs.vidhi_ref }}
           path: vidhi-harness
           persist-credentials: false
       - name: Move vidhi out of the workspace
@@ -249,7 +256,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: rsoman/vidhi-ai
-          ref: v0.1.0
+          ref: ${{ inputs.vidhi_ref }}
           path: vidhi-harness
           persist-credentials: false
       - name: Move vidhi out of the workspace
