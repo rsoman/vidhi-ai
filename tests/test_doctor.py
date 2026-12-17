@@ -118,3 +118,26 @@ def test_the_command_exits_0_with_a_summary(project: Path) -> None:
     outcome = diagnose(project, generic_dir=RULES, running_version="0.1.0")
     assert outcome.code == 0, outcome.stderr
     assert "vidhi 0.1.0" in outcome.stdout
+
+
+def test_vidhi_ai_itself_needs_no_plugin_pin(project: Path) -> None:
+    """The repository that holds the plugin cannot pin itself to a released copy: the code under
+    run is the plugin."""
+    settings = project / ".harness" / "project.toml"
+    settings.write_text(
+        settings.read_text("utf-8").replace('"<owner>/<repo>"', '"rsoman/vidhi-ai"'),
+        encoding="utf-8",
+    )
+    (project / ".claude" / "settings.json").unlink()
+    assert _check(project) == []
+
+
+def test_another_project_without_a_pin_is_still_told_to_add_one(project: Path) -> None:
+    (project / ".claude" / "settings.json").unlink()
+    assert len(_check(project)) == 1
+
+
+def test_the_real_vidhi_ai_passes_its_own_doctor() -> None:
+    from vidhi.core.run_record import vidhi_version
+
+    assert check_project(ROOT, generic_dir=RULES, running_version=vidhi_version()) == []
