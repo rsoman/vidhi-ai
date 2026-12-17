@@ -578,7 +578,9 @@ where `CLAUDE_PLUGIN_ROOT` may be unset.
 are reported alone; otherwise every problem is listed at once: no `vidhi_version`, a doctor of
 another version, the plugin pin in `.claude/settings.json` missing or at another ref, each workflow
 whose `uses: rsoman/vidhi-ai/...@ref` differs (named with the ref found), and rule conflicts for
-every role and the always-on rules. Exit 1 with the problems on stderr, else 0 with a summary.
+every role and the always-on rules. The plugin pin is not asked of vidhi-ai's own repository
+(`repository = "rsoman/vidhi-ai"`), since the code under run is the plugin there. Exit 1 with the
+problems on stderr, else 0 with a summary.
 `test-guard.yml` runs it first.
 
 **Project template.** `.claude/settings.json` (marketplace `vidhi` from `rsoman/vidhi-ai` at

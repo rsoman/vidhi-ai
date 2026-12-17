@@ -18,6 +18,9 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 - **The architecture review runs on vidhi-ai itself**: vidhi-ai has its own `.harness/project.toml`
   and caller workflow, and `architecture.yml` has a new optional input `vidhi_ref`. A project
   needs to do nothing; leave the input out.
+- **The architecture review on vidhi-ai itself no longer asks for a plugin pin**: the doctor
+  skips that one check when the project's repository is `rsoman/vidhi-ai`. To upgrade, nothing is
+  needed.
 - **Agent App permissions**: the architecture review asks the agent App for Checks: read and
   Actions: read. To upgrade, add both to the App (Settings > Developer settings > GitHub Apps) and
   accept the update on each installation.

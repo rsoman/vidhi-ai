@@ -42,7 +42,8 @@ def check_project(root: Path, *, generic_dir: Path | None, running_version: str)
        against them;
     2. vidhi_version must be set; without it the other places have nothing to agree with;
     3. this doctor must be that version, or it might judge by another version's rules;
-    4. the plugin pin and every vidhi workflow must name v<vidhi_version>;
+    4. the plugin pin (not asked of vidhi-ai itself) and every vidhi workflow must name
+       v<vidhi_version>;
     5. every role's rules, and the always-on rules, must resolve (replaced and extended at once is
        named).
     All problems are listed together, so one run shows everything to fix.
@@ -61,7 +62,11 @@ def check_project(root: Path, *, generic_dir: Path | None, running_version: str)
             f"harness-doctor is vidhi {running_version}, but {settings} names {version}: run it "
             "from the project's version."
         )
-    problems += _plugin_pin(root, version)
+    # The repository that holds the plugin has no pin to check: the code under run is the plugin,
+    # and a pin to a released copy would make every Claude Code session here load that copy over
+    # the code being changed.
+    if project.repository != REPOSITORY:
+        problems += _plugin_pin(root, version)
     problems += _workflow_refs(root, version)
     problems += _rule_problems(project, generic_dir)
     return problems
