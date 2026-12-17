@@ -93,8 +93,8 @@ class Hub:
     def issue(self, number: int) -> Issue:
         return self.issues[number]
 
-    def open_issues(self, label: str) -> list[Issue]:
-        return [i for i in self.issues.values() if label in i.labels and i.state == "open"]
+    def labeled_issues(self, label: str, state: str = "open") -> list[Issue]:
+        return [i for i in self.issues.values() if label in i.labels and i.state == state]
 
     def pulls_closing(self, issue: int) -> list[PullRequest]:
         return [p for n, p in self.prs.items() if self.bodies[n] == f"Closes #{issue}"]

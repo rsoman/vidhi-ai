@@ -25,7 +25,7 @@ from vidhi.core.architecture_review import (
 )
 from vidhi.core.constants import ARCHITECTURE_REVIEW_LABEL
 from vidhi.core.context import PrContext
-from vidhi.core.github import ArchitectureGitHub, GitHubError, ReportIssue
+from vidhi.core.github import ArchitectureGitHub, GitHubError, Issue
 from vidhi.core.markers import read_markers
 from vidhi.core.outcome import Outcome
 from vidhi.services.run_step import ClaudeRun, run_step
@@ -136,14 +136,14 @@ def wrong_branch(ref: str, default: str) -> str | None:
     return None
 
 
-def last_complete_report(context: PrContext[ArchitectureGitHub]) -> ReportIssue | None:
+def last_complete_report(context: PrContext[ArchitectureGitHub]) -> Issue | None:
     """The newest report that finished, written by a trusted account, or None for the first review.
 
     Why trusted only: the review label can be added by anyone who can triage, so a report counts
     only when an account the project trusts wrote its body. A review that did not finish is not
     "the last review", so the next one starts from the one before it.
     """
-    for issue in context.github.report_issues():
+    for issue in context.github.labeled_issues(ARCHITECTURE_REVIEW_LABEL, "all"):
         if issue.author not in context.trusted or ARCHITECTURE_REVIEW_LABEL not in issue.labels:
             continue
         marks = read_markers(issue.body, kind=REVIEW_KIND, project=context.project.id)
@@ -160,7 +160,7 @@ def post_draft(context: PrContext[ArchitectureGitHub], issue: int, text: str) ->
     agent, and only on a report issue that a trusted account opened and that is still running.
     """
     outcome = Outcome()
-    found = context.github.get_issue(issue)
+    found = context.github.issue(issue)
     marks = read_markers(found.body, kind=REVIEW_KIND, project=context.project.id)
     running = bool(marks) and marks[0].fields["state"] == "running"
     if not running or found.author not in context.trusted:
@@ -179,7 +179,7 @@ def fail_unfinished(context: PrContext[ArchitectureGitHub], issue: int, reason: 
     A report that is already complete is left alone: the run may have died after finishing.
     """
     outcome = Outcome()
-    found = context.github.get_issue(issue)
+    found = context.github.issue(issue)
     marks = read_markers(found.body, kind=REVIEW_KIND, project=context.project.id)
     if marks and marks[0].fields["state"] == "running" and found.author in context.trusted:
         context.github.update_issue(
@@ -190,7 +190,7 @@ def fail_unfinished(context: PrContext[ArchitectureGitHub], issue: int, reason: 
 
 
 def _running_body(
-    context: PrContext[ArchitectureGitHub], total: int, earlier: ReportIssue | None, page: bool
+    context: PrContext[ArchitectureGitHub], total: int, earlier: Issue | None, page: bool
 ) -> str:
     """The issue's text while the review runs: what the reviewer must read and compare with."""
     project = context.project
@@ -258,7 +258,7 @@ def _draft_problem(draft_id: int, text: str, expect: Expect) -> str:
     return ""
 
 
-def _ids(report: ReportIssue | None) -> tuple[str, ...]:
+def _ids(report: Issue | None) -> tuple[str, ...]:
     """The finding ids of an earlier report, in order; none for the first review."""
     if report is None:
         return ()

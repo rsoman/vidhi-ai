@@ -132,7 +132,8 @@ only as the first line of an approver's own comment on a report issue.
   `architecture-review`, `architecture-reminder`, `architecture-raised`.
 - `core/project.py`: the two settings. `core/github.py`: `ArchitectureGitHub` protocol, `Report`
   issue data, `MergedPull`.
-- `adapters/github_architecture.py` (new): create and update issues, list issues by label, merged
+- `adapters/github_issues.py` (new, shared with the pipeline): read, list by label, create and
+  update issues. `adapters/github_architecture.py` (new): merged
   PRs since a time, latest release time. `adapters/git.py`: `tracked_files`, `is_clean`.
 - `services/architecture_review.py` (`start_review`), `services/architecture_remind.py`,
   `services/architecture_raise.py` (new).
