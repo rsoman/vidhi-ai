@@ -34,6 +34,10 @@ STAMPS = (
     Stamp("hooks/hooks.json", re.compile(rf"/venv-{V}/")),
     # Reusable workflows check vidhi out at their own version.
     Stamp(".github/workflows/*.yml", re.compile(rf"(?m)^\s*ref: v{V}$")),
+    # The review's default for the version of vidhi to run (an input a project leaves alone).
+    Stamp(".github/workflows/*.yml", re.compile(rf'(?m)^\s*default: "v{V}"$')),
+    # vidhi-ai's own project file, for the review of vidhi-ai by itself.
+    Stamp(".harness/project.toml", re.compile(rf'(?m)^vidhi_version = "{V}"$')),
     Stamp("project-template/.harness/project.toml", re.compile(rf'(?m)^vidhi_version = "{V}"$')),
     Stamp("project-template/.claude/settings.json", re.compile(rf'"ref": "v{V}"')),
     Stamp("project-template/.github/workflows/*.yml", re.compile(rf"rsoman/vidhi-ai/\S+@v{V}")),

@@ -755,6 +755,10 @@ has four jobs by event; the caller `vidhi-architecture.yml` holds only triggers.
 - The reviewer posts its draft with `harness-architecture-review draft <issue>` (text on standard
   input), not with `gh`, because the tool guard refuses backticks and owner-command words in a
   shell command. It is accepted only on a running report opened by a trusted account.
+- The reusable workflow takes an optional input `vidhi_ref` (default: the version it belongs to,
+  stamped at release) for the harness checkout. A project leaves it alone; vidhi-ai's own caller
+  `.github/workflows/vidhi-architecture.yml` calls `./.github/workflows/architecture.yml` with
+  `vidhi_ref: ${{ github.sha }}`, and `.harness/project.toml` holds its settings.
 - A single `settings` job runs `harness-architecture-review settings` (`vidhi.services.architecture_settings`)
   and the review, raise and remind jobs wait for its `ready` output. It names each missing variable
   or secret (approvers, App ID and key, and for a review started by hand Claude's token). A review

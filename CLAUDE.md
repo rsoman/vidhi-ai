@@ -1,7 +1,8 @@
 # CLAUDE.md
 
 Rules for Claude Code in vidhi-ai, the AI delivery harness. The harness does not run on this
-repository until the MVP (spec 001), so these rules are followed by hand.
+repository until the MVP (spec 001), so these rules are followed by hand. The one exception is the architecture review, which an owner
+can run on this repository (`.harness/project.toml`, `.github/workflows/vidhi-architecture.yml`).
 
 ## Source of truth
 

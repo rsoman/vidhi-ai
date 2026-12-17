@@ -1,0 +1,38 @@
+# vidhi-ai's own project settings, so the architecture review (and later the other steps) can run
+# on this repository. The harness does not run the rest of its pipeline here yet; this file is
+# what the review needs. Same format as project-template/.harness/project.toml.
+
+[project]
+id = "vidhi-ai"
+repository = "rsoman/vidhi-ai"
+vidhi_version = "0.1.0"
+owner_variable = "HARNESS_OWNER"
+model = "sonnet"
+
+[paths]
+# Never written by an agent: decisions the owner makes.
+forbidden = ["docs/adr/"]
+owner_only = []
+tests = ["tests/"]
+secrets = []
+
+[rules]
+stack = ["python"]
+
+[roles.product-owner]
+write = ["specs/", "docs/product/"]
+
+[roles.designer]
+write = []
+
+[roles.engineer]
+write = ["src/", "tests/", "docs/plans/", "docs/system/"]
+
+[roles.lead-engineer]
+write = []
+
+[roles.qa]
+write = []
+
+[caps]
+implement = 60
