@@ -158,6 +158,7 @@ def test_start_is_refused_off_the_default_branch_before_anything_else(
     example_repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.chdir(example_repo)
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
     monkeypatch.setenv("GITHUB_REF_NAME", "feature")
     monkeypatch.setenv("VIDHI_DEFAULT_BRANCH", "main")
     assert run_command(monkeypatch, "start") == 1
