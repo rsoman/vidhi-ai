@@ -8,6 +8,9 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **Accented file names on Windows** (issue #75): git output is read as UTF-8 on every computer,
+  so the test guard no longer crashes on such names, and the red check finds them. A change to
+  only the line endings of a frozen test is now reported. To upgrade, nothing is needed.
 - **A step that reproduces a bug** (spec 002, issue #20): `harness-step bug-repro <issue>` writes
   the failing test and opens the bug's PR, after `bug` has finished. To upgrade, nothing is needed.
 - **The pipeline runs on GitHub** (spec 011, issue #20): a new reusable `step.yml` and its caller
