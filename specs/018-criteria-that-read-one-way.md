@@ -1,6 +1,6 @@
 # 018: Criteria that can only be read one way
 
-- **Status:** draft
+- **Status:** approved (built)
 - **Owner:** Claude-generated
 - **Phase:** v0.2.0 candidate (the owner decides the milestone)
 - **Technical plan:** `docs/plans/018-criteria-that-read-one-way.md` (written by the engineer after

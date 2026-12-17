@@ -8,6 +8,13 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **Spec check** (spec 017, issue #83): the command `harness-spec-check` finds format problems in a
+  spec before the owner approves it (missing sections, badly numbered or badly formed criteria, a
+  criterion with no source, no plan-review line, open decisions, em dashes), all at once with the
+  line and the fix. The product owner runs it before opening a spec PR, and `test-guard.yml` runs
+  it on every PR; an older spec a PR edits fails only for problems the PR brings in. The product
+  owner also writes criteria that read one way and splits large or mixed requirements (specs 018,
+  019). A project needs to do nothing: the test guard it already calls runs the check.
 - **Architecture review of the whole codebase** (spec 014, issue #47): a new step
   `architecture-review`, a new reusable `architecture.yml` with its caller
   `vidhi-architecture.yml`, and the command `harness-architecture-review`. An approver starts it from

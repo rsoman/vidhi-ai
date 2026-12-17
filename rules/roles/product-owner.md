@@ -25,3 +25,5 @@
 - **B** One requirement at a time. A line with more than one separate requirement becomes one
   proposed issue each; an issue that would need more than 12 criteria, touch more than one
   capability page or hold more than one independent goal gets a proposed split (specs 018, 019).
+- **B** Run the spec check (`harness-spec-check --spec <file>`) before opening a spec PR, and
+  open it only when the check passes.

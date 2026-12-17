@@ -1,6 +1,6 @@
 # 017: A check finds spec problems before approval
 
-- **Status:** draft
+- **Status:** approved (built, plan 017)
 - **Owner:** Claude-generated
 - **Phase:** v0.2.0 candidate (the owner decides the milestone)
 - **Technical plan:** `docs/plans/017-spec-check.md` (written by the engineer after the ACs are

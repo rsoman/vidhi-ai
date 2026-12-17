@@ -12,6 +12,7 @@ dependencies = [
 harness-hook = "vidhi.cli.hook:main"
 harness-test-guard = "vidhi.cli.test_guard:main"
 harness-ac-coverage = "vidhi.cli.ac_coverage:main"
+harness-spec-check = "vidhi.cli.spec_check:main"
 harness-rules = "vidhi.cli.rules:main"
 harness-pipeline = "vidhi.cli.pipeline:main"
 harness-step = "vidhi.cli.step:main"
