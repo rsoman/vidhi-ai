@@ -1,6 +1,6 @@
 # 019: One requirement at a time
 
-- **Status:** draft
+- **Status:** approved (built)
 - **Owner:** Claude-generated
 - **Phase:** v0.2.0 candidate (the owner decides the milestone)
 - **Technical plan:** `docs/plans/019-one-requirement-at-a-time.md` (written by the engineer after

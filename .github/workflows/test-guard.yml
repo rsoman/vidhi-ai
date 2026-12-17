@@ -4,7 +4,8 @@ name: vidhi test guard
 # when frozen tests changed without the owner's permission (spec 002 AC12), when an AI-built PR
 # changes protected paths (AC24), or when the PR adds a value that looks like a secret
 # (spec 001 AC27), and when the project's vidhi versions disagree (harness-doctor, spec 001 AC3),
-# and when a criterion of the PR's spec has no tagged scenario (harness-ac-coverage, spec 007).
+# when a criterion of the PR's spec has no tagged scenario (harness-ac-coverage, spec 007), and
+# when a spec the PR adds or changes has a format problem (harness-spec-check, spec 017).
 # The caller sets permissions: contents, pull-requests and issues read.
 on:
   workflow_call:
@@ -69,3 +70,10 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: >-
           uvx --from "$RUNNER_TEMP/vidhi" harness-ac-coverage --pr "$PR_NUMBER" --base "$BASE_SHA"
+      # Every spec the PR adds or changes is in the standard form; an older spec fails only for
+      # problems the PR brings in. Runs even when an earlier step failed, so all results show.
+      - name: Spec check
+        if: ${{ !cancelled() }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: uvx --from "$RUNNER_TEMP/vidhi" harness-spec-check --base "$BASE_SHA"

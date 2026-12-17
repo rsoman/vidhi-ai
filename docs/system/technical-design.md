@@ -456,6 +456,17 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   not have, or whose reason differs, is marked `new in this PR` or `changed in this PR, was: <old>`
   in the coverage list and in a failure message. Only the parsed exclusions are compared, never
   prose, and a flag never changes pass or fail. A run by hand (`--spec`) has no base and no flags.
+- Spec check (spec 017, plan 017): `harness-spec-check`. The product owner runs `--spec <file>`
+  before opening a spec PR; `test-guard.yml` runs `--base SHA` on every push, even after an
+  earlier step failed. It reports, all at once and as `file:line: what. fix.`, a missing required
+  section, criteria not numbered 1, 2, 3, a line that looks like a criterion but is not
+  `- **ACn** text`, a criterion not ending with its source in brackets, no filled
+  `- **Plan review:**` line, open-decision words (`decision needed`, `open question`,
+  `to be decided`, `TBD`, `TODO`) and em dashes. In CI it reads every `specs/NNN-*.md` the PR adds
+  or modifies; a spec that exists at the base counts only problems its base version did not have,
+  matched by kind and criterion or text, not by line. Exit 0 passed or nothing to check, 1
+  problems, 2 a file or commit that cannot be read. The rules are `vidhi.core.spec_check` (it
+  reuses the coverage check's criterion patterns); git is `vidhi.services.spec_check`.
 - Red check (spec 002 AC10): `vidhi.services.red_check`, run by `harness-step` after a clean `tests` step
   in the current checkout. Each test file added or changed since the PR's base (`PullRequest
   .base_sha`) runs once with the project's runner and its `junit` arguments (`[[runners]] junit`,

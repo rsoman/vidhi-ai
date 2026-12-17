@@ -6,12 +6,14 @@ the workflow, skill and rule files that carry the check to every project.
 """
 
 import re
-import subprocess
 from pathlib import Path
 
 import pytest
 
 from tests.conftest import git
+from vidhi.cli import spec_check as spec_check_cli
+from vidhi.core.guard import decide
+from vidhi.core.project import load_project
 from vidhi.core.spec_check import find_problems, new_problems
 from vidhi.services.spec_check import check_pr_specs, check_spec_file
 
@@ -258,20 +260,46 @@ def test_the_product_owner_runs_the_check_before_opening_the_pr() -> None:
     assert "harness-spec-check" in rule
 
 
+def _run_cli(repo: Path, monkeypatch: pytest.MonkeyPatch, *args: str) -> int:
+    """Run `harness-spec-check` in-process in repo with these arguments and return its exit code."""
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr("sys.argv", ["harness-spec-check", *args])
+    with pytest.raises(SystemExit) as stop:
+        spec_check_cli.main()
+    return int(stop.value.code or 0)
+
+
 @pytest.mark.spec017_AC1
-def test_the_command_exits_one_on_problems_and_zero_when_clean(git_repo: Path) -> None:
+def test_the_command_exits_one_on_problems_and_zero_when_clean(
+    git_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     spec = git_repo / "specs" / "900-example.md"
     spec.parent.mkdir()
     spec.write_text(GOOD, encoding="utf-8")
-    run = [
-        "uv",
-        "run",
-        "--project",
-        str(ROOT),
-        "harness-spec-check",
-        "--spec",
-        "specs/900-example.md",
-    ]
-    assert subprocess.run(run, cwd=git_repo, check=False, capture_output=True).returncode == 0
+    assert _run_cli(git_repo, monkeypatch, "--spec", "specs/900-example.md") == 0
     spec.write_text(GOOD.replace("Nothing.", "No\u2014thing."), encoding="utf-8")
-    assert subprocess.run(run, cwd=git_repo, check=False, capture_output=True).returncode == 1
+    assert _run_cli(git_repo, monkeypatch, "--spec", "specs/900-example.md") == 1
+
+
+@pytest.mark.spec017_AC2
+def test_the_command_checks_a_pr_from_its_base(
+    git_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    base = _commit(git_repo, "README.md", "x\n", "readme")
+    _commit(git_repo, "specs/900-new.md", GOOD, "new spec")
+    assert _run_cli(git_repo, monkeypatch, "--base", base) == 0
+
+
+def test_a_missing_file_or_a_bad_base_exits_two(
+    git_repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _run_cli(git_repo, monkeypatch, "--spec", "specs/none.md") == 2
+    assert "could not read" in capsys.readouterr().err
+    assert _run_cli(git_repo, monkeypatch, "--base", "no-such-commit") == 2
+
+
+@pytest.mark.spec017_AC1
+def test_the_guard_lets_the_product_owner_run_the_check(example_repo: Path) -> None:
+    project = load_project(example_repo)
+    command = 'uvx --from "/plugin" harness-spec-check --spec specs/900-example.md'
+    assert decide("product-owner", "Bash", {"command": command}, project).allowed
