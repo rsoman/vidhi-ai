@@ -1,6 +1,8 @@
 """`harness-architecture-review start|draft|files|unfinished|remind|raise`: the architecture review
 on GitHub, run by architecture.yml.
 
+    settings     name each missing variable or secret (--claude also asks for Claude's token,
+                 --soft skips the job instead of failing it)
     start        run the review of the checkout, started by an approver
     draft N      post the reviewer's report (read from standard input) on report issue N
     files        print the source files the review must read, one per line
@@ -37,7 +39,10 @@ from vidhi.services.architecture_review import (
     start_review,
     wrong_branch,
 )
+from vidhi.services.architecture_settings import missing_settings
 from vidhi.services.doctor import check_project
+
+GUIDE = "docs/setup-guide.md (step 6, GitHub settings this version needs)"
 
 
 def _context() -> PrContext[ArchitectureGitHub]:
@@ -84,6 +89,27 @@ def _cmd_start(_args: argparse.Namespace) -> Outcome:
         repo=root,
         on_created=lambda number: _write_output("issue", str(number)),
     )
+
+
+def _cmd_settings(args: argparse.Namespace) -> Outcome:
+    """`settings [--claude] [--soft]`: name each missing variable or secret, or say all are set.
+
+    Writes `ready` for the next steps. Hard (the default) fails the job; --soft says the job's work
+    is skipped and succeeds, for the jobs that run on every merge or comment.
+    """
+    missing = missing_settings(environment(), claude=args.claude)
+    _write_output("ready", "false" if missing else "true")
+    outcome = Outcome()
+    if not missing:
+        outcome.say("Every variable and secret the architecture review needs is set.")
+        return outcome
+    names = ", ".join(missing)
+    if args.soft:
+        outcome.say(f"Architecture review skipped. Missing: {names}. See {GUIDE}.")
+        return outcome
+    outcome.warn(f"The architecture review cannot start. Missing: {names}. See {GUIDE}.")
+    outcome.code = 1
+    return outcome
 
 
 def _cmd_draft(args: argparse.Namespace) -> Outcome:
@@ -134,6 +160,7 @@ def main() -> None:
     """Console entry point `harness-architecture-review`. Exit 0 ok, 1 refused, 2 usage."""
     commands = {
         "start": _cmd_start,
+        "settings": _cmd_settings,
         "draft": _cmd_draft,
         "files": _cmd_files,
         "unfinished": _cmd_unfinished,
@@ -145,6 +172,8 @@ def main() -> None:
     parser.add_argument("issue", nargs="?", type=int, default=0)
     parser.add_argument("--pr", type=int, default=0)
     parser.add_argument("--release", action="store_true")
+    parser.add_argument("--claude", action="store_true")
+    parser.add_argument("--soft", action="store_true")
     args = parser.parse_args()
     if args.command in ("draft", "unfinished") and not args.issue:
         parser.error(f"{args.command} needs the report issue number")

@@ -69,6 +69,15 @@ jobs:
       - name: Move vidhi out of the workspace
         run: mv vidhi-harness "$RUNNER_TEMP/vidhi"
       - uses: astral-sh/setup-uv@v7
+      # Names a missing variable or secret here, not in the App-token action's own error.
+      - name: Check the settings
+        id: settings
+        env:
+          HARNESS_OWNER: ${{ inputs.approvers }}
+          VIDHI_AGENT_APP_ID: ${{ inputs.agent_app_id }}
+          VIDHI_AGENT_KEY: ${{ secrets.VIDHI_AGENT_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: uvx --from "$RUNNER_TEMP/vidhi" harness-architecture-review settings --claude
       # Read-only on code and CI results; issues write for the report and its comments.
       - name: Agent App token
         id: token
@@ -133,7 +142,16 @@ jobs:
       - name: Move vidhi out of the workspace
         run: mv vidhi-harness "$RUNNER_TEMP/vidhi"
       - uses: astral-sh/setup-uv@v7
+      # Names a missing variable or secret here, not in the App-token action's own error.
+      - name: Check the settings
+        id: settings
+        env:
+          HARNESS_OWNER: ${{ inputs.approvers }}
+          VIDHI_AGENT_APP_ID: ${{ inputs.agent_app_id }}
+          VIDHI_AGENT_KEY: ${{ secrets.VIDHI_AGENT_KEY }}
+        run: uvx --from "$RUNNER_TEMP/vidhi" harness-architecture-review settings --soft
       - name: Agent App token
+        if: steps.settings.outputs.ready == 'true'
         id: token
         uses: actions/create-github-app-token@v3
         with:
@@ -141,6 +159,7 @@ jobs:
           private-key: ${{ secrets.VIDHI_AGENT_KEY }}
           permission-issues: write
       - name: Mark the running review as not finished
+        if: steps.settings.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           VIDHI_AGENT_SLUG: ${{ steps.token.outputs.app-slug }}
@@ -173,7 +192,16 @@ jobs:
       - name: Move vidhi out of the workspace
         run: mv vidhi-harness "$RUNNER_TEMP/vidhi"
       - uses: astral-sh/setup-uv@v7
+      # Names a missing variable or secret here, not in the App-token action's own error.
+      - name: Check the settings
+        id: settings
+        env:
+          HARNESS_OWNER: ${{ inputs.approvers }}
+          VIDHI_AGENT_APP_ID: ${{ inputs.agent_app_id }}
+          VIDHI_AGENT_KEY: ${{ secrets.VIDHI_AGENT_KEY }}
+        run: uvx --from "$RUNNER_TEMP/vidhi" harness-architecture-review settings --soft
       - name: Agent App token
+        if: steps.settings.outputs.ready == 'true'
         id: token
         uses: actions/create-github-app-token@v3
         with:
@@ -181,6 +209,7 @@ jobs:
           private-key: ${{ secrets.VIDHI_AGENT_KEY }}
           permission-issues: write
       - name: Raise the findings
+        if: steps.settings.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           VIDHI_AGENT_SLUG: ${{ steps.token.outputs.app-slug }}
@@ -213,7 +242,16 @@ jobs:
       - name: Move vidhi out of the workspace
         run: mv vidhi-harness "$RUNNER_TEMP/vidhi"
       - uses: astral-sh/setup-uv@v7
+      # Names a missing variable or secret here, not in the App-token action's own error.
+      - name: Check the settings
+        id: settings
+        env:
+          HARNESS_OWNER: ${{ inputs.approvers }}
+          VIDHI_AGENT_APP_ID: ${{ inputs.agent_app_id }}
+          VIDHI_AGENT_KEY: ${{ secrets.VIDHI_AGENT_KEY }}
+        run: uvx --from "$RUNNER_TEMP/vidhi" harness-architecture-review settings --soft
       - name: Agent App token
+        if: steps.settings.outputs.ready == 'true'
         id: token
         uses: actions/create-github-app-token@v3
         with:
@@ -225,6 +263,7 @@ jobs:
           # this for; without it "no release" would hide a real one.
           permission-contents: read
       - name: Remind
+        if: steps.settings.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           VIDHI_AGENT_SLUG: ${{ steps.token.outputs.app-slug }}

@@ -751,6 +751,10 @@ has four jobs by event; the caller `vidhi-architecture.yml` holds only triggers.
 - The reviewer posts its draft with `harness-architecture-review draft <issue>` (text on standard
   input), not with `gh`, because the tool guard refuses backticks and owner-command words in a
   shell command. It is accepted only on a running report opened by a trusted account.
+- Every job first runs `harness-architecture-review settings` (`vidhi.services.architecture_settings`):
+  it names each missing variable or secret (approvers, App ID and key, and for the review job
+  Claude's token). The review job fails with that message; the cleanup, raise and remind jobs skip
+  their work with a note, so a project without the App set up gets no red run on every merge.
 - **cleanup**: closes a report issue still marked running after the start job failed or was cancelled.
 - **remind** (`pull_request_target`): after a merge, the PR whose place among the PRs merged since
   the last complete report is a multiple of `[architecture-review] remind_after` (default 10) gets one

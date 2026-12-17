@@ -357,6 +357,8 @@ already uses; nothing new to set.
   review, and when you label a release PR `release` and no review ran since the previous release.
   Change the 10 with `remind_after` under `[architecture-review]` in `.harness/project.toml`; name
   another architecture page with `page` there (default `docs/system/architecture.md`).
+- If a variable or secret is missing, the review's run fails and names it; the reminder and
+  `/raise` jobs skip with a note instead of failing.
 - The agent App needs Issues read and write, and Checks and Actions read, to include the project's
   check results; without them the report says it could not read them.
 
