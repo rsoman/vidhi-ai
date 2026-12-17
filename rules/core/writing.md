@@ -18,4 +18,7 @@ comments. **B** = blocking, **N** = non-blocking.
   summaries, no filler openings.
 - **B** No em dashes and no emojis. LF line endings.
 - **B** Facts are checked or marked as inferred. Numbers and quotes name a source.
+- **B** Words in the project's glossary (the "Words used" table on the index page of the product
+  pages) keep the glossary's meaning. A word used with a meaning the glossary says it never has is
+  a blocking finding.
 - **N** Short sentences. One idea per paragraph. Lists only for real lists.
