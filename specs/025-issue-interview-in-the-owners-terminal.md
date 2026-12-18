@@ -3,13 +3,13 @@
 - **Status:** draft (awaiting the owner's approval of the ACs)
 - **Owner:** Claude-generated
 - **Phase:** v0.2.0 (milestone 1 on GitHub, re-scoped by the owner on 2026-12-18 to what the
-  first Vaikhari feature needs; the owner may let it slip, since a first issue can be written by
-  hand)
+  first Vaikhari feature needs; the owner kept this spec in v0.2.0 on 2026-12-18)
 - **Technical plan:** `docs/plans/025-issue-interview-in-the-owners-terminal.md` (drafted with
   this spec at the owner's request of 2026-12-18; checked again after the ACs are approved)
 - **Plan review:** needed
 - **Source:** issue #94; the independent audit, Pass 5 C1 (Critical); the 18 Dec progress review,
-  which confirmed it and kept it at Critical.
+  which confirmed it and kept it at Critical. Its partner is spec 026, the same interview on
+  GitHub: the owner chose on 2026-12-18 that both ways should be possible.
 
 ## Goal
 
@@ -27,7 +27,7 @@ the product owner's questions there, and gets the issue on yes.
 ## Out of scope
 
 - What the interview asks and how (spec 005 and spec 019). This spec only lets it run.
-- Running the interview from GitHub, by comments on a draft issue. See Decisions.
+- Running the interview from GitHub, by comments on an issue. That is spec 026.
 - The cost of the interview in the weekly metrics. A later spec can add it once an interactive run
   reports its usage.
 
@@ -42,14 +42,14 @@ the product owner's questions there, and gets the issue on yes.
 3. **Stopping.** The owner leaves before saying yes. No issue is created.
 4. **No line.** The owner starts the step with no rough line. It stops before Claude Code starts and
    says how to give one.
-5. **Not in a terminal.** The issue step is started where nobody can answer, such as the pipeline on
-   GitHub. It stops at once and says to run it from a terminal.
+5. **Not in a terminal.** The issue step is started where nobody can answer, such as a GitHub
+   workflow. It stops at once and says to run it from a terminal, or to use the interview on GitHub
+   (spec 026).
 
 ## Assumptions
 
 - The interview runs in the owner's own terminal, as a Claude Code session started by the harness
-  with the product owner's role. This is the recommended choice; the owner confirms it at the AC
-  gate or picks the alternative in Decisions.
+  with the product owner's role.
 
 ## Acceptance criteria
 
@@ -65,9 +65,9 @@ the product owner's questions there, and gets the issue on yes.
 - **AC6** The owner can ask for the short Q&A when starting the step. (spec 005 AC8)
 - **AC7** Started with no rough line, the step stops before Claude Code starts and says how to give
   one. (failure message rule)
-- **AC8** Started where no one can answer (no terminal, or the pipeline on GitHub), the step stops
-  before Claude Code starts and says to run it from a terminal. (failure message rule; spec 011
-  AC9)
+- **AC8** Started where no one can answer (no terminal, or a GitHub workflow), the step stops
+  before Claude Code starts and says to run it from a terminal or to use the interview label on
+  GitHub. (failure message rule; spec 011 AC9; spec 026)
 - **AC9** Before Claude Code starts, the step checks the project's settings and the team's GitHub
   access, and stops naming every problem it finds, all at once. (spec 001 AC4; failure message
   rule)
@@ -76,7 +76,7 @@ the product owner's questions there, and gets the issue on yes.
 ## Decisions
 
 - Builds on spec 005 and spec 019; it replaces none of their criteria.
-- Proposed for the owner at the AC gate: the interview runs in the owner's terminal (the
-  assumption above). The alternative is an interview by comments on a draft issue on GitHub, one
-  question per comment, which also works from the pipeline but costs one Claude run per question.
-  This spec is written for the terminal choice.
+- Both ways are in scope: the owner chose this on 2026-12-18. This spec is the terminal; spec 026
+  is GitHub. They are two specs because together they would need 20 criteria, over the limit of 12
+  in spec 019 AC6, and each can ship alone.
+- The spec stays in v0.2.0: the owner chose this on 2026-12-18.

@@ -2,7 +2,7 @@
 
 Technical plan for `specs/025-issue-interview-in-the-owners-terminal.md` (issue #94). The spec says
 what and why; this plan says how. Tests are tagged `spec025_ACn`. No new dependency and no new
-decision record, unless the owner picks the comment-based alternative at the AC gate.
+decision record. The interview on GitHub is spec 026 and its own plan.
 
 Drafted together with the spec at the owner's request (2026-12-18), ahead of the AC approval. It is
 checked again once the ACs are approved, and changed if they change.
@@ -24,7 +24,8 @@ number.
 1. Check first, all at once (AC7 to AC9): a non-empty line; standard input and output are a
    terminal (`sys.stdin.isatty()` and `sys.stdout.isatty()`) and `GITHUB_ACTIONS` is not set; the
    project's settings load; the team's GitHub access can be made. Every problem is printed together,
-   with exit code 2, before Claude Code starts.
+   with exit code 2, before Claude Code starts. The no-terminal message names the interview label
+   on GitHub as the other way (AC8).
 2. Start Claude Code interactively: `claude "/vidhi:issue [--short] <line>" --model <model>` (no
    `-p`, no stream-json), with the same minimal environment `run_step` builds: `HARNESS_ROLE` set
    to `product-owner`, the team's short-lived GitHub access, the model from `Project.model_for`.
@@ -57,7 +58,7 @@ number.
 - C1 (AC1, AC3): the built command has no `-p`, carries the line and the model, and the
   environment has `HARNESS_ROLE=product-owner` and no owner sign-in.
 - C2 (AC7, AC8, AC9): an empty line, no terminal, `GITHUB_ACTIONS=true` and a broken settings file
-  together print four problems and start nothing.
+  together print four problems, name the interview label, and start nothing.
 - C3 (AC10): `harness-step review 12` builds the same command as today.
 - C4 (AC2, AC4, AC5, AC6): covered by the skill text tests (questions one at a time, create only on
   yes, `--short`), and by one manual run on the owner's computer, recorded on the PR.
