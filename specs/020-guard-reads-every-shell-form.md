@@ -51,8 +51,8 @@ the same way, and a form the guard cannot read is blocked.
 ## Assumptions
 
 - The shells and interpreters in scope are the ones the guard already knows (bash, sh, zsh,
-  Python, Node, Perl, Ruby) plus PowerShell and the Windows command prompt, because the specs name
-  Windows as the owner's computer.
+  Python, Node, Perl, Ruby) plus PowerShell and the Windows command prompt. The owner confirmed
+  PowerShell and the command prompt on 2026-12-18.
 
 ## Acceptance criteria
 
@@ -67,8 +67,8 @@ the same way, and a form the guard cannot read is blocked.
 - **AC4** When a team member runs a shell or interpreter by its full path, or with the `.exe`
   ending on Windows, the guard treats it as the shell or interpreter it names. (edge case of AC3)
 - **AC5** When a team member runs PowerShell or the Windows command prompt with a command to run,
-  the guard checks that command as it checks inline code for other shells. (assumption; spec 001
-  names Windows as the owner's computer)
+  the guard checks that command as it checks inline code for other shells. (owner, 2026-12-18;
+  spec 001 names Windows as the owner's computer)
 - **AC6** When a team member passes a shell or interpreter inline code in a form the guard cannot
   read as text (for example PowerShell's encoded command), the guard blocks it. (spec 002 AC29: when
   in doubt the harness blocks)
@@ -88,5 +88,5 @@ the same way, and a form the guard cannot read is blocked.
 
 - Blocking the unreadable form (AC6) follows "when in doubt the harness blocks" (spec 002 AC29).
 - Builds on spec 001 AC25 and AC29 and spec 002 AC24 and AC29; it replaces none of their criteria.
-- Proposed for the owner at the AC gate: PowerShell and the command prompt are in scope (AC5),
-  because the owner works on Windows.
+- PowerShell and the command prompt are in scope (AC5): the owner said yes on 2026-12-18, because
+  the owner works on Windows.
