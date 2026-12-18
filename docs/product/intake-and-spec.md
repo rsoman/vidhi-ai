@@ -64,6 +64,9 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | SPEC-45 | New specs start from a template that states whether a plan review is needed. | [spec 018 AC10](../../specs/018-criteria-that-read-one-way.md#acceptance-criteria) | built |
 | SPEC-46 | An owner's line with several separate requirements becomes one proposed issue each, in order and with dependencies; the owner can merge, split or drop them, and nothing is created before the owner's yes. | [spec 019 AC1 to AC5](../../specs/019-one-requirement-at-a-time.md#acceptance-criteria) | built |
 | SPEC-47 | An issue that would need more than 12 criteria, touch more than one capability page, or hold more than one goal gets a proposed split at the spec step; kept whole, the spec says why. | [spec 019 AC6 to AC8](../../specs/019-one-requirement-at-a-time.md#acceptance-criteria) | built |
+| SPEC-48 | The owner starts the issue step from the project folder with a rough line, and the interview runs in that terminal as the product owner, with its rules and limits, waiting for each answer. | [spec 025 AC1 to AC3](../../specs/025-issue-interview-in-the-owners-terminal.md#acceptance-criteria) | planned |
+| SPEC-49 | On the owner's yes the issue is created under the agent App and its link shown; leaving earlier creates nothing; the owner can ask for the short Q&A. | [spec 025 AC4 to AC6](../../specs/025-issue-interview-in-the-owners-terminal.md#acceptance-criteria) | planned |
+| SPEC-50 | With no line, no terminal or a settings or access problem, the step stops before Claude Code starts and names every problem; every other step still runs by number. | [spec 025 AC7 to AC10](../../specs/025-issue-interview-in-the-owners-terminal.md#acceptance-criteria) | planned |
 
 ## History
 
