@@ -61,6 +61,8 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | REV-42 | The report gives a verdict first, what each part of the code is for and its layer, the findings ranked biggest first with evidence, rule and rough cost, and what to keep. | [spec 014 AC9 to AC12](../../specs/014-architecture-review.md#acceptance-criteria) | built |
 | REV-43 | From the second review on, the report says which earlier findings are fixed, still open or new; the owner turns any finding into its own linked issue in one step. | [spec 014 AC13, AC15](../../specs/014-architecture-review.md#acceptance-criteria) | built |
 | REV-44 | The review is advice and blocks no merge or release; it leaves a run record, and a review that did not finish says so instead of posting a partial report. | [spec 014 AC14, AC16, AC17](../../specs/014-architecture-review.md#acceptance-criteria) | built |
+| REV-45 | When a review run does not finish, the owner's rulings and blocks applied at its start stay in the findings record and their replies stay true; the run's own findings are still left out. | [spec 022 AC1 to AC4](../../specs/022-rulings-survive-an-unfinished-review.md#acceptance-criteria) | planned |
+| REV-46 | When waiting decisions cannot be applied, the review does not start and says why; each decision is applied once. | [spec 022 AC5, AC6](../../specs/022-rulings-survive-an-unfinished-review.md#acceptance-criteria) | planned |
 
 ## History
 
