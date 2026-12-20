@@ -359,6 +359,16 @@ environment (default branch only); the checks run only in a project that has the
   read from where the PR left its base (`base...head`). The base, head and freeze point are
   resolved as commits first, so a freeze that is not a commit fails with a clear message; file
   names are read with `-z`, so a quote, tab or newline in a name cannot hide a change.
+- `harness-test-guard rerun --pr N --comment ID --action A` (CI, the pipeline's `rerun-guard` job):
+  `vidhi.services.test_guard.rerun_for_comment`. Only a `created` comment on an open PR whose first
+  word is `/allow-test-change` or `/allow-protected-change`, written by an approver themselves
+  (`is_approver_comment`), counts. It finds the newest run of the project's `vidhi-test-guard.yml`
+  on the PR's head commit (`PipelineClient.latest_run`, newest first by `head_sha`; a 404 is no
+  run) and re-runs it (`POST .../actions/runs/{id}/rerun`), a new attempt of the same
+  `pull_request` run, so the check lands on that commit and reads the new comment. No run, a run
+  not yet `completed`, or a refusal posts one PR comment saying what to do (press Re-run or push)
+  and exits 0. Two tokens: the agent App's (`GH_TOKEN`) reads the PR and comment and posts; the
+  workflow's own (`VIDHI_DISPATCH_TOKEN`, `actions: write`) asks for the re-run.
 - The guard blocks a command that sets, unsets or clears `HARNESS_ROLE` (`HARNESS_ROLE=`, `unset`,
   `env -u`, `env -i`), read after removing quotes and backslashes; naming it (`grep`, `echo`) is
   fine. It also blocks setting, unsetting or clearing the variables that keep stored sign-ins
@@ -765,6 +775,11 @@ only while the variable `VIDHI_PIPELINE` is `on`.
   asks for the next run, which a later workflow step dispatches (the step running Claude holds no
   token that may start runs). At most 20 runs follow one another.
 - **cleanup**: releases a feature whose run job failed or was cancelled.
+- **rerun-guard**: on a new comment on a PR that starts with `/allow-test-change` or
+  `/allow-protected-change`, runs `harness-test-guard rerun` (above). It ignores the pipeline
+  switch, because it runs no Claude, needs no other job, checks out only the default branch and
+  vidhi, and keeps one run per PR (`cancel-in-progress: true`). `harness-doctor` names a missing
+  `vidhi-pipeline.yml` in any project but vidhi-ai itself, since this job lives there (spec 024).
 - Open test findings go to triage unless triage already ran after the latest run of a step that
   reports findings (`FINDING_STEPS` in `vidhi.core.steps`: `review-tests`, `bug-check`, `review`,
   `qa`); then the pipeline stops with "Findings are still open after triage" (spec 023).

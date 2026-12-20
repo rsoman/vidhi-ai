@@ -30,6 +30,9 @@ MARKETPLACE = "vidhi"
 REPOSITORY = "rsoman/vidhi-ai"
 CLAUDE_SETTINGS = Path(".claude") / "settings.json"
 WORKFLOWS = Path(".github") / "workflows"
+# The project's pipeline caller. Besides the pipeline itself, it re-runs the test guard after an
+# approver's allow comment, so a project needs it even with the pipeline switched off.
+PIPELINE_CALLER = WORKFLOWS / "vidhi-pipeline.yml"
 # `uses: rsoman/vidhi-ai/<path>@<ref>` in a workflow file; group 1 is the ref.
 USES = re.compile(rf"uses:\s*{re.escape(REPOSITORY)}/\S+@(\S+)")
 
@@ -43,7 +46,7 @@ def check_project(root: Path, *, generic_dir: Path | None, running_version: str)
     2. vidhi_version must be set; without it the other places have nothing to agree with;
     3. this doctor must be that version, or it might judge by another version's rules;
     4. the plugin pin (not asked of vidhi-ai itself) and every vidhi workflow must name
-       v<vidhi_version>;
+       v<vidhi_version>, and the pipeline caller must be there (not asked of vidhi-ai either);
     5. every role's rules, and the always-on rules, must resolve (replaced and extended at once is
        named).
     All problems are listed together, so one run shows everything to fix.
@@ -67,6 +70,7 @@ def check_project(root: Path, *, generic_dir: Path | None, running_version: str)
     # the code being changed.
     if project.repository != REPOSITORY:
         problems += _plugin_pin(root, version)
+        problems += _pipeline_caller(root)
     problems += _workflow_refs(root, version)
     problems += _rule_problems(project, generic_dir)
     return problems
@@ -95,6 +99,18 @@ def _plugin_pin(root: Path, version: str) -> list[str]:
             f"{SETTINGS_FILE.as_posix()} names {version}."
         ]
     return []
+
+
+def _pipeline_caller(root: Path) -> list[str]:
+    """A missing pipeline caller, named with what needs it: the allow comments re-run the test
+    guard through it, even while the pipeline is switched off."""
+    if (root / PIPELINE_CALLER).is_file():
+        return []
+    return [
+        f"{PIPELINE_CALLER.as_posix()} is missing: copy it from vidhi's project-template. Without "
+        "it, an approver's /allow-test-change or /allow-protected-change does not run the test "
+        "guard again, even with the pipeline switched off."
+    ]
 
 
 def _workflow_refs(root: Path, version: str) -> list[str]:

@@ -8,6 +8,13 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **An approver's allow comment runs the test guard again at once** (spec 024, issue #93):
+  `/allow-test-change` or `/allow-protected-change` from an approver on an open PR now re-runs the
+  test guard on the PR's latest commit, so its check turns green without a push. The re-run comes
+  from the pipeline file `vidhi-pipeline.yml`, with the pipeline switched on or off, and runs no
+  Claude. When it cannot run (no guard run on the latest commit, a run still going, or GitHub
+  refuses), one PR comment says so and what to do. `harness-doctor` now names a missing
+  `vidhi-pipeline.yml`.
 - **A second round of bug-check findings goes to triage** (spec 023, issue #92): on a bug's PR,
   findings from any bug check are now triaged by the pipeline on its own, as after a test review.
   Before, the second round was taken as already triaged and the pipeline stopped at a gate with
@@ -147,6 +154,12 @@ A project already set up can also copy the two new optional issue-form fields (`
 Its old forms keep working without them.
 
 To set up a new project, follow the guide.
+
+The allow comments re-run the test guard through `vidhi-pipeline.yml`: a project that has not
+copied that file (from `project-template/` at this version) adds it, even if it keeps the pipeline
+switched off, or the health check (and so the test guard) names it as missing. The file needs the
+repository variables and the secret it already lists. No change to `vidhi-test-guard.yml`
+beyond the version.
 
 Nothing to do for the model per step: without `[models]` every step runs as before. To use it,
 copy the commented `[models]` example from `project-template/.harness/project.toml`. Team runs need

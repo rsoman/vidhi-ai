@@ -111,6 +111,13 @@ class FakeGitHub:
         """Record a commit status as posted."""
         self.statuses.append((sha, state, context, description))
 
+    def comment(self, comment_id: int) -> Comment:
+        """One stored comment by its id; GitHub's 404 when there is none."""
+        for stored in self.stored:
+            if stored.id == comment_id:
+                return stored
+        raise GitHubError(f"GitHub answered 404 for comment {comment_id}", status=404)
+
     def post_as(self, author: str, body: str) -> None:
         """Store a comment as if another account posted it (the owner, mallory...)."""
         new_id = max((c.id for c in self.stored), default=0) + 1

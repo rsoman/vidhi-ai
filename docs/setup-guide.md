@@ -333,6 +333,10 @@ you set the variable; see one feature through by hand first. It runs on your Cla
   `ready` label from its issue and add it again.
 - If Claude refuses the token or your limit is reached, the whole pipeline halts until you restart.
 - Set the variable to anything but `on` to switch it off. Steps still run by hand.
+- Keep `vidhi-pipeline.yml` even with the pipeline off: when you comment `/allow-test-change` or
+  `/allow-protected-change` on a PR, this file runs the test guard again on the PR's latest commit,
+  so the check shows your permission without a push. It runs no Claude. If it cannot, one comment
+  on the PR says why and what to do. The health check names the file when it is missing.
 - A bug is triaged, then reproduced by a failing test on its own PR, then built like a feature. A
   bug no criterion covers stops after triage.
 - The workflow does not install your project's dependencies; your test runner command must.
