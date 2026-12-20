@@ -1,6 +1,6 @@
 # 024: The owner's allow comments re-run the test guard at once
 
-- **Status:** draft (awaiting the owner's approval of the ACs)
+- **Status:** approved (built, plan 024)
 - **Owner:** Claude-generated
 - **Phase:** v0.2.0 (milestone 1 on GitHub, re-scoped by the owner on 2026-12-18 to what the
   first Vaikhari feature needs)

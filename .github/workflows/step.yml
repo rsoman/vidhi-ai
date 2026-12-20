@@ -6,7 +6,8 @@ name: vidhi pipeline
 # run_step, as `harness-step` does on the owner's computer.
 #
 # accept queues a feature; run takes one and runs exactly one step, then starts the next run;
-# cleanup releases a feature whose run died.
+# cleanup releases a feature whose run died; rerun-guard runs the test guard again after an
+# approver's allow comment.
 on:
   workflow_call:
     inputs:
@@ -230,3 +231,57 @@ jobs:
           HARNESS_OWNER: ${{ inputs.approvers }}
           FEATURE: ${{ needs.run.outputs.feature || inputs.feature }}
         run: uvx --from "$RUNNER_TEMP/vidhi" harness-pipeline abort --feature "$FEATURE"
+
+  # An approver's /allow-test-change or /allow-protected-change does not start the test guard,
+  # which listens only to pushes and labels, so its check would stay red until the next push.
+  # This job asks GitHub to run the guard again on the PR's latest commit. It does not look at the
+  # pipeline switch, because it runs no Claude; it checks out no PR code and runs only vidhi's own
+  # command. Every other comment ends at the `if` below.
+  rerun-guard:
+    if: >-
+      github.event_name == 'issue_comment' && github.event.action == 'created' &&
+      github.event.issue.pull_request &&
+      (startsWith(github.event.comment.body, '/allow-test-change') ||
+      startsWith(github.event.comment.body, '/allow-protected-change'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Two quick comments on one PR ask for one re-run.
+    concurrency:
+      group: vidhi-rerun-guard-${{ github.repository }}-${{ github.event.issue.number }}
+      cancel-in-progress: true
+    steps:
+      # The default branch, for the project's settings (who the approvers are).
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: rsoman/vidhi-ai
+          ref: v0.1.0
+          path: vidhi-harness
+          persist-credentials: false
+      - name: Move vidhi out of the workspace
+        run: mv vidhi-harness "$RUNNER_TEMP/vidhi"
+      - uses: astral-sh/setup-uv@v7
+      # Reads the PR and the comment, and posts on the PR when the guard cannot run again.
+      - name: Agent App token
+        id: token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ inputs.agent_app_id }}
+          private-key: ${{ secrets.VIDHI_AGENT_KEY }}
+          permission-contents: read
+          permission-pull-requests: write
+          permission-issues: write
+      - name: Run the test guard again
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          # The workflow's own token: it may re-run a workflow (actions: write); the App's may not.
+          VIDHI_DISPATCH_TOKEN: ${{ github.token }}
+          HARNESS_OWNER: ${{ inputs.approvers }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+          ACTION: ${{ github.event.action }}
+        run: >-
+          uvx --from "$RUNNER_TEMP/vidhi" harness-test-guard rerun
+          --pr "$PR_NUMBER" --comment "$COMMENT_ID" --action "$ACTION"

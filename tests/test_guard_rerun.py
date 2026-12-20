@@ -4,11 +4,14 @@ The service is driven with the in-memory GitHub from tests/fakes.py and a small 
 workflow runs, so nothing reaches the network.
 """
 
+import sys
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import httpx
 import pytest
 
+from tests.conftest import write_settings
 from tests.fakes import BOT, FakeGitHub
 from vidhi.adapters.github_pipeline import PipelineClient
 from vidhi.core.github import GitHubError, WorkflowRun
@@ -221,3 +224,68 @@ def test_the_client_reads_one_comment_with_its_author() -> None:
     )
     found = client.comment(4)
     assert (found.id, found.body, found.author) == (4, "/allow-test-change", OWNER)
+
+
+def _command(monkeypatch: pytest.MonkeyPatch, *args: str) -> int:
+    """Run `harness-test-guard` with these arguments; return its exit code."""
+    from vidhi.cli import test_guard as command
+
+    monkeypatch.setattr(sys, "argv", ["harness-test-guard", *args])
+    with pytest.raises(SystemExit) as stop:
+        command.main()
+    return int(stop.value.code or 0)
+
+
+@pytest.mark.spec024_AC1
+def test_the_command_reruns_with_the_workflows_own_token(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The App's token reads the PR and comment; the workflow's token asks for the re-run."""
+    from vidhi.cli import test_guard as command
+
+    write_settings(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    for name, value in {
+        "GITHUB_REPOSITORY": "acme/example",
+        "GH_TOKEN": "app",
+        "VIDHI_DISPATCH_TOKEN": "workflow",
+        "HARNESS_OWNER": OWNER,
+    }.items():
+        monkeypatch.setenv(name, value)
+    github, runs, comment = _setup("/allow-test-change")
+    clients = {"app": github, "workflow": runs}
+    monkeypatch.setattr(command, "PipelineClient", lambda *, token, repository: clients[token])
+    assert _command(monkeypatch, "rerun", "--pr", "5", "--comment", str(comment)) == 0
+    assert runs.asked == [7]
+
+
+@pytest.mark.spec024_AC6
+def test_the_command_without_its_tokens_says_which_and_exits_2(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    for name in ("GITHUB_REPOSITORY", "GH_TOKEN", "VIDHI_DISPATCH_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
+    assert _command(monkeypatch, "rerun", "--pr", "5", "--comment", "1") == 2
+
+
+@pytest.mark.spec024_AC6
+def test_the_command_reports_github_failing_and_exits_1(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from vidhi.cli import test_guard as command
+
+    write_settings(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    for name in ("GITHUB_REPOSITORY", "GH_TOKEN", "VIDHI_DISPATCH_TOKEN"):
+        monkeypatch.setenv(name, "x")
+
+    class Down(FakeGitHub):
+        """A GitHub that cannot be reached."""
+
+        def pull_request(self, pr: int):  # type: ignore[no-untyped-def]
+            """Fail as an unreachable GitHub does."""
+            raise GitHubError("Could not reach GitHub for /pulls/5: ConnectError")
+
+    monkeypatch.setattr(command, "PipelineClient", lambda *, token, repository: Down())
+    assert _command(monkeypatch, "rerun", "--pr", "5", "--comment", "1") == 1

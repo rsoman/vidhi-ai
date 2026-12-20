@@ -108,3 +108,27 @@ Tests go in `tests/test_port4_review_round2.py` (service), `tests/test_workflows
 
 - [ ] Lint, format, types, build and tests pass in CI.
 - [ ] At least 80% of changed lines covered.
+
+## Changes while building
+
+- Two tokens, not one. The pipeline file gives the workflow's own token only read access to issues
+  and PRs, so it cannot post the comment of AC6. The job takes the agent App's token too, as the
+  other pipeline jobs do: the App reads the PR and the comment and posts; the workflow's own token
+  (`VIDHI_DISPATCH_TOKEN`, as for dispatch) only asks for the re-run. The job therefore needs the
+  App's variable and secret, which the pipeline file already passes.
+- The comment is read back from GitHub by its id, so its author and text come from GitHub, not
+  from the workflow's environment.
+- A test guard run that has not finished is not re-run (GitHub refuses that); it gets the AC6
+  comment, which says to press Re-run once it ends.
+- The health check skips the pipeline file for vidhi-ai itself, as it skips the plugin pin, because
+  vidhi-ai runs its own workflows, not the project template's.
+- The adapter methods went into `vidhi.adapters.github_pipeline` (`comment`, `latest_run`, `rerun`)
+  rather than `github_rest`, which is near the 300-line limit; the protocols are `GuardRuns` and
+  `CommentReader` in `vidhi.core.github`.
+- Tests: the service, adapter and command in `tests/test_guard_rerun.py`, the workflow in
+  `tests/test_pipeline_workflow.py` (where step.yml is already checked), the health check in
+  `tests/test_doctor.py`. The three command tests were added after the code, for coverage of the
+  wiring; every AC test was written first and shown failing.
+- C7 (a manual run on a real PR) can only happen once a release carries the `rerun` command,
+  because `step.yml` checks out vidhi at its released version. It is the first thing to check on
+  that release.
