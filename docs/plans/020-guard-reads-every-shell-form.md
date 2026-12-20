@@ -70,3 +70,17 @@ shown failing.
 
 - [ ] Lint, format, types, build and tests pass in CI.
 - [ ] At least 80% of changed lines covered.
+
+## Changes while building
+
+- The family table and the two helpers live in a new core module, `vidhi.core.shell_forms`, not
+  in `guard.py`, which was already well over the file size limit. The guard imports it; the layers
+  do not change.
+- Two more forms count as unreadable under AC6, because they are the plainest way around AC1 once
+  `-lc` is closed: a shell or interpreter fed by a pipe with no inline code and no script named
+  (`echo 'gh auth token' | bash`), and any shell or interpreter started by `xargs`
+  (`xargs -I{} sh -c '{}'`). PowerShell's `-Command -` and `-File -` (code from the pipe) are
+  unreadable too.
+- A shell or interpreter is found anywhere in the words, so a launcher in front (`uv run`,
+  `timeout`) does not hide it, except after a command that only reads or prints (`cat`, `grep`,
+  `ls`, `echo`), whose arguments never run.

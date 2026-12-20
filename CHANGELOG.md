@@ -8,6 +8,13 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **The tool guard reads every way a shell or interpreter is started** (spec 020, issue #89):
+  `bash -lc`, `sh -ec`, `bash --login -c`, `python3.12 -c`, a full path or `.exe`, PowerShell
+  (`pwsh -Command`) and the command prompt (`cmd /c`) are checked like the plain `-c` form.
+  Code the guard cannot read is blocked with a reason that asks for the command written plainly:
+  PowerShell's encoded command, code piped into a shell (`echo ... | bash`) and a shell started
+  by `xargs`. A project needs to do nothing. An agent that used one of these forms for harmless
+  work still can, except piping text into a shell, which it now writes as `bash -c`.
 - **Spec check** (spec 017, issue #83): the command `harness-spec-check` finds format problems in a
   spec before the owner approves it (missing sections, badly numbered or badly formed criteria, a
   criterion with no source, no plan-review line, open decisions, em dashes), all at once with the

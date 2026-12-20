@@ -181,7 +181,22 @@ A team step (`/vidhi:<step>`) refuses to run without `HARNESS_ROLE`, and `harnes
 sets the role itself (spec 001 AC29, AC30; planned for the plugin port).
 
 Floor, protected in every project: `.harness/`, `.claude/`, `.github/`, `CLAUDE.md`, `.env*`.
-Shell commands are checked best effort; command substitution is always blocked. No role may
+Shell commands are checked best effort; command substitution is always blocked. Inline code is
+found in every form `vidhi.core.shell_forms` knows: POSIX shells (`bash`, `sh`, `zsh`, `dash`)
+with any short-flag cluster holding `c` (`-c`, `-lc`, `-ec`), long options before it allowed;
+Python (`python`, `python3.12`, `py`, `pythonw`, `pypy`) with `-c` at the end of a cluster;
+Node (`-e`, `-p`, `--eval`, `--print`); Perl and Ruby, versioned too (`-e`, `-ne`, `-E`);
+PowerShell (`pwsh`, `powershell`) with any start of `-Command`, or the plain words for Windows
+PowerShell; and the command prompt (`cmd /c`, `/k`, `/r`). A name is matched on its last path
+part, in lower case, without `.exe`. A shell's inline code is checked command by command like a
+command of its own. Code the guard cannot read is blocked with one reason that asks for the
+command written plainly: PowerShell's `-EncodedCommand` (`-e`, `-enc`, `-ec`, `-ea`),
+`-Command -` and `-File -`, a shell or interpreter fed by a pipe with no inline code and no
+script named (`echo ... | bash`, `| sh -s`), and any shell or interpreter started by `xargs`.
+A shell or interpreter found after a command that only reads or prints (`cat`, `grep`, `ls`,
+`echo`) is just a word. Known limits: a script file the agent wrote and then runs, code read
+from a file by redirect (`python3 - < x.py`), and code an interpreter decodes itself
+(`exec(base64...)` inside `python -c`) are not read; the backstops below still apply. No role may
 approve, merge, push to the default branch or run `gh auth`. CI's test guard, the App's missing
 Workflows permission, the branch ruleset and the owner's review are the backstops.
 

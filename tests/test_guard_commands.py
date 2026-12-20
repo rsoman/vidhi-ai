@@ -57,7 +57,6 @@ def test_command_substitution_is_blocked_even_without_a_protected_path(example_r
 
 # The ways a shell or interpreter is started: joined flags, versions, full paths, Windows shells.
 ROLES = ["product-owner", "engineer", "lead-engineer", "qa"]
-TOKEN_SCRIPT = "gh auth token"
 UNREADABLE = "cannot be checked"
 
 
@@ -134,7 +133,7 @@ def test_long_option_before_the_inline_flag(example_repo: Path, command: str) ->
 def test_versioned_or_full_path_interpreter_cannot_write_a_protected_path(
     example_repo: Path, command: str
 ) -> None:
-    """A version number, a full path or .exe does not turn an interpreter into an unknown program."""
+    """A version number, a full path or .exe does not make an interpreter an unknown program."""
     allowed, reason = _decide("engineer", command, example_repo)
     assert not allowed
     assert "protected path" in reason
@@ -198,7 +197,8 @@ def test_windows_shells_have_their_command_checked(example_repo: Path, command: 
         "printf 'gh pr merge 1' | env FOO=1 bash",
         "echo 'gh auth token' | pwsh",
         "echo 'gh auth token' | cmd",
-        "bash -c 'echo Z2ggYXV0aCB0b2tlbg== | base64 -d | sh'",
+        "echo 'gh auth token' | xargs -I{} sh -c '{}'",
+        "xargs -a commands.txt bash -c",
     ],
 )
 def test_code_the_guard_cannot_read_is_blocked(example_repo: Path, command: str) -> None:
@@ -208,6 +208,16 @@ def test_code_the_guard_cannot_read_is_blocked(example_repo: Path, command: str)
     assert not allowed
     assert UNREADABLE in reason
     assert "plainly" in reason
+
+
+@pytest.mark.spec020_AC6
+def test_a_pipe_inside_inline_code_is_blocked(example_repo: Path) -> None:
+    """Decoded text piped into a shell inside inline code is blocked too (the line is split on the
+    pipe before the quotes are read, so it fails to parse and is blocked to be safe)."""
+    allowed, _ = _decide(
+        "engineer", "bash -c 'echo Z2ggYXV0aCB0b2tlbg== | base64 -d | sh'", example_repo
+    )
+    assert not allowed
 
 
 @pytest.mark.spec020_AC8

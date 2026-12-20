@@ -35,6 +35,7 @@ from vidhi.core.constants import (
 from vidhi.core.paths import matches
 from vidhi.core.pipeline import READY
 from vidhi.core.project import Project
+from vidhi.core.shell_forms import SHELLS, inline_code, interpreter, reads_stdin
 
 FILE_WRITE_TOOLS = {
     "Write": "file_path",
@@ -93,10 +94,15 @@ SIGN_IN_CHANGE = re.compile(
     # git setting names are case-insensitive; variable names are not.
     r"|(?i:\bcredential\.(?:\S*\.)?helper\b|\bcore\.sshCommand\b)"
 )
-# Programs that run inline code given with -c or -e.
-INTERPRETERS = {"python", "python3", "bash", "sh", "zsh", "node", "perl", "ruby"}
 # Command separators: && || ; | & and newlines, except the & and | inside >&, >| and &>.
 SEGMENT = re.compile(r"&&|\|\||;|(?<![>&])\||(?<!>)&(?!>)|\n")
+# The same, kept in the split result, so a segment knows whether a pipe feeds it.
+SEPARATOR = re.compile(f"({SEGMENT.pattern})")
+# Code the guard cannot read as text: encoded inline code, or code piped into a shell.
+UNREADABLE_INLINE = (
+    "This form of code cannot be checked (encoded, or piped into a shell or interpreter); "
+    "write the command plainly."
+)
 # Command substitution runs a hidden command anywhere in a line: always blocked.
 SUBSTITUTION = re.compile(r"\$\(|`")
 # Merge and approve through the API: PUT .../pulls/N/merge, or a review with event=APPROVE.
@@ -299,7 +305,7 @@ def _check_command(role: str, command: str, project: Project) -> Decision:  # no
         if found:
             return Decision(False, SECRET_REASON.format(hit=found))
     cwd = project.root
-    for segment in SEGMENT.split(command):
+    for segment, piped in _segments(command):
         try:
             words = shlex.split(segment)
         except ValueError:
@@ -309,7 +315,7 @@ def _check_command(role: str, command: str, project: Project) -> Decision:  # no
         if words[0] == "cd" and len(words) > 1:
             cwd = (cwd / words[1]).resolve()
             continue
-        gate = _owner_gate(words)
+        gate = _segment_gate(words, piped)
         if gate:
             return Decision(False, gate)
         secret = _secret_word(words, segment, cwd, project)
@@ -324,23 +330,104 @@ def _check_command(role: str, command: str, project: Project) -> Decision:  # no
     return ALLOW
 
 
+def _segments(text: str) -> list[tuple[str, bool]]:
+    """Split a command line into its segments, each with whether a pipe feeds it.
+
+    How: the separators are kept in the split, so every second item is one. A segment is piped when
+    the separator before it is `|`. Bash's `|&` splits into `|`, an empty segment and `&`, so an
+    empty segment passes the pipe on to the next one.
+    """
+    segments: list[tuple[str, bool]] = []
+    piped = False
+    last = ""
+    for index, part in enumerate(SEPARATOR.split(text)):
+        if index % 2:
+            piped = part == "|" or (piped and not last.strip())
+        else:
+            segments.append((part, piped))
+            last = part
+    return segments
+
+
+def _segment_gate(words: list[str], piped: bool) -> str | None:
+    """Why one segment is blocked by the owner-only rules or as unreadable code; None if neither.
+
+    Two forms hand a shell or interpreter text the guard never sees, so both are blocked:
+    - a pipe feeds it and it has no inline code and no script named, so it runs the piped text as
+      code (`echo 'gh auth token' | bash`); a script by name (`cat data | python3 count.py`) is
+      fine;
+    - xargs starts it, so its code or script names come from xargs' input
+      (`xargs -I{} sh -c '{}'`).
+    """
+    program = _unwrap(words)
+    family = interpreter(program[0]) if program else None
+    if family is not None and piped and reads_stdin(family, program):
+        return UNREADABLE_INLINE
+    # Any word after xargs counts, because xargs' own options (-a file, -n 1) come before it.
+    xargs = next((i for i, word in enumerate(words) if Path(word).name == "xargs"), None)
+    if xargs is not None and any(interpreter(word) for word in words[xargs + 1 :]):
+        return UNREADABLE_INLINE
+    return _owner_gate(words)
+
+
+def _interpreter_start(words: list[str]) -> int | None:
+    """Where a shell or interpreter starts in the words, or None when none runs.
+
+    Any word counts, not only the first, so a launcher in front (`uv run python3.12 -c`, `timeout
+    5 bash -c`) does not hide it. A command that only reads or prints (cat, grep, ls, echo) never
+    runs its arguments, so a word such as `py` or `cmd` there is just a word.
+    """
+    if not words or Path(words[0]).name in READ_ONLY | NAME_ONLY | SEARCHERS:
+        return None
+    return next((index for index, word in enumerate(words) if interpreter(word)), None)
+
+
+def _runs_interpreter(words: list[str]) -> bool:
+    """Whether the words run a shell or interpreter, after skipping wrappers such as env."""
+    return _interpreter_start(_unwrap(words)) is not None
+
+
+def _interpreter_gate(words: list[str]) -> str | None:
+    """Why the inline code of a shell or interpreter is blocked, or None.
+
+    How:
+    1. find the shell or interpreter in the words and the code it is given, in any form the
+       shell_forms module knows (`-lc`, `python3.12 -Ic`, `pwsh -Command`, `cmd /c`);
+    2. a form whose code is not text (an encoded command) is blocked as unreadable;
+    3. no inline code (a script by name) leaves the decision to the other checks;
+    4. the words after the program are searched as text for a merge, an approval or the token;
+    5. a shell's code is a list of commands, so each one is checked like a command of its own.
+    """
+    start = _interpreter_start(words)
+    if start is None:
+        return None
+    words = words[start:]
+    family = interpreter(words[0]) or ""
+    code, unreadable = inline_code(family, words)
+    if unreadable:
+        return UNREADABLE_INLINE
+    if code is None:
+        return None
+    if INLINE_MERGE.search(" ".join(words[1:])):
+        return OWNER_ONLY_GATE
+    return _shell_gate(code) if family in SHELLS else None
+
+
 def _owner_gate(words: list[str]) -> str | None:
-    """Why the words approve, merge or touch the token; None when they do not.
+    """Why the words approve, merge, touch the token or run unreadable code; None when not.
 
     Wrappers (env, command, VAR=x) are skipped and global flags (gh -R, git -C) are dropped
-    wherever they stand. Inline code (bash -c, python -c) is checked as text.
+    wherever they stand. Inline code (bash -lc, python3.12 -c, pwsh -Command) is checked as text
+    first; a gh or git command after it is still checked, so a word that happens to name an
+    interpreter (`gh pr merge 1 --subject sh`) hides nothing.
     """
     words = _unwrap(words)
     if not words:
         return None
+    gate = _interpreter_gate(words)
+    if gate:
+        return gate
     program = Path(words[0]).name
-    if program in INTERPRETERS and any(flag in words for flag in ("-c", "-e")):
-        script = " ".join(words[1:])
-        if INLINE_MERGE.search(script):
-            return OWNER_ONLY_GATE
-        if program in {"bash", "sh", "zsh"}:
-            return _shell_gate(words)
-        return None
     if program == "gh":
         return _gh_gate(_drop_flags(words[1:], GH_VALUE_FLAGS))
     if program == "git":
@@ -350,15 +437,15 @@ def _owner_gate(words: list[str]) -> str | None:
     return None
 
 
-def _shell_gate(words: list[str]) -> str | None:
-    """`bash -c '<script>'`: check each command of the script the same way."""
-    flag = words.index("-c") if "-c" in words else words.index("-e")
-    for segment in SEGMENT.split(" ".join(words[flag + 1 :])):
+def _shell_gate(script: str) -> str | None:
+    """A shell's inline code (`bash -lc '<script>'`, `cmd /c ...`): check each of its commands the
+    same way as a command of its own, pipes included."""
+    for segment, piped in _segments(script):
         try:
             inner = shlex.split(segment)
         except ValueError:
             return "Cannot parse the inline script; blocked to be safe."
-        gate = _owner_gate(inner) if inner else None
+        gate = _segment_gate(inner, piped) if inner else None
         if gate:
             return gate
     return None
@@ -490,9 +577,9 @@ def _secret_tool_input(tool_name: str, tool_input: dict[str, Any], project: Proj
 
 def _secret_word(words: list[str], segment: str, cwd: Path, project: Project) -> str | None:
     """A shell word naming a secret file: `.env`, `<.env`, `@.env`, `--file=.env`, `~/.ssh/x`,
-    `.env*`. When any word is an interpreter (`uv run python -c`, `node -p`), the code is
+    `.env*`. When a shell or interpreter runs (`uv run python3.12 -c`, `node -p`), the code is
     searched as text instead."""
-    if any(Path(word).name in INTERPRETERS for word in words):
+    if _runs_interpreter(words):
         return _secret_text(segment, project)
     words = _unwrap(words)
     if not words or Path(words[0]).name in NAME_ONLY:
@@ -615,7 +702,7 @@ def _protected_word(words: list[str], segment: str, cwd: Path, project: Project)
             return target
     if _is_harness_command(words):
         return None
-    if any(Path(word).name in INTERPRETERS for word in words):
+    if _runs_interpreter(words):
         return next((name for name in _protected_names(project) if _mentions(segment, name)), None)
     if Path(words[0]).name in READ_ONLY:
         return None
