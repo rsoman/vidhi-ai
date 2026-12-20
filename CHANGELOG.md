@@ -8,6 +8,10 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **Text in any language works on Windows** (spec 021, issue #90): what Claude Code, gh, uv and
+  the project's own commands print is read as UTF-8 on every platform, not with the Windows code
+  page, so Hindi, emoji or an accented name no longer garbles a comment or crashes a step. A byte
+  that is not valid UTF-8 shows as a replacement mark. A project needs to do nothing.
 - **The tool guard reads every way a shell or interpreter is started** (spec 020, issue #89):
   `bash -lc`, `sh -ec`, `bash --login -c`, `python3.12 -c`, a full path or `.exe`, PowerShell
   (`pwsh -Command`) and the command prompt (`cmd /c`) are checked like the plain `-c` form.

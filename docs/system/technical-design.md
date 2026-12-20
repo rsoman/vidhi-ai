@@ -345,6 +345,12 @@ environment (default branch only); the checks run only in a project that has the
   `run_git` (every other git question) decodes UTF-8 whatever the computer's code page and keeps
   other bytes (`surrogateescape`), so file contents compare and copy byte for byte, line endings
   included. Commands that print file names escape characters the console cannot show.
+- Program text: every other adapter that starts a program (`claude_cli` for Claude Code,
+  `github_cli` for gh, `launcher` for uv, `processes` for the project's own commands) passes
+  `encoding="utf-8", errors="replace"`, so Windows never reads with its code page and a byte that
+  is not valid UTF-8 becomes U+FFFD instead of stopping a step. The gh body on standard input is
+  UTF-8 the same way. `claude_cli._text` decodes the bytes a timed-out run leaves the same way. A
+  test scans `src/vidhi/` and fails on any call that asks for text mode without naming both.
 - `vidhi.adapters.github_rest`: the one REST client (see "Third-party libraries").
 - `harness-test-guard --pr N --base SHA` (CI): guards only PRs labelled `owner:ai`; a protected
   path change needs an approver's `/allow-protected-change`; the freeze point comes from trusted run

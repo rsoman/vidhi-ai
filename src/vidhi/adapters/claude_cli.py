@@ -260,7 +260,7 @@ def run_claude_process(
     caller can tell why it failed.
 
     How:
-    1. run it without a shell, capturing both outputs as text;
+    1. run it without a shell, reading both outputs as UTF-8, not the Windows code page;
     2. a missing `claude` program gives empty output and a message, so harness-step reports
        "no result message" instead of a traceback;
     3. past timeout_s, subprocess kills the process; whatever it printed so far is kept (Python
@@ -270,8 +270,9 @@ def run_claude_process(
     timed_out = False
     try:
         completed = subprocess.run(  # noqa: S603 (fixed command, no shell)
-            command, env=env, capture_output=True, text=True, check=False, timeout=timeout_s
-        )
+            command, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
+            check=False, timeout=timeout_s,
+        )  # fmt: skip
         stdout, stderr = completed.stdout, completed.stderr
     except FileNotFoundError:
         log.warning("Claude Code (`claude`) is not on PATH.")
@@ -295,6 +296,5 @@ def _text(value: str | bytes | None) -> str:
 
 
 def run_claude(command: list[str], env: dict[str, str]) -> str:
-    """Run the Claude Code command with no time limit and return its output (see
-    run_claude_process); harness-step on the owner's computer uses this."""
+    """run_claude_process with no time limit, returning only the output; harness-step uses it."""
     return run_claude_process(command, env).stdout
