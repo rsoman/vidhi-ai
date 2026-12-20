@@ -65,6 +65,7 @@ def test_a_spec_with_screens_stops_for_design() -> None:
     assert next_move(designed).step == "tests"
 
 
+@pytest.mark.spec023_AC5
 @pytest.mark.spec011_AC5
 @pytest.mark.parametrize(
     ("records", "step"),
@@ -80,9 +81,14 @@ def test_the_steps_follow_in_order(records: list[Marker], step: str) -> None:
     assert next_move(replace(APPROVED, records=records)).step == step
 
 
+@pytest.mark.spec023_AC5
 @pytest.mark.spec011_AC5
 def test_open_findings_are_triaged_after_review_and_qa() -> None:
     assert next_move(replace(CHECKED, findings=(finding("R1", "open"),))).step == "triage"
+    answered = replace(CHECKED, records=[*CHECKED.records, run("triage")])
+    stopped = next_move(replace(answered, findings=(finding("R1", "open"),)))
+    assert stopped.step is None
+    assert "still open after triage" in stopped.message
 
 
 @pytest.mark.spec011_AC5
@@ -162,3 +168,58 @@ def test_other_comments_start_nothing(body: str) -> None:
         "comment": {"id": 3, "body": body, "user": {"login": "owner"}},
     }
     assert read_trigger("issue_comment", event) is None
+
+
+# A bug PR whose bug check found T1, which triage accepted and resolved by changing the test.
+BUG = PrState(spec_approved=False, bug=True, head=HEAD)
+FIRST_CHECK = [run("bug-check", "h0"), run("triage", "h1")]
+
+
+@pytest.mark.spec023_AC1
+@pytest.mark.spec023_AC2
+def test_a_second_bug_check_with_new_findings_goes_to_triage() -> None:
+    records = [*FIRST_CHECK, run("bug-check")]
+    findings = (finding("T1", "resolved"), finding("T2", "open"))
+    assert next_move(replace(BUG, records=records, findings=findings)).step == "triage"
+
+
+@pytest.mark.spec023_AC1
+def test_a_first_bug_check_with_findings_goes_to_triage() -> None:
+    state = replace(BUG, records=[run("bug-check")], findings=(finding("T1", "open"),))
+    assert next_move(state).step == "triage"
+
+
+@pytest.mark.spec023_AC3
+def test_findings_open_after_triage_stop_at_the_same_gate_as_after_a_test_review() -> None:
+    open_findings = (finding("T1", "resolved"), finding("T2", "open"))
+    bug = replace(
+        BUG, records=[*FIRST_CHECK, run("bug-check"), run("triage")], findings=open_findings
+    )
+    feature = replace(
+        APPROVED,
+        records=[run("tests", "h0"), run("review-tests", "h1"), run("triage")],
+        findings=open_findings,
+    )
+    stopped = next_move(bug)
+    assert stopped.step is None
+    assert stopped.message == next_move(feature).message
+    assert "still open after triage" in stopped.message
+
+
+@pytest.mark.spec023_AC4
+def test_a_clean_second_bug_check_goes_on_to_the_fix() -> None:
+    records = [*FIRST_CHECK, run("bug-check", freeze=HEAD)]
+    state = replace(BUG, records=records, findings=(finding("T1", "resolved"),))
+    assert next_move(state).step == "implement"
+
+
+@pytest.mark.spec023_AC6
+def test_the_bug_check_round_cap_still_stops_after_triage() -> None:
+    checks = [run("bug-check", "h0"), run("triage", "h0"), run("bug-check", "h1")]
+    records = [*checks, run("triage", "h1"), run("bug-check"), run("triage")]
+    answered = replace(BUG, records=records, findings=(finding("T3", "resolved"),))
+    stopped = next_move(answered)
+    assert stopped.step is None
+    assert "/fix" in stopped.message
+    still_open = replace(answered, findings=(finding("T3", "open"),))
+    assert next_move(still_open).step is None

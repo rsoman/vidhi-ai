@@ -765,6 +765,9 @@ only while the variable `VIDHI_PIPELINE` is `on`.
   asks for the next run, which a later workflow step dispatches (the step running Claude holds no
   token that may start runs). At most 20 runs follow one another.
 - **cleanup**: releases a feature whose run job failed or was cancelled.
+- Open test findings go to triage unless triage already ran after the latest run of a step that
+  reports findings (`FINDING_STEPS` in `vidhi.core.steps`: `review-tests`, `bug-check`, `review`,
+  `qa`); then the pipeline stops with "Findings are still open after triage" (spec 023).
 - Stops: a failed step labels `ai:needs-human`; a refused token or reached limit labels
   `ai:pipeline-halted` and starts nothing until the owner restarts; a PR changing `.harness/` or
   `.claude/` is not run.

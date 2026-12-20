@@ -16,7 +16,7 @@ from vidhi.core.commands import APPROVE_DESIGN, APPROVE_SPEC, FIX, is_command
 from vidhi.core.github import Comment
 from vidhi.core.ledger import Finding, parse_ruling
 from vidhi.core.markers import Marker
-from vidhi.core.steps import FREEZE_STEPS, MAX_FIX_ROUNDS
+from vidhi.core.steps import FINDING_STEPS, FREEZE_STEPS, MAX_FIX_ROUNDS
 
 # The label an approver puts on an issue to start the pipeline.
 READY = "ready"
@@ -124,8 +124,12 @@ def _answer_findings(state: PrState, fresh: bool) -> Move | None:
 
 
 def _triage(state: PrState, fresh: bool) -> Move:
-    """Triage, unless the latest review's findings were already triaged and are still open."""
-    answered = state.last_index("triage") > state.last_index("review-tests", "review", "qa")
+    """Triage, unless the latest findings were already triaged and are still open.
+
+    The findings count as answered when triage ran after the latest run of any step that reports
+    findings (test review, bug check, review or QA).
+    """
+    answered = state.last_index("triage") > state.last_index(*FINDING_STEPS)
     if answered and not fresh:
         return _gate("Findings are still open after triage. See the findings on the PR.")
     return Move("triage")

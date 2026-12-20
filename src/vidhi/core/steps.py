@@ -31,6 +31,12 @@ DESIGN_APPROVAL_STEPS = {"design", "tests"}
 FREEZE_STEPS = {"review-tests", "bug-check"}
 
 
+# Steps that report findings for the engineer to triage. One list, so that every step that reports
+# findings is also a step that triage is measured against: a step left out here would have its
+# later findings taken as already triaged, and the pipeline would stop with nothing to decide.
+FINDING_STEPS = ("review-tests", "bug-check", "review", "qa")
+
+
 # Steps that run on an issue, not a PR.
 ISSUE_STEPS = {"issue", "spec", "bug", "bug-repro", "architecture-review"}
 
