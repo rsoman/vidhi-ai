@@ -47,3 +47,16 @@ written first and shown failing on the encoding check.
 
 - [ ] Lint, format, types, build and tests pass in CI.
 - [ ] At least 80% of changed lines covered.
+
+## Changes while building
+
+- C3 does not put a fake `gh` on PATH: the exec form cannot start a `.cmd` stand-in on Windows, so
+  the test would have been POSIX only. Instead `subprocess.run` is wrapped so the adapter's own
+  call, with its own settings, starts a Python stand-in that echoes the body back as raw UTF-8.
+  That runs on every CI platform.
+- The gh body is JSON written with `json.dumps`, which escapes every non-ASCII character, so the
+  body itself was already safe; the risk was gh's answers and error text, which the fix covers.
+- The guard test asks for both `encoding=` and `errors=`, not only `encoding=`, so a strict decode
+  that crashes on a bad byte cannot come back either.
+- `claude_cli.py` was exactly at the 300-line limit, so its call keeps its arguments on two lines
+  (`# fmt: skip`) instead of growing the file or the list of long files.

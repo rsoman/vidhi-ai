@@ -51,8 +51,9 @@ class GhCli:
     def api(self, method: str, path: str, body: dict[str, Any] | None = None) -> GhResult:
         """Run `gh api` and turn its exit code and output into a GhResult.
 
-        How: exec form (no shell), so Windows finds gh.exe on PATH without a shell's help. A
-        missing gh is reported like any refusal, so the caller names it and moves on.
+        How: exec form (no shell), so Windows finds gh.exe on PATH without a shell's help. Text
+        goes both ways as UTF-8, with bytes that are not valid UTF-8 shown as a replacement mark.
+        A missing gh is reported like any refusal, so the caller names it and moves on.
         """
         command = ["gh", "api", "-X", method, "-H", "Accept: application/vnd.github+json", path]
         payload = None
@@ -60,8 +61,16 @@ class GhCli:
             command += ["--input", "-"]
             payload = json.dumps(body)
         try:
+            # gh prints UTF-8 on every platform, and the body goes to it the same way. Without
+            # the encoding, Windows would read gh's answers with its code page.
             result = subprocess.run(  # noqa: S603 (fixed command, values only as arguments)
-                command, input=payload, capture_output=True, text=True, check=False
+                command,
+                input=payload,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                check=False,
             )
         except OSError:
             return GhResult(False, None, None, "gh is not installed or not on PATH")

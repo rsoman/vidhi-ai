@@ -162,11 +162,18 @@ def _run_step(run: Runner, command: list[str], name: str) -> None:
 def run_command(command: Sequence[str]) -> tuple[int, str]:
     """The real runner: run the command and return its exit code and combined output.
 
+    The output is read as UTF-8, with bytes that are not valid UTF-8 shown as a replacement mark.
     A missing uv shows as exit 127 with a message saying to install it, rather than a traceback.
     """
     try:
+        # UTF-8 on every platform, so a message from uv keeps its characters on Windows too.
         result = subprocess.run(  # noqa: S603 (a fixed uv command, no shell)
-            list(command), capture_output=True, text=True, check=False
+            list(command),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
         )
     except FileNotFoundError:
         return 127, f"{command[0]} was not found on PATH: install uv (https://docs.astral.sh/uv/)."
