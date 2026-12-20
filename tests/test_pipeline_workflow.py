@@ -51,3 +51,75 @@ def test_the_automatic_review_skips_a_pipeline_pr() -> None:
     assert auto.action == "skip"
     by_hand = decide("workflow_dispatch", {}, pr, repository="a/b", auto_review="")
     assert by_hand.action == "review"
+
+
+GUARD_CALLER = ROOT / "project-template" / ".github" / "workflows" / "vidhi-test-guard.yml"
+
+
+def _job(name: str) -> str:
+    """The text of one job in step.yml: from its name to the next job's name."""
+    text = STEP.read_text(encoding="utf-8")
+    start = text.index(f"\n  {name}:\n")
+    rest = text[start + 1 :]
+    following = [
+        rest.find(f"\n  {other}:\n") for other in ("accept", "run", "cleanup", "rerun-guard")
+    ]
+    ends = [index for index in following if index > 0]
+    return rest[: min(ends)] if ends else rest
+
+
+@pytest.mark.spec024_AC1
+@pytest.mark.spec024_AC2
+def test_the_pipeline_reruns_the_guard_on_an_allow_comment() -> None:
+    job = _job("rerun-guard")
+    assert "github.event_name == 'issue_comment'" in job
+    assert "github.event.issue.pull_request" in job
+    assert "startsWith(github.event.comment.body, '/allow-test-change')" in job
+    assert "startsWith(github.event.comment.body, '/allow-protected-change')" in job
+    assert "harness-test-guard rerun" in job
+    # The re-run is asked with the workflow's own token, which may re-run a workflow.
+    assert "${{ github.token }}" in job
+
+
+@pytest.mark.spec024_AC5
+def test_only_a_new_comment_reruns_the_guard() -> None:
+    assert "github.event.action == 'created'" in _job("rerun-guard")
+
+
+@pytest.mark.spec024_AC7
+def test_the_rerun_ignores_the_pipeline_switch() -> None:
+    job = _job("rerun-guard")
+    assert "inputs.pipeline" not in job
+    assert "needs:" not in job
+
+
+@pytest.mark.spec024_AC4
+def test_two_quick_comments_ask_for_one_rerun_and_no_pr_code_runs() -> None:
+    job = _job("rerun-guard")
+    assert (
+        "group: vidhi-rerun-guard-${{ github.repository }}-${{ github.event.issue.number }}" in job
+    )
+    assert "cancel-in-progress: true" in job
+    # Only vidhi itself and the default branch are checked out, never the PR's head.
+    assert "pull_request.head" not in job
+    assert "refs/pull" not in job
+
+
+@pytest.mark.spec024_AC8
+@pytest.mark.spec024_AC9
+def test_the_projects_caller_files_need_no_change() -> None:
+    caller = CALLER.read_text(encoding="utf-8")
+    guard = GUARD_CALLER.read_text(encoding="utf-8")
+    assert "issue_comment:\n    types: [created]" in caller
+    assert "actions: write" in caller
+    assert "types: [opened, synchronize, reopened, labeled]" in guard
+    assert "issue_comment" not in guard
+    assert "write" not in guard.split("permissions:", 1)[1].split("jobs:", 1)[0]
+
+
+@pytest.mark.spec024_AC9
+def test_the_other_pipeline_jobs_are_unchanged() -> None:
+    assert "inputs.pipeline == 'on'" in _job("accept")
+    assert "needs: accept" in _job("run")
+    assert "needs: run" in _job("cleanup")
+    assert "rerun" not in _job("accept") + _job("run") + _job("cleanup")

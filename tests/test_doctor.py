@@ -141,3 +141,12 @@ def test_the_real_vidhi_ai_passes_its_own_doctor() -> None:
     from vidhi.core.run_record import vidhi_version
 
     assert check_project(ROOT, generic_dir=RULES, running_version=vidhi_version()) == []
+
+
+@pytest.mark.spec024_AC8
+def test_a_missing_pipeline_file_is_named_with_what_needs_it(project: Path) -> None:
+    (project / ".github" / "workflows" / "vidhi-pipeline.yml").unlink()
+    problems = _check(project)
+    assert len(problems) == 1
+    assert "vidhi-pipeline.yml" in problems[0]
+    assert "/allow-test-change" in problems[0]
