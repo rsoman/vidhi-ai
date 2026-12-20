@@ -5,7 +5,7 @@
 [project]
 id = "<short-project-id>"
 repository = "<owner>/<repo>"
-vidhi_version = "0.1.0"
+vidhi_version = "0.2.0"
 # The repository variable that holds the approvers' GitHub logins, comma-separated.
 owner_variable = "HARNESS_OWNER"
 model = "sonnet"

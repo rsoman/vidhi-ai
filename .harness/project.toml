@@ -5,7 +5,7 @@
 [project]
 id = "vidhi-ai"
 repository = "rsoman/vidhi-ai"
-vidhi_version = "0.1.0"
+vidhi_version = "0.2.0"
 owner_variable = "HARNESS_OWNER"
 model = "sonnet"
 

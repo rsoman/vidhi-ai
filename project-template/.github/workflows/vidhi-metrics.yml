@@ -24,7 +24,7 @@ permissions:
 
 jobs:
   metrics:
-    uses: rsoman/vidhi-ai/.github/workflows/metrics.yml@v0.1.0
+    uses: rsoman/vidhi-ai/.github/workflows/metrics.yml@v0.2.0
     with:
       since: ${{ inputs.since || '' }}
       approvers: ${{ vars.HARNESS_OWNER }}

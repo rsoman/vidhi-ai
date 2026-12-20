@@ -201,7 +201,7 @@ def test_the_command_exits_1_unless_every_check_is_ok(project: Path) -> None:
     outcome = diagnose(
         project,
         generic_dir=RULES,
-        running_version="0.1.0",
+        running_version="0.2.0",
         github=_good_gh(),
         app_slug=_installed,
     )
@@ -212,7 +212,7 @@ def test_the_command_exits_1_unless_every_check_is_ok(project: Path) -> None:
     outcome = diagnose(
         project,
         generic_dir=RULES,
-        running_version="0.1.0",
+        running_version="0.2.0",
         github=gh,
         app_slug=_installed,
     )

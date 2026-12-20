@@ -19,12 +19,12 @@ RULES = ROOT / "rules"
 
 @pytest.fixture
 def project(tmp_path: Path) -> Path:
-    """A project made from project-template/, on vidhi 0.1.0."""
+    """A project made from project-template/, on vidhi 0.2.0."""
     shutil.copytree(ROOT / "project-template", tmp_path, dirs_exist_ok=True)
     return tmp_path
 
 
-def _check(root: Path, running: str = "0.1.0") -> list[str]:
+def _check(root: Path, running: str = "0.2.0") -> list[str]:
     """The problems harness-doctor reports for this project."""
     return check_project(root, generic_dir=RULES, running_version=running)
 
@@ -35,11 +35,11 @@ def test_the_project_template_passes(project: Path) -> None:
 
 def test_a_workflow_on_another_version_is_named_with_its_version(project: Path) -> None:
     caller = project / ".github" / "workflows" / "vidhi-walkthrough.yml"
-    caller.write_text(caller.read_text("utf-8").replace("@v0.1.0", "@v0.2.0"), encoding="utf-8")
+    caller.write_text(caller.read_text("utf-8").replace("@v0.2.0", "@v0.3.0"), encoding="utf-8")
     problems = _check(project)
     assert problems == [
-        ".github/workflows/vidhi-walkthrough.yml uses vidhi v0.2.0, but "
-        ".harness/project.toml names 0.1.0."
+        ".github/workflows/vidhi-walkthrough.yml uses vidhi v0.3.0, but "
+        ".harness/project.toml names 0.2.0."
     ]
 
 
@@ -50,7 +50,7 @@ def test_the_plugin_ref_on_another_version_is_named(project: Path) -> None:
     settings.write_text(json.dumps(data), encoding="utf-8")
     assert _check(project) == [
         ".claude/settings.json pins the vidhi plugin to main, but .harness/project.toml names "
-        "0.1.0."
+        "0.2.0."
     ]
 
 
@@ -58,13 +58,13 @@ def test_a_missing_plugin_pin_is_named(project: Path) -> None:
     (project / ".claude" / "settings.json").write_text("{}", encoding="utf-8")
     assert _check(project) == [
         ".claude/settings.json does not add the vidhi marketplace from rsoman/vidhi-ai with a "
-        "ref: add it at v0.1.0."
+        "ref: add it at v0.2.0."
     ]
 
 
 def test_a_project_without_a_version_is_told_to_name_one(project: Path) -> None:
     settings = project / ".harness" / "project.toml"
-    text = settings.read_text("utf-8").replace('vidhi_version = "0.1.0"\n', "")
+    text = settings.read_text("utf-8").replace('vidhi_version = "0.2.0"\n', "")
     settings.write_text(text, encoding="utf-8")
     problems = _check(project)
     assert problems == [
@@ -74,8 +74,8 @@ def test_a_project_without_a_version_is_told_to_name_one(project: Path) -> None:
 
 def test_doctor_from_another_version_says_so(project: Path) -> None:
     """The check itself must be the version the project names, or it may judge by other rules."""
-    assert _check(project, running="0.2.0") == [
-        "harness-doctor is vidhi 0.2.0, but .harness/project.toml names 0.1.0: run it from the "
+    assert _check(project, running="0.3.0") == [
+        "harness-doctor is vidhi 0.3.0, but .harness/project.toml names 0.2.0: run it from the "
         "project's version."
     ]
 
@@ -102,22 +102,22 @@ def test_bad_settings_are_reported_and_nothing_else_is_checked(project: Path) ->
 
 def test_every_problem_is_listed_at_once(project: Path) -> None:
     for caller in (project / ".github" / "workflows").glob("vidhi-*.yml"):
-        caller.write_text(caller.read_text("utf-8").replace("@v0.1.0", "@v0.0.9"), "utf-8")
+        caller.write_text(caller.read_text("utf-8").replace("@v0.2.0", "@v0.0.9"), "utf-8")
     # One problem per caller: architecture, metrics, pipeline, review, test guard and walkthrough.
     assert len(_check(project)) == 6
 
 
 def test_the_command_exits_1_and_prints_each_problem(project: Path) -> None:
     (project / ".claude" / "settings.json").write_text("{}", encoding="utf-8")
-    outcome = diagnose(project, generic_dir=RULES, running_version="0.1.0")
+    outcome = diagnose(project, generic_dir=RULES, running_version="0.2.0")
     assert outcome.code == 1
     assert "does not add the vidhi marketplace" in outcome.stderr
 
 
 def test_the_command_exits_0_with_a_summary(project: Path) -> None:
-    outcome = diagnose(project, generic_dir=RULES, running_version="0.1.0")
+    outcome = diagnose(project, generic_dir=RULES, running_version="0.2.0")
     assert outcome.code == 0, outcome.stderr
-    assert "vidhi 0.1.0" in outcome.stdout
+    assert "vidhi 0.2.0" in outcome.stdout
 
 
 def test_vidhi_ai_itself_needs_no_plugin_pin(project: Path) -> None:

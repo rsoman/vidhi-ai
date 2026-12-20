@@ -236,7 +236,7 @@ def test_the_guide_and_the_release_notes_cover_the_new_setup() -> None:
     ):
         assert needed in guide, needed
     assert '-N ""' not in guide  # Windows PowerShell drops an empty argument
-    changelog = (ROOT / "CHANGELOG.md").read_text("utf-8").split("## Unreleased", 1)[1]
+    changelog = (ROOT / "CHANGELOG.md").read_text("utf-8").split("## 0.2.0", 1)[1]
     assert "vidhi-metrics.yml" in changelog.split("\n## ", 1)[0]
 
 

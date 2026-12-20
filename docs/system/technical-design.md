@@ -858,7 +858,9 @@ has four jobs by event; the caller `vidhi-architecture.yml` holds only triggers.
   started by hand fails there with that message; a merge or comment event skips the work with a
   note, so a project without the App set up gets no red run on every merge. In a public repository
 GitHub blocks the `pull_request_target` event unless an Actions policy allows the caller (ADR 0008);
-a blocked event shows as `startup_failure` with no job, which this check cannot prevent. The inputs and secrets
+a blocked event shows as `startup_failure` with no job, which this check cannot prevent. On
+vidhi-ai, with a policy that targets this caller and allows only its three events, the merge of
+PR 107 (2026-12-21) started the reminder and it ran to the end. The inputs and secrets
   of the reusable workflow are `required: false` on purpose: a required one would fail the caller
   with GitHub's generic message before this check can name the value and where to set it.
 - **cleanup**: closes a report issue still marked running after the start job failed or was cancelled.

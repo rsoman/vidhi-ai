@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   architecture:
-    uses: rsoman/vidhi-ai/.github/workflows/architecture.yml@v0.1.0
+    uses: rsoman/vidhi-ai/.github/workflows/architecture.yml@v0.2.0
     with:
       approvers: ${{ vars.HARNESS_OWNER }}
       agent_app_id: ${{ vars.VIDHI_AGENT_APP_ID }}

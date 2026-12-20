@@ -8,8 +8,8 @@ It ships as a Claude Code plugin, GitHub reusable workflows and a Python CLI, al
 one version tag. A project pins a version, keeps its own settings, secrets and data, and replaces
 or extends the generic rules where it needs to.
 
-Status: [v0.1.0](https://github.com/rsoman/vidhi-ai/releases/tag/v0.1.0) is released
-(2026-12-14). What changed: [`CHANGELOG.md`](CHANGELOG.md). First project: Vaikhari
+Status: [v0.2.0](https://github.com/rsoman/vidhi-ai/releases/tag/v0.2.0) is released, as a trial
+before the first project (v0.1.0 on 2026-12-14). What changed: [`CHANGELOG.md`](CHANGELOG.md). First project: Vaikhari
 (`rsoman/vaikhari-ai`), not yet moved onto the harness.
 
 ## How a feature flows

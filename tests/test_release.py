@@ -39,19 +39,19 @@ STAMPED = (
 def test_every_stamped_place_names_the_same_version() -> None:
     found = stamped_versions(ROOT)
     assert {path for path, _ in found} == set(STAMPED)
-    assert {version for _, version in found} == {"0.1.0"}
+    assert {version for _, version in found} == {"0.2.0"}
 
 
 def test_a_bump_reaches_every_stamped_place(tmp_path: Path) -> None:
     for name in STAMPED:
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / name, tmp_path / name)
-    changed = bump(tmp_path, "0.2.0")
+    changed = bump(tmp_path, "0.3.0")
     assert sorted(changed) == sorted(STAMPED)
-    assert {version for _, version in stamped_versions(tmp_path)} == {"0.2.0"}
+    assert {version for _, version in stamped_versions(tmp_path)} == {"0.3.0"}
     hooks = (tmp_path / "hooks" / "hooks.json").read_text(encoding="utf-8")
-    assert "venv-0.2.0/Scripts/harness-hook.exe" in hooks
-    assert "0.1.0" not in hooks
+    assert "venv-0.3.0/Scripts/harness-hook.exe" in hooks
+    assert "0.2.0" not in hooks
 
 
 def test_a_bump_refuses_a_version_that_is_not_semver(tmp_path: Path) -> None:
@@ -92,7 +92,7 @@ def test_a_version_without_notes_cannot_be_released() -> None:
 
 def test_the_changelog_has_notes_for_this_version() -> None:
     """The release PR must say what changed and how to upgrade (spec 001 AC18)."""
-    text = notes((ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), "0.1.0")
+    text = notes((ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), "0.2.0")
     assert "Upgrade" in text
 
 
