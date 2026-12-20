@@ -15,8 +15,8 @@ The project owner, who approves at the gates and merges; later, other approvers 
 
 | Id | Criterion | Source | Status |
 |---|---|---|---|
-| DES-1 | For a spec that changes screens, the designer draws the default, loading, empty and error states and every state the ACs name, on mobile and desktop (tablet only where the layout differs), using only the approved visual language. The approved version is pinned in the spec. Specs without screen changes skip this step. | [spec 002 AC6](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
-| DES-2 | The owner revises a design by commenting on it; there is no limit on rounds. | [spec 002 AC7](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
+| DES-1 | For a spec that changes screens, the designer draws the default, loading, empty and error states and every state the ACs name, on mobile and desktop (tablet only where the layout differs), using only the approved visual language. The approved version is pinned in the spec. Specs without screen changes skip this step. | [spec 002 AC6](../../specs/002-harness-v1.md#acceptance-criteria) | built |
+| DES-2 | The owner revises a design by commenting on it; there is no limit on rounds. | [spec 002 AC7](../../specs/002-harness-v1.md#acceptance-criteria) | built |
 | DES-3 | (v1.1) Built screens are checked automatically against the design rules, and against the approved design by QA, with differences reported as findings. | [spec 002 AC37](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
 | DES-4 | A spec changes screens when an approver put the `screens` label on its PR; a label from anyone else is ignored and named; the label is read when each step starts. If someone else removes or re-applies an approver's label, the design and test steps refuse until an approver sets it again. | [spec 009 AC1, AC2](../../specs/009-design-stage.md#acceptance-criteria) | built |
 | DES-5 | The design step refuses a spec until an approver has approved its ACs, and refuses a spec without the `screens` label. | [spec 009 AC3, AC4](../../specs/009-design-stage.md#acceptance-criteria) | built |

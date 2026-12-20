@@ -162,7 +162,11 @@ settings decide what the team may write and what it must never touch.
 Open `.harness/project.toml` and check:
 
 - `[paths] forbidden`: folders no team member may change, added to the harness's own list.
-- `[paths] tests`: where the tests live; the test guard freezes them after the test gate.
+- `[paths] tests`: where the tests live; the test guard freezes them after the test gate. The
+  team writes the tests for each criterion as Gherkin scenarios in `.feature` files under these
+  folders, tagged `@spec-NNN` (the spec's number) and `@ACn` (the criterion), and the coverage
+  check reads those tags. Your project needs a runner for them, such as pytest-bdd for Python or
+  a Gherkin runner for Playwright.
 - `[roles.engineer] write`: the folders the engineer may change; add any code folder missing.
 - `[rules] stack`: the languages and frameworks whose rules load.
 - `[models]`: optional, a model for some steps; see [Choose a model per step](#choose-a-model-per-step).
@@ -173,6 +177,11 @@ After any change, run the health check again:
 ```
 vidhi harness-doctor
 ```
+
+In a project that already exists, look at its `.github/workflows/` and `.claude/` for files from
+an earlier, hand-made AI setup, such as its own AI review workflow. Remove them in the setup PR, or
+every PR gets reviewed twice and the old rules compete with the harness's. Keep the project's own
+CI, which runs its test suite: the harness does not run that suite on a PR.
 
 **It worked when:** `harness-doctor` prints `vidhi X.Y.Z everywhere` and exits without problems.
 
@@ -221,8 +230,30 @@ By hand:
    approval and **Require status checks to pass** with the two checks above. GitHub suggests a
    check's name only after it has run once; type it in if the list is empty.
 
+Add your project's own CI checks (the jobs that run its test suite) to the same ruleset's required
+checks. The harness does not require them for you yet (issue #105), and the test guard does not run
+your tests.
+
 Rulesets on a private repository need a paid GitHub plan, and limiting an environment to one
 branch may need one too.
+
+### A public repository: allow the review and the architecture reminder
+
+Since 2 December 2026 GitHub blocks the `pull_request_target` event in every public repository
+unless an Actions policy allows it. `vidhi-review.yml` (automatic review) and
+`vidhi-architecture.yml` (the reminder) start on that event, so in a public repository they never
+start until you allow them, and each PR event shows a run that failed at startup. A private
+repository needs nothing here. Reviews you start by hand from the Actions tab run either way.
+
+1. **Settings > Actions > Policies**, then add a policy.
+2. Target the workflow files `.github/workflows/vidhi-review.yml` and
+   `.github/workflows/vidhi-architecture.yml`.
+3. Restrict the events to the ones those files list: `pull_request_target`, `workflow_dispatch`
+   and `issue_comment`.
+4. Leave the other limits unset and save.
+
+`harness-doctor --github` does not check this policy yet. Why the harness keeps this event:
+[ADR 0008](adr/0008-actions-policy-for-pull-request-target.md).
 
 ### The weekly metrics run
 
@@ -382,7 +413,7 @@ you set the variable; see one feature through by hand first. It runs on your Cla
 
 A review of the whole codebase, which a review of one PR cannot give you. It needs the file
 `.github/workflows/vidhi-architecture.yml` (`harness-init` writes it) and the settings the review
-already uses; nothing new to set.
+already uses. In a public repository the reminder also needs the Actions policy from step 6.
 
 - Start one: **Actions > vidhi architecture review > Run workflow**, on the default branch. Only an
   approver's run counts. It reads every source file, so it costs much more than a PR review, and

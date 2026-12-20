@@ -18,10 +18,10 @@ The project owner, who approves at the gates and merges; later, other approvers 
 
 | Id | Criterion | Source | Status |
 |---|---|---|---|
-| SPEC-2 | Feature and bug forms ask for the fields a good issue needs and require the essential ones. | [spec 002 AC2](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
-| SPEC-3 | From a ready issue, the product owner writes a spec with goal, out of scope, journeys, assumptions and numbered ACs (positive, negative, edge), each naming its source, and opens it for the owner's approval. | [spec 002 AC3](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
-| SPEC-4 | When the issue leaves a decision open, the product owner asks numbered questions with a recommended answer instead of writing the spec. It never asks what the issue already answers, and names any conflict with an accepted decision record. | [spec 002 AC4](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
-| SPEC-5 | An issue that needs owner-only work is refused with the reason. | [spec 002 AC5](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
+| SPEC-2 | Feature and bug forms ask for the fields a good issue needs and require the essential ones. | [spec 002 AC2](../../specs/002-harness-v1.md#acceptance-criteria) | built |
+| SPEC-3 | From a ready issue, the product owner writes a spec with goal, out of scope, journeys, assumptions and numbered ACs (positive, negative, edge), each naming its source, and opens it for the owner's approval. | [spec 002 AC3](../../specs/002-harness-v1.md#acceptance-criteria) | built |
+| SPEC-4 | When the issue leaves a decision open, the product owner asks numbered questions with a recommended answer instead of writing the spec. It never asks what the issue already answers, and names any conflict with an accepted decision record. | [spec 002 AC4](../../specs/002-harness-v1.md#acceptance-criteria) | built |
+| SPEC-5 | An issue that needs owner-only work is refused with the reason. | [spec 002 AC5](../../specs/002-harness-v1.md#acceptance-criteria) | built |
 | SPEC-6 | Before its first question, the product owner reads the project's specs, product pages, decision records and open issues, names possible duplicates, says what it already knows and how many open decisions it sees. | [spec 005 AC1](../../specs/005-requirement-interview-and-cross-spec-check.md#acceptance-criteria) | built |
 | SPEC-7 | It asks one question at a time, each with a recommended answer and a one-line reason, and never asks what the owner's line, an earlier answer or the project's documents already answer. | [spec 005 AC2](../../specs/005-requirement-interview-and-cross-spec-check.md#acceptance-criteria) | built |
 | SPEC-8 | It asks a question only when everything that question depends on is already answered. | [spec 005 AC3](../../specs/005-requirement-interview-and-cross-spec-check.md#acceptance-criteria) | built |

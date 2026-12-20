@@ -1,6 +1,6 @@
 # 0005: The review workflow on GitHub: trigger, token, limits and clean-up
 
-- **Status:** proposed
+- **Status:** proposed (accepted by merging PR 43), amended by 0008
 - **Date:** 2026-12-15
 - **Supersedes:** none. Amends ADR 0001 section 5 for `review.yml` (its inputs and caller
   trigger) without editing it.
