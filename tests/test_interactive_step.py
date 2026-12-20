@@ -7,13 +7,15 @@ starts, and that every other step still takes a number. A fake Claude stands in 
 whether a live interview follows the skill is the owner's manual run (plan 025, check C4).
 """
 
+import os
 import re
+import sys
 from pathlib import Path
 
 import pytest
 
 from tests.conftest import write_settings
-from vidhi.adapters.claude_interactive import claude_interactive_command
+from vidhi.adapters.claude_interactive import claude_interactive_command, run_claude_interactive
 from vidhi.cli import step
 from vidhi.core.outcome import Outcome
 from vidhi.services.interactive_step import InteractiveRun, run_interactive_step
@@ -64,15 +66,18 @@ def _run(
         "issue",
         line,
         short=short,
-        folder=folder,
-        environ=OWNER_ENV if environ is None else environ,
-        run=InteractiveRun(claude, interactive=interactive),
+        run=InteractiveRun(
+            claude,
+            interactive=interactive,
+            folder=folder,
+            environ=OWNER_ENV if environ is None else environ,
+        ),
     )
     return outcome.code, "\n".join(item.text for item in outcome.lines)
 
 
 def _folded(path: Path) -> str:
-    """A file's text with runs of whitespace folded to one space, so a wrap never splits a phrase."""
+    """A file's text with whitespace runs folded to one space, so a wrap never splits a phrase."""
     return re.sub(r"\s+", " ", path.read_text(encoding="utf-8"))
 
 
@@ -116,7 +121,7 @@ def test_the_issue_is_created_under_the_agent_app(example_repo: Path) -> None:
     claude = FakeClaude()
     _run(example_repo, claude)
     [(_command, env)] = claude.runs
-    assert env["GH_TOKEN"] == "app-token"
+    assert env["GH_TOKEN"] == OWNER_ENV["VIDHI_AGENT_TOKEN"]
 
 
 @pytest.mark.spec025_AC4
@@ -272,3 +277,15 @@ def test_every_other_step_still_runs_by_number(
     with pytest.raises(SystemExit) as exit_info:
         step.main()
     assert exit_info.value.code == 2
+
+
+def test_the_runner_returns_the_exit_code_or_none_without_claude_code(tmp_path: Path) -> None:
+    script = tmp_path / "ends_with_four.py"
+    script.write_text("raise SystemExit(4)\n", encoding="utf-8")
+    assert run_claude_interactive([sys.executable, str(script)], dict(os.environ)) == 4
+    assert run_claude_interactive([str(tmp_path / "no-such-claude")], {}) is None
+
+
+def test_a_plugin_folder_is_passed_on() -> None:
+    command = claude_interactive_command("/vidhi:issue x", model="opus", plugin_dir=Path("/p"))
+    assert command[-2:] == ["--plugin-dir", str(Path("/p"))]

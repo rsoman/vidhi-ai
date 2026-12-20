@@ -7,20 +7,12 @@ environment (see minimal_env), then posts one run record built from Claude's res
 there is no result message, nothing is posted and the command fails.
 """
 
-import tempfile
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
-from vidhi.adapters.claude_cli import (
-    Claude,
-    claude_command,
-    minimal_env,
-    model_refused,
-    result_message,
-    step_model_env,
-)
+from vidhi.adapters.claude_cli import Claude, claude_command, model_refused, result_message
 from vidhi.adapters.transcripts import provider_of, save_transcript
 from vidhi.config.env import environment, transcripts_folder
 from vidhi.config.wiring import with_agent_token
@@ -43,6 +35,7 @@ from vidhi.services.design_comments import pin_approved_design, reply_to_empty_a
 from vidhi.services.gates import GateInput, gate_refusal, open_blocking_tests
 from vidhi.services.owner_commands import apply_owner_commands
 from vidhi.services.red_check import red_check
+from vidhi.services.team_env import team_env
 
 # The run record's transcript pointer when a run on GitHub keeps none: the repository is public, and
 # GitHub lets every signed-in user download a public repository's run files.
@@ -137,20 +130,8 @@ def run_step(
     command = claude_command(
         prompt, model=model.name, max_turns=project.caps.get(step), plugin_dir=plugin_dir
     )
-    # Two empty folders, removed after the run: the GitHub CLI's config, so the agent cannot use
-    # a stored sign-in, and the run's own home (see minimal_env).
-    with tempfile.TemporaryDirectory(prefix="vidhi-run-") as scratch:
-        gh_config, home = Path(scratch) / "gh", Path(scratch) / "home"
-        gh_config.mkdir()
-        home.mkdir()
-        env = minimal_env(
-            with_agent_token(dict(environment()), project),
-            role=role,
-            gh_config=gh_config,
-            keep=(project.owner_variable,),
-            home=home,
-        )
-        env.update(step_model_env(model.name))
+    source = with_agent_token(dict(environment()), project)
+    with team_env(source, project, role=role, model=model.name) as env:
         started = _utc_now()
         output = claude(command, env)
         ended = _utc_now()

@@ -76,3 +76,26 @@ shown failing.
 
 - [ ] Lint, format, types, build and tests pass in CI.
 - [ ] At least 80% of changed lines covered.
+
+## Changes while building
+
+- New modules instead of growing old ones: `run_step.py` and `claude_cli.py` are at the 300-line
+  limit. The interactive command and runner are in `vidhi.adapters.claude_interactive`, the step in
+  `vidhi.services.interactive_step`, and the environment code both steps share (two empty folders,
+  the minimal environment, the model for subagents) moved out of `run_step` into
+  `vidhi.services.team_env`, so the two cannot drift.
+- `run_interactive_step(step, line, *, short, run)`: the project folder and the owner's
+  environment are carried by `InteractiveRun`, with the runner and the terminal flag, to keep the
+  argument list short.
+- A GitHub workflow and a missing terminal are reported as two problems when both hold, so the
+  all-at-once check names four problems in C2, as planned.
+- The words after `issue` (and after `--short`) are joined with spaces, so the line works with or
+  without quotes.
+- Transcript (plan "Contract" item 4): the harness keeps none for this step. Claude Code keeps its
+  own session transcript in the owner's Claude folder, as for any interactive session.
+- The no-terminal message names the `interview` label on GitHub (AC8). That label works once
+  spec 026 is built.
+- `skills/run/SKILL.md` tells the owner to start the interview in a terminal instead of starting it
+  itself, because the owner's own session cannot hand its terminal to a second Claude Code.
+- C4, the manual run on the owner's computer (Windows included), is still to do and is recorded on
+  the PR.

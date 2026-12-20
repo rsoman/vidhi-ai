@@ -7,6 +7,10 @@ disable-model-invocation: true
 Spec 002 AC27. Run only in the owner's own session, with no team role: each step below starts its
 own guarded run through `harness-step`, which sets the role.
 
+If the owner has only a rough line and no issue yet, run nothing: tell them to start the interview
+in a terminal with `harness-step issue "<rough line>"` (through the setup guide's shell function,
+`vidhi harness-step issue "<rough line>"`). It needs their answers, so it cannot run from here.
+
 1. Read the state: open or closed, labels, the ledger (`uvx --from "${CLAUDE_PLUGIN_ROOT}"
    harness-ledger show <pr>`), run records.
 2. Closed or merged PR, or an issue labelled `ai:needs-human`: run nothing; say why.

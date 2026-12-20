@@ -1,7 +1,11 @@
 """`harness-step <step> <pr>`: runs one team step with its role and posts its run record.
 
+`harness-step issue [--short] "<rough line>"`: the issue step alone takes the owner's rough line
+instead of a number, and opens Claude Code in this terminal for the requirement interview.
+
 It checks the arguments, finds the rules, the project and the token, and hands the real Claude
-runner to vidhi.services.run_step, which does the work.
+runner to vidhi.services.run_step (or vidhi.services.interactive_step for the interview), which
+does the work.
 """
 
 import sys
@@ -9,20 +13,24 @@ from pathlib import Path
 
 from vidhi.adapters.app_token import AppTokenError
 from vidhi.adapters.claude_cli import run_claude
+from vidhi.adapters.claude_interactive import run_claude_interactive
 from vidhi.cli.output import fail, finish
-from vidhi.config.env import approvers, generic_dir, trusted_accounts
+from vidhi.config.env import approvers, environment, generic_dir, trusted_accounts
 from vidhi.config.wiring import MissingTokenError, client_for
 from vidhi.core.context import PrContext
 from vidhi.core.github import GitHubError
 from vidhi.core.project import ProjectConfigError, load_project
-from vidhi.services.interactive_step import run_interactive_step  # noqa: F401
+from vidhi.core.steps import LINE_STEPS
+from vidhi.services.interactive_step import InteractiveRun, run_interactive_step
 from vidhi.services.run_step import ClaudeRun, run_step
 
 
 def main() -> None:
     """Console entry point `harness-step <step> <pr>`. Exit 0 ok, 1 failed or stopped, 2 usage."""
+    if len(sys.argv) >= 2 and sys.argv[1] in LINE_STEPS:
+        _line_step(sys.argv[1], sys.argv[2:])
     if len(sys.argv) != 3 or not sys.argv[2].isdigit():
-        fail("Usage: harness-step <step> <pr>", 2)
+        fail('Usage: harness-step <step> <pr>, or harness-step issue [--short] "<rough line>"', 2)
     rules_dir = generic_dir()
     if rules_dir is None:
         # Without them the agent would run without its rules and the record could not name them.
@@ -41,4 +49,25 @@ def main() -> None:
         )
     except (ProjectConfigError, GitHubError, AppTokenError, ValueError) as error:
         fail(error, 1)
+    finish(outcome)
+
+
+def _line_step(step: str, words: list[str]) -> None:
+    """Run a step that takes a rough line (the issue interview) in this terminal, then exit.
+
+    How: a first word `--short` asks for the short Q&A; the other words, joined by spaces, are the
+    line, so it works with or without quotes. Someone can answer only when both input and output
+    are a terminal. The service checks everything else and reports every problem at once.
+    """
+    short = words[:1] == ["--short"]
+    line = " ".join(words[1:] if short else words)
+    terminal = sys.stdin.isatty() and sys.stdout.isatty()
+    outcome = run_interactive_step(
+        step,
+        line,
+        short=short,
+        run=InteractiveRun(
+            run_claude_interactive, interactive=terminal, folder=Path.cwd(), environ=environment()
+        ),
+    )
     finish(outcome)

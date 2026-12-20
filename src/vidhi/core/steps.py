@@ -37,6 +37,12 @@ FREEZE_STEPS = {"review-tests", "bug-check"}
 FINDING_STEPS = ("review-tests", "bug-check", "review", "qa")
 
 
+# Steps that take the owner's rough line instead of a number. The issue step makes the issue, so
+# there is no number yet, and its interview needs the owner's answers, so it runs in the owner's
+# terminal rather than headless.
+LINE_STEPS = {"issue"}
+
+
 # Steps that run on an issue, not a PR.
 ISSUE_STEPS = {"issue", "spec", "bug", "bug-repro", "architecture-review"}
 

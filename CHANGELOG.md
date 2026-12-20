@@ -8,6 +8,14 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **The issue interview runs in the owner's terminal** (spec 025, issue #94): `/vidhi:issue`
+  could not run, because it needs the owner's answers and the step runner ran Claude headless on
+  a number. Now `harness-step issue "<rough line>"` (or `harness-step issue --short "<rough
+  line>"`) opens Claude Code in the owner's terminal as the product owner, with its rules and the
+  guard, and the issue is created under the agent App on the owner's yes. With no line, no
+  terminal, inside a GitHub workflow, or with a settings or agent App problem, it names every
+  problem and does not start. Every other step runs by number as before. A project needs to do
+  nothing.
 - **An approver's allow comment runs the test guard again at once** (spec 024, issue #93):
   `/allow-test-change` or `/allow-protected-change` from an approver on an open PR now re-runs the
   test guard on the PR's latest commit, so its check turns green without a push. The re-run comes

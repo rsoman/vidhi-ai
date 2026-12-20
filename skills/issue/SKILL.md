@@ -7,9 +7,14 @@ disable-model-invocation: true
 Spec 005 AC1 to AC8 (they replace spec 002 AC1's short Q&A, which stays on request), and spec 019
 AC1 to AC5 (one requirement at a time).
 
+The owner starts this step from the project folder, in a terminal, with
+`harness-step issue "<rough line>"` (or `harness-step issue --short "<rough line>"`; through the
+setup guide's shell function, `vidhi harness-step issue "<rough line>"`). That opens this session in
+the owner's terminal as the product owner, so the owner answers each question here.
+
 1. Check the role and load your rules: run `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-rules show
-   product-owner --step`. If it fails, stop and report its message: this step runs only inside
-   `harness-step`, which sets the role and the guard. Then read
+   product-owner --step`. If it fails, stop and report its message: this step runs only when
+   started by `harness-step issue "<rough line>"`, which sets the role and the guard. Then read
    `${CLAUDE_PLUGIN_ROOT}/agents/product-owner.md` and act as the product-owner.
 2. Depth. The deep interview is the default. If the arguments start with `--short`, or the owner
    asks for the short Q&A before your first question, run the short Q&A instead: in step 7 ask a
@@ -50,4 +55,5 @@ AC1 to AC5 (one requirement at a time).
    "Decisions from the interview" field (so the spec can cite each answer), labels (`feature` or
    `bug`, an area label, milestone if known).
 10. Create it only after the owner says yes (`gh api repos/<repository>/issues -f title=... -f
-   body=...`). On no or changes, revise and show it again. Report the issue link.
+   body=...`). On no or changes, revise and show it again. Report the issue link. If the owner
+   leaves the session before saying yes, no issue is created: never create one on your own.
