@@ -15,6 +15,7 @@ from vidhi.config.wiring import MissingTokenError, client_for
 from vidhi.core.context import PrContext
 from vidhi.core.github import GitHubError
 from vidhi.core.project import ProjectConfigError, load_project
+from vidhi.services.interactive_step import run_interactive_step  # noqa: F401
 from vidhi.services.run_step import ClaudeRun, run_step
 
 
