@@ -43,3 +43,13 @@ Tests go in `tests/test_pipeline_moves.py`, written first and shown failing.
 
 - [ ] Lint, format, types, build and tests pass in CI.
 - [ ] At least 80% of changed lines covered.
+
+## Changes while building
+
+- At the bug-check round cap, a last bug check whose findings were not yet triaged now gets one
+  triage before the pipeline stops at the cap; before, it stopped at once with "still open after
+  triage". Why: AC1 asks for triage whenever untriaged findings are open, and a feature PR at the
+  test-review cap already behaves this way. The stop at the cap itself is unchanged (AC6), and the
+  check for AC6 covers the case where triage has run.
+- The checks are in `tests/test_pipeline_moves.py` as planned, plus a first-round case (AC1) and a
+  clean second round (AC4).

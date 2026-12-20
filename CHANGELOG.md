@@ -8,6 +8,10 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **A second round of bug-check findings goes to triage** (spec 023, issue #92): on a bug's PR,
+  findings from any bug check are now triaged by the pipeline on its own, as after a test review.
+  Before, the second round was taken as already triaged and the pipeline stopped at a gate with
+  nothing for the owner to decide. A project needs to do nothing.
 - **The owner's rulings survive a review that does not finish** (spec 022, issue #91): a
   `/uphold`, `/dismiss` or `block` waiting when the review on GitHub starts is applied before the
   review saves the findings record it puts back after a time limit, turn cap or error, so the
