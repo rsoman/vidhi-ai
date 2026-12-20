@@ -51,6 +51,9 @@ The project owner, who sets the harness up in the project, approves at the gates
 | ADOPT-32 | Moving to an older version is allowed, with the release notes between the two shown. | [spec 013 AC8](../../specs/013-move-to-another-version.md#acceptance-criteria) | planned |
 | ADOPT-33 | A place that cannot be read or changed stops the command with nothing written; outside a project on the harness it points to the setup command. | [spec 013 AC10, AC11](../../specs/013-move-to-another-version.md#acceptance-criteria) | planned |
 | ADOPT-34 | The guide, the release notes and the health check tell the owner to use the command, not to edit pins by hand. | [spec 013 AC12](../../specs/013-move-to-another-version.md#acceptance-criteria) | planned |
+| ADOPT-35 | On a computer whose default code page is not UTF-8, what Claude Code, GitHub's command-line tool and uv print, and what the harness posts, reaches GitHub unchanged in any language. | [spec 021 AC1 to AC3](../../specs/021-text-in-any-language-on-windows.md#acceptance-criteria) | planned |
+| ADOPT-36 | Bytes that are not valid UTF-8 show as a replacement mark and never stop a step, and the project's own commands never fail a step because of what they print. | [spec 021 AC4, AC5](../../specs/021-text-in-any-language-on-windows.md#acceptance-criteria) | planned |
+| ADOPT-37 | The same holds on Windows, macOS and Linux. | [spec 021 AC6](../../specs/021-text-in-any-language-on-windows.md#acceptance-criteria) | planned |
 
 ## History
 

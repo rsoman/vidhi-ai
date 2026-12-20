@@ -16,6 +16,8 @@ The project owner, who approves at the gates and merges; later, other approvers 
 |---|---|---|---|
 | BUG-1 | A bug report is first tied to the spec and AC it breaks; one that breaks no AC goes back to the product owner as a spec change. | [spec 002 AC25](../../specs/002-harness-v1.md#acceptance-criteria) | built |
 | BUG-2 | A bug is reproduced by a failing test, checked by the lead engineer, before any fix. It then goes through review, QA and merge like a feature. | [spec 002 AC26](../../specs/002-harness-v1.md#acceptance-criteria) | built |
+| BUG-3 | Bug-check findings from any round are triaged by the pipeline on its own; findings still open after triage stop at the same gate as after a test review. | [spec 023 AC1 to AC3](../../specs/023-bug-check-findings-are-triaged.md#acceptance-criteria) | planned |
+| BUG-4 | A clean bug check, the bug-check round cap and feature PRs behave as before. | [spec 023 AC4 to AC6](../../specs/023-bug-check-findings-are-triaged.md#acceptance-criteria) | planned |
 
 ## History
 
