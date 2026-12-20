@@ -76,6 +76,7 @@ class ClaudeRun[C: Claude]:
     repo: Path | None = None
     plugin_dir: Path | None = None
     place: RunPlace = LOCAL
+    arguments: tuple[str, ...] = ()
 
 
 def run_step(
