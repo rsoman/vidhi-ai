@@ -22,6 +22,7 @@ from vidhi.core.ledger import Ledger
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import Project
 from vidhi.core.run_record import outcome_of
+from vidhi.services.owner_commands import apply_owner_commands
 from vidhi.services.run_step import ClaudeRun, RunPlace, run_step
 
 # The label the owner adds to ask for another review.
@@ -228,15 +229,21 @@ def review_on_github(
     How:
     1. refuse, with a note and no Claude work, when the PR is no longer open or the project's
        harness versions disagree;
-    2. take the re-review label off, so the owner can add it again;
-    3. remember the ledger comment and how many label changes the PR has had;
-    4. run the review step through run_step, exactly as harness-step does, with the plugin folder,
-       the place (for the run record and transcript) and the limit;
-    5. if the run did not finish (time limit, turn cap, Claude refused, no result), put the ledger
-       back as it was, so it records no findings from this run, and say why: a note on the PR for
-       the time limit and turn cap, a named message for a refused token;
-    6. a GitHub refusal of the team's token is named as such;
-    7. always, put back label changes the agent made during the run.
+    2. apply the owner's waiting `block`, `/uphold` and `/dismiss` commands (apply_owner_commands),
+       before anything is remembered, so the ledger saved in step 4 already holds those decisions
+       and putting it back after an unfinished run cannot undo them while their replies stay; a
+       ledger that cannot be read or saved stops here, before Claude, with nothing applied;
+    3. take the re-review label off, so the owner can add it again;
+    4. remember the ledger comment and how many label changes the PR has had;
+    5. run the review step through run_step, exactly as harness-step does, with the plugin folder,
+       the place (for the run record and transcript) and the limit, but without applying owner
+       commands again: one posted since step 2 waits for the next step, so it is never applied by
+       a run whose ledger changes may be put back;
+    6. if the run did not finish (time limit, turn cap, Claude refused, no result), put the ledger
+       back as it was in step 4, so it records no findings from this run, and say why: a note on
+       the PR for the time limit and turn cap, a named message for a refused token;
+    7. a GitHub refusal of the team's token is named as such;
+    8. always, put back label changes the agent made during the run.
     """
     outcome = Outcome()
     github, project = context.github, context.project
@@ -259,6 +266,11 @@ def review_on_github(
             )
             outcome.code = 1
             return outcome
+        commands = apply_owner_commands(context, pr=pr)
+        outcome.include(commands)
+        if commands.code:
+            outcome.code = 1
+            return outcome
         if RE_REVIEW in state.labels:
             github.remove_label(pr, RE_REVIEW)
         ledger = _ledger_comment(github, project, pr)
@@ -266,7 +278,7 @@ def review_on_github(
     except GitHubError as error:
         return github_refused(error)
     try:
-        step = run_step("review", pr, context, run)
+        step = run_step("review", pr, context, run, commands=False)
         outcome.include(step)
         outcome.code = step.code
         unfinished = _unfinished(run.claude.last)

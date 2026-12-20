@@ -163,7 +163,8 @@ def apply_owner_commands(context: PrContext[GitHub], *, pr: int) -> Outcome:
     round covers them all.
 
     How:
-    1. read the comments and the ledger; a failure stops here with a message, nothing applied;
+    1. read the comments and the ledger; a failure stops here with a message, nothing applied,
+       except GitHub refusing the token (401 or 403), which is raised for the caller to name;
     2. collect the ids already answered: harness-command markers in trusted comments;
     3. find, for each finding id, the newest waiting ruling from an approver (_latest_rulings), so
        an older one is replaced instead of applied;
@@ -179,7 +180,13 @@ def apply_owner_commands(context: PrContext[GitHub], *, pr: int) -> Outcome:
     try:
         comments = github.comments(pr)
         ledger = load_ledger(github, project, pr)
-    except (LedgerError, GitHubError) as error:
+    except LedgerError as error:
+        return _refused(f"Owner commands not applied: {error}")
+    except GitHubError as error:
+        # A refused token is not a problem with the commands: the caller names it, as it does for
+        # every other call that token makes.
+        if error.status in (401, 403):
+            raise
         return _refused(f"Owner commands not applied: {error}")
     answered = {
         int(marker.fields["comment"])

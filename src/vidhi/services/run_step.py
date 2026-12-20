@@ -3,9 +3,8 @@
 
 Runs `claude -p "/vidhi:<step> <pr>" --output-format json` with HARNESS_ROLE set for the step's
 role, the step's model (its own, or the project's) and the step's turn cap, in a minimal
-environment (see minimal_env),
-then posts one run record built from Claude's result message. If there is no result message,
-nothing is posted and the command fails.
+environment (see minimal_env), then posts one run record built from Claude's result message. If
+there is no result message, nothing is posted and the command fails.
 """
 
 import tempfile
@@ -86,20 +85,23 @@ class ClaudeRun[C: Claude]:
     place: RunPlace = LOCAL
 
 
-def run_step(step: str, pr: int, context: PrContext[GitHub], run: ClaudeRun[Claude]) -> Outcome:
+def run_step(
+    step: str, pr: int, context: PrContext[GitHub], run: ClaudeRun[Claude], *, commands: bool = True
+) -> Outcome:
     """Run one step with its role and post its run record; the outcome carries the exit code.
 
     context holds the project, its GitHub client, the approvers (none means no gate passes) and
-    the trusted accounts; run says how Claude starts (ClaudeRun).
+    the trusted accounts; run says how Claude starts (ClaudeRun). commands=False means the
+    caller applied the owner's commands itself (the review on GitHub, which may undo this run's
+    ledger changes), so one posted since then waits for the next step.
 
     How:
     1. find the step's role, and its round from the trusted run records already on the PR;
     2. on a PR, apply the owner's waiting `block R3`, `/uphold` and `/dismiss` commands
-       (apply_owner_commands), then check the gates (gate_refusal), the fix round cap among them: a
-       step that may not start yet prints why and stops before Claude runs;
+       (apply_owner_commands) unless the caller did, then check the gates (gate_refusal), the fix
+       round cap among them: a step that may not start yet prints why and stops before Claude runs;
     3. run `claude -p "/vidhi:<step> <pr>"` in a minimal environment with HARNESS_ROLE set, the
-       step's model (Project.model_for) for the step and every subagent it starts, and the step's
-       cap;
+       step's model (Project.model_for) for the step and every subagent it starts, and its cap;
     4. a clean test review with no open blocking test findings records the head as the freeze point;
     5. after a clean tests step, check in repo that every criterion has a tagged scenario, then run
        the red check (_check_new_tests); a gap or a bad red fails the step;
@@ -119,10 +121,10 @@ def run_step(step: str, pr: int, context: PrContext[GitHub], run: ClaudeRun[Clau
     head = "" if step in ISSUE_STEPS else github.pull_request(pr).head_sha
     # On a PR, the owner's `block R3` and ruling comments first, so the gates below see the findings
     # they changed. A ledger that cannot be read or saved stops the step.
-    if step not in ISSUE_STEPS:
-        commands = apply_owner_commands(context, pr=pr)
-        outcome.include(commands)
-        if commands.code:
+    if commands and step not in ISSUE_STEPS:
+        applied = apply_owner_commands(context, pr=pr)
+        outcome.include(applied)
+        if applied.code:
             outcome.code = 1
             return outcome
     refusal = _pass_gates(GateInput(step, context, pr, comments, round_number))

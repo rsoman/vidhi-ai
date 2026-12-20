@@ -17,7 +17,7 @@ import pytest
 from tests.fakes import BOT, FakeGitHub
 from vidhi.adapters.claude_cli import ClaudeOutput
 from vidhi.core.context import PrContext
-from vidhi.core.github import Comment, GitHubError
+from vidhi.core.github import Comment, GitHubError, LabelEvent
 from vidhi.core.ledger import Finding, Ledger
 from vidhi.core.markers import Marker, read_markers
 from vidhi.core.outcome import Outcome
@@ -767,3 +767,211 @@ def test_a_settings_folder_the_default_branch_lacks_is_removed(git_repo: Path) -
 
     assert not (git_repo / ".claude").exists()
     assert (git_repo / ".harness" / "project.toml").is_file()
+
+
+# Spec 022: the owner's rulings survive a review that does not finish ------------------------------
+
+
+def _finding(finding_id: str, *, status: str = "open", blocking: bool = True) -> Finding:
+    """A review finding with this id and status; a disputed one was open before."""
+    return Finding(
+        id=finding_id,
+        step="review",
+        round=1,
+        blocking=blocking,
+        confidence="high",
+        rule="B1",
+        file="src/app.py",
+        line_start=1,
+        line_end=2,
+        evidence="evidence",
+        status=status,  # type: ignore[arg-type]
+        reply="the engineer's answer" if status == "disputed" else "",
+        history=("open",) if status == "disputed" else (),
+    )
+
+
+def _with_waiting_command(command: str) -> FakeGitHub:
+    """PR 7 with a ledger holding disputed R3 and non-blocking R5, and the owner's command
+    waiting: posted after the last step, not answered yet."""
+    github = FakeGitHub()
+    ledger = Ledger((_finding("R3", status="disputed"), _finding("R5", blocking=False)))
+    github.create_comment(7, ledger.to_comment("example"))
+    github.author = OWNER
+    github.create_comment(7, command)
+    github.author = BOT
+    return github
+
+
+def _current_ledger(github: FakeGitHub) -> Ledger:
+    """The ledger on PR 7 as it is now."""
+    for comment in github.stored:
+        ledger = Ledger.from_comment(comment.body, project="example")
+        if ledger is not None:
+            return ledger
+    raise AssertionError("no ledger on the PR")
+
+
+def _reviewer_adds_r4(github: FakeGitHub) -> Callable[[], None]:
+    """What the reviewer does mid-run: record a new finding R4 in the ledger, as harness-ledger add
+    would."""
+
+    def add() -> None:
+        for comment in github.stored:
+            ledger = Ledger.from_comment(comment.body, project="example")
+            if ledger is not None:
+                github.update_comment(comment.id, ledger.add(_finding("R4")).to_comment("example"))
+                return
+
+    return add
+
+
+def _replies_to(github: FakeGitHub, comment_id: int) -> list[Comment]:
+    """The harness's answers to the owner's command comment with this id."""
+    return [
+        c
+        for c in github.stored
+        if any(
+            str(m.fields["comment"]) == str(comment_id)
+            for m in read_markers(c.body, kind="command", project="example")
+        )
+    ]
+
+
+UNFINISHED = [
+    pytest.param(ClaudeOutput(stdout="", timed_out=True), id="time-limit"),
+    pytest.param(ClaudeOutput(stdout=_result("error_max_turns") + "\n"), id="turn-cap"),
+    pytest.param(ClaudeOutput(stdout="", stderr="crashed"), id="no-result"),
+]
+
+
+@pytest.mark.spec022_AC1
+@pytest.mark.spec022_AC3
+@pytest.mark.parametrize("output", UNFINISHED)
+@pytest.mark.parametrize(
+    ("command", "finding", "check"),
+    [
+        ("/dismiss R3", "R3", lambda f: f.status == "dismissed"),
+        ("/uphold R3", "R3", lambda f: f.status == "upheld"),
+        ("block R5", "R5", lambda f: f.blocking),
+    ],
+)
+def test_an_unfinished_review_keeps_the_owners_decision_and_its_reply(
+    project: Project,
+    output: ClaudeOutput,
+    command: str,
+    finding: str,
+    check: Callable[[Finding], bool],
+) -> None:
+    github = _with_waiting_command(command)
+    assert _review(project, github, Runner(output)) == 1
+    assert check(_current_ledger(github).get(finding))
+    [reply] = _replies_to(github, 2)
+    # The reply was posted when the decision was applied, and the record still agrees with it.
+    assert finding in reply.body
+    assert "changed nothing" not in reply.body
+
+
+@pytest.mark.spec022_AC2
+@pytest.mark.parametrize("output", UNFINISHED)
+def test_an_unfinished_review_after_a_ruling_records_none_of_its_own_findings(
+    project: Project, output: ClaudeOutput
+) -> None:
+    github = _with_waiting_command("/dismiss R3")
+    runner = Runner(output, during=_reviewer_adds_r4(github))
+    assert _review(project, github, runner) == 1
+    ledger = _current_ledger(github)
+    assert [f.id for f in ledger.findings] == ["R3", "R5"]
+    assert ledger.get("R3").status == "dismissed"
+
+
+@pytest.mark.spec022_AC2
+def test_a_finished_review_after_a_ruling_keeps_both(project: Project) -> None:
+    """Journey 2: nothing changes from today when the review finishes."""
+    github = _with_waiting_command("/dismiss R3")
+    assert _review(project, github, Runner(_ok(), during=_reviewer_adds_r4(github))) == 0
+    ledger = _current_ledger(github)
+    assert [f.id for f in ledger.findings] == ["R3", "R5", "R4"]
+    assert ledger.get("R3").status == "dismissed"
+
+
+@pytest.mark.spec022_AC4
+@pytest.mark.parametrize("output", UNFINISHED)
+def test_an_unfinished_review_with_nothing_waiting_leaves_the_ledger_exactly_as_it_was(
+    project: Project, output: ClaudeOutput
+) -> None:
+    github = FakeGitHub()
+    github.create_comment(7, Ledger((_finding("R3", status="disputed"),)).to_comment("example"))
+    before = github.stored[0].body
+    assert _review(project, github, Runner(output, during=_reviewer_adds_r4(github))) == 1
+    assert github.stored[0].body == before
+
+
+@pytest.mark.spec022_AC5
+def test_a_ruling_that_cannot_be_saved_stops_the_review_before_claude(project: Project) -> None:
+    github = _with_waiting_command("/dismiss R3")
+    github.refuse_updates = True
+    before = [c.body for c in github.stored]
+    runner = Runner(_ok())
+    outcome = _review_outcome(project, github, runner)
+    assert outcome.code == 1
+    assert runner.calls == []
+    assert "Owner commands not applied" in outcome.stderr
+    assert [c.body for c in github.stored] == before
+    assert _replies_to(github, 2) == []
+
+
+@pytest.mark.spec022_AC5
+def test_a_broken_ledger_stops_the_review_before_claude(project: Project) -> None:
+    github = _with_waiting_command("/dismiss R3")
+    github.update_comment(1, github.stored[0].body.replace('"status"', '"status', 1))
+    runner = Runner(_ok())
+    outcome = _review_outcome(project, github, runner)
+    assert outcome.code == 1
+    assert runner.calls == []
+    assert "Owner commands not applied" in outcome.stderr
+    assert _replies_to(github, 2) == []
+
+
+@pytest.mark.spec022_AC6
+@pytest.mark.parametrize("output", [*UNFINISHED, pytest.param(_ok(), id="finished")])
+def test_each_decision_is_applied_and_answered_once(project: Project, output: ClaudeOutput) -> None:
+    github = _with_waiting_command("/dismiss R3")
+    _review(project, github, Runner(output))
+    assert len(_replies_to(github, 2)) == 1
+    # The next step finds it answered and changes nothing.
+    ledger = _current_ledger(github)
+    _review(project, github, Runner(_ok()))
+    assert len(_replies_to(github, 2)) == 1
+    assert _current_ledger(github).get("R3") == ledger.get("R3")
+
+
+class _RulingDuringStart(FakeGitHub):
+    """A fake GitHub on which the owner posts `/dismiss R3` while the review is starting: after
+    the waiting decisions were read, before Claude runs (the first look at the label history)."""
+
+    def label_events(self, pr: int) -> list[LabelEvent]:
+        """The label history; the first call also posts the owner's ruling."""
+        if not any(c.body == "/dismiss R3" for c in self.stored):
+            self.author = OWNER
+            self.create_comment(pr, "/dismiss R3")
+            self.author = BOT
+        return super().label_events(pr)
+
+
+@pytest.mark.spec022_AC3
+@pytest.mark.spec022_AC6
+def test_a_ruling_posted_once_the_review_has_started_waits_for_the_next_step(
+    project: Project,
+) -> None:
+    """A ruling that arrives after the review applied the waiting ones is neither applied nor
+    answered by this run, so an unfinished run cannot undo it behind its reply."""
+    github = _RulingDuringStart()
+    github.create_comment(7, Ledger((_finding("R3", status="disputed"),)).to_comment("example"))
+    runner = Runner(ClaudeOutput(stdout="", timed_out=True))
+    assert _review(project, github, runner) == 1
+    assert _current_ledger(github).get("R3").status == "disputed"
+    assert _replies_to(github, 2) == []
+    assert _review(project, github, Runner(_ok())) == 0
+    assert _current_ledger(github).get("R3").status == "dismissed"
+    assert len(_replies_to(github, 2)) == 1
