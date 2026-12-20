@@ -537,7 +537,10 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   after the reply changes nothing. For each id only the newest waiting approver ruling applies;
   older ones get a line naming the comment that replaced them. A ledger that cannot be read, or a
   save GitHub refuses, applies and answers nothing and fails the step ("Owner commands not
-  applied").
+  applied"). GitHub refusing the token (401 or 403) while reading is raised instead, so the caller
+  names it as it does for every other call with that token.
+- The review on GitHub applies them itself before it remembers the ledger, and tells `run_step`
+  not to apply them again (`commands=False`); see "Review on GitHub (spec 004)" below (spec 022).
 - `sync_disputed_label` keeps `ai:disputed` in step with the ledger after every apply and every
   `harness-ledger move`; a refused label change is printed and retried at the next run.
 - Ready check: `harness-ledger ready <pr> [--label]` (`mark_ready`) refuses, naming the open
@@ -716,13 +719,19 @@ ADR 0005 has the reasons; plan 004 the contract. A project's caller `vidhi-revie
 branch's (`use_default_branch_settings`, from `origin/$VIDHI_DEFAULT_BRANCH`; a folder the default
 branch lacks is removed), so the PR's own settings never reach its review (owner decision
 2026-12-15). `review_on_github`: a PR no longer open, or any `doctor.check_project` problem, is refused with a
-`kind=refused` note before Claude. Otherwise it takes `re-review` off, remembers the ledger
-comment and the number of label events, and calls `run_step("review", ...)` with a `ClaudeRun`
+`kind=refused` note before Claude. Otherwise it applies the owner's waiting `block`, `/uphold`
+and `/dismiss` comments itself (`apply_owner_commands`; a ledger that cannot be read or saved stops
+the review before Claude), takes `re-review` off, remembers the ledger comment (which now holds
+those decisions) and the number of label events, and calls
+`run_step("review", ..., commands=False)`, so `run_step` does not apply commands again and one
+posted since waits for the next step (spec 022). It passes a `ClaudeRun`
 holding `plugin_dir` (`--plugin-dir`), `place` (`RunPlace` from `place_from_env`) and a `TimedClaude` (45 minutes from
 `VIDHI_STEP_TIMEOUT_MIN`; `run_claude_process` stops the process and keeps its partial output).
 After the run, `_unfinished` reads the output: timed out or turn cap means a `kind=unfinished`
 note; error text matching `CLAUDE_REFUSED` names the subscription token; any run without a clean
-result puts the ledger back (old text by comment id, or delete a ledger the run created). A
+result puts the ledger back (old text by comment id, or delete a ledger the run created). Since
+the remembered ledger already has the owner's decisions, putting it back removes only what the
+run added, and the replies to those decisions stay true. A
 `GitHubError` with status 401 or 403 is named as GitHub refusing the team's access. In all cases
 `_put_back_labels` undoes, newest first, every label change by the agent App's login after the
 remembered index, except `ai:disputed` and `ai:stuck`, which `harness-ledger` sets under its own

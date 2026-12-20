@@ -8,6 +8,12 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **The owner's rulings survive a review that does not finish** (spec 022, issue #91): a
+  `/uphold`, `/dismiss` or `block` waiting when the review on GitHub starts is applied before the
+  review saves the findings record it puts back after a time limit, turn cap or error, so the
+  decision and its reply now stay. Only the unfinished run's own findings are left out, as before.
+  A ruling posted once the review has started waits for the next step. A project needs to do
+  nothing.
 - **Text in any language works on Windows** (spec 021, issue #90): what Claude Code, gh, uv and
   the project's own commands print is read as UTF-8 on every platform, not with the Windows code
   page, so Hindi, emoji or an accented name no longer garbles a comment or crashes a step. A byte
