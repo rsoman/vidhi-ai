@@ -203,6 +203,11 @@ class CommentReader(GitHub, Protocol):
         ...
 
 
+class InterviewGitHub(IssueReader, CommentReader, Protocol):
+    """What the issue interview on GitHub needs: the issue, its comments and label changes, and
+    one comment by its id."""
+
+
 @dataclass(frozen=True)
 class MergedPull:
     """A merged PR's number and merge time (ISO 8601 UTC), which the reminder counts and orders."""

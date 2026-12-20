@@ -113,3 +113,35 @@ shown failing.
 
 - [ ] Lint, format, types, build and tests pass in CI.
 - [ ] At least 80% of changed lines covered.
+
+## Changes while building
+
+- The draft must be the product owner's latest word, not just shown once: `/create` counts only
+  when the team's latest comment, run records and command replies skipped, carries the draft
+  marker. After a draft the owner can ask for changes and the product owner can ask again; a create
+  then would use a draft that is out of date. Bookkeeping is found by marker kind alone, so an old
+  or partial record is never taken for the product owner's words.
+- The draft marker counts only from the team (trusted accounts minus the approvers: the agent App
+  and GitHub Actions).
+- The "draft comes first" reply carries a `harness-command` marker naming the comment, as the other
+  command replies do, so it is bookkeeping and a second early `/create` is refused too.
+- The label must have last been put on by an approver for any move, comments included, read from
+  the issue's label events, not from the workflow.
+- `run_step` stays as it is but for one line: `ClaudeRun.arguments` adds words after the number in
+  the prompt. The service passes `--comments`, plus `--short` (read by code from the body) or
+  `--create`, so the skill is told its mode rather than working it out.
+- The issue step passes `run_step`'s gates unchanged (it has none), so no pass-through was needed.
+- The job's `if` also skips comments by bots (`github.event.comment.user.type != 'Bot'`), so the
+  team's own comments end at the `if` instead of starting a runner; the service checks again.
+- `harness-pipeline interview --issue N --comment ID`, with `--comment 0` for the label event. The
+  CLI uses the concrete client (`_app_context`), because the shared protocol for the pipeline has
+  no "read one comment" method; `InterviewGitHub` in `vidhi.core.github` names what it needs.
+- The guard blocks a role from writing `/create`, so the product owner's draft names the command
+  without its slash; the setup guide and the skill's help name it in full.
+- Step time limit 20 minutes, job limit 30.
+- Tests: `tests/test_interview.py`, and the job list in the workflow test helper of
+  `tests/test_pipeline_workflow.py`. The CLI wiring test was added after the code; every AC test
+  was written first and shown failing.
+- C5, a manual interview on a test issue on GitHub, can only run once a release carries the
+  `interview` command, because `step.yml` checks out vidhi at its released version.
+

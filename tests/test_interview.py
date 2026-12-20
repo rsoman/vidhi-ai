@@ -15,6 +15,8 @@ from pathlib import Path
 import pytest
 
 from tests.fakes import BOT, FakeGitHub
+from vidhi.adapters.claude_cli import Claude
+from vidhi.cli import pipeline as pipelinecli
 from vidhi.core.commands import OWNER_COMMANDS
 from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, Issue, LabelEvent
@@ -214,7 +216,7 @@ class FakeSteps:
         self.runs: list[tuple[str, int, tuple[str, ...]]] = []
 
     def __call__(
-        self, step: str, pr: int, context: PrContext[InterviewHub], run: ClaudeRun[object]
+        self, step: str, pr: int, context: PrContext[InterviewHub], run: ClaudeRun[Claude]
     ) -> Outcome:
         """Remember the run and post a run record on the issue, as run_step does."""
         self.runs.append((step, pr, run.arguments))
@@ -360,3 +362,28 @@ def test_the_skill_has_a_comment_mode_that_posts_one_comment_and_creates_on_crea
     assert re.search(r"exactly one comment", text, re.IGNORECASE)
     assert DRAFT_KIND in text
     assert re.search(r"--create.{0,200}close", text, re.IGNORECASE)
+
+
+def test_harness_pipeline_interview_passes_the_issue_and_the_comment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[tuple[int, int | None]] = []
+
+    def fake(_context: object, issue: int, *, comment_id: int | None, run: object) -> Outcome:
+        """Remember the issue and the comment, and end like a run that started nothing."""
+        seen.append((issue, comment_id))
+        return Outcome()
+
+    monkeypatch.setattr(pipelinecli, "check_project", lambda *_, **__: [])
+    monkeypatch.setattr(pipelinecli, "_app_context", lambda: None)
+    monkeypatch.setattr(pipelinecli, "claude_run_from_environment", lambda root: None)
+    monkeypatch.setattr(pipelinecli, "run_interview", fake)
+    for argv, expected in (
+        (["--issue", "7", "--comment", "0"], (7, None)),
+        (["--issue", "7", "--comment", "42"], (7, 42)),
+    ):
+        monkeypatch.setattr("sys.argv", ["harness-pipeline", "interview", *argv])
+        with pytest.raises(SystemExit) as exit_info:
+            pipelinecli.main()
+        assert exit_info.value.code == 0
+        assert seen[-1] == expected

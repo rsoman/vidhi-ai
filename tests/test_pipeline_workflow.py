@@ -62,7 +62,8 @@ def _job(name: str) -> str:
     start = text.index(f"\n  {name}:\n")
     rest = text[start + 1 :]
     following = [
-        rest.find(f"\n  {other}:\n") for other in ("accept", "run", "cleanup", "rerun-guard")
+        rest.find(f"\n  {other}:\n")
+        for other in ("accept", "run", "cleanup", "rerun-guard", "interview")
     ]
     ends = [index for index in following if index > 0]
     return rest[: min(ends)] if ends else rest

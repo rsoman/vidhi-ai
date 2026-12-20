@@ -68,7 +68,8 @@ class ClaudeRun[C: Claude]:
     checkout the step runs in; with it, a tests step is followed by the red check. plugin_dir
     loads the vidhi plugin from a folder (`--plugin-dir`), as on a GitHub runner where nothing is
     installed; None loads the installed plugin. place says where the run is, for the run record
-    and the transcript.
+    and the transcript. arguments are added to the step's prompt after the number (the interview
+    on GitHub tells the issue step that it runs by comments).
     """
 
     claude: C
@@ -126,7 +127,7 @@ def run_step(
         return _stop(outcome, 1, refusal)
 
     # Plugin skills are namespaced by the plugin's name, so the step's skill is /vidhi:<step>.
-    prompt = f"/vidhi:{step} {pr}"
+    prompt = " ".join((f"/vidhi:{step} {pr}", *run.arguments))
     model = project.model_for(step)
     command = claude_command(
         prompt, model=model.name, max_turns=project.caps.get(step), plugin_dir=plugin_dir

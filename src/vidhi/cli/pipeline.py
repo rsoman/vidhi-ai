@@ -1,13 +1,15 @@
-"""`harness-pipeline accept|claim|run|abort`: the pipeline on GitHub, run by step.yml.
+"""`harness-pipeline accept|claim|run|abort|interview`: the pipeline on GitHub, run by step.yml.
 
     harness-pipeline accept    read the event and queue the feature it starts or continues
     harness-pipeline claim     take a feature and its next step; hands them to the workflow
     harness-pipeline run       run that step, then ask for the next run or stop
     harness-pipeline dispatch  start the next run, after Claude has exited
     harness-pipeline abort     release a feature whose run died
+    harness-pipeline interview act on a label or comment on an interview issue
 
 This module reads the workflow's environment and arguments and prints the results; the rules are
-in vidhi.services.pipeline and vidhi.services.pipeline_run.
+in vidhi.services.pipeline and vidhi.services.pipeline_run, and the interview's in
+vidhi.services.interview.
 """
 
 import argparse
@@ -27,6 +29,7 @@ from vidhi.core.pipeline import read_trigger
 from vidhi.core.project import ProjectConfigError, load_project
 from vidhi.core.run_record import vidhi_version
 from vidhi.services.doctor import check_project
+from vidhi.services.interview import run_interview
 from vidhi.services.pipeline import accept
 from vidhi.services.pipeline_run import Claim, Dispatch, abort, claim, run_claimed
 
@@ -45,6 +48,11 @@ def _client(token_name: str) -> PipelineClient:
 
 def _context() -> PrContext[PipelineGitHub]:
     """The project in the current folder, its GitHub client as the agent App, and who counts."""
+    return _app_context()
+
+
+def _app_context() -> PrContext[PipelineClient]:
+    """_context with the concrete client, for the interview, which also reads one comment by id."""
     project = load_project(Path.cwd())
     set_default(project.owner_variable, environment().get("HARNESS_OWNER", ""))
     return PrContext(project, _client("GH_TOKEN"), approvers(project), trusted_accounts(project))
@@ -127,6 +135,24 @@ def _cmd_run(args: argparse.Namespace) -> Outcome:
     return run_claimed(_context(), run, taken, dispatch=_ask_for_next)
 
 
+def _cmd_interview(args: argparse.Namespace) -> Outcome:
+    """`interview`: one event on an interview issue, in the checkout of the default branch.
+
+    --comment 0 means the label event. A project whose harness versions disagree is refused before
+    anything is read, as for `run`.
+    """
+    root = Path.cwd()
+    problems = check_project(root, generic_dir=generic_dir(), running_version=vidhi_version())
+    if problems:
+        fail("The interview did not start: " + " ".join(problems), 1)
+    return run_interview(
+        _app_context(),
+        args.issue,
+        comment_id=args.comment or None,
+        run=claude_run_from_environment(root),
+    )
+
+
 def _ask_for_next(feature: int, hops: int) -> None:
     """Note the next run for a later step to start: the step that runs Claude holds no token that
     may start runs."""
@@ -153,6 +179,7 @@ def main() -> None:
         "run": _cmd_run,
         "dispatch": _cmd_dispatch,
         "abort": _cmd_abort,
+        "interview": _cmd_interview,
     }
     parser = argparse.ArgumentParser(prog="harness-pipeline")
     parser.add_argument("command", choices=list(commands))
@@ -160,6 +187,8 @@ def main() -> None:
     parser.add_argument("--pr", type=int, default=0)
     parser.add_argument("--step", default="")
     parser.add_argument("--hops", type=int, default=0)
+    parser.add_argument("--issue", type=int, default=0)
+    parser.add_argument("--comment", type=int, default=0)
     args = parser.parse_args()
     try:
         outcome = commands[args.command](args)

@@ -8,6 +8,16 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **The issue interview also runs on GitHub, by comments** (spec 026, issue #94): put the
+  `interview` label on an issue whose title or body is the rough line, and the product owner asks
+  one question per comment, each after an approver's answer, until it shows the decisions and the
+  draft. An approver's `/create` after the draft creates the issue under the agent App, links it
+  and closes the interview issue; a `/create` before the draft gets a reply and creates nothing.
+  A body starting with `--short` asks for the short Q&A. Only approvers' labels and comments start
+  runs; closing the issue or taking the label off stops it; runs on one issue take turns; nothing
+  runs while the pipeline is off. Each run is a team step with a run record, and costs one Claude
+  run. A project needs no new file: `vidhi-pipeline.yml` already sends these events, and it only
+  needs the pipeline switched on.
 - **The issue interview runs in the owner's terminal** (spec 025, issue #94): `/vidhi:issue`
   could not run, because it needs the owner's answers and the step runner ran Claude headless on
   a number. Now `harness-step issue "<rough line>"` (or `harness-step issue --short "<rough

@@ -313,6 +313,23 @@ in your terminal:
 It runs only in a terminal: started without a line, outside a terminal or in a GitHub workflow, or
 with a settings or App key problem, it lists every problem and does not start.
 
+Away from your computer, run the same interview on GitHub, by comments. It needs the pipeline file
+and the pipeline switched on (see "The pipeline on GitHub"):
+
+1. Open an issue whose title or body is the rough line. For the short Q&A, start the body with
+   `--short`.
+2. Put the `interview` label on it. The product owner comments the possible duplicates, what it
+   already knows and its first question.
+3. Answer each question in a comment. Each answer starts one run, which comments the next question,
+   or the decisions and the draft at the end.
+4. Comment `/create` once the draft is shown. The issue is created under your agent App, its link
+   is commented on the interview issue, and the interview issue is closed. A `/create` before the
+   draft only gets a reply saying the draft comes first.
+
+Close the interview issue or take the label off to stop; nothing is created. Only an approver's
+label and comments start anything. Each comment costs one Claude run that reads the whole issue,
+so the terminal is the cheaper way when you are at your computer.
+
 ## Reviews on GitHub
 
 Once the setup PR is merged, every PR in the project gets the independent review on GitHub
