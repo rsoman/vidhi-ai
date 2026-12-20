@@ -27,6 +27,8 @@ SCHEMAS: dict[str, dict[str, type]] = {
     # The reminder on a PR that a review is due, and the answer to /raise for one finding.
     "architecture-reminder": {"why": str},
     "architecture-raised": {"finding": str, "issue": int},
+    # The product owner's draft in an interview on GitHub: its presence is all that counts.
+    "interview-draft": {},
 }
 # Fields that may be missing (records written before they existed), but must be whole numbers
 # when present.

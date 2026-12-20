@@ -59,6 +59,12 @@ RAISE = OwnerCommand(
     False,
     "Turns findings of an architecture report into issues, as in /raise A2 A5 (the review).",
 )
+CREATE = OwnerCommand(
+    "/create",
+    False,
+    "Creates the issue from the draft of an interview on GitHub, and closes the interview issue "
+    "(the interview).",
+)
 BLOCK = OwnerCommand("block", True, "Makes a finding blocking (the ledger).")
 VALID = OwnerCommand("valid", True, "The owner's verdict that a finding was right (the metrics).")
 INVALID = OwnerCommand(
@@ -74,6 +80,7 @@ OWNER_COMMANDS: tuple[OwnerCommand, ...] = (
     ALLOW_TEST_CHANGE,
     ALLOW_PROTECTED_CHANGE,
     RAISE,
+    CREATE,
     BLOCK,
     VALID,
     INVALID,

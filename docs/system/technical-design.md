@@ -793,6 +793,21 @@ only while the variable `VIDHI_PIPELINE` is `on`.
   switch, because it runs no Claude, needs no other job, checks out only the default branch and
   vidhi, and keeps one run per PR (`cancel-in-progress: true`). `harness-doctor` names a missing
   `vidhi-pipeline.yml` in any project but vidhi-ai itself, since this job lives there (spec 024).
+- **interview** (`vidhi.services.interview`, spec 026): on an issue with the `interview` label (not
+  a PR), the label event and every comment not by a bot run `harness-pipeline interview --issue N
+  --comment ID` (0 for the label), while the pipeline is on. Runs on one issue take turns
+  (`vidhi-interview-<repo>-<issue>`, `queue: max`) and each reads the issue afresh.
+  `vidhi.core.interview.next_interview_move` decides on plain data: nothing on a closed or
+  unlabelled issue or a label last put on by a non-approver; the label starts the first question;
+  only an approver's own comment counts; `/create` (in the approver command table, so the guard
+  blocks it for every role) creates only when the team's latest comment, run records and command
+  replies skipped, carries the `harness-interview-draft` marker, otherwise it gets a "the draft
+  comes first" reply with a `harness-command` marker and no run. A question or create runs
+  `run_step("issue", N)` with `ClaudeRun.arguments` (`--comments`, plus `--short` when the body
+  starts with it, or `--create`), so the run record lands on the interview issue. The skill posts
+  exactly one comment per run and, on `--create`, creates the issue, links it and closes the
+  interview issue. The job checks out the default branch and vidhi, and its App token has
+  `contents: read` and `issues: write`.
 - Open test findings go to triage unless triage already ran after the latest run of a step that
   reports findings (`FINDING_STEPS` in `vidhi.core.steps`: `review-tests`, `bug-check`, `review`,
   `qa`); then the pipeline stops with "Findings are still open after triage" (spec 023).

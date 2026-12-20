@@ -1,6 +1,6 @@
 # 026: The issue interview runs on GitHub, by comments
 
-- **Status:** draft (awaiting the owner's approval of the ACs)
+- **Status:** approved (built, plan 026)
 - **Owner:** Claude-generated
 - **Phase:** v0.2.0 (milestone 1 on GitHub, re-scoped by the owner on 2026-12-18 to what the
   first Vaikhari feature needs; the owner kept the interview in v0.2.0 on 2026-12-18)
