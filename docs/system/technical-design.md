@@ -178,7 +178,8 @@ The guard (`harness-hook`) runs before every tool call of an agent run:
 | An unknown role | nothing |
 
 A team step (`/vidhi:<step>`) refuses to run without `HARNESS_ROLE`, and `harness-step` always
-sets the role itself (spec 001 AC29, AC30; planned for the plugin port).
+sets the role itself (spec 001 AC29, AC30; planned for the plugin port). The issue step is started
+the same way, with a line instead of a number (`harness-step issue "<rough line>"`, spec 025).
 
 Floor, protected in every project: `.harness/`, `.claude/`, `.github/`, `CLAUDE.md`, `.env*`.
 Shell commands are checked best effort; command substitution is always blocked. Inline code is
@@ -290,7 +291,19 @@ environment (default branch only); the checks run only in a project that has the
   test review with no open blocking `T` finding records the freeze point. It takes a
   `PrContext` (project, GitHub client, approvers, trusted accounts) and a `ClaudeRun` (the Claude
   runner, rules folder, checkout, plugin folder and place); the review, the test guard's
-  `check_pr` and the ledger commands take the same `PrContext`.
+  `check_pr` and the ledger commands take the same `PrContext`. The run's environment comes from
+  `vidhi.services.team_env` (`team_env`: two empty folders for the GitHub CLI and home, the
+  minimal environment for the role, the step's model on every subagent).
+- `vidhi.services.interactive_step` (`harness-step issue [--short] "<rough line>"`, spec 025): the
+  one step that takes a line (`LINE_STEPS` in `vidhi.core.steps`) and talks to the owner. It first
+  checks, all at once, a non-empty line, a terminal on input and output, no `GITHUB_ACTIONS`, the
+  settings and the agent App's token (minted from the owner's key as for any local run); any
+  problem stops it with exit code 2 before Claude Code starts. Then it opens Claude Code in the
+  owner's terminal through `vidhi.adapters.claude_interactive` (`claude "/vidhi:issue <line>"
+  --model <model>`, no `-p`, output not captured) in the same `team_env` as the product owner.
+  The plugin's hooks apply as in every step. No gates and no run record: there is no issue or PR
+  to post on, and an interactive session reports no usage. Claude Code keeps its own session
+  transcript in the owner's Claude folder; the harness keeps none for this step.
 - Eval data (spec 002 AC43, AC44): `harness-step` runs Claude with `--output-format stream-json
   --verbose`, so its output is every message of the run, one JSON object per line; the last
   `result` message gives the outcome and tokens. The record adds `provider`, `models` (the

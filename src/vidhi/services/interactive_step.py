@@ -1,0 +1,125 @@
+"""The issue interview in the owner's terminal: the work behind `harness-step issue "<rough line>"`
+(the command is vidhi.cli.step).
+
+Every other step runs Claude Code headless on a PR or issue number (vidhi.services.run_step). The
+issue step has no number yet, and its interview needs the owner's answers, so it opens Claude Code
+in the owner's terminal instead, as the product owner, in the same locked-down environment as every
+team run. The guard's hooks come with the plugin, so they apply as in any step. No run record is
+posted: there is no issue or PR to post it on until the interview ends, and an interactive session
+reports no usage.
+"""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+
+from vidhi.adapters.app_token import AppTokenError
+from vidhi.adapters.claude_interactive import InteractiveClaude, claude_interactive_command
+from vidhi.config.wiring import with_agent_token
+from vidhi.core.constants import AGENT_TOKEN_VARIABLE
+from vidhi.core.outcome import Outcome
+from vidhi.core.project import Project, ProjectConfigError, load_project
+from vidhi.core.steps import STEP_ROLES
+from vidhi.services.team_env import team_env
+
+# How the owner gives the line, shown when it is missing.
+USAGE = 'harness-step issue "<rough line>" (with --short before the line for the short Q&A)'
+
+
+@dataclass(frozen=True)
+class InteractiveRun:
+    """How and where Claude Code is opened for the interview, and whether anyone can answer it.
+
+    claude runs the command in the terminal and returns its exit code (None: not installed).
+    interactive is True when the step's input and output are both a terminal. folder is the
+    project folder and environ the owner's environment. plugin_dir loads the vidhi plugin from a
+    folder instead of the installed one.
+    """
+
+    claude: InteractiveClaude
+    interactive: bool
+    folder: Path
+    environ: Mapping[str, str]
+    plugin_dir: Path | None = None
+
+
+def run_interactive_step(step: str, line: str, *, short: bool, run: InteractiveRun) -> Outcome:
+    """Open Claude Code in the terminal for step with the owner's rough line; return the outcome.
+
+    How:
+    1. check everything that would stop the interview, all at once (_problems): a line, a
+       terminal, not a GitHub workflow, the project's settings and the agent App's access. Any
+       problem is printed with the others, with exit code 2, and Claude Code never starts;
+    2. build the prompt `/vidhi:<step> [--short] <line>` and the command without `-p`, on the
+       step's model;
+    3. run it in the team environment (team_env) as the step's role, with the agent App's token;
+    4. a missing Claude Code or an exit code other than 0 fails the step with exit code 1.
+    """
+    problems, project, source = _problems(line, run)
+    if problems or project is None:
+        outcome = Outcome(code=2)
+        outcome.warn(f"The {step} step did not start:")
+        for problem in problems:
+            outcome.warn(f"- {problem}")
+        return outcome
+    words = ["--short", line.strip()] if short else [line.strip()]
+    prompt = " ".join([f"/vidhi:{step}", *words])
+    model = project.model_for(step)
+    command = claude_interactive_command(prompt, model=model.name, plugin_dir=run.plugin_dir)
+    with team_env(source, project, role=STEP_ROLES[step], model=model.name) as env:
+        code = run.claude(command, env)
+    outcome = Outcome()
+    if code is None:
+        outcome.code = 1
+        outcome.warn("Claude Code (`claude`) is not on PATH. Install it, then start again.")
+    elif code != 0:
+        outcome.code = 1
+        outcome.warn(f"Claude Code ended with exit code {code}.")
+    return outcome
+
+
+def _problems(line: str, run: InteractiveRun) -> tuple[list[str], Project | None, dict[str, str]]:
+    """Every reason the interview cannot start, the project, and the owner's environment with the
+    agent App's token added.
+
+    Why all at once: the owner fixes everything in one go instead of finding one problem per try.
+
+    How, in the order the owner reads them:
+    1. the rough line must hold more than spaces;
+    2. someone must be there to answer: GITHUB_ACTIONS is not set (nobody answers in a workflow,
+       even one that has a terminal), and input and output are a terminal;
+    3. the project's settings must load;
+    4. with settings, the agent App's token must be there or mintable from the owner's key, since
+       the issue is created under the App. Without settings the repository is unknown, so this one
+       is not checked.
+    """
+    environ = run.environ
+    problems: list[str] = []
+    if not line.strip():
+        problems.append(f"No rough line. Give it in quotes: {USAGE}.")
+    if environ.get("GITHUB_ACTIONS"):
+        problems.append(
+            "This is a GitHub workflow, where no one can answer the interview. Run it from a "
+            "terminal, or put the `interview` label on an issue to run it on GitHub."
+        )
+    if not run.interactive:
+        problems.append(
+            "No terminal: the interview needs the owner's answers. Run it from a terminal, or put "
+            "the `interview` label on an issue to run it on GitHub."
+        )
+    try:
+        project = load_project(run.folder)
+    except ProjectConfigError as error:
+        problems.append(str(error))
+        return problems, None, dict(environ)
+    try:
+        source = with_agent_token(dict(environ), project)
+    except AppTokenError as error:
+        problems.append(str(error))
+        return problems, project, dict(environ)
+    if AGENT_TOKEN_VARIABLE not in source:
+        problems.append(
+            "No GitHub access for the team: set VIDHI_AGENT_KEY_FILE and VIDHI_AGENT_APP_ID to "
+            "the agent App's key, as for every harness-step run (setup guide)."
+        )
+    return problems, project, source

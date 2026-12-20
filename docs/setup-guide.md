@@ -297,6 +297,22 @@ team posts under your agent App.
 **It worked when:** a PR appears on the issue, opened by your agent App (`<slug>[bot]`), with a
 spec for you to approve. The run stops there, at your first gate.
 
+## From a rough line to an issue
+
+Start a requirement as one rough line and let the product owner shape it into an issue with you,
+in your terminal:
+
+1. In the project folder, with your App key set up as for step 8, run
+   `vidhi harness-step issue "<rough line>"`. For the short Q&A, a few questions at a time, run
+   `vidhi harness-step issue --short "<rough line>"`.
+2. Claude Code opens in that terminal as the product owner. It names possible duplicates, asks one
+   question at a time and waits for your answer, then shows the decisions and the draft.
+3. Say yes to create the issue; the terminal shows its link. Leave the session before that, and no
+   issue is created.
+
+It runs only in a terminal: started without a line, outside a terminal or in a GitHub workflow, or
+with a settings or App key problem, it lists every problem and does not start.
+
 ## Reviews on GitHub
 
 Once the setup PR is merged, every PR in the project gets the independent review on GitHub
