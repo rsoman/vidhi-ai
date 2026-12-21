@@ -80,10 +80,11 @@ def test_a_prose_list_names_each_wrong_word_once() -> None:
 
 
 @pytest.mark.spec014_AC9
-def test_the_verdict_must_exist_and_be_short() -> None:
+@pytest.mark.spec032_AC5
+def test_the_verdict_must_exist_and_a_long_one_is_only_a_note() -> None:
     assert any("Verdict" in p for p in problems(replace(GOOD, "## Verdict", "## Summary")))
     long = replace(GOOD, "The codebase is mostly sound.", "word " * 120)
-    assert any("Verdict" in p for p in problems(long))
+    assert problems(long) == []
 
 
 @pytest.mark.spec014_AC7

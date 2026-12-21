@@ -268,3 +268,8 @@ def harness_hash(project: Project, *, step: str, generic_dir: Path | None) -> st
             digest.update(path.read_bytes())
     digest.update(f"{project.model_for(step).name}:{project.caps.get(step, 0)}".encode())
     return digest.hexdigest()[:12]
+
+
+def seconds_between(started: str, ended: str) -> int:
+    """Not built yet."""
+    return 0
