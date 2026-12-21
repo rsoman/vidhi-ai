@@ -25,7 +25,7 @@ permissions:
 
 jobs:
   review:
-    uses: rsoman/vidhi-ai/.github/workflows/review.yml@v0.1.0
+    uses: rsoman/vidhi-ai/.github/workflows/review.yml@v0.2.0
     with:
       pr: ${{ github.event.pull_request.number || inputs.pr }}
       approvers: ${{ vars.HARNESS_OWNER }}

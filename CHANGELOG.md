@@ -4,7 +4,29 @@ One version covers the plugin, the reusable workflows and the CLI (ADR 0001 sect
 a minor bump is a breaking change. Each section says what changed and what a project must do to
 upgrade; `release.yml` publishes it as the GitHub release notes.
 
-## Unreleased
+## 0.2.0
+
+The first version whose GitHub workflows (review, pipeline, interview, metrics, architecture
+review) a project can call. Treat it as a trial: every part is unit tested, but apart from the
+architecture review on vidhi-ai itself, none of these workflows has run in a project yet, and the
+first project's setup is where they get their first real run. Expect a 0.2.1 with fixes from it.
+
+### Known limits
+
+- **The architecture review has not published a complete report on GitHub yet.** On vidhi-ai
+  (report issue 128) the whole chain worked: 15 helpers read all 208 files and the lead posted a
+  report, at about $4.50 and 21 minutes on Sonnet. The harness refused that report for a long
+  verdict; that refusal is now a note (spec 032), but no run has been made since.
+- **A public repository must allow `pull_request_target` for automatic review.** Since 2
+  December 2026 GitHub blocks it unless an Actions policy allows the caller, so automatic review
+  does not start until the owner adds the policy in step 6 of the setup guide (ADR 0008, 0009).
+  `harness-doctor --github` does not check the policy.
+- **Not yet seen on GitHub:** the `/allow-test-change` re-run through the workflow token, the
+  issue interview by comments, the required check name `test-guard / test-guard`, and Claude Code's
+  plugin install prompt in a project.
+- **The project's own test suite is not a required check** unless the owner adds it to the ruleset
+  (issue #105).
+- One harness version per computer (issue #28).
 
 ### What changed
 
@@ -46,6 +68,9 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
   before, a local run on a computer without the plugin ran with no rules and no guard. A run that
   does not finish now shows the team's last message, masked and cut to 2,000 characters before it
   is written anywhere. Each step takes about 2 seconds longer for the check, with no Claude usage.
+  A project needs to do nothing beyond the version.
+- **Public repositories and `pull_request_target`** (ADR 0008): the setup guide has a step for
+  the Actions policy, and the product and system pages say which criteria are built.
 - **The issue interview also runs on GitHub, by comments** (spec 026, issue #94): put the
   `interview` label on an issue whose title or body is the rough line, and the product owner asks
   one question per comment, each after an approver's answer, until it shows the decisions and the
@@ -102,9 +127,9 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 - **Architecture review of the whole codebase** (spec 014, issue #47): a new step
   `architecture-review`, a new reusable `architecture.yml` with its caller
   `vidhi-architecture.yml`, and the command `harness-architecture-review`. An approver starts it from
-  the Actions tab; the report is an issue, findings become issues with `/raise A2`, and the
-  approvers are reminded after every 10th merged PR or a PR labelled `release`. New optional setting
-  `[architecture-review]` (`page`, `remind_after`). It can also be started from your own computer with `harness-architecture-review start`. To upgrade and use it: add
+  the Actions tab whenever they want one (spec 033 removed the reminder); the report is an issue,
+  and findings become issues with `/raise A2`. New optional setting
+  `[architecture-review]` (`page`). It can also be started from your own computer with `harness-architecture-review start`. To upgrade and use it: add
   `.github/workflows/vidhi-architecture.yml`; nothing else is needed.
 - **The architecture review runs on vidhi-ai itself**: vidhi-ai has its own `.harness/project.toml`
   and caller workflow, and `architecture.yml` has a new optional input `vidhi_ref`. A project
@@ -194,6 +219,15 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
   from adding `ai:ready-to-merge` directly.
 
 ### Upgrade
+
+Move every place that names the version from 0.1.0 to 0.2.0 in one PR: `vidhi_version` in
+`.harness/project.toml`, the plugin ref in `.claude/settings.json` and the `@v0.1.0` of each caller
+workflow (`harness-doctor` names any place you missed). Then move every other project on the same
+computer too (one version per computer).
+
+The agent App needs Checks: read and Actions: read for the architecture review (accept the update
+on each installation). In a public repository, add the Actions policy from step 6 of the setup
+guide, or automatic review never starts.
 
 To get reviews on GitHub, a project already set up adds the caller file
 `.github/workflows/vidhi-review.yml` (from `project-template/` at this version), the repository

@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   test-guard:
-    uses: rsoman/vidhi-ai/.github/workflows/test-guard.yml@v0.1.0
+    uses: rsoman/vidhi-ai/.github/workflows/test-guard.yml@v0.2.0
     with:
       pr: ${{ github.event.pull_request.number }}
       approvers: ${{ vars.HARNESS_OWNER }}

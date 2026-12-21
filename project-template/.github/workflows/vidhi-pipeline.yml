@@ -29,7 +29,7 @@ permissions:
 
 jobs:
   pipeline:
-    uses: rsoman/vidhi-ai/.github/workflows/step.yml@v0.1.0
+    uses: rsoman/vidhi-ai/.github/workflows/step.yml@v0.2.0
     with:
       pipeline: ${{ vars.VIDHI_PIPELINE }}
       approvers: ${{ vars.HARNESS_OWNER }}

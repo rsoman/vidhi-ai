@@ -22,7 +22,7 @@ from vidhi.services.doctor import check_project
 ROOT = Path(__file__).resolve().parents[1]
 RULES = ROOT / "rules"
 TEMPLATE = ROOT / "project-template"
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 # A fake token in the environment: no output may ever show it (AC17).
 FAKE_TOKEN = "ghp_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"
 
@@ -274,7 +274,7 @@ def test_every_version_in_the_written_files_is_the_commands_version(
     shutil.copytree(TEMPLATE, template)
     for path in template.rglob("*"):
         if path.is_file():
-            path.write_text(path.read_text("utf-8").replace("0.1.0", "0.0.7"), encoding="utf-8")
+            path.write_text(path.read_text("utf-8").replace("0.2.0", "0.0.7"), encoding="utf-8")
     code, out = _run(repo, Script(YES_MANUAL), template=template)
     assert code == 0, out
     written = "".join(
@@ -282,9 +282,9 @@ def test_every_version_in_the_written_files_is_the_commands_version(
     ) + "".join(p.read_text("utf-8") for p in (repo / ".github").rglob("*") if p.is_file())
     written += (repo / ".claude" / "settings.json").read_text("utf-8")
     assert "0.0.7" not in written
-    assert 'vidhi_version = "0.1.0"' in written
-    assert '"ref": "v0.1.0"' in written
-    assert "@v0.1.0" in written
+    assert 'vidhi_version = "0.2.0"' in written
+    assert '"ref": "v0.2.0"' in written
+    assert "@v0.2.0" in written
 
 
 @pytest.mark.spec003_AC7
@@ -320,7 +320,7 @@ def test_an_existing_settings_file_gets_the_harness_entries_and_keeps_its_own(re
     data = json.loads(new)
     assert data["permissions"] == {"allow": ["Bash(npm test)"]}
     assert data["enabledPlugins"] == {"other@market": True, "vidhi@vidhi": True}
-    assert data["extraKnownMarketplaces"]["vidhi"]["source"]["ref"] == "v0.1.0"
+    assert data["extraKnownMarketplaces"]["vidhi"]["source"]["ref"] == "v0.2.0"
     # Only insertions: every character of the old file is still there, in order (C3). (A line
     # can gain a comma at its end, so lines are not compared whole.)
     rest = iter(new)
@@ -383,7 +383,7 @@ def test_an_existing_vidhi_pin_at_another_version_is_kept_and_named(repo: Path) 
     settings = repo / ".claude" / "settings.json"
     settings.parent.mkdir()
     shutil.copy(TEMPLATE / ".claude" / "settings.json", settings)
-    settings.write_text(settings.read_text("utf-8").replace("v0.1.0", "v0.0.5"), encoding="utf-8")
+    settings.write_text(settings.read_text("utf-8").replace("v0.2.0", "v0.0.5"), encoding="utf-8")
     code, out = _run(repo, Script(YES_MANUAL))
     assert '"ref": "v0.0.5"' in settings.read_text("utf-8")
     assert "v0.0.5" in out
@@ -399,7 +399,7 @@ def test_after_writing_the_health_check_runs_and_passes(repo: Path) -> None:
     code, out = _run(repo, Script(YES_MANUAL))
     assert code == 0, out
     assert "Health check" in out
-    assert "vidhi 0.1.0 everywhere" in out
+    assert "vidhi 0.2.0 everywhere" in out
     assert check_project(repo, generic_dir=RULES, running_version=VERSION) == []
 
 

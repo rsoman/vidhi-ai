@@ -29,7 +29,7 @@ on:
         description: The vidhi tag, branch or commit to run the review with.
         type: string
         required: false
-        default: "v0.1.0"
+        default: "v0.2.0"
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN:
         required: false

@@ -18,7 +18,7 @@ permissions:
 jobs:
   walkthrough:
     if: github.event_name == 'pull_request' || github.event.issue.pull_request
-    uses: rsoman/vidhi-ai/.github/workflows/walkthrough.yml@v0.1.0
+    uses: rsoman/vidhi-ai/.github/workflows/walkthrough.yml@v0.2.0
     with:
       pr: ${{ github.event.pull_request.number || github.event.issue.number }}
       approvers: ${{ vars.HARNESS_OWNER }}

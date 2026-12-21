@@ -64,8 +64,8 @@ def test_an_old_reminder_setting_is_ignored_and_named(tmp_path: Path) -> None:
     settings = tmp_path / ".harness" / "project.toml"
     text = settings.read_text(encoding="utf-8")
     settings.write_text(text + "\n[architecture-review]\nremind_after = 4\n", encoding="utf-8")
-    load_project(tmp_path)
-    outcome = diagnose(tmp_path, generic_dir=ROOT / "rules", running_version="0.1.0")
+    version = load_project(tmp_path).vidhi_version
+    outcome = diagnose(tmp_path, generic_dir=ROOT / "rules", running_version=version)
     assert outcome.code == 0
     assert "remind_after is no longer used" in outcome.stdout
 

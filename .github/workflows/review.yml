@@ -50,7 +50,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: rsoman/vidhi-ai
-          ref: v0.1.0
+          ref: v0.2.0
           path: vidhi-harness
           persist-credentials: false
       - name: Move vidhi out of the workspace
@@ -73,7 +73,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: rsoman/vidhi-ai
-          ref: v0.1.0
+          ref: v0.2.0
           path: vidhi-harness
           persist-credentials: false
       - name: Move vidhi out of the workspace
@@ -124,7 +124,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: rsoman/vidhi-ai
-          ref: v0.1.0
+          ref: v0.2.0
           path: vidhi-harness
           persist-credentials: false
       - name: Move vidhi out of the workspace

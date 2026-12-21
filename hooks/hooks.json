@@ -21,7 +21,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_DATA}/venv-0.1.0/Scripts/harness-hook.exe",
+            "command": "${CLAUDE_PLUGIN_DATA}/venv-0.2.0/Scripts/harness-hook.exe",
             "args": [],
             "onFailure": "block"
           }
@@ -33,7 +33,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_DATA}/venv-0.1.0/Scripts/harness-hook.exe",
+            "command": "${CLAUDE_PLUGIN_DATA}/venv-0.2.0/Scripts/harness-hook.exe",
             "args": [],
             "onFailure": "block"
           }
