@@ -13,4 +13,5 @@ Only the old record's status line changes, to name the new one.
 | 0005 | [The review workflow on GitHub: trigger, token, limits and clean-up](0005-review-workflow-on-github.md) | proposed (accepted by merging), amended by 0008 |
 | 0006 | [Package layers for vidhi's Python code, enforced in CI](0006-package-layers-and-import-check.md) | proposed |
 | 0007 | [The weekly metrics run writes its branch with a deploy key](0007-metrics-write-key.md) | proposed |
-| 0008 | [Public repositories allow the harness's pull_request_target callers in an Actions policy](0008-actions-policy-for-pull-request-target.md) | proposed |
+| 0008 | [Public repositories allow the harness's pull_request_target callers in an Actions policy](0008-actions-policy-for-pull-request-target.md) | proposed, amended by 0009 |
+| 0009 | [The architecture review needs no pull request event](0009-architecture-review-needs-no-pull-request-event.md) | proposed |

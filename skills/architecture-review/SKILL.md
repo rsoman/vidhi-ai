@@ -39,8 +39,8 @@ files there are, where the architecture page is and which earlier report to comp
    (headings, then fields), as plain Markdown with no backticks, no `$(` and no approver command
    such as a slash word anywhere in it:
 
-   - `## Verdict`: one or two sentences. Is the codebase sound, and if not, the single biggest
-     problem.
+   - `## Verdict`: one or two sentences, at most 400 characters. Is the codebase sound, and if
+     not, the single biggest problem. Detail goes in the findings.
    - `## Coverage`: `Read N of M source files.` with M the count from the issue, then one line
      `Files read: all` when N is M, or `Files read: path, path` naming exactly the N files read,
      comma separated, nothing else on the line. The harness lists the files not read itself.

@@ -136,13 +136,18 @@ def _present(report: Report, name: str) -> list[str]:
 
 
 def _verdict(report: Report) -> list[str]:
-    """A verdict of one or two sentences: present, and not longer than VERDICT_LIMIT."""
-    text = report.sections.get("Verdict", "")
-    if not text:
+    """A problem when the verdict is missing or empty. A long one is only a note (verdict_note)."""
+    if not report.sections.get("Verdict", ""):
         return ["The Verdict section is missing or empty."]
-    if len(text) > VERDICT_LIMIT or len(text.splitlines()) > 3:
-        return ["The Verdict is longer than one or two sentences."]
     return []
+
+
+def verdict_note(report: Report) -> str:
+    """A note for the published report when the verdict is longer than asked, or ""."""
+    text = report.sections.get("Verdict", "")
+    if len(text) > VERDICT_LIMIT or len(text.splitlines()) > 3:
+        return "Note from the harness: The verdict is longer than one or two sentences."
+    return ""
 
 
 def _coverage(report: Report, expect: Expect) -> list[str]:

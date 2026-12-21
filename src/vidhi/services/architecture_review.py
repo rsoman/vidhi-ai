@@ -18,6 +18,7 @@ from vidhi.core.architecture_report import (
     drop_unevidenced,
     files_not_read,
     parse_report,
+    verdict_note,
 )
 from vidhi.core.architecture_review import (
     DRAFT_KIND,
@@ -39,6 +40,8 @@ from vidhi.services.run_step import ClaudeRun, run_step
 STEP = "architecture-review"
 # A GitHub issue body holds at most 65536 characters; a little room is left for the edit.
 MAX_REPORT = 65000
+# Left free in a refused report's issue for the marker, the reasons and the heading.
+REFUSED_ROOM = 5000
 # The project's files the report is written about. Shown in the running issue so the reviewer reads
 # the same list the harness checks against.
 RUNNING_TEXT = """The architecture review is running. This issue becomes the report when it is done.
@@ -101,13 +104,16 @@ def start_review(
         previous=_ids(earlier),
     )
     kept, dropped = drop_unevidenced(text)
+    # Only a report the harness itself refused is shown; a run that failed or changed files is not.
+    shown = "" if reason or not draft_id else text
     reason = reason or _draft_problem(draft_id, kept, expect)
     previous = earlier.number if earlier else None
     body = ""
     if not reason:
+        note = verdict_note(parse_report(kept))
         body = final_body(
             project.id,
-            defuse_report(kept),
+            defuse_report(kept) + (f"\n\n{note}" if note else ""),
             total=len(files),
             previous=previous,
             dropped=dropped,
@@ -117,7 +123,8 @@ def start_review(
         if len(body) > MAX_REPORT:
             reason = f"the report is too long for a GitHub issue ({len(body)} characters)."
     if reason:
-        github.update_issue(number, body=unfinished_body(project.id, reason), close=True)
+        refused = _fit(defuse_report(shown)) if shown else ""
+        github.update_issue(number, body=unfinished_body(project.id, reason, refused), close=True)
     else:
         github.update_issue(number, body=body)
     # After the write: if it failed, the draft is still there to read, and the clean-up job closes
@@ -126,7 +133,8 @@ def start_review(
         github.delete_comment(draft_id)
     if reason:
         outcome.warn(f"The architecture review did not finish: {reason}")
-        if last_message:
+        # With a posted report the reason says it all; the last message would only mislead.
+        if last_message and not shown:
             outcome.warn(last_message)
         outcome.code = 1
         return outcome
@@ -263,6 +271,14 @@ def _newest_draft(context: PrContext[ArchitectureGitHub], number: int) -> tuple[
         line for line in newest.body.splitlines() if not line.startswith("<!-- harness-")
     )
     return newest.id, text
+
+
+def _fit(text: str) -> str:
+    """A refused report cut short, with a note, so the issue body stays under GitHub's limit."""
+    room = MAX_REPORT - REFUSED_ROOM
+    if len(text) <= room:
+        return text
+    return text[:room] + "\n\n(The refused report was cut short to fit in the issue.)"
 
 
 def _draft_problem(draft_id: int, text: str, expect: Expect) -> str:

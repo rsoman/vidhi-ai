@@ -9,4 +9,5 @@
 | [0005](../adr/0005-review-workflow-on-github.md) | The review on GitHub: `pull_request_target` caller, App token scope, settings from the default branch, limits and clean-up | proposed (accepted by merging), amended by 0008 |
 | [0006](../adr/0006-package-layers-and-import-check.md) | Package layers for the Python code (`cli`, `services`, `config`, `adapters`, `core`), checked in CI by import-linter | proposed (accepted by merging) |
 | [0007](../adr/0007-metrics-write-key.md) | The weekly metrics run writes its branch with a deploy key, passed by name from a default-branch environment | proposed (accepted by merging) |
-| [0008](../adr/0008-actions-policy-for-pull-request-target.md) | A public repository allows the `pull_request_target` callers (review, architecture reminder) in an Actions policy | proposed |
+| [0008](../adr/0008-actions-policy-for-pull-request-target.md) | A public repository allows the `pull_request_target` callers (review, architecture reminder) in an Actions policy | proposed, amended by 0009 |
+| [0009](../adr/0009-architecture-review-needs-no-pull-request-event.md) | The architecture review's caller drops `pull_request_target`; only the review caller needs the Actions policy | proposed |

@@ -13,12 +13,13 @@ first project's setup is where they get their first real run. Expect a 0.2.1 wit
 
 ### Known limits
 
-- **The architecture review on GitHub has not finished a run yet.** On vidhi-ai the agent App
-  token, Claude Code with the subscription token and the run record all worked, but the reviewer
-  stopped after 4 turns without a report, and a public repository keeps no transcript to say why.
-- **A public repository must allow `pull_request_target`.** Since 2 December 2026 GitHub blocks
-  it unless an Actions policy allows the caller, so automatic review and the architecture reminder
-  do not start until the owner adds the policy in step 6 of the setup guide (ADR 0008).
+- **The architecture review has not published a complete report on GitHub yet.** On vidhi-ai
+  (report issue 128) the whole chain worked: 15 helpers read all 208 files and the lead posted a
+  report, at about $4.50 and 21 minutes on Sonnet. The harness refused that report for a long
+  verdict; that refusal is now a note (spec 032), but no run has been made since.
+- **A public repository must allow `pull_request_target` for automatic review.** Since 2
+  December 2026 GitHub blocks it unless an Actions policy allows the caller, so automatic review
+  does not start until the owner adds the policy in step 6 of the setup guide (ADR 0008, 0009).
   `harness-doctor --github` does not check the policy.
 - **Not yet seen on GitHub:** the `/allow-test-change` re-run through the workflow token, the
   issue interview by comments, the required check name `test-guard / test-guard`, and Claude Code's
@@ -29,6 +30,17 @@ first project's setup is where they get their first real run. Expect a 0.2.1 wit
 
 ### What changed
 
+- **The architecture review runs only when you start it** (spec 033): the reminder after every
+  10th merged PR and on a `release` label is gone, so nothing runs on every merge. `/raise` stays.
+  The architecture caller no longer listens to pull request events, so a public repository's
+  Actions policy needs only `vidhi-review.yml` (ADR 0009). An old `remind_after` setting is
+  ignored; `harness-doctor` names it so you can delete it.
+- **A refused architecture report stays readable** (spec 032, issue #129): when the harness refuses
+  a posted report, the closed issue now shows it under a heading saying it was refused, instead of
+  throwing it away. A verdict longer than asked is a note, not a refusal.
+- **Run records cover the whole run** (spec 032): a run that waits for background work, such as
+  the review's helpers, records its time from start to end and counts every turn. Before, it
+  recorded only the last few seconds.
 - **The architecture review reads every file** (spec 031, issue #125): the lead engineer splits the
   source files into groups and hands each to a reading helper, which reads every file in its group
   and returns notes with evidence. The first run on GitHub read 6 of 205 files. A run now costs
@@ -56,8 +68,6 @@ first project's setup is where they get their first real run. Expect a 0.2.1 wit
   before, a local run on a computer without the plugin ran with no rules and no guard. A run that
   does not finish now shows the team's last message, masked and cut to 2,000 characters before it
   is written anywhere. Each step takes about 2 seconds longer for the check, with no Claude usage.
-- **The architecture reminder can post on a PR**: its agent App token now has pull-requests
-  write. With issues write only, GitHub refused the reminder comment on a PR labelled `release`.
   A project needs to do nothing beyond the version.
 - **Public repositories and `pull_request_target`** (ADR 0008): the setup guide has a step for
   the Actions policy, and the product and system pages say which criteria are built.
@@ -117,9 +127,9 @@ first project's setup is where they get their first real run. Expect a 0.2.1 wit
 - **Architecture review of the whole codebase** (spec 014, issue #47): a new step
   `architecture-review`, a new reusable `architecture.yml` with its caller
   `vidhi-architecture.yml`, and the command `harness-architecture-review`. An approver starts it from
-  the Actions tab; the report is an issue, findings become issues with `/raise A2`, and the
-  approvers are reminded after every 10th merged PR or a PR labelled `release`. New optional setting
-  `[architecture-review]` (`page`, `remind_after`). It can also be started from your own computer with `harness-architecture-review start`. To upgrade and use it: add
+  the Actions tab whenever they want one (spec 033 removed the reminder); the report is an issue,
+  and findings become issues with `/raise A2`. New optional setting
+  `[architecture-review]` (`page`). It can also be started from your own computer with `harness-architecture-review start`. To upgrade and use it: add
   `.github/workflows/vidhi-architecture.yml`; nothing else is needed.
 - **The architecture review runs on vidhi-ai itself**: vidhi-ai has its own `.harness/project.toml`
   and caller workflow, and `architecture.yml` has a new optional input `vidhi_ref`. A project
@@ -217,12 +227,16 @@ computer too (one version per computer).
 
 The agent App needs Checks: read and Actions: read for the architecture review (accept the update
 on each installation). In a public repository, add the Actions policy from step 6 of the setup
-guide, or automatic review and the architecture reminder never start.
+guide, or automatic review never starts.
 
 To get reviews on GitHub, a project already set up adds the caller file
 `.github/workflows/vidhi-review.yml` (from `project-template/` at this version), the repository
 variable for the agent App's ID and the two secrets the review reads, as listed in step 6 of
 [`docs/setup-guide.md`](docs/setup-guide.md). Without them nothing changes for the project.
+
+A project that already has `.github/workflows/vidhi-architecture.yml` copies it again from
+`project-template/`: the new one has no `pull_request_target` trigger, because the reminder is gone.
+Delete `remind_after` from `[architecture-review]` in `.harness/project.toml` if it is there.
 
 Scenarios now say which spec they belong to: tag the `Feature:` line (or each scenario) with
 `@spec-NNN`, the spec's number, next to the existing `@ACn` tags. A scenario with no spec tag counts
