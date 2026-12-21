@@ -23,12 +23,14 @@ can run on this repository (`.harness/project.toml`, `.github/workflows/vidhi-ar
 6. Specs in a functional, product-owner voice; technical detail in ADRs, plans and PRs.
 7. No em dashes, no emojis. LF line endings.
 8. Never commit secrets, keys or `.env`.
-9. Readable code, in every language: every function, method and class has a docstring or comment
-   that says what it does and why. A non-trivial one also says how, step by step, and tricky lines
-   get their own comment. Anyone, person or AI, must be able to understand the code without asking
-   an AI to explain it. A missing or stale explanation is a blocking review finding (owner,
-   2026-12-07). Explain in plain words: no spec, AC, plan or ADR numbers in docstrings or comments
-   (owner, 2026-12-15).
+9. Simple, readable code, in every language (`rules/core/readable-code.md`). Write simple code
+   with no over-engineering, so a reader needs no long comment. Each function and class follows
+   one plain flow: get inputs, check them if needed, do the work, check the result if needed,
+   return it, and handle errors throughout. Use simple, clear names. Every function, method and
+   class has a short docstring saying what it does in plain words. Comments are the exception,
+   only for a line that is not obvious, and use no jargon, so a non-technical person can follow.
+   No spec, AC, plan or ADR numbers in docstrings or comments. A missing or misleading docstring is
+   a blocking review finding (owner, 2026-12-07, 2026-12-15, made simpler 2026-12-21).
 10. vidhi-ai follows its own generic rules, `rules/core/architecture.md` included. Python code
    keeps the layers of ADR 0006 (`cli/`, `services/`, `config/`, `adapters/`, `core/`); CI checks
    the direction with import-linter. A new module, layer or outside system updates

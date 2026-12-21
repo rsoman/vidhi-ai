@@ -29,12 +29,20 @@ first project's setup is where they get their first real run. Expect a 0.2.1 wit
 
 ### What changed
 
+- **Simpler code, fewer comments** (owner's rule): the readable-code rule the team follows now asks
+  for simple code, one plain flow per function, simple names and a short plain-word docstring, with
+  comments only where a line is not obvious. Long step-by-step docstrings are no longer required.
+- **No team run without the harness's plugin, and an unfinished run says why** (spec 027, issue
+  #113): every team step first asks Claude Code whether the vidhi plugin loads in the run. If not,
+  the step stops before the team does any work, says what to do, and leaves a failed run record;
+  before, a local run on a computer without the plugin ran with no rules and no guard. A run that
+  does not finish now shows the team's last message, masked and cut to 2,000 characters before it
+  is written anywhere. Each step takes about 2 seconds longer for the check, with no Claude usage.
 - **The architecture reminder can post on a PR**: its agent App token now has pull-requests
   write. With issues write only, GitHub refused the reminder comment on a PR labelled `release`.
   A project needs to do nothing beyond the version.
 - **Public repositories and `pull_request_target`** (ADR 0008): the setup guide has a step for
   the Actions policy, and the product and system pages say which criteria are built.
-
 - **The issue interview also runs on GitHub, by comments** (spec 026, issue #94): put the
   `interview` label on an issue whose title or body is the rough line, and the product owner asks
   one question per comment, each after an approver's answer, until it shows the decisions and the
