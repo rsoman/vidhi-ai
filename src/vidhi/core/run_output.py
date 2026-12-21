@@ -27,8 +27,9 @@ def _messages(output: str) -> list[dict[str, Any]]:
     return messages
 
 
-def _start_message(output: str) -> dict[str, Any] | None:
-    """The message Claude Code prints when a session starts, or None if it never started."""
+def _session_info(output: str) -> dict[str, Any] | None:
+    """What Claude Code said about the session when it started (model, plugins, tools), or None
+    if it never started."""
     for message in _messages(output):
         if message.get("type") == "system" and message.get("subtype") == "init":
             return message
@@ -37,13 +38,13 @@ def _start_message(output: str) -> dict[str, Any] | None:
 
 def session_started(output: str) -> bool:
     """True when Claude Code started a session."""
-    return _start_message(output) is not None
+    return _session_info(output) is not None
 
 
 def loaded_plugins(output: str) -> tuple[str, ...]:
     """The names of the plugins the session loaded. Empty if it never started."""
-    start = _start_message(output) or {}
-    plugins = start.get("plugins")
+    info = _session_info(output) or {}
+    plugins = info.get("plugins")
     if not isinstance(plugins, list):
         return ()
     names = [cast(dict[str, Any], plugin).get("name") for plugin in cast(list[Any], plugins)]
