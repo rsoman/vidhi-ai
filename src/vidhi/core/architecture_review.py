@@ -7,6 +7,7 @@ vidhi.core.architecture_report.
 """
 
 import re
+from collections.abc import Sequence
 from pathlib import PurePosixPath
 
 from vidhi.core.commands import owner_command_pattern
@@ -53,11 +54,20 @@ def review_marker(
     return f"<!-- harness-{REVIEW_KIND} v1 project={project} state={state}{extra} -->"
 
 
-def final_body(
-    project: str, text: str, *, total: int, previous: int | None, dropped: list[str]
+def final_body(  # noqa: PLR0913 (each value is a separate part of the body)
+    project: str,
+    text: str,
+    *,
+    total: int,
+    previous: int | None,
+    dropped: list[str],
+    not_read: Sequence[str] = (),
 ) -> str:
-    """The finished report as the issue body: marker, the report, and what was dropped."""
+    """The finished report as the issue body: marker, the report, the files not read and what
+    was dropped."""
     body = f"{review_marker(project, 'complete', files=total, previous=previous)}\n{text.strip()}\n"
+    if not_read:
+        body += f"\nFiles not read, as the harness works them out: {', '.join(not_read)}.\n"
     if dropped:
         body += f"\nLeft out for giving no evidence: {', '.join(dropped)}.\n"
     return body

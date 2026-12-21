@@ -43,7 +43,9 @@ def test_fewer_files_read_must_name_the_ones_read() -> None:
     text = replace(GOOD, "Read 3 of 3 source files.", "Read 2 of 3 source files.")
     assert any("Files read" in p for p in problems(text))
     named = replace(
-        GOOD, "Read 3 of 3 source files.", "Read 2 of 3 source files.\nFiles read: src/a.py, src/b.py"
+        GOOD,
+        "Read 3 of 3 source files.",
+        "Read 2 of 3 source files.\nFiles read: src/a.py, src/b.py",
     )
     assert problems(named) == []
 
@@ -70,7 +72,9 @@ def test_files_read_must_be_real_files_and_match_the_count() -> None:
 @pytest.mark.spec030_AC3
 def test_a_prose_list_names_each_wrong_word_once() -> None:
     prose = "src/a.py (lines 1 to 9), src/a.py (lines 1 to 9), and most of the rest"
-    text = replace(GOOD, "Read 3 of 3 source files.", f"Read 1 of 3 source files.\nFiles read: {prose}")
+    text = replace(
+        GOOD, "Read 3 of 3 source files.", f"Read 1 of 3 source files.\nFiles read: {prose}"
+    )
     found = problems(text)
     assert sum("src/a.py (lines 1 to 9)" in p for p in found) == 1
 
@@ -243,7 +247,9 @@ def test_only_the_findings_section_holds_findings() -> None:
 @pytest.mark.spec014_AC8
 def test_a_file_named_twice_under_files_read_is_a_problem() -> None:
     text = replace(
-        GOOD, "Read 3 of 3 source files.", "Read 2 of 3 source files.\nFiles read: src/a.py, src/a.py"
+        GOOD,
+        "Read 3 of 3 source files.",
+        "Read 2 of 3 source files.\nFiles read: src/a.py, src/a.py",
     )
     assert any("twice" in p for p in problems(text))
 
@@ -252,7 +258,9 @@ def test_a_file_named_twice_under_files_read_is_a_problem() -> None:
 def test_the_published_report_lists_the_files_not_read() -> None:
     from vidhi.core.architecture_report import files_not_read
 
-    text = replace(GOOD, "Read 3 of 3 source files.", "Read 1 of 3 source files.\nFiles read: src/b.py")
+    text = replace(
+        GOOD, "Read 3 of 3 source files.", "Read 1 of 3 source files.\nFiles read: src/b.py"
+    )
     missing = files_not_read(parse_report(text), EXPECT)
     assert missing == ["src/a.py", "src/c.ts"]
     body = final_body("example", text, total=3, previous=None, dropped=[], not_read=missing)
@@ -263,7 +271,9 @@ def test_the_published_report_lists_the_files_not_read() -> None:
 
 @pytest.mark.spec030_AC5
 def test_a_mixed_value_other_than_yes_or_no_names_the_part_and_value() -> None:
-    text = replace(GOOD, "| Decides things | services | yes |", "| Decides things | services | partly |")
+    text = replace(
+        GOOD, "| Decides things | services | yes |", "| Decides things | services | partly |"
+    )
     found = [p for p in problems(text) if "src/b.py" in p]
     assert found
     assert "partly" in found[0] and "yes or no" in found[0]

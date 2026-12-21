@@ -22,7 +22,7 @@ SECTION = re.compile(r"^##\s+(.+?)\s*$")
 FINDING = re.compile(r"^###\s+(A\d+):\s*(.*)$")
 FIELD = re.compile(r"^-\s+([A-Za-z]+):\s*(.*)$")
 READ_LINE = re.compile(r"Read\s+(\d+)\s+of\s+(\d+)\s+source files", re.IGNORECASE)
-NOT_READ = re.compile(r"^Not read:\s*(.*)$", re.IGNORECASE | re.MULTILINE)
+FILES_READ = re.compile(r"^Files read:\s*(.*)$", re.IGNORECASE | re.MULTILINE)
 SINCE_LINE = re.compile(r"^-\s+(A\d+):\s*(fixed|still open)\b", re.IGNORECASE | re.MULTILINE)
 
 
@@ -146,9 +146,9 @@ def _verdict(report: Report) -> list[str]:
 
 
 def _coverage(report: Report, expect: Expect) -> list[str]:
-    """The read count must match the harness's file count, and the unread names must add up.
+    """The read count must match the harness's file count and the files the report names.
 
-    Why: the report may never claim the whole codebase was read when it was not.
+    Why: the report may never claim more of the codebase was read than it was.
     """
     text = report.sections.get("Coverage", "")
     found = READ_LINE.search(text)
@@ -157,17 +157,39 @@ def _coverage(report: Report, expect: Expect) -> list[str]:
     read, total = int(found.group(1)), int(found.group(2))
     if total != expect.total:
         return [f"Coverage says {total} source files; the project has {expect.total}."]
-    listed = NOT_READ.search(text)
-    names = [n.strip() for n in listed.group(1).split(",") if n.strip()] if listed else []
-    if read < total and not names:
-        return ["Coverage reads fewer files than there are but has no 'Not read:' list."]
-    if len(set(names)) != len(names):
-        return ["Coverage names a file twice under 'Not read'."]
-    unknown = [n for n in names if n not in expect.files]
-    problems = [f"'Not read' names a file that is not a source file: {n}." for n in unknown]
-    if read + len(names) != total:
-        problems.append("Coverage: the files read and the files not read do not add up.")
+    names = _files_read(report)
+    if names is None:
+        if read < total:
+            return ["Coverage reads fewer files than there are, so it needs a 'Files read:' line."]
+        return []
+    if names == ["all"]:
+        return [] if read == total else [f"Coverage says 'Files read: all' but read {read}."]
+    unknown = [name for name in dict.fromkeys(names) if name not in expect.files]
+    problems = [f"'Files read' names something that is not a source file: {n}." for n in unknown]
+    known = [name for name in names if name in expect.files]
+    twice = [name for name in dict.fromkeys(known) if known.count(name) > 1]
+    problems += [f"'Files read' names {name} twice." for name in twice]
+    if len(set(known)) != read:
+        problems.append(
+            f"Coverage says {read} files were read, but 'Files read' names {len(set(known))}."
+        )
     return problems
+
+
+def _files_read(report: Report) -> list[str] | None:
+    """The names on the 'Files read:' line, or None when there is no such line."""
+    listed = FILES_READ.search(report.sections.get("Coverage", ""))
+    if listed is None:
+        return None
+    return [name.strip() for name in listed.group(1).split(",") if name.strip()]
+
+
+def files_not_read(report: Report, expect: Expect) -> list[str]:
+    """The project's source files the report does not name as read, in sorted order."""
+    names = _files_read(report)
+    if names is None or names == ["all"]:
+        return []
+    return sorted(expect.files - set(names))
 
 
 def _parts(report: Report) -> list[str]:
@@ -189,7 +211,7 @@ def _parts(report: Report) -> list[str]:
         if not layer:
             problems.append(f"Part {part} has no layer.")
         if mixed.lower() not in ("yes", "no"):
-            problems.append(f"Part {part}: Mixed must be yes or no.")
+            problems.append(f"Part {part}: Mixed says '{mixed}'; write yes or no.")
     return problems
 
 

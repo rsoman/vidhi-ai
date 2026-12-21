@@ -33,6 +33,7 @@ from vidhi.core.constants import (
     READY_TO_MERGE_LABEL,
     RUNNING_LABEL,
 )
+from vidhi.core.heredoc import HEREDOC, NO_END, split_heredocs
 from vidhi.core.paths import matches
 from vidhi.core.pipeline import READY
 from vidhi.core.project import Project
@@ -263,9 +264,12 @@ def _base_list_refusal(tool_name: str, tool_input: dict[str, Any], project: Proj
     command = tool_input.get("command")
     if tool_name != "Bash" or not isinstance(command, str):
         return None
-    for segment, _piped in _segments(command):
+    split = split_heredocs(command)
+    if split is None:
+        return None  # the role's rules block a heredoc with no end
+    for segment, _piped in _segments(split[0]):
         try:
-            words = shlex.split(segment)
+            words = [word for word in shlex.split(segment) if word != HEREDOC]
         except ValueError:
             continue  # the command check below blocks what it cannot read
         refusal = program_refusal([*words[:1], *_unwrap(words)[:1]])
@@ -311,8 +315,10 @@ def _check_write(role: str, target: Path, project: Project) -> Decision:
 def _check_command(role: str, command: str, project: Project) -> Decision:  # noqa: C901, PLR0912
     """Best-effort shell check; when in doubt it blocks.
 
-    Each segment (split on ;, &&, ||, |, & and newlines) is checked from the folder the earlier
-    `cd`s lead to:
+    Heredoc text is set aside first and never read as commands; a heredoc with no end line is
+    blocked. Each segment (split on ;, &&, ||, |, & and newlines) is checked from the folder the
+    earlier `cd`s lead to:
+    - a shell or interpreter fed by a pipe or a heredoc, with no script named, is blocked;
     - interpreters with inline code (python -c, bash -c, node -e...) are blocked if the code names a
       protected path at all;
     - command substitution, $(...) or backticks, is always blocked;
@@ -341,18 +347,24 @@ def _check_command(role: str, command: str, project: Project) -> Decision:  # no
         found = _secret_text(command, project)
         if found:
             return Decision(False, SECRET_REASON.format(hit=found))
+    split = split_heredocs(command)
+    if split is None:
+        return Decision(False, NO_END)
+    command_lines, _heredoc_text = split
     cwd = project.root
-    for segment, piped in _segments(command):
+    for segment, piped in _segments(command_lines):
         try:
             words = shlex.split(segment)
         except ValueError:
             return Decision(False, "Cannot parse the command; blocked to be safe.")
+        fed = piped or HEREDOC in words
+        words = [word for word in words if word != HEREDOC]
         if not words:
             continue
         if words[0] == "cd" and len(words) > 1:
             cwd = (cwd / words[1]).resolve()
             continue
-        gate = _segment_gate(words, piped)
+        gate = _segment_gate(words, fed)
         if gate:
             return Decision(False, gate)
         secret = _secret_word(words, segment, cwd, project)

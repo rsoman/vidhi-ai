@@ -862,6 +862,17 @@ has four jobs by event; the caller `vidhi-architecture.yml` holds only triggers.
   login of `GITHUB_TOKEN` (`viewer_login`), the agent token and slug are minted from the App key
   (`with_agent_token`) and set as defaults, the default-branch rule does not apply, and the run is
   recorded as local with the installed plugin.
+- The lead engineer splits the source files into groups of at most 15 and hands each to a helper,
+  the plugin agent `vidhi:architecture-reader` (`agents/architecture-reader.md`, tools Read, Grep
+  and Glob only, so it cannot change anything), through Claude Code's Agent tool. Helpers run in
+  the same Claude Code process, so the role, the guard hook and the deny rules apply to them, and
+  their tokens and cost are in the run's result message (`modelUsage`, `total_cost_usd`), so the
+  run record includes them. Each helper returns notes with evidence and a `Files read:` line.
+- Coverage is `Read N of M source files.` and a `Files read:` line naming the N files, or `all`.
+  `check_report` refuses a name that is not a source file or is named twice (each named once) and a
+  count that does not match; the published body adds the files not read, worked out from the
+  harness's own list (`files_not_read`). A refused report's problems are listed one per line on the
+  closed issue.
 - The reviewer posts its draft with `harness-architecture-review draft <issue>` (text on standard
   input), not with `gh`, because the tool guard refuses backticks and owner-command words in a
   shell command. It is accepted only on a running report opened by a trusted account.
@@ -944,8 +955,15 @@ Secret reads (spec 001 AC25), checked before anything else for a role:
 Known gaps, kept on purpose and pinned by a test where possible: a broad search (`grep -r KEY .`,
 Grep with only a folder path, globs like `*` or `*.*`) can still open a secret inside the folder;
 the minimal environment, the CI secret scan and masking (port 4) are the backstop. Commands are
-split on `;` and newlines before quotes are read, so `python -c "a; b"` is blocked as unparseable,
-and heredoc body lines are checked like commands.
+split on `;` and newlines before quotes are read, so `python -c "a; b"` is blocked as unparseable.
+
+Heredocs (`vidhi.core.heredoc`): before the command is split, each heredoc's text, from the line
+after `<<EOF`, `<<'EOF'`, `<<"EOF"` or `<<-EOF` up to its end line, is set aside and never read as
+commands, so prose with apostrophes goes through. The whole command, heredoc text included, is
+still searched for secret names, `$(`, backticks, owner commands and `HARNESS_ROLE`. The `<<EOF`
+word is replaced by a marker, so a shell or interpreter fed a heredoc with no script named is
+blocked as unreadable code, like one fed by a pipe. A heredoc with no end line is blocked. The base
+list reads the same command lines, so text such as `curl` inside a heredoc is not a command.
 
 ## Rule resolution (built, port PR 2)
 
