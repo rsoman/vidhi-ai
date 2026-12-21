@@ -1,6 +1,6 @@
 # 030: The architecture report names what was read
 
-- **Status:** draft
+- **Status:** approved (built, plan 030)
 - **Owner:** Claude-generated
 - **Phase:** v0.2.0 (milestone 1 on GitHub; the owner added issue #124 on 2026-12-21)
 - **Technical plan:** `docs/plans/030-architecture-report-names-what-was-read.md` (written by the

@@ -1,6 +1,6 @@
 # 031: The architecture review reads every file, with helpers
 
-- **Status:** draft
+- **Status:** approved (built, plan 031)
 - **Owner:** Claude-generated
 - **Phase:** v0.2.0 (milestone 1 on GitHub; the owner added issue #125 on 2026-12-21)
 - **Technical plan:** `docs/plans/031-architecture-review-reads-every-file.md` (written by the

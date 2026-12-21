@@ -1,6 +1,6 @@
 # 027: No team run without the harness's plugin, and an unfinished run says why
 
-- **Status:** draft
+- **Status:** approved (built, plan 027)
 - **Owner:** Claude-generated
 - **Phase:** v0.2.0 (milestone 1 on GitHub; the owner chose on 2026-12-21 to fix this before the
   release)

@@ -1,6 +1,6 @@
 # 013: One command moves a project to another harness version
 
-- **Status:** draft (awaiting the owner's approval of the ACs)
+- **Status:** approved (owner); not built yet (issue #40)
 - **Owner:** Claude-generated
 - **Phase:** v0.2.0 (milestone 1 on GitHub: everything before Vaikhari moves onto the harness)
 - **Technical plan:** `docs/plans/013-move-to-another-version.md` (written after the ACs are
