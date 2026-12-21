@@ -372,3 +372,13 @@ def test_a_review_that_failed_shows_the_teams_last_message_once(repo: Path, hub:
     code, _, err = start(repo, hub, Reviewer(hub, repo, subtype="error_max_turns"))
     assert code == 1
     assert err.count("The team's last message:") == 1
+
+
+@pytest.mark.spec030_AC6
+def test_a_refused_report_lists_its_problems_one_per_line(repo: Path, hub: Hub) -> None:
+    broken = GOOD.replace("## Verdict", "## Summary").replace("| yes |", "| partly |")
+    code, _, _ = start(repo, hub, Reviewer(hub, repo, draft=broken))
+    body = hub.issues[report_issue(hub)].body
+    problem_lines = [line for line in body.splitlines() if line.startswith("- ")]
+    assert code == 1
+    assert len(problem_lines) >= 2

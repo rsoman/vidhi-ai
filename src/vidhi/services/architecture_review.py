@@ -12,7 +12,13 @@ from pathlib import Path
 
 from vidhi.adapters.claude_cli import Claude
 from vidhi.adapters.git import commit_id, tracked_files, working_state
-from vidhi.core.architecture_report import Expect, check_report, drop_unevidenced, parse_report
+from vidhi.core.architecture_report import (
+    Expect,
+    check_report,
+    drop_unevidenced,
+    files_not_read,
+    parse_report,
+)
 from vidhi.core.architecture_review import (
     DRAFT_KIND,
     DRAFT_MARKER,
@@ -100,7 +106,12 @@ def start_review(
     body = ""
     if not reason:
         body = final_body(
-            project.id, defuse_report(kept), total=len(files), previous=previous, dropped=dropped
+            project.id,
+            defuse_report(kept),
+            total=len(files),
+            previous=previous,
+            dropped=dropped,
+            not_read=files_not_read(parse_report(kept), expect),
         )
         # Measured on the real body, after the marker, the notes and the defusing are added.
         if len(body) > MAX_REPORT:
@@ -260,7 +271,7 @@ def _draft_problem(draft_id: int, text: str, expect: Expect) -> str:
         return "no report was posted by the reviewer."
     problems = check_report(parse_report(text), expect)
     if problems:
-        return "the report was incomplete: " + " ".join(problems)
+        return "the report was incomplete:\n" + "\n".join(f"- {problem}" for problem in problems)
     return ""
 
 

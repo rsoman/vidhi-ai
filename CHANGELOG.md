@@ -29,6 +29,18 @@ first project's setup is where they get their first real run. Expect a 0.2.1 wit
 
 ### What changed
 
+- **The architecture review reads every file** (spec 031, issue #125): the lead engineer splits the
+  source files into groups and hands each to a reading helper, which reads every file in its group
+  and returns notes with evidence. The first run on GitHub read 6 of 205 files. A run now costs
+  more and takes longer, in line with the number of files.
+- **The architecture report names what was read** (spec 030, issue #124): Coverage lists the files
+  read, or says all, and the harness lists the files not read itself. A Mixed value other than yes
+  or no is refused with the part and the value named, and a refused report lists its problems one
+  per line.
+- **The guard reads heredoc text as text** (spec 029, issue #123): text handed to a command with
+  `<<'EOF'` is no longer read as commands, so a report with an apostrophe goes through. It is still
+  searched for secrets and `$(`; a shell or interpreter fed a heredoc, and a heredoc with no end
+  line, are blocked.
 - **Team runs can use their tools** (spec 028, issue #119): Claude Code refused every command in a
   team run, because nobody was there to approve it, so no team step could work. Now the guard
   approves every call it allows in a team run, and blocks the rest as before. Claude Code also

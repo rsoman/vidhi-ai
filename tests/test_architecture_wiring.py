@@ -234,7 +234,7 @@ def test_the_skill_posts_through_the_harness_and_leaves_files_alone() -> None:
     assert "harness-architecture-review draft" in text
     assert "never with `gh issue comment`" in text
     assert "You change no file" in text
-    assert "Not read" in text
+    assert "Files read" in text
 
 
 def test_the_raise_command_is_listed_once_in_the_owner_command_table() -> None:
@@ -299,3 +299,10 @@ def test_the_architecture_rule_and_the_review_both_ask_for_early_and_helpful_fai
     assert "fail early" in skill.lower()
     lead = (ROOT / "rules" / "roles" / "lead-engineer.md").read_text(encoding="utf-8")
     assert "fail early" in lead.lower()
+
+
+@pytest.mark.spec030_AC4
+def test_the_skill_says_mixed_is_yes_or_no_with_an_example_row() -> None:
+    text = (ROOT / "skills" / "architecture-review" / "SKILL.md").read_text(encoding="utf-8")
+    assert "only yes or no" in text
+    assert "| src/billing/ | Works out invoices | services | no |" in text
