@@ -20,6 +20,7 @@ from vidhi.core.constants import AGENT_TOKEN_VARIABLE
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import Project, ProjectConfigError, load_project
 from vidhi.core.steps import STEP_ROLES
+from vidhi.services import plugin_check
 from vidhi.services.team_env import team_env
 
 # How the owner gives the line, shown when it is missing.
@@ -52,7 +53,9 @@ def run_interactive_step(step: str, line: str, *, short: bool, run: InteractiveR
        problem is printed with the others, with exit code 2, and Claude Code never starts;
     2. build the prompt `/vidhi:<step> [--short] <line>` and the command without `-p`, on the
        step's model;
-    3. run it in the team environment (team_env) as the step's role, with the agent App's token;
+    3. in the team environment (team_env) as the step's role, with the agent App's token, check
+       that Claude Code would load the harness's plugin (plugin_check), and stop with exit code 1
+       if not; otherwise open it;
     4. a missing Claude Code or an exit code other than 0 fails the step with exit code 1.
     """
     problems, project, source = _problems(line, run)
@@ -67,8 +70,16 @@ def run_interactive_step(step: str, line: str, *, short: bool, run: InteractiveR
     model = project.model_for(step)
     command = claude_interactive_command(prompt, model=model.name, plugin_dir=run.plugin_dir)
     with team_env(source, project, role=STEP_ROLES[step], model=model.name) as env:
-        code = run.claude(command, env)
+        # The interview never runs unguarded: without the plugin, Claude Code is not opened.
+        problem = plugin_check.plugin_problem(
+            step, model=model.name, plugin_dir=run.plugin_dir, env=env
+        )
+        code = None if problem else run.claude(command, env)
     outcome = Outcome()
+    if problem:
+        outcome.code = 1
+        outcome.warn(problem)
+        return outcome
     if code is None:
         outcome.code = 1
         outcome.warn("Claude Code (`claude`) is not on PATH. Install it, then start again.")

@@ -8,6 +8,12 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **No team run without the harness's plugin, and an unfinished run says why** (spec 027, issue
+  #113): every team step first asks Claude Code whether the vidhi plugin loads in the run. If not,
+  the step stops before the team does any work, says what to do, and leaves a failed run record;
+  before, a local run on a computer without the plugin ran with no rules and no guard. A run that
+  does not finish now shows the team's last message, masked and cut to 2,000 characters before it
+  is written anywhere. Each step takes about 2 seconds longer for the check, with no Claude usage.
 - **The issue interview also runs on GitHub, by comments** (spec 026, issue #94): put the
   `interview` label on an issue whose title or body is the rough line, and the product owner asks
   one question per comment, each after an approver's answer, until it shows the decisions and the

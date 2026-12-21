@@ -19,7 +19,8 @@ from vidhi.config.wiring import with_agent_token
 from vidhi.core.context import PrContext
 from vidhi.core.github import GitHub
 from vidhi.core.outcome import Outcome
-from vidhi.core.project import SETTINGS_FILE, Project, StepModel
+from vidhi.core.project import SETTINGS_FILE, StepModel
+from vidhi.core.run_output import last_words, shown_last_words
 from vidhi.core.run_record import (
     RunDetails,
     Usage,
@@ -30,11 +31,11 @@ from vidhi.core.run_record import (
     step_rules_hash,
 )
 from vidhi.core.steps import DESIGN_APPROVAL_STEPS, FREEZE_STEPS, ISSUE_STEPS, STEP_ROLES
-from vidhi.services.ac_coverage import check_pr_files
+from vidhi.services import plugin_check
 from vidhi.services.design_comments import pin_approved_design, reply_to_empty_approvals
 from vidhi.services.gates import GateInput, gate_refusal, open_blocking_tests
+from vidhi.services.new_tests import check_new_tests
 from vidhi.services.owner_commands import apply_owner_commands
-from vidhi.services.red_check import red_check
 from vidhi.services.team_env import team_env
 
 # The run record's transcript pointer when a run on GitHub keeps none: the repository is public, and
@@ -95,14 +96,17 @@ def run_step(
     2. on a PR, apply the owner's waiting `block R3`, `/uphold` and `/dismiss` commands
        (apply_owner_commands) unless the caller did, then check the gates (gate_refusal), the fix
        round cap among them: a step that may not start yet prints why and stops before Claude runs;
-    3. run `claude -p "/vidhi:<step> <pr>"` in a minimal environment with HARNESS_ROLE set, the
-       step's model (Project.model_for) for the step and every subagent it starts, and its cap;
+    3. check that the run would load the harness's plugin (plugin_check); if not, post a failed
+       run record that says so and stop before Claude runs, since the team would be unguarded;
+       otherwise run `claude -p "/vidhi:<step> <pr>"` in a minimal environment with HARNESS_ROLE
+       set, the step's model (Project.model_for) for the step and every subagent, and its cap;
     4. a clean test review with no open blocking test findings records the head as the freeze point;
     5. after a clean tests step, check in repo that every criterion has a tagged scenario, then run
-       the red check (_check_new_tests); a gap or a bad red fails the step;
+       the red check (check_new_tests); a gap or a bad red fails the step;
     6. post the run record, with the model and where it came from, as an error when those checks
        failed. No result message from Claude means nothing is posted and the run fails; a model
        Claude refused fails the step with a message naming the step, the model and its setting.
+       A run that did not finish also shows the team's last message, masked and cut first.
     """
     project, github = context.project, context.github
     claude, plugin_dir, place = run.claude, run.plugin_dir, run.place
@@ -135,14 +139,19 @@ def run_step(
     source = with_agent_token(dict(environment()), project)
     with team_env(source, project, role=role, model=model.name) as env:
         started = _utc_now()
-        output = claude(command, env)
+        # The team never works unguarded: without the plugin, Claude is not started at all.
+        problem = plugin_check.plugin_problem(
+            step, model=model.name, plugin_dir=plugin_dir, env=env
+        )
+        output = "" if problem else claude(command, env)
         ended = _utc_now()
     known = tuple(env[name] for name in ("GH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN") if name in env)
     # The file name says which run it is; no ":" in the time, which Windows does not allow.
     name = f"{project.id}-pr{pr}-{step}-r{round_number}-{started.replace(':', '')}.jsonl"
-    transcript = _keep_transcript(place, name, output, known)
-    result = result_message(output)
+    transcript = "none" if problem else _keep_transcript(place, name, output, known)
+    result = {} if problem else result_message(output)
     if result is None:
+        outcome.warn(shown_last_words(last_words(output), known=known))
         return _stop(outcome, 1, "Claude produced no result message; no run record posted.")
 
     models = tuple(cast(dict[str, Any], result.get("modelUsage") or {}))
@@ -159,13 +168,16 @@ def run_step(
         model=model.name,
         model_from=model.source,
     )
+    if problem:
+        github.create_comment(pr, _record_without_plugin(context, step, round_number, details))
+        return _stop(outcome, 1, problem)
     freeze = None
     if step in FREEZE_STEPS and outcome_of(result) == "ok":
         # Any open blocking test finding keeps the tests unfrozen.
         freeze = None if open_blocking_tests(github, project, pr) else head
     checked = None
     if step == "tests" and outcome_of(result) == "ok" and run.repo is not None:
-        checked = _check_new_tests(github, project, pr, run.repo)
+        checked = check_new_tests(github, project, pr, run.repo)
     record = format_record(
         project,
         role=role,
@@ -181,13 +193,44 @@ def run_step(
         details=details,
     )
     github.create_comment(pr, record)
-    if outcome_of(result) != "ok":
-        outcome.code = 1
-        _explain_refused_model(outcome, result, model)
-    elif checked:
+    if outcome_of(result) == "ok":
+        return _with_checks(outcome, checked)
+    outcome.code = 1
+    _explain_refused_model(outcome, result, model)
+    outcome.warn(shown_last_words(last_words(output), known=known))
+    return outcome
+
+
+def _with_checks(outcome: Outcome, checked: Outcome | None) -> Outcome:
+    """A clean run's outcome, with the mechanical tests checks' lines and code when they ran."""
+    if checked:
         outcome.include(checked)
         outcome.code = checked.code
     return outcome
+
+
+def _record_without_plugin(
+    context: PrContext[GitHub], step: str, round_number: int, details: RunDetails
+) -> str:
+    """The failed run record of a step that stopped because the plugin would not load.
+
+    Why a record at all: the PR then shows that the step was tried and why it did no work, as
+    any other failed run does. It has no head, no usage and no harness hashes (nothing ran), and
+    its first line says why, so a person reading the PR does not have to open the run.
+    """
+    record = format_record(
+        context.project,
+        role=STEP_ROLES[step],
+        step=step,
+        round_number=round_number,
+        harness="none",
+        head="",
+        usage=Usage(0, 0, 0, 0, 0, 0, 0.0),
+        outcome="error",
+        details=details,
+    )
+    summary, marker = record.split("\n", 1)
+    return f"{summary} The harness's plugin did not load, so the team did not run.\n{marker}"
 
 
 def _pass_gates(gate: GateInput) -> str | None:
@@ -243,37 +286,6 @@ def _keep_transcript(place: RunPlace, name: str, output: str, known: tuple[str, 
     if place.ran_on == "github" and pointer.startswith("local:"):
         return "artifact:" + pointer.removeprefix("local:")
     return pointer
-
-
-def _check_new_tests(github: GitHub, project: Project, pr: int, repo: Path) -> Outcome:
-    """The two mechanical checks after a clean tests step: AC coverage, then the red check.
-
-    Why this order: tests that miss a criterion are sent back before anyone spends time running
-    them. A failed coverage check stops here, so the red check runs on the engineer's next round.
-
-    How: the coverage list or the gaps are posted on the PR either way, so the owner sees the
-    result; a gap returns the failure, and a pass goes on to the red check.
-    """
-    coverage = check_pr_files(repo, project, base=github.pull_request(pr).base_sha, head="HEAD")
-    github.create_comment(pr, coverage.message)
-    if not coverage.passed:
-        return _stop(Outcome(), 1, coverage.message)
-    return _red_check(github, project, pr, repo)
-
-
-def _red_check(github: GitHub, project: Project, pr: int, repo: Path) -> Outcome:
-    """Fail the step when a new test fails for the wrong reason, before anyone reviews the tests.
-
-    How: run the red check from the PR's base commit to the checkout's HEAD; on problems, post
-    them on the PR (so the engineer's next run and the owner see them), and return them as an
-    error with code 1.
-    """
-    result = red_check(repo, project, base=github.pull_request(pr).base_sha)
-    if result.passed:
-        return Outcome()
-    lines = "\n".join(f"- {problem}" for problem in result.problems)
-    github.create_comment(pr, f"Red check failed. Fix these before `/review-tests`:\n\n{lines}")
-    return _stop(Outcome(), 1, f"Red check failed:\n{lines}")
 
 
 def _utc_now() -> str:

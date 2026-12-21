@@ -1,9 +1,12 @@
 """Shared fixtures: an example project, so tests never depend on the real project's settings."""
 
+import json
 import subprocess
 from pathlib import Path
 
 import pytest
+
+from vidhi.services import plugin_check
 
 EXAMPLE_SETTINGS = """
 [project]
@@ -74,6 +77,18 @@ def git_repo(tmp_path: Path) -> Path:
     return tmp_path
 
 
+@pytest.fixture(autouse=True)
+def plugin_loads(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every team run in a test loads the harness's plugin, unless the test says otherwise.
+
+    Why: a team step first asks Claude Code which plugins it loads, and tests never start Claude
+    Code. This fake answers with an init line naming the plugin; the tests of the check itself
+    replace it with one that does not.
+    """
+    init = {"type": "system", "subtype": "init", "plugins": [{"name": "vidhi"}]}
+    monkeypatch.setattr(plugin_check, "PREFLIGHT", lambda command, env: json.dumps(init))
+
+
 def pytest_configure(config: pytest.Config) -> None:
     """Register the @ACn tags from feature files, so each test is traceable to its spec AC."""
     for number in range(1, 200):
@@ -140,6 +155,9 @@ def pytest_configure(config: pytest.Config) -> None:
         )
         config.addinivalue_line(
             "markers", f"spec026_AC{number}: spec 026 acceptance criterion {number}"
+        )
+        config.addinivalue_line(
+            "markers", f"spec027_AC{number}: spec 027 acceptance criterion {number}"
         )
 
 

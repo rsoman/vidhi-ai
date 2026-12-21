@@ -7,6 +7,7 @@ decides whether what Claude left behind may be shown as the report.
 """
 
 from collections.abc import Callable
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -28,6 +29,7 @@ from vidhi.core.context import PrContext
 from vidhi.core.github import ArchitectureGitHub, GitHubError, Issue
 from vidhi.core.markers import read_markers
 from vidhi.core.outcome import Outcome
+from vidhi.core.run_output import LAST_WORDS_PREFIX, last_words, shown_last_words
 from vidhi.services.run_step import ClaudeRun, run_step
 
 STEP = "architecture-review"
@@ -85,7 +87,7 @@ def start_review(
     # Told at once, so the clean-up job knows which issue to close if this run dies.
     on_created(number)
     head, state = commit_id(repo, "HEAD"), working_state(repo)
-    reason = _run(context, run, number)
+    reason, ran = _run(context, run, number)
     reason = reason or _tree_problem(repo, head, state)
     draft_id, text = _newest_draft(context, number)
     expect = Expect(
@@ -115,6 +117,10 @@ def start_review(
         github.delete_comment(draft_id)
     if reason:
         outcome.warn(f"The architecture review did not finish: {reason}")
+        if ran is not None:
+            # Claude ran, so its last message is the best clue to why no report came of it,
+            # masked and capped before it is written anywhere (shown_last_words).
+            outcome.warn(shown_last_words(last_words(ran.output), known=ran.known))
         outcome.code = 1
         return outcome
     outcome.say(f"Architecture review: report on issue #{number}.")
@@ -207,16 +213,45 @@ def _running_body(
     return f"{marker}\n{text}"
 
 
-def _run(context: PrContext[ArchitectureGitHub], run: ClaudeRun[Claude], number: int) -> str:
-    """Run the step on the report issue; the reason it failed, or "" when it ended normally."""
+@dataclass(frozen=True)
+class _Ran:
+    """What Claude printed in the review run, and the run's own tokens, to mask in it."""
+
+    output: str
+    known: tuple[str, ...]
+
+
+def _run(
+    context: PrContext[ArchitectureGitHub], run: ClaudeRun[Claude], number: int
+) -> tuple[str, _Ran | None]:
+    """Run the step on the report issue; the reason it failed ("" when it ended normally), and
+    what Claude printed (None when it never started), to show the team's last message from it.
+
+    How: the run's Claude runner is wrapped by one that also keeps its output and its tokens. The
+    reason is the step's own last error line, not the last message the step adds after it.
+    """
+    ran: list[_Ran] = []
+
+    def remembering(command: list[str], env: dict[str, str]) -> str:
+        """Run Claude as the step would, and keep its output and the run's tokens."""
+        output = run.claude(command, env)
+        known = tuple(env[name] for name in ("GH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN") if name in env)
+        ran.append(_Ran(output, known))
+        return output
+
     try:
-        stepped = run_step(STEP, number, context, run)
+        stepped = run_step(STEP, number, context, replace(run, claude=remembering))
     except GitHubError as error:
-        return f"GitHub failed during the run: {error}"
+        return f"GitHub failed during the run: {error}", (ran[-1] if ran else None)
+    last = ran[-1] if ran else None
     if stepped.code:
-        lines = [line.text for line in stepped.lines if line.error]
-        return "the run failed (" + (lines[-1] if lines else "no message") + ")"
-    return ""
+        lines = [
+            line.text
+            for line in stepped.lines
+            if line.error and not line.text.startswith(LAST_WORDS_PREFIX)
+        ]
+        return "the run failed (" + (lines[-1] if lines else "no message") + ")", last
+    return "", last
 
 
 def _tree_problem(repo: Path, head: str, state: str) -> str:

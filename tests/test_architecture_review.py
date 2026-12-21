@@ -355,3 +355,20 @@ def test_the_running_issue_names_the_repository(repo: Path, hub: Hub) -> None:
 
     start(repo, hub, Peek(hub, repo))
     assert "acme/example" in seen[0]
+
+
+@pytest.mark.spec027_AC4
+def test_a_review_that_ended_without_a_report_shows_the_teams_last_message(
+    repo: Path, hub: Hub
+) -> None:
+    """The shape of a run that stopped early on GitHub: Claude ended normally, but no draft."""
+    code, _, err = start(repo, hub, Reviewer(hub, repo, draft=None))
+    assert code == 1
+    assert "The team's last message:\ndone" in err
+
+
+@pytest.mark.spec027_AC4
+def test_a_review_that_failed_shows_the_teams_last_message_once(repo: Path, hub: Hub) -> None:
+    code, _, err = start(repo, hub, Reviewer(hub, repo, subtype="error_max_turns"))
+    assert code == 1
+    assert err.count("The team's last message:") == 1
