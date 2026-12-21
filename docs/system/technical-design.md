@@ -189,6 +189,15 @@ team has no rules and no guard (spec 027). A run that does not finish shows the 
 message, masked and cut to 2,000 characters before it is written anywhere; on GitHub it is the
 only clue when a public repository keeps no transcript.
 
+Claude Code has its own permission system, and a headless run has nobody to approve a call. So in
+a team run the guard's hook approves every call the guard allows (it prints a PreToolUse
+`permissionDecision: allow`), and blocks the rest as before (spec 028). A guard that fails to start
+or cannot read the call blocks it; one that times out leaves the call to Claude Code, which refuses
+it in a headless run. Every team command line also passes `--settings` with
+`src/vidhi/core/team_settings.json`: the base list (`core/base_list.py`) as Claude Code deny rules,
+which hold whatever the hook answers. The guard refuses the same list first, so the reason says
+"base list". Outside a team run the hook approves nothing and no settings file is passed.
+
 Floor, protected in every project: `.harness/`, `.claude/`, `.github/`, `CLAUDE.md`, `.env*`.
 Shell commands are checked best effort; command substitution is always blocked. Inline code is
 found in every form `vidhi.core.shell_forms` knows: POSIX shells (`bash`, `sh`, `zsh`, `dash`)

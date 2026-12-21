@@ -41,8 +41,8 @@ def _approved(printed: str) -> bool:
 
 
 def _settings(command: list[str]) -> dict[str, object]:
-    """The settings a command line passes to Claude Code with --settings."""
-    return json.loads(command[command.index("--settings") + 1])
+    """The settings file a command line passes to Claude Code with --settings, read."""
+    return json.loads(Path(command[command.index("--settings") + 1]).read_text(encoding="utf-8"))
 
 
 @pytest.mark.spec028_AC1
