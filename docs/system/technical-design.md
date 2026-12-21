@@ -867,7 +867,8 @@ PR 107 (2026-12-21) started the reminder and it ran to the end. The inputs and s
 - **remind** (`pull_request_target`): after a merge, the PR whose place among the PRs merged since
   the last complete report is a multiple of `[architecture-review] remind_after` (default 10) gets one
   comment naming the approvers; a PR an approver labels `release` gets one when no report is newer
-  than the previous release. Only the default branch is checked out; the PR number comes through env.
+  than the previous release. Its App token has pull-requests write: GitHub refused the
+  comment with 403 when the token had only issues write (PR 108, 2026-12-21). Only the default branch is checked out; the PR number comes through env.
 - **raise** (`issue_comment`): an approver's own `/raise A2 A5` on a finished report made by a
   trusted account makes one issue per finding (quoted with `@`, `#n`, markers and owner commands
   broken, so a finding cannot notify or forge), links both ways, and never makes a second issue for

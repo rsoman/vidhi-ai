@@ -29,6 +29,9 @@ first project's setup is where they get their first real run. Expect a 0.2.1 wit
 
 ### What changed
 
+- **The architecture reminder can post on a PR**: its agent App token now has pull-requests
+  write. With issues write only, GitHub refused the reminder comment on a PR labelled `release`.
+  A project needs to do nothing beyond the version.
 - **Public repositories and `pull_request_target`** (ADR 0008): the setup guide has a step for
   the Actions policy, and the product and system pages say which criteria are built.
 

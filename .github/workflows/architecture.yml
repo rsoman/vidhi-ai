@@ -269,7 +269,8 @@ jobs:
           app-id: ${{ inputs.agent_app_id }}
           private-key: ${{ secrets.VIDHI_AGENT_KEY }}
           permission-issues: write
-          permission-pull-requests: read
+          # The reminder is a comment on the PR; GitHub refuses it without pull-requests write.
+          permission-pull-requests: write
           # The latest release is read through the contents API, which a private repository needs
           # this for; without it "no release" would hide a real one.
           permission-contents: read
