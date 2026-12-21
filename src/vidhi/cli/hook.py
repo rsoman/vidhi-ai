@@ -1,7 +1,7 @@
 """`harness-hook`: the plugin's hook command for every event it handles.
 
 - PreToolUse: reads the tool call, asks guard.decide, and exits 0 (allow) or 2 (block, with the
-  reason on stderr).
+  reason on stderr). In a team run an allowed call is also approved, as nobody is there to approve.
 - UserPromptExpansion: a vidhi: team step typed without a role is refused.
 - SessionStart: an agent run gets the always-on rules as context.
 
@@ -28,6 +28,10 @@ from vidhi.core.run_record import vidhi_version
 # Claude Code hook exit codes: 0 lets the call through, 2 blocks it (1 would not block).
 ALLOW = 0
 BLOCK = 2
+# Tells Claude Code to let the call go ahead without asking. Its own deny rules still apply.
+APPROVE = json.dumps(
+    {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow"}}
+)
 
 
 def run_hook(stdin: TextIO, stderr: TextIO, *, role: str | None, project_dir: Path) -> int:
@@ -123,7 +127,11 @@ def run_event(  # noqa: PLR0913
         return _session_start(
             stdout, stderr, role=role, project_dir=project_dir, rules_dir=rules_dir
         )
-    return run_hook(io.StringIO(raw), stderr, role=role, project_dir=project_dir)
+    code = run_hook(io.StringIO(raw), stderr, role=role, project_dir=project_dir)
+    if code == ALLOW and role is not None:
+        # A team run has nobody to approve calls, so the guard approves what it allows.
+        stdout.write(APPROVE + "\n")
+    return code
 
 
 def _expansion(event: dict[str, Any], stderr: TextIO, *, role: str | None) -> int:

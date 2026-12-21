@@ -17,6 +17,7 @@ import pytest
 from tests.conftest import write_settings
 from vidhi.adapters.claude_interactive import claude_interactive_command, run_claude_interactive
 from vidhi.cli import step
+from vidhi.core.base_list import team_settings
 from vidhi.core.outcome import Outcome
 from vidhi.services.interactive_step import InteractiveRun, run_interactive_step
 
@@ -84,7 +85,10 @@ def _folded(path: Path) -> str:
 @pytest.mark.spec025_AC1
 def test_the_interactive_command_takes_the_line_and_is_not_headless() -> None:
     command = claude_interactive_command("/vidhi:issue let learners save a lesson", model="opus")
-    assert command == ["claude", "/vidhi:issue let learners save a lesson", "--model", "opus"]
+    assert command == [
+        "claude", "/vidhi:issue let learners save a lesson", "--model", "opus",
+        "--settings", team_settings(),
+    ]  # fmt: skip
     assert "-p" not in command
     assert "--output-format" not in command
 
