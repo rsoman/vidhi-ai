@@ -30,6 +30,7 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | MET-13 | The run's summary lists finding kinds seen on 3 or more PRs and the number of PRs read; a period with no PRs gives empty files and says so. | [spec 010 AC7, AC9](../../specs/010-weekly-metrics-on-github.md#acceptance-criteria) | built |
 | MET-14 | A failed run says why and leaves the last good files as they were. | [spec 010 AC8](../../specs/010-weekly-metrics-on-github.md#acceptance-criteria) | built |
 | MET-15 | The run uses no Claude model and only one secret, a write key that only runs on the default branch can use; it runs the harness version the project pins. | [spec 010 AC10, AC11](../../specs/010-weekly-metrics-on-github.md#acceptance-criteria) | built |
+| MET-16 | A run record's time is the whole run from start to end, and its turns count every turn, including turns after background work such as helpers finished. | [spec 032 AC7](../../specs/032-refused-report-stays-readable.md#acceptance-criteria) | planned |
 
 ## History
 
