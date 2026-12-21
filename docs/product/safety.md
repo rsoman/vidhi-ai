@@ -57,6 +57,8 @@ list) instead.
 | SAFE-34 | These forms run as before when there is nothing to block, and so does a shell or interpreter started without inline code, for every role. | [spec 020 AC8 to AC10](../../specs/020-guard-reads-every-shell-form.md#acceptance-criteria) | built |
 | SAFE-35 | Every team step, however it is started, stops before the team does any work when the harness's plugin is not loaded in the run, saying so, naming the step and what to do; it changes nothing and still leaves a failed run record. | [spec 027 AC1 to AC3](../../specs/027-no-team-run-without-the-plugin.md#acceptance-criteria) | built |
 | SAFE-36 | A team run that does not finish shows the team's last message, masked and cut to 2,000 characters before it is written anywhere, on GitHub in the run's log and locally in the terminal, or says there was none; a run that finishes shows nothing extra. | [spec 027 AC4 to AC7](../../specs/027-no-team-run-without-the-plugin.md#acceptance-criteria) | built |
+| SAFE-37 | In a team run, every tool call the guard allows for the role goes ahead without anyone approving it, every call it blocks stays blocked, and a call the guard cannot answer for is not approved. | [spec 028 AC1 to AC3](../../specs/028-team-runs-may-use-their-tools.md#acceptance-criteria) | planned |
+| SAFE-38 | Every team run carries a base list that Claude Code itself refuses whatever the guard says (network tools other than the GitHub command, running as another user, changing the harness's protected files), and says so when it refuses; the owner's own sessions are unchanged. | [spec 028 AC4 to AC6](../../specs/028-team-runs-may-use-their-tools.md#acceptance-criteria) | planned |
 
 ## History
 
