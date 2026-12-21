@@ -55,6 +55,8 @@ list) instead.
 | SAFE-32 | An interpreter named with a version number, a full path or the `.exe` ending is treated as that interpreter, and PowerShell and the Windows command prompt are checked the same way. | [spec 020 AC3 to AC5](../../specs/020-guard-reads-every-shell-form.md#acceptance-criteria) | built |
 | SAFE-33 | Inline code the guard cannot read as text is blocked, with a reason that asks for the command to be written plainly; no reason repeats a secret. Code piped into a shell or interpreter, or handed to one by xargs, counts as unreadable too. | [spec 020 AC6, AC7](../../specs/020-guard-reads-every-shell-form.md#acceptance-criteria) | built |
 | SAFE-34 | These forms run as before when there is nothing to block, and so does a shell or interpreter started without inline code, for every role. | [spec 020 AC8 to AC10](../../specs/020-guard-reads-every-shell-form.md#acceptance-criteria) | built |
+| SAFE-35 | Every team step, however it is started, stops before the team does any work when the harness's plugin is not loaded in the run, saying so, naming the step and what to do; it changes nothing and still leaves a failed run record. | [spec 027 AC1 to AC3](../../specs/027-no-team-run-without-the-plugin.md#acceptance-criteria) | planned |
+| SAFE-36 | A team run that does not finish shows the team's last message, masked and cut to 2,000 characters before it is written anywhere, on GitHub in the run's log and locally in the terminal, or says there was none; a run that finishes shows nothing extra. | [spec 027 AC4 to AC7](../../specs/027-no-team-run-without-the-plugin.md#acceptance-criteria) | planned |
 
 ## History
 
