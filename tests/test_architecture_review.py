@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from vidhi.adapters.claude_cli import ClaudeOutput
-from vidhi.core.architecture_review import DRAFT_MARKER, review_marker
+from vidhi.core.architecture_review import DRAFT_MARKER, REFUSED_HEADING, review_marker
 from vidhi.core.context import PrContext
 from vidhi.core.project import ProjectConfigError, load_project
 from vidhi.core.run_record import read_run_records
@@ -179,6 +179,7 @@ def test_the_run_record_with_cost_and_time_is_on_the_report_issue(repo: Path, hu
 
 
 @pytest.mark.spec014_AC17
+@pytest.mark.spec032_AC1
 @pytest.mark.parametrize(
     ("reviewer_args", "reason"),
     [
@@ -196,7 +197,8 @@ def test_a_review_that_fails_posts_no_partial_report(
     assert reason in err
     assert "did not finish" in issue.body
     assert "state=unfinished" in issue.body
-    assert "## Verdict" not in issue.body
+    # A refused report may follow under its own heading (spec 032), never as the report itself.
+    assert "## Verdict" not in issue.body.split(REFUSED_HEADING, 1)[0]
     assert issue.state == "closed"
     assert "harness-architecture-report" not in "".join(c.body for c in hub.comments(issue.number))
 

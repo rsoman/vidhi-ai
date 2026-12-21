@@ -11,21 +11,19 @@ from vidhi.core.architecture_report import Expect, check_report, parse_report
 from vidhi.core.run_record import seconds_between
 from vidhi.services.architecture_review import last_complete_report
 
+from . import test_architecture_review as review
 from .arch_hub import Hub
 from .arch_report import FILES, GOOD, replace
-from .test_architecture_review import (  # noqa: F401 (hub and repo are fixtures)
-    Reviewer,
-    context_for,
-    hub,
-    report_issue,
-    repo,
-    start,
-)
+from .test_architecture_review import Reviewer, context_for, report_issue, start
+
+# The review tests' fixtures, used here by name.
+hub = review.hub
+repo = review.repo
 
 ROOT = Path(__file__).resolve().parent.parent
 BROKEN = GOOD.replace("| yes |", "| partly |")
 LONG_VERDICT = (
-    "The codebase is mostly sound and well layered. " * 6
+    "The codebase is mostly sound and well layered. " * 10
     + "The biggest problem is that a service reads the environment."
 )
 

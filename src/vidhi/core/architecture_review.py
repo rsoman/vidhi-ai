@@ -27,6 +27,7 @@ DRAFT_MARKER = "<!-- harness-architecture-report v1 project={project} -->"
 REVIEW_KIND = "architecture-review"
 REMINDER_KIND = "architecture-reminder"
 RAISED_KIND = "architecture-raised"
+REFUSED_HEADING = "## Refused report (not a complete report)"
 
 RAISE_LINE = re.compile(r"^/raise\b(.*)$")
 FINDING_ID = re.compile(r"A\d+")
@@ -73,12 +74,17 @@ def final_body(  # noqa: PLR0913 (each value is a separate part of the body)
     return body
 
 
-def unfinished_body(project: str, reason: str) -> str:
-    """The issue body of a review that did not finish: what happened, and no findings."""
+def unfinished_body(project: str, reason: str, refused: str = "") -> str:
+    """The issue body of a review that did not finish: what happened and, when the harness refused
+    a posted report, that report under a heading that says so."""
+    marker = review_marker(project, "unfinished")
+    body = f"{marker}\nThe architecture review did not finish: {reason}\n\n"
+    if not refused:
+        return body + "No report was posted. Start another review when the cause is fixed.\n"
     return (
-        f"{review_marker(project, 'unfinished')}\n"
-        f"The architecture review did not finish: {reason}\n\n"
-        "No report was posted. Start another review when the cause is fixed.\n"
+        body
+        + "Start another review when the cause is fixed.\n\n"
+        + f"{REFUSED_HEADING}\n\n{refused.strip()}\n"
     )
 
 

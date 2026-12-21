@@ -231,7 +231,10 @@ workflows. Only an approver can start a step or pass a gate.
 ## Run records and metrics
 
 Every step run through `harness-step` or a workflow leaves one run record comment on the PR or
-issue: role, step, round, rules hash, turns, duration, tokens (from Claude Code's result message),
+issue: role, step, round, rules hash, turns, duration, tokens (from Claude Code's result message;
+a run that waits for background work, such as helpers, prints one result per part: tokens and cost
+come from the last, which covers the whole run, turns are added up over every part, and the
+duration is the run's start to end time, `seconds_between`),
 an estimated cost used only as a common unit, the provider, models, command, prompt and times,
 and a pointer to the run's masked transcript, which is never posted in a comment. A review run on
 GitHub also says so, with a link to the run (spec 004 AC17). Interactive sessions leave none.
@@ -856,8 +859,12 @@ has four jobs by event; the caller `vidhi-architecture.yml` holds only triggers.
   `state=running`), runs the step, then judges what is left: the checkout must be unchanged (same
   `git status` and HEAD as before), a draft comment from a trusted account must exist, findings with
   no Evidence are dropped (ids are not reused), and `check_report` must find nothing wrong. Then the
-  draft becomes the issue body (`state=complete`); otherwise the body says the review did not
-  finish and why and the issue is closed as not planned. The draft is deleted either way.
+  draft becomes the issue body (`state=complete`), with a note when the verdict is longer than
+  asked (`verdict_note`; a long verdict is no longer a refusal). Otherwise the body says the review
+  did not finish and why and the issue is closed as not planned. When the run ended cleanly and the
+  harness refused the posted draft, the body also shows that draft under `## Refused report (not a
+  complete report)`, defused and cut to fit, and the team's last message is not printed; a run
+  that failed or changed files shows no draft. The draft comment is deleted either way.
 - On the owner's computer (`GITHUB_ACTIONS` not `true`) the same command runs: the actor is the
   login of `GITHUB_TOKEN` (`viewer_login`), the agent token and slug are minted from the App key
   (`with_agent_token`) and set as defaults, the default-branch rule does not apply, and the run is

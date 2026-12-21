@@ -12,6 +12,7 @@ import hashlib
 import re
 import shlex
 from dataclasses import dataclass
+from datetime import datetime
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any, cast
@@ -22,6 +23,9 @@ from vidhi.core.markers import Marker, read_markers
 from vidhi.core.project import Project
 from vidhi.core.rules import resolve_rules, rules_hash
 from vidhi.core.steps import STEP_ROLES
+
+# How run records write times: 2026-12-07T13:20:00Z.
+TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 
 # Project files that also change how a step runs. The agents and skills are the plugin's own and are
 # covered by the vidhi version.
@@ -271,5 +275,7 @@ def harness_hash(project: Project, *, step: str, generic_dir: Path | None) -> st
 
 
 def seconds_between(started: str, ended: str) -> int:
-    """Not built yet."""
-    return 0
+    """How many whole seconds passed between two UTC times written as 2026-12-07T13:20:00Z."""
+    start = datetime.strptime(started, TIME_FORMAT)
+    end = datetime.strptime(ended, TIME_FORMAT)
+    return int((end - start).total_seconds())

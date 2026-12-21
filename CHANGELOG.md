@@ -8,6 +8,12 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **A refused architecture report stays readable** (spec 032, issue #129): when the harness refuses
+  a posted report, the closed issue now shows it under a heading saying it was refused, instead of
+  throwing it away. A verdict longer than asked is a note, not a refusal.
+- **Run records cover the whole run** (spec 032): a run that waits for background work, such as
+  the review's helpers, records its time from start to end and counts every turn. Before, it
+  recorded only the last few seconds.
 - **The architecture review reads every file** (spec 031, issue #125): the lead engineer splits the
   source files into groups and hands each to a reading helper, which reads every file in its group
   and returns notes with evidence. The first run on GitHub read 6 of 205 files. A run now costs
