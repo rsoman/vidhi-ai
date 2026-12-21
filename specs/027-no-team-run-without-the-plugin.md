@@ -45,8 +45,9 @@ as well as on their own computer, so the cause is never a guess.
 ## Assumptions
 
 - The team's last message is short and is written for the owner. Showing it in a public
-  repository's run log is acceptable once secrets are masked and its length is capped, even though
-  whole transcripts are not kept there (spec 004 AC18). The owner confirms this at the AC gate.
+  repository's run log is acceptable, even though whole transcripts are not kept there (spec 004
+  AC18), on the condition in AC5: it is masked and capped before it is written anywhere (owner,
+  2026-12-21).
 
 ## Acceptance criteria
 
@@ -64,8 +65,10 @@ as well as on their own computer, so the cause is never a guess.
   ends in an error, or ends without what the step must produce, such as the architecture report),
   the run's output shows the team's last message: on GitHub in the run's log, on the owner's
   computer in the terminal. (issue #113, runs of 2026-12-20 and 2026-12-21)
-- **AC5** The message shown under AC4 has every value that looks like a secret masked, and is cut
-  to at most 2,000 characters, saying when it was cut. (spec 001 AC28; spec 004 AC18)
+- **AC5** Before the message under AC4 is written to any log, terminal or file, every value in it
+  that looks like a secret is masked and it is cut to at most 2,000 characters, saying when it was
+  cut. The message as the team wrote it is never written anywhere by this step. (spec 001 AC28;
+  spec 004 AC18; owner, 2026-12-21)
 - **AC6** A run that ends with no message from the team says that there was none, instead of
   showing nothing. (edge case)
 - **AC7** A run that finishes its work shows no extra message, and runs as today in every other
