@@ -14,7 +14,7 @@ The project owner, who approves at the gates and merges; later, other approvers 
 
 | Id | Criterion | Source | Status |
 |---|---|---|---|
-| MERGE-1 | Every AI-built PR gets a walkthrough of every changed file, functional and technical, mapped to the ACs, with a copy in the owner's learning folder. A PR cannot be marked ready unless the walkthrough matches its latest code. | [spec 002 AC23](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
+| MERGE-1 | Every AI-built PR gets a walkthrough of every changed file, functional and technical, mapped to the ACs, with a copy in the owner's learning folder. A PR cannot be marked ready unless the walkthrough matches its latest code. | [spec 002 AC23](../../specs/002-harness-v1.md#acceptance-criteria) | built |
 
 ## History
 

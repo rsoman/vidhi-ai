@@ -19,9 +19,10 @@ owner decides at the gates (marked GATE) and is the only one who merges.
 
 ```mermaid
 flowchart TD
-  issue[Issue] --> spec["Spec and ACs<br/>product-owner"]
+  idea[Rough line] --> interview["Issue interview<br/>product-owner"] --> issue[Issue]
+  issue --> spec["Spec and ACs<br/>product-owner"]
   spec --> g1{{"GATE 1: /approve-spec"}}
-  g1 -->|screens change| design["Design<br/>designer"] --> g1b{{"GATE 1b: approve design<br/>(planned, issue 17)"}}
+  g1 -->|screens change| design["Design<br/>designer"] --> g1b{{"GATE 1b: /approve-design"}}
   g1 -->|no screen change| tests
   g1b --> tests["Failing tests<br/>engineer"]
   tests --> rt["Review tests<br/>lead-engineer"] --> impl["Implement<br/>engineer"]
@@ -31,9 +32,13 @@ flowchart TD
   tri -->|no blocking finding| wt["Walkthrough<br/>CI requires it"] --> g2{{"GATE 2: owner merges"}}
 ```
 
-Disputes are ruled with `harness-ledger move` today; ruling by PR comment is planned (#18). The
-full pipeline, with every step, label and gate, is in
-[`docs/system/technical-design.md`](docs/system/technical-design.md#pipeline).
+The owner rules on a dispute with a PR comment, `/uphold R3` or `/dismiss R3: reason`. Each step
+runs on the owner's computer (`harness-step <step> <number>` or `/vidhi:run`), or on GitHub: every
+ready PR gets the independent review on its own, and with the pipeline switched on an approver's
+`ready` label and gate comments run the steps up to the next gate. An approver can also start a
+review of the whole codebase, the architecture review. The full pipeline, with every step, label
+and gate, is in [`docs/system/technical-design.md`](docs/system/technical-design.md#pipeline), and
+what each part does today in [`docs/product/`](docs/product/README.md).
 
 ## Set it up in a project
 

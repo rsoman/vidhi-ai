@@ -17,15 +17,15 @@ The project owner, who approves at the gates and merges; later, other approvers 
 
 | Id | Criterion | Source | Status |
 |---|---|---|---|
-| REV-1 | The lead engineer's review gives each finding an id and a confidence, lists at most 5 non-blocking findings, blocks a change that breaks an accepted decision record, and suggests a simpler design where one clearly exists. | [spec 002 AC14](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
-| REV-2 | QA signs off each AC with evidence, tests likely failures beyond the spec with exact repros, and changes no file. | [spec 002 AC15](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
-| REV-3 | Re-reviews and re-tests look only at what changed. A new finding on untouched code does not block unless it is a real bug or a security hole. | [spec 002 AC16](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
-| REV-4 | The engineer answers every finding: accept, defer (non-blocking only, with a follow-up issue), or reject with evidence. | [spec 002 AC17](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
-| REV-5 | Rejected findings go straight to the owner, who upholds or dismisses each. Accepted findings are fixed meanwhile; an open dispute stops the PR from being marked ready. | [spec 002 AC18](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
-| REV-6 | A finding blocks only with evidence: one with no rule, AC or decision record cited, a bug claim with no repro, or low confidence is shown as non-blocking, with the reason. | [spec 002 AC19](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
-| REV-7 | An accepted bug finding counts as fixed only when a test that failed before the fix passes after it. | [spec 002 AC20](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
-| REV-8 | After two fix rounds, or earlier if a fix undoes an earlier fix or a fixed finding comes back, the loop stops and lists what is open. The owner can grant one more round at a time. | [spec 002 AC21](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
-| REV-9 | All findings and their status are kept in one record on the PR that only the harness changes; an invalid change is refused. | [spec 002 AC22](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
+| REV-1 | The lead engineer's review gives each finding an id and a confidence, lists at most 5 non-blocking findings, blocks a change that breaks an accepted decision record, and suggests a simpler design where one clearly exists. | [spec 002 AC14](../../specs/002-harness-v1.md#acceptance-criteria) | built |
+| REV-2 | QA signs off each AC with evidence, tests likely failures beyond the spec with exact repros, and changes no file. | [spec 002 AC15](../../specs/002-harness-v1.md#acceptance-criteria) | built |
+| REV-3 | Re-reviews and re-tests look only at what changed. A new finding on untouched code does not block unless it is a real bug or a security hole. | [spec 002 AC16](../../specs/002-harness-v1.md#acceptance-criteria) | built |
+| REV-4 | The engineer answers every finding: accept, defer (non-blocking only, with a follow-up issue), or reject with evidence. | [spec 002 AC17](../../specs/002-harness-v1.md#acceptance-criteria) | built |
+| REV-5 | Rejected findings go straight to the owner, who upholds or dismisses each. Accepted findings are fixed meanwhile; an open dispute stops the PR from being marked ready. | [spec 002 AC18](../../specs/002-harness-v1.md#acceptance-criteria) | built |
+| REV-6 | A finding blocks only with evidence: one with no rule, AC or decision record cited, a bug claim with no repro, or low confidence is shown as non-blocking, with the reason. | [spec 002 AC19](../../specs/002-harness-v1.md#acceptance-criteria) | built |
+| REV-7 | An accepted bug finding counts as fixed only when a test that failed before the fix passes after it. | [spec 002 AC20](../../specs/002-harness-v1.md#acceptance-criteria) | built |
+| REV-8 | After two fix rounds, or earlier if a fix undoes an earlier fix or a fixed finding comes back, the loop stops and lists what is open. The owner can grant one more round at a time. | [spec 002 AC21](../../specs/002-harness-v1.md#acceptance-criteria) | built |
+| REV-9 | All findings and their status are kept in one record on the PR that only the harness changes; an invalid change is refused. | [spec 002 AC22](../../specs/002-harness-v1.md#acceptance-criteria) | built |
 | REV-10 | The owner can make a finding blocking with one command, for example one downgraded for low confidence or untouched code; nobody else can, and a resolved or dismissed finding cannot be revived this way. | [spec 002 AC42](../../specs/002-harness-v1.md#acceptance-criteria) | built |
 | REV-11 | A review starts on its own when a PR is opened ready for review, when a draft is marked ready, and when the re-review label is added; not for drafts, new commits alone, or closed or merged PRs. | [spec 004 AC1](../../specs/004-review-on-github.md#acceptance-criteria) | built |
 | REV-12 | Automatic review covers every PR in the project, built by the team or by a person. | [spec 004 AC2](../../specs/004-review-on-github.md#acceptance-criteria) | built |
@@ -63,6 +63,10 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | REV-44 | The review is advice and blocks no merge or release; it leaves a run record, and a review that did not finish says so instead of posting a partial report. | [spec 014 AC14, AC16, AC17](../../specs/014-architecture-review.md#acceptance-criteria) | built |
 | REV-45 | When a review run does not finish, the owner's rulings and blocks applied at its start stay in the findings record and their replies stay true; the run's own findings are still left out. | [spec 022 AC1 to AC4](../../specs/022-rulings-survive-an-unfinished-review.md#acceptance-criteria) | built |
 | REV-46 | When waiting decisions cannot be applied, the review does not start and says why; each decision is applied once. | [spec 022 AC5, AC6](../../specs/022-rulings-survive-an-unfinished-review.md#acceptance-criteria) | built |
+
+In a public repository, GitHub runs the automatic review (REV-11, REV-12) only after the owner
+allows the review's workflow in the repository's Actions settings; the setup guide says how. A
+private repository needs nothing more.
 
 ## History
 

@@ -6,9 +6,9 @@ plan changes the design, the PR updates this page. Where this page and a plan di
 is wrong and the PR that caused it must fix it. The parts and how a project consumes them are in
 [architecture.md](architecture.md).
 
-Status: partly built (guard, rule resolution and settings, port PR 2; ledger, evidence check and loop stops, port PR 3; run records, `harness-step`, `harness-ledger`
-and the test guard on PRs, port PR 4; metrics, port PR 5). Every section moves to `built` in the port PR that delivers it (ADR 0001
-section 9).
+Status: built through spec 026, except where a section says `planned` (the docs-drift check under
+Knowledge base). Specs 012, 013 and 015 are approved and not built, so this page does not describe
+them yet.
 
 ## Pipeline
 
@@ -178,7 +178,7 @@ The guard (`harness-hook`) runs before every tool call of an agent run:
 | An unknown role | nothing |
 
 A team step (`/vidhi:<step>`) refuses to run without `HARNESS_ROLE`, and `harness-step` always
-sets the role itself (spec 001 AC29, AC30; planned for the plugin port). The issue step is started
+sets the role itself (spec 001 AC29, AC30; built in the plugin port). The issue step is started
 the same way, with a line instead of a number (`harness-step issue "<rough line>"`, spec 025).
 
 Floor, protected in every project: `.harness/`, `.claude/`, `.github/`, `CLAUDE.md`, `.env*`.
@@ -760,6 +760,8 @@ run added, and the replies to those decisions stay true. A
 remembered index, except `ai:disputed` and `ai:stuck`, which `harness-ledger` sets under its own
 rules with the same token.
 
+In a public repository the caller runs only when an Actions policy allows it (ADR 0008).
+
 Known limits: undoing a label is after the fact; the pattern for a refused Claude token is
 inferred from Claude Code's messages; the points ADR 0005 lists as unverified wait for the first
 run in a project.
@@ -768,9 +770,11 @@ run in a project.
 
 Each project keeps `docs/product/` (what it does, per capability, stable criterion ids) and
 `docs/system/` (how it is built). `/spec` updates product pages in the spec PR; `/tests`,
-`/implement` and `/fix` update system pages in the code PR. CI's `docs-drift` check fails a PR
+`/implement` and `/fix` update system pages in the code PR. `/review` checks the pages match the
+change and treats drift as blocking. Planned, not built: a CI `docs-drift` check that fails a PR
 that changes specs without product pages, or code without system pages unless the body says
-`Docs: no system change - <reason>`. `/review` checks the pages match the change.
+`Docs: no system change - <reason>` (plan 002), and the generated API reference and AC-to-test map
+(spec 002 AC39).
 
 ## The pipeline on GitHub (spec 011, plan 011)
 
@@ -852,7 +856,9 @@ has four jobs by event; the caller `vidhi-architecture.yml` holds only triggers.
   and the review, raise and remind jobs wait for its `ready` output. It names each missing variable
   or secret (approvers, App ID and key, and for a review started by hand Claude's token). A review
   started by hand fails there with that message; a merge or comment event skips the work with a
-  note, so a project without the App set up gets no red run on every merge. The inputs and secrets
+  note, so a project without the App set up gets no red run on every merge. In a public repository
+GitHub blocks the `pull_request_target` event unless an Actions policy allows the caller (ADR 0008);
+a blocked event shows as `startup_failure` with no job, which this check cannot prevent. The inputs and secrets
   of the reusable workflow are `required: false` on purpose: a required one would fail the caller
   with GitHub's generic message before this check can name the value and where to set it.
 - **cleanup**: closes a report issue still marked running after the start job failed or was cancelled.
@@ -870,7 +876,10 @@ has four jobs by event; the caller `vidhi-architecture.yml` holds only triggers.
 - The checks on the report are about shape and honesty (counts, lists, ranks, evidence present), not
   whether a finding is right; the verdict length is checked by size, not by counting sentences. The
   harness cannot prove a file was read.
-- Not yet run on GitHub; plan 014 lists what is unverified.
+- First full run on vidhi-ai (2026-12-20, issue 106): the settings check, the App token, Claude
+  Code from npm with the subscription token, and the run record posted by the agent App worked; the
+  reviewer stopped after 4 turns with no draft, so the report says it did not finish. The cause is
+  not known: a public repository keeps no transcript. Plan 014 lists what else is unverified.
 
 ## Guard (built, port PR 2)
 

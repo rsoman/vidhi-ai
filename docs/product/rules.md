@@ -19,8 +19,8 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | RULE-3 | A project that both replaces and adds to the same rule is stopped with a message naming the rule, rather than the harness guessing which wins. | [spec 001 AC7](../../specs/001-adopt-the-harness.md#acceptance-criteria) | built |
 | RULE-4 | The owner can list the exact rules a team member will follow in that project, with where each came from, before running anything. | [spec 001 AC8](../../specs/001-adopt-the-harness.md#acceptance-criteria) | built |
 | RULE-5 | Rules that must hold in every agent run, such as the writing register, apply to every agent run without being asked for, and never to the owner's own sessions. | [spec 001 AC9](../../specs/001-adopt-the-harness.md#acceptance-criteria) | built |
-| RULE-6 | Every team run records the harness version and which rules it used, so metrics compare runs under the same harness and rules. | [spec 001 AC10](../../specs/001-adopt-the-harness.md#acceptance-criteria) | planned |
-| RULE-7 | Each team member writes in the language of its role: specs functional and plain, technical detail in plans and PRs, walkthroughs both, findings short and evidenced. The reviewer flags padding. | [spec 002 AC36](../../specs/002-harness-v1.md#acceptance-criteria) | planned |
+| RULE-6 | Every team run records the harness version and which rules it used, so metrics compare runs under the same harness and rules. | [spec 001 AC10](../../specs/001-adopt-the-harness.md#acceptance-criteria) | built |
+| RULE-7 | Each team member writes in the language of its role: specs functional and plain, technical detail in plans and PRs, walkthroughs both, findings short and evidenced. The reviewer flags padding. | [spec 002 AC36](../../specs/002-harness-v1.md#acceptance-criteria) | built |
 
 ## History
 
