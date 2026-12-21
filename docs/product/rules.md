@@ -14,6 +14,7 @@ The project owner, who approves at the gates and merges; later, other approvers 
 
 | Id | Criterion | Source | Status |
 |---|---|---|---|
+| 2026-12-21 | The readable-code rule now asks for simple code with no over-engineering: one plain flow per function (get inputs, check, do the work, check the result, return, handle errors), simple names, a short plain-word docstring, and comments only where a line is not obvious, with no jargon. It no longer asks every non-trivial function to explain how, step by step. | owner's decision (PR 115 review) |
 | RULE-1 | The harness ships generic rules for each role, for writing, for testing and review, and for Python and for TypeScript with React. | [spec 001 AC5](../../specs/001-adopt-the-harness.md#acceptance-criteria) | built |
 | RULE-2 | A project can replace a generic rule with its own, add project points to a generic rule, or add a rule for a language or framework the harness does not cover. Only the rules for the languages and frameworks the project lists (its stack) apply. | [spec 001 AC6](../../specs/001-adopt-the-harness.md#acceptance-criteria) | built |
 | RULE-3 | A project that both replaces and adds to the same rule is stopped with a message naming the rule, rather than the harness guessing which wins. | [spec 001 AC7](../../specs/001-adopt-the-harness.md#acceptance-criteria) | built |

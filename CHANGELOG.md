@@ -8,6 +8,9 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **Simpler code, fewer comments** (owner's rule): the readable-code rule the team follows now asks
+  for simple code, one plain flow per function, simple names and a short plain-word docstring, with
+  comments only where a line is not obvious. Long step-by-step docstrings are no longer required.
 - **No team run without the harness's plugin, and an unfinished run says why** (spec 027, issue
   #113): every team step first asks Claude Code whether the vidhi plugin loads in the run. If not,
   the step stops before the team does any work, says what to do, and leaves a failed run record;

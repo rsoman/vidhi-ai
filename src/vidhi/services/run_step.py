@@ -96,17 +96,15 @@ def run_step(
     2. on a PR, apply the owner's waiting `block R3`, `/uphold` and `/dismiss` commands
        (apply_owner_commands) unless the caller did, then check the gates (gate_refusal), the fix
        round cap among them: a step that may not start yet prints why and stops before Claude runs;
-    3. check that the run would load the harness's plugin (plugin_check); if not, post a failed
-       run record that says so and stop before Claude runs, since the team would be unguarded;
-       otherwise run `claude -p "/vidhi:<step> <pr>"` in a minimal environment with HARNESS_ROLE
-       set, the step's model (Project.model_for) for the step and every subagent, and its cap;
+    3. stop if the vidhi plugin would not load; otherwise run `claude -p "/vidhi:<step> <pr>"`
+       in a minimal environment with HARNESS_ROLE set, the step's model and its cap;
     4. a clean test review with no open blocking test findings records the head as the freeze point;
     5. after a clean tests step, check in repo that every criterion has a tagged scenario, then run
        the red check (check_new_tests); a gap or a bad red fails the step;
     6. post the run record, with the model and where it came from, as an error when those checks
        failed. No result message from Claude means nothing is posted and the run fails; a model
        Claude refused fails the step with a message naming the step, the model and its setting.
-       A run that did not finish also shows the team's last message, masked and cut first.
+       A run that did not finish also shows what the team said last.
     """
     project, github = context.project, context.github
     claude, plugin_dir, place = run.claude, run.plugin_dir, run.place
@@ -138,21 +136,25 @@ def run_step(
     )
     source = with_agent_token(dict(environment()), project)
     with team_env(source, project, role=role, model=model.name) as env:
-        started = _utc_now()
-        # The team never works unguarded: without the plugin, Claude is not started at all.
+        # Never let the team work without its rules and guard.
         problem = plugin_check.plugin_problem(
             step, model=model.name, plugin_dir=plugin_dir, env=env
         )
-        output = "" if problem else claude(command, env)
+        if problem:
+            _post_record_without_plugin(context, pr, step, round_number)
+            return _stop(outcome, 1, problem)
+        started = _utc_now()
+        output = claude(command, env)
         ended = _utc_now()
     known = tuple(env[name] for name in ("GH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN") if name in env)
+    outcome.last_message = shown_last_words(last_words(output), known=known)
     # The file name says which run it is; no ":" in the time, which Windows does not allow.
     name = f"{project.id}-pr{pr}-{step}-r{round_number}-{started.replace(':', '')}.jsonl"
-    transcript = "none" if problem else _keep_transcript(place, name, output, known)
-    result = {} if problem else result_message(output)
+    transcript = _keep_transcript(place, name, output, known)
+    result = result_message(output)
     if result is None:
-        outcome.warn(shown_last_words(last_words(output), known=known))
-        return _stop(outcome, 1, "Claude produced no result message; no run record posted.")
+        outcome.warn("Claude produced no result message; no run record posted.")
+        return _stop(outcome, 1, outcome.last_message)
 
     models = tuple(cast(dict[str, Any], result.get("modelUsage") or {}))
     details = RunDetails(
@@ -168,9 +170,6 @@ def run_step(
         model=model.name,
         model_from=model.source,
     )
-    if problem:
-        github.create_comment(pr, _record_without_plugin(context, step, round_number, details))
-        return _stop(outcome, 1, problem)
     freeze = None
     if step in FREEZE_STEPS and outcome_of(result) == "ok":
         # Any open blocking test finding keeps the tests unfrozen.
@@ -195,29 +194,23 @@ def run_step(
     github.create_comment(pr, record)
     if outcome_of(result) == "ok":
         return _with_checks(outcome, checked)
-    outcome.code = 1
+    outcome.warn(f"Step '{step}' did not finish (outcome: {outcome_of(result)}).")
     _explain_refused_model(outcome, result, model)
-    outcome.warn(shown_last_words(last_words(output), known=known))
-    return outcome
+    return _stop(outcome, 1, outcome.last_message)
 
 
 def _with_checks(outcome: Outcome, checked: Outcome | None) -> Outcome:
-    """A clean run's outcome, with the mechanical tests checks' lines and code when they ran."""
+    """Add the result of the checks on new tests, when they ran."""
     if checked:
         outcome.include(checked)
         outcome.code = checked.code
     return outcome
 
 
-def _record_without_plugin(
-    context: PrContext[GitHub], step: str, round_number: int, details: RunDetails
-) -> str:
-    """The failed run record of a step that stopped because the plugin would not load.
-
-    Why a record at all: the PR then shows that the step was tried and why it did no work, as
-    any other failed run does. It has no head, no usage and no harness hashes (nothing ran), and
-    its first line says why, so a person reading the PR does not have to open the run.
-    """
+def _post_record_without_plugin(
+    context: PrContext[GitHub], pr: int, step: str, round_number: int
+) -> None:
+    """Leave a failed run record saying the step stopped because the plugin did not load."""
     record = format_record(
         context.project,
         role=STEP_ROLES[step],
@@ -227,10 +220,10 @@ def _record_without_plugin(
         head="",
         usage=Usage(0, 0, 0, 0, 0, 0, 0.0),
         outcome="error",
-        details=details,
     )
     summary, marker = record.split("\n", 1)
-    return f"{summary} The harness's plugin did not load, so the team did not run.\n{marker}"
+    note = "The harness's plugin did not load, so the team did not run."
+    context.github.create_comment(pr, f"{summary} {note}\n{marker}")
 
 
 def _pass_gates(gate: GateInput) -> str | None:

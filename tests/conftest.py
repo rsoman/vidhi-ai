@@ -79,12 +79,8 @@ def git_repo(tmp_path: Path) -> Path:
 
 @pytest.fixture(autouse=True)
 def plugin_loads(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Every team run in a test loads the harness's plugin, unless the test says otherwise.
-
-    Why: a team step first asks Claude Code which plugins it loads, and tests never start Claude
-    Code. This fake answers with an init line naming the plugin; the tests of the check itself
-    replace it with one that does not.
-    """
+    """Pretend the vidhi plugin loads in every test, so tests never start the real Claude Code.
+    Tests of the plugin check replace this."""
     init = {"type": "system", "subtype": "init", "plugins": [{"name": "vidhi"}]}
     monkeypatch.setattr(plugin_check, "PREFLIGHT", lambda command, env: json.dumps(init))
 

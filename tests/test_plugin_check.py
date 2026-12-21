@@ -212,10 +212,7 @@ def test_a_finished_run_shows_no_extra_message(git_repo: Path) -> None:
     assert "last message" not in outcome.stderr
 
 
-@pytest.mark.spec027_AC4
-def test_an_architecture_review_without_a_report_shows_the_last_message() -> None:
-    source = Path("src/vidhi/services/architecture_review.py").read_text(encoding="utf-8")
-    assert "shown_last_words(" in source
+# The architecture review's last message is tested by behaviour in test_architecture_review.py.
 
 
 @pytest.mark.spec027_AC8

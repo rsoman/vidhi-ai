@@ -26,6 +26,8 @@ class Outcome:
 
     code: int = 0
     lines: list[Line] = field(default_factory=list[Line])
+    # What the team said last in a run, already safe to show. Empty when the team did not run.
+    last_message: str = ""
 
     def say(self, text: str) -> None:
         """Add a normal line, for stdout."""

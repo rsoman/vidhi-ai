@@ -39,6 +39,6 @@ stopped early (issue 106) left no clue, since a public repository keeps no trans
   The two checks after a tests step moved to the new `services/new_tests.py` to keep the file
   under 300 lines.
 - `services/interactive_step.py`: the preflight before Claude Code opens in the terminal.
-- `services/architecture_review.py`: keeps Claude's output and the run's tokens, and shows the
-  last message when the review did not finish.
+- `core/outcome.py`: `Outcome.last_message`, set by `run_step` whenever the team ran.
+- `services/architecture_review.py`: shows `last_message` when the review did not finish.
 - No workflow or project template file changes (AC8).
