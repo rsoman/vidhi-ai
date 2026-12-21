@@ -1,6 +1,6 @@
 # 015: Issues from a requirements document
 
-- **Status:** draft (awaiting the owner's approval of the ACs)
+- **Status:** approved (owner, PR #57); not built yet (issue #56)
 - **Owner:** Claude-generated
 - **Phase:** v0.2.0 (milestone 1 on GitHub: everything before Vaikhari moves onto the harness)
 - **Technical plan:** `docs/plans/015-issues-from-a-requirements-document.md` (written after the

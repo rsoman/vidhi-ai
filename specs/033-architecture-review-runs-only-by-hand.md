@@ -1,6 +1,6 @@
 # 033: The architecture review runs only when an approver starts it
 
-- **Status:** draft
+- **Status:** approved (built, plan 033)
 - **Owner:** Claude-generated
 - **Phase:** v0.2.0 (milestone 1 on GitHub; the owner chose on 2026-12-21 to make this change
   before the release)

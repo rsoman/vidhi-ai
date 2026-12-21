@@ -1,6 +1,6 @@
 # 032: A refused architecture report stays readable, and the run record covers the whole run
 
-- **Status:** draft
+- **Status:** approved (built, plan 032)
 - **Owner:** Claude-generated
 - **Phase:** v0.2.0 (milestone 1 on GitHub; the owner chose on 2026-12-21 to fix this before the
   release)
