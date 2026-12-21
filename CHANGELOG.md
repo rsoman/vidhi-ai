@@ -29,6 +29,12 @@ first project's setup is where they get their first real run. Expect a 0.2.1 wit
 
 ### What changed
 
+- **Team runs can use their tools** (spec 028, issue #119): Claude Code refused every command in a
+  team run, because nobody was there to approve it, so no team step could work. Now the guard
+  approves every call it allows in a team run, and blocks the rest as before. Claude Code also
+  refuses a base list in every team run, whatever the guard says: `curl`, `wget`, `nc`, `ssh`,
+  `scp`, `sudo`, `su`, and changes to `.harness/`, `.github/`, `.claude/`, `CLAUDE.md` and `.env`
+  files. The owner's own sessions are unchanged.
 - **Simpler code, fewer comments** (owner's rule): the readable-code rule the team follows now asks
   for simple code, one plain flow per function, simple names and a short plain-word docstring, with
   comments only where a line is not obvious. Long step-by-step docstrings are no longer required.

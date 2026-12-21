@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
+from vidhi.core.base_list import team_settings
 from vidhi.core.constants import AGENT_SLUG_VARIABLE, AGENT_TOKEN_VARIABLE
 from vidhi.core.secret_scan import mask
 
@@ -75,24 +76,10 @@ class ClaudeOutput:
 def claude_command(
     prompt: str, *, model: str, max_turns: int | None = None, plugin_dir: Path | None = None
 ) -> list[str]:
-    """The command line that runs one team step in Claude Code, without a shell.
-
-    Why: the prompt is the plugin's skill for the step (skills are named after the plugin, so
-    "/vidhi:<step> <pr>"). stream-json with --verbose prints every message of the run, one JSON
-    object per line, which is both the transcript and where the result message is found.
-    max_turns caps the run when the project sets a cap for the step; plugin_dir points Claude
-    Code at a plugin checkout instead of the installed plugin.
-    """
-    command = [
-        "claude",
-        "-p",
-        prompt,
-        "--output-format",
-        "stream-json",
-        "--verbose",
-        "--model",
-        model,
-    ]
+    """The command line for one team step: the step's skill as prompt, every message printed as
+    one JSON line, and the base list as deny rules. plugin_dir loads the plugin from a folder."""
+    command = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose"]
+    command += ["--model", model, "--settings", team_settings()]
     if max_turns is not None:
         command += ["--max-turns", str(max_turns)]
     if plugin_dir is not None:

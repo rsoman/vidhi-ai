@@ -24,6 +24,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any
 
+from vidhi.core.base_list import path_refusal, program_refusal
 from vidhi.core.commands import owner_command_pattern
 from vidhi.core.constants import (
     HALTED_LABEL,
@@ -214,13 +215,29 @@ def decide(
 ) -> Decision:
     """Allow or block one tool call for a role. The single entry point the hook calls.
 
-    Why this order: a person's own session (no role) is never limited; the secret check comes first
-    because it must also stop tools that only read, which every later step would allow; then file
-    writes and shell commands get their own checks. Any other tool, such as Read on an ordinary file
-    or a web fetch, is allowed: it cannot change the repository.
+    A person's own session (no role) is never limited. In a team run, the role's rules decide, and
+    the base list is refused on top; when both refuse, both reasons are given.
     """
     if role is None:
         return ALLOW
+    decision = _decide_by_rules(role, tool_name, tool_input, project)
+    refusal = _base_list_refusal(tool_name, tool_input, project)
+    if refusal is None:
+        return decision
+    if decision.allowed:
+        return Decision(False, refusal)
+    return Decision(False, f"{decision.reason} {refusal}")
+
+
+def _decide_by_rules(
+    role: str, tool_name: str, tool_input: dict[str, Any], project: Project
+) -> Decision:
+    """The role's rules for one tool call.
+
+    Secrets come first, because that check must also stop tools that only read. Then file writes
+    and shell commands get their own checks. Any other tool, such as Read on an ordinary file, is
+    allowed: it cannot change the repository.
+    """
     hit = _secret_tool_input(tool_name, tool_input, project)
     if hit:
         return Decision(False, SECRET_REASON.format(hit=hit))
@@ -235,6 +252,26 @@ def decide(
             return Decision(False, "Bash call has no command.")
         return _check_command(role, command, project)
     return ALLOW
+
+
+def _base_list_refusal(tool_name: str, tool_input: dict[str, Any], project: Project) -> str | None:
+    """Why the base list refuses this call, or None. Checked before every other rule."""
+    target = tool_input.get(FILE_WRITE_TOOLS.get(tool_name, ""))
+    if isinstance(target, str) and target:
+        relative = _relative(Path(target), project.root)
+        return path_refusal(relative) if relative else None
+    command = tool_input.get("command")
+    if tool_name != "Bash" or not isinstance(command, str):
+        return None
+    for segment, _piped in _segments(command):
+        try:
+            words = shlex.split(segment)
+        except ValueError:
+            continue  # the command check below blocks what it cannot read
+        refusal = program_refusal([*words[:1], *_unwrap(words)[:1]])
+        if refusal:
+            return refusal
+    return None
 
 
 def _check_write(role: str, target: Path, project: Project) -> Decision:
