@@ -20,6 +20,7 @@ from vidhi.core.constants import AGENT_TOKEN_VARIABLE
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import Project, ProjectConfigError, load_project
 from vidhi.core.steps import STEP_ROLES
+from vidhi.services import plugin_check
 from vidhi.services.team_env import team_env
 
 # How the owner gives the line, shown when it is missing.
@@ -52,7 +53,8 @@ def run_interactive_step(step: str, line: str, *, short: bool, run: InteractiveR
        problem is printed with the others, with exit code 2, and Claude Code never starts;
     2. build the prompt `/vidhi:<step> [--short] <line>` and the command without `-p`, on the
        step's model;
-    3. run it in the team environment (team_env) as the step's role, with the agent App's token;
+    3. stop if the vidhi plugin would not load; otherwise run it in the team environment
+       (team_env) as the step's role, with the agent App's token;
     4. a missing Claude Code or an exit code other than 0 fails the step with exit code 1.
     """
     problems, project, source = _problems(line, run)
@@ -67,6 +69,14 @@ def run_interactive_step(step: str, line: str, *, short: bool, run: InteractiveR
     model = project.model_for(step)
     command = claude_interactive_command(prompt, model=model.name, plugin_dir=run.plugin_dir)
     with team_env(source, project, role=STEP_ROLES[step], model=model.name) as env:
+        # Never let the team work without its rules and guard.
+        problem = plugin_check.plugin_problem(
+            step, model=model.name, plugin_dir=run.plugin_dir, env=env
+        )
+        if problem:
+            outcome = Outcome(code=1)
+            outcome.warn(problem)
+            return outcome
         code = run.claude(command, env)
     outcome = Outcome()
     if code is None:

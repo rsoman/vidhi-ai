@@ -181,6 +181,14 @@ A team step (`/vidhi:<step>`) refuses to run without `HARNESS_ROLE`, and `harnes
 sets the role itself (spec 001 AC29, AC30; built in the plugin port). The issue step is started
 the same way, with a line instead of a number (`harness-step issue "<rough line>"`, spec 025).
 
+Before Claude starts, every team step (the interview in the terminal too) asks Claude Code, with the
+run's own command line, environment and plugin folder, which plugins it loads: the prompt is
+`/usage`, which Claude Code answers itself with no model turn. If `vidhi` is not among them, the
+step stops before any work and posts a failed run record saying so, because without the plugin the
+team has no rules and no guard (spec 027). A run that does not finish shows the team's last
+message, masked and cut to 2,000 characters before it is written anywhere; on GitHub it is the
+only clue when a public repository keeps no transcript.
+
 Floor, protected in every project: `.harness/`, `.claude/`, `.github/`, `CLAUDE.md`, `.env*`.
 Shell commands are checked best effort; command substitution is always blocked. Inline code is
 found in every form `vidhi.core.shell_forms` knows: POSIX shells (`bash`, `sh`, `zsh`, `dash`)

@@ -85,7 +85,7 @@ def start_review(
     # Told at once, so the clean-up job knows which issue to close if this run dies.
     on_created(number)
     head, state = commit_id(repo, "HEAD"), working_state(repo)
-    reason = _run(context, run, number)
+    reason, last_message = _run(context, run, number)
     reason = reason or _tree_problem(repo, head, state)
     draft_id, text = _newest_draft(context, number)
     expect = Expect(
@@ -115,6 +115,8 @@ def start_review(
         github.delete_comment(draft_id)
     if reason:
         outcome.warn(f"The architecture review did not finish: {reason}")
+        if last_message:
+            outcome.warn(last_message)
         outcome.code = 1
         return outcome
     outcome.say(f"Architecture review: report on issue #{number}.")
@@ -207,16 +209,20 @@ def _running_body(
     return f"{marker}\n{text}"
 
 
-def _run(context: PrContext[ArchitectureGitHub], run: ClaudeRun[Claude], number: int) -> str:
-    """Run the step on the report issue; the reason it failed, or "" when it ended normally."""
+def _run(
+    context: PrContext[ArchitectureGitHub], run: ClaudeRun[Claude], number: int
+) -> tuple[str, str]:
+    """Run the review on the report issue. Return why it failed ("" if it ended normally) and
+    what the team said last."""
     try:
         stepped = run_step(STEP, number, context, run)
     except GitHubError as error:
-        return f"GitHub failed during the run: {error}"
-    if stepped.code:
-        lines = [line.text for line in stepped.lines if line.error]
-        return "the run failed (" + (lines[-1] if lines else "no message") + ")"
-    return ""
+        return f"GitHub failed during the run: {error}", ""
+    if stepped.code == 0:
+        return "", stepped.last_message
+    errors = [line.text for line in stepped.lines if line.error]
+    reason = errors[0] if errors else "no message"
+    return f"the run failed ({reason})", stepped.last_message
 
 
 def _tree_problem(repo: Path, head: str, state: str) -> str:
