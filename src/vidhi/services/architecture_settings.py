@@ -1,8 +1,7 @@
 """The settings the architecture review's workflow needs, checked before anything uses them.
 
 Why: a reusable workflow cannot name a missing variable or secret itself, so without this check a
-missing App key would surface as the App-token action's own error, on every merged PR for the
-reminder job.
+missing App key would surface as the App-token action's own error.
 """
 
 from collections.abc import Mapping

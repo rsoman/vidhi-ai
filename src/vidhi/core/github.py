@@ -208,17 +208,8 @@ class InterviewGitHub(IssueReader, CommentReader, Protocol):
     one comment by its id."""
 
 
-@dataclass(frozen=True)
-class MergedPull:
-    """A merged PR's number and merge time (ISO 8601 UTC), which the reminder counts and orders."""
-
-    number: int
-    merged_at: str
-
-
 class ArchitectureGitHub(IssueReader, ReviewGitHub, Protocol):
-    """What the architecture review needs beyond the shared reads: writing issues, merged PRs and
-    releases."""
+    """What the architecture review needs beyond the shared reads: writing issues."""
 
     def create_issue(self, title: str, body: str, labels: list[str]) -> int:
         """Open an issue and return its number."""
@@ -226,12 +217,4 @@ class ArchitectureGitHub(IssueReader, ReviewGitHub, Protocol):
 
     def update_issue(self, number: int, *, body: str | None = None, close: bool = False) -> None:
         """Replace an issue's body, and close it (as not planned) when close is set."""
-        ...
-
-    def merged_pulls_since(self, since: str) -> list[MergedPull]:
-        """The PRs merged after this time ("" means all of them)."""
-        ...
-
-    def latest_release_time(self) -> str | None:
-        """When the latest published release went out, or None when there is none."""
         ...

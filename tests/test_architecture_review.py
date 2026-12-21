@@ -297,18 +297,13 @@ def test_a_draft_is_posted_only_on_a_running_report_issue(repo: Path, hub: Hub) 
     assert post_draft(context, foreign, GOOD).code == 1
 
 
-def test_the_settings_name_the_page_and_the_reminder_interval(tmp_path: Path) -> None:
-    write_settings(tmp_path, '\n[architecture-review]\npage = "docs/arch.md"\nremind_after = 4\n')
-    project = load_project(tmp_path)
-    assert (project.architecture_page, project.architecture_every) == ("docs/arch.md", 4)
+def test_the_settings_name_the_page(tmp_path: Path) -> None:
+    write_settings(tmp_path, '\n[architecture-review]\npage = "docs/arch.md"\n')
+    assert load_project(tmp_path).architecture_page == "docs/arch.md"
     write_settings(tmp_path)
-    project = load_project(tmp_path)
-    assert (project.architecture_page, project.architecture_every) == (
-        "docs/system/architecture.md",
-        10,
-    )
-    write_settings(tmp_path, "\n[architecture-review]\nremind_after = 0\n")
-    with pytest.raises(ProjectConfigError, match="remind_after"):
+    assert load_project(tmp_path).architecture_page == "docs/system/architecture.md"
+    write_settings(tmp_path, '\n[architecture-review]\npage = ""\n')
+    with pytest.raises(ProjectConfigError, match="page"):
         load_project(tmp_path)
 
 

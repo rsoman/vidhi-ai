@@ -888,19 +888,17 @@ has four jobs by event; the caller `vidhi-architecture.yml` holds only triggers.
   `.github/workflows/vidhi-architecture.yml` calls `./.github/workflows/architecture.yml` with
   `vidhi_ref: ${{ github.sha }}`, and `.harness/project.toml` holds its settings.
 - A single `settings` job runs `harness-architecture-review settings` (`vidhi.services.architecture_settings`)
-  and the review, raise and remind jobs wait for its `ready` output. It names each missing variable
+  and the review and raise jobs wait for its `ready` output. It names each missing variable
   or secret (approvers, App ID and key, and for a review started by hand Claude's token). A review
-  started by hand fails there with that message; a merge or comment event skips the work with a
-  note, so a project without the App set up gets no red run on every merge. In a public repository
-GitHub blocks the `pull_request_target` event unless an Actions policy allows the caller (ADR 0008);
-a blocked event shows as `startup_failure` with no job, which this check cannot prevent. The inputs and secrets
+  started by hand fails there with that message; a comment event skips the work with a note. No
+  pull request event starts the workflow, so a public repository needs no Actions policy for it
+  (ADR 0009). The inputs and secrets
   of the reusable workflow are `required: false` on purpose: a required one would fail the caller
   with GitHub's generic message before this check can name the value and where to set it.
 - **cleanup**: closes a report issue still marked running after the start job failed or was cancelled.
-- **remind** (`pull_request_target`): after a merge, the PR whose place among the PRs merged since
-  the last complete report is a multiple of `[architecture-review] remind_after` (default 10) gets one
-  comment naming the approvers; a PR an approver labels `release` gets one when no report is newer
-  than the previous release. Only the default branch is checked out; the PR number comes through env.
+- There is no reminder that a review is due (spec 033): the owner starts a review when they want
+  one. An old `[architecture-review] remind_after` setting is ignored, and `harness-doctor` prints
+  a note naming it without failing.
 - **raise** (`issue_comment`): an approver's own `/raise A2 A5` on a finished report made by a
   trusted account makes one issue per finding (quoted with `@`, `#n`, markers and owner commands
   broken, so a finding cannot notify or forge), links both ways, and never makes a second issue for

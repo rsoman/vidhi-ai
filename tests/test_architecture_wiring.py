@@ -2,7 +2,6 @@
 
 import io
 import json
-import re
 import sys
 from pathlib import Path
 
@@ -66,43 +65,6 @@ def test_an_update_closes_as_not_planned_and_masks_secrets() -> None:
     assert sent[0]["state"] == "closed"
     assert sent[0]["state_reason"] == "not_planned"
     assert "ghp_" + "a" * 36 not in str(sent[0]["body"])
-
-
-@pytest.mark.spec014_AC4
-def test_only_prs_merged_into_the_default_branch_count() -> None:
-    def pull(number: int, base: str, at: str | None) -> dict[str, object]:
-        return {
-            "number": number,
-            "merged_at": at,
-            "updated_at": at or "2026-12-16T09:30:00Z",
-            "base": {"ref": base},
-        }
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/repos/acme/example":
-            return httpx.Response(200, json={"default_branch": "main"})
-        return httpx.Response(
-            200,
-            json=[
-                pull(1, "main", "2026-12-16T09:00:00Z"),
-                pull(2, "main", None),
-                pull(3, "release", "2026-12-16T09:10:00Z"),
-                pull(4, "main", "2026-12-15T09:00:00Z"),
-            ],
-        )
-
-    found = client(httpx.MockTransport(handler)).merged_pulls_since("2026-12-16T00:00:00Z")
-    assert [p.number for p in found] == [1]
-
-
-@pytest.mark.spec014_AC4
-def test_no_release_yet_is_none_and_a_release_gives_its_time() -> None:
-    gone = httpx.MockTransport(lambda request: httpx.Response(404, json={}))
-    assert client(gone).latest_release_time() is None
-    there = httpx.MockTransport(
-        lambda request: httpx.Response(200, json={"published_at": "2026-12-01T00:00:00Z"})
-    )
-    assert client(there).latest_release_time() == "2026-12-01T00:00:00Z"
 
 
 @pytest.mark.spec014_AC1
@@ -180,7 +142,7 @@ def test_without_a_token_the_command_says_what_to_set(
     monkeypatch.chdir(example_repo)
     for name in ("GH_TOKEN", "VIDHI_AGENT_TOKEN", "GITHUB_REPOSITORY"):
         monkeypatch.delenv(name, raising=False)
-    assert run_command(monkeypatch, "remind", "--pr", "3") == 2
+    assert run_command(monkeypatch, "unfinished", "5") == 2
     assert "GH_TOKEN" in capsys.readouterr().err
 
 
@@ -202,15 +164,6 @@ def test_a_cleanup_job_closes_a_review_that_died() -> None:
     assert "harness-architecture-review unfinished" in text
 
 
-def test_the_reminder_job_never_checks_out_the_pull_request() -> None:
-    text = workflow_text()
-    assert "pull_request_target" in text
-    assert "github.event.pull_request.head" not in text
-    assert "github.head_ref" not in text
-    for block in re.findall(r"uses: actions/checkout@v7\n\s+with:\n((?:\s+.+\n)+?)\s*-", text):
-        assert "pull_request" not in block
-
-
 @pytest.mark.spec014_AC3
 def test_event_values_reach_the_shell_only_through_env() -> None:
     for line in workflow_text().splitlines():
@@ -224,7 +177,7 @@ def test_the_caller_holds_triggers_and_no_logic() -> None:
     assert "uses: rsoman/vidhi-ai/.github/workflows/architecture.yml@v" in text
     assert "workflow_dispatch:" in text
     assert "issue_comment:" in text
-    assert "pull_request_target:" in text
+    assert "pull_request_target" not in text
     assert "run:" not in text
 
 
@@ -239,13 +192,6 @@ def test_the_skill_posts_through_the_harness_and_leaves_files_alone() -> None:
 
 def test_the_raise_command_is_listed_once_in_the_owner_command_table() -> None:
     assert [c.word for c in OWNER_COMMANDS].count("/raise") == 1
-
-
-@pytest.mark.spec014_AC4
-def test_the_reminder_token_can_read_releases_on_a_private_repository() -> None:
-    text = workflow_text()
-    remind = text[text.index("  remind:") :]
-    assert "permission-contents: read" in remind
 
 
 @pytest.mark.spec014_AC7

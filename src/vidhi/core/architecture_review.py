@@ -1,5 +1,5 @@
 """The architecture review's other rules: which source files count, the markers and texts the review
-leaves on GitHub, the `/raise` command, and when a reminder is due.
+leaves on GitHub, and the `/raise` command.
 
 Why pure functions: a review costs a whole run of Claude, so the rules around it are kept free of
 GitHub and Claude and tested on plain data. The report's own format and its checks are in
@@ -25,7 +25,6 @@ SOURCE_SUFFIXES = frozenset(
 DRAFT_KIND = "architecture-report"
 DRAFT_MARKER = "<!-- harness-architecture-report v1 project={project} -->"
 REVIEW_KIND = "architecture-review"
-REMINDER_KIND = "architecture-reminder"
 RAISED_KIND = "architecture-raised"
 REFUSED_HEADING = "## Refused report (not a complete report)"
 
@@ -122,20 +121,3 @@ def quote_finding(text: str) -> str:
     """
     text = re.sub(r"#(?=\d)", f"#{ZWSP}", defuse_report(text))
     return owner_command_pattern().sub(lambda m: m.group(0)[0] + ZWSP + m.group(0)[1:], text)
-
-
-def reminder_due(rank: int, every: int) -> bool:
-    """Whether the PR that is number `rank` among those merged since the last review is a multiple
-    of `every`. Ranks start at 1; 0 means the PR is not among them."""
-    return rank > 0 and rank % every == 0
-
-
-def release_due(*, last_review: str | None, last_release: str | None) -> bool:
-    """Whether a release being prepared needs a review first.
-
-    A review is due when none ran since the previous release (times are ISO 8601 in UTC, so they
-    compare as text). With no review ever, one is due; with no earlier release, any review counts.
-    """
-    if last_review is None:
-        return True
-    return last_release is not None and last_review < last_release

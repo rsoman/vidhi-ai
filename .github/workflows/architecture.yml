@@ -4,14 +4,12 @@ name: vidhi architecture review
 # vidhi-architecture.yml. What counts and what is refused is decided by
 # `harness-architecture-review`, not here. Claude runs only inside run_step, as in the pipeline.
 #
-# Three jobs, by event:
+# Two jobs, by event:
 #   review  an approver starts it by hand (Run workflow); needs the default branch
 #   raise   an approver's /raise comment on a report issue turns findings into issues
-#   remind  a merged PR, or a PR an approver labelled "release", may remind the approvers
 #
-# The PR events are pull_request_target so the agent App's key is available for every PR, forks
-# included. That is safe only because no job checks out anything from the PR: each uses the default
-# branch, and the PR's number is the only value taken from the event, passed through env.
+# No pull request event starts it, so a public repository needs no Actions policy for it. Every
+# job checks out the default branch only.
 on:
   workflow_call:
     inputs:
@@ -41,8 +39,8 @@ on:
 jobs:
   # The one place the settings are checked, for every job below: a missing variable or secret is
   # named here, instead of surfacing as the App-token action's own error. A review started by hand
-  # fails here and says what is missing; a merge or comment event skips quietly, so a project that
-  # has not set this up is not failed on every merged PR.
+  # fails here and says what is missing; a comment event skips quietly, so a project that has not
+  # set this up is not failed on every comment.
   #
   # The inputs and secrets above are `required: false` on purpose. A required one would fail the
   # caller with GitHub's generic message, before this check can say which value and where to set it.
@@ -50,10 +48,7 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'issue_comment' && !github.event.issue.pull_request &&
-      startsWith(github.event.comment.body, '/raise')) ||
-      (github.event_name == 'pull_request_target' &&
-      ((github.event.action == 'closed' && github.event.pull_request.merged) ||
-      (github.event.action == 'labeled' && github.event.label.name == 'release')))
+      startsWith(github.event.comment.body, '/raise'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -234,55 +229,3 @@ jobs:
           VIDHI_AGENT_SLUG: ${{ steps.token.outputs.app-slug }}
           HARNESS_OWNER: ${{ inputs.approvers }}
         run: uvx --from "$RUNNER_TEMP/vidhi" harness-architecture-review raise
-
-  remind:
-    needs: settings
-    if: >-
-      needs.settings.outputs.ready == 'true' && github.event_name == 'pull_request_target' &&
-      ((github.event.action == 'closed' && github.event.pull_request.merged) ||
-      (github.event.action == 'labeled' && github.event.label.name == 'release'))
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    concurrency:
-      group: vidhi-architecture-remind-${{ github.repository }}
-      cancel-in-progress: false
-      queue: max
-    steps:
-      # The default branch, never the PR's code.
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.repository.default_branch }}
-          persist-credentials: false
-      - uses: actions/checkout@v7
-        with:
-          repository: rsoman/vidhi-ai
-          ref: ${{ inputs.vidhi_ref }}
-          path: vidhi-harness
-          persist-credentials: false
-      - name: Move vidhi out of the workspace
-        run: mv vidhi-harness "$RUNNER_TEMP/vidhi"
-      - uses: astral-sh/setup-uv@v7
-      - name: Agent App token
-        id: token
-        uses: actions/create-github-app-token@v3
-        with:
-          app-id: ${{ inputs.agent_app_id }}
-          private-key: ${{ secrets.VIDHI_AGENT_KEY }}
-          permission-issues: write
-          permission-pull-requests: read
-          # The latest release is read through the contents API, which a private repository needs
-          # this for; without it "no release" would hide a real one.
-          permission-contents: read
-      - name: Remind
-        env:
-          GH_TOKEN: ${{ steps.token.outputs.token }}
-          VIDHI_AGENT_SLUG: ${{ steps.token.outputs.app-slug }}
-          HARNESS_OWNER: ${{ inputs.approvers }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          ACTION: ${{ github.event.action }}
-        run: |
-          if [ "$ACTION" = "labeled" ]; then
-            uvx --from "$RUNNER_TEMP/vidhi" harness-architecture-review remind --pr "$PR_NUMBER" --release
-          else
-            uvx --from "$RUNNER_TEMP/vidhi" harness-architecture-review remind --pr "$PR_NUMBER"
-          fi

@@ -8,6 +8,11 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **The architecture review runs only when you start it** (spec 033): the reminder after every
+  10th merged PR and on a `release` label is gone, so nothing runs on every merge. `/raise` stays.
+  The architecture caller no longer listens to pull request events, so a public repository's
+  Actions policy needs only `vidhi-review.yml` (ADR 0009). An old `remind_after` setting is
+  ignored; `harness-doctor` names it so you can delete it.
 - **A refused architecture report stays readable** (spec 032, issue #129): when the harness refuses
   a posted report, the closed issue now shows it under a heading saying it was refused, instead of
   throwing it away. A verdict longer than asked is a note, not a refusal.
@@ -194,6 +199,10 @@ To get reviews on GitHub, a project already set up adds the caller file
 `.github/workflows/vidhi-review.yml` (from `project-template/` at this version), the repository
 variable for the agent App's ID and the two secrets the review reads, as listed in step 6 of
 [`docs/setup-guide.md`](docs/setup-guide.md). Without them nothing changes for the project.
+
+A project that already has `.github/workflows/vidhi-architecture.yml` copies it again from
+`project-template/`: the new one has no `pull_request_target` trigger, because the reminder is gone.
+Delete `remind_after` from `[architecture-review]` in `.harness/project.toml` if it is there.
 
 Scenarios now say which spec they belong to: tag the `Feature:` line (or each scenario) with
 `@spec-NNN`, the spec's number, next to the existing `@ACn` tags. A scenario with no spec tag counts

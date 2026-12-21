@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import Any, cast
 
 from vidhi.core.architecture_settings import (
-    DEFAULT_EVERY,
     DEFAULT_PAGE,
     ArchitectureSettingsError,
     read_architecture_settings,
@@ -94,10 +93,8 @@ class Project:
     # Where the project's design system lives: tokens, components, patterns and the visual-language
     # record, as files or folders in the repository ([design] system). Empty means it has none.
     design_system: tuple[str, ...] = ()
-    # The project's architecture page (the review reads it; a missing page is a finding), and after
-    # how many merged PRs the harness reminds the owner that a review is due.
+    # The project's architecture page (the review reads it; a missing page is a finding).
     architecture_page: str = DEFAULT_PAGE
-    architecture_every: int = DEFAULT_EVERY
 
     def model_for(self, step: str) -> StepModel:
         """The model a step runs on: its own [models] line if it has one, else the project's.

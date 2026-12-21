@@ -1,4 +1,4 @@
-"""`harness-architecture-review start|draft|files|unfinished|remind|raise`: the architecture review
+"""`harness-architecture-review start|draft|files|unfinished|raise`: the architecture review
 on GitHub, run by architecture.yml.
 
     settings     name each missing variable or secret; a run started by hand fails, a merge or
@@ -7,11 +7,10 @@ on GitHub, run by architecture.yml.
     draft N      post the reviewer's report (read from standard input) on report issue N
     files        print the source files the review must read, one per line
     unfinished N mark report issue N as not finished (the clean-up job of a run that died)
-    remind       remind the approvers a review is due (after a merge, or for a release PR)
     raise        turn the findings named in an approver's `/raise` comment into issues
 
 This module reads the workflow's environment and arguments and prints the results; the rules are in
-vidhi.services.architecture_review, architecture_remind and architecture_raise.
+vidhi.services.architecture_review and architecture_raise.
 """
 
 import argparse
@@ -34,7 +33,6 @@ from vidhi.core.outcome import Outcome
 from vidhi.core.project import Project, ProjectConfigError, load_project
 from vidhi.core.run_record import vidhi_version
 from vidhi.services.architecture_raise import raise_findings
-from vidhi.services.architecture_remind import remind_after_merge, remind_for_release
 from vidhi.services.architecture_review import (
     fail_unfinished,
     post_draft,
@@ -179,14 +177,6 @@ def _event() -> dict[str, Any]:
         return cast(dict[str, Any], json.load(file))
 
 
-def _cmd_remind(args: argparse.Namespace) -> Outcome:
-    """`remind --pr N [--release]`: the reminder for a merged PR, or for a release PR."""
-    context = _context()
-    if args.release:
-        return remind_for_release(context, args.pr)
-    return remind_after_merge(context, args.pr)
-
-
 def _cmd_raise(_args: argparse.Namespace) -> Outcome:
     """`raise`: act on the `/raise` comment that started the workflow."""
     event = _event()
@@ -205,19 +195,14 @@ def main() -> None:
         "draft": _cmd_draft,
         "files": _cmd_files,
         "unfinished": _cmd_unfinished,
-        "remind": _cmd_remind,
         "raise": _cmd_raise,
     }
     parser = argparse.ArgumentParser(prog="harness-architecture-review")
     parser.add_argument("command", choices=list(commands))
     parser.add_argument("issue", nargs="?", type=int, default=0)
-    parser.add_argument("--pr", type=int, default=0)
-    parser.add_argument("--release", action="store_true")
     args = parser.parse_args()
     if args.command in ("draft", "unfinished") and not args.issue:
         parser.error(f"{args.command} needs the report issue number")
-    if args.command == "remind" and not args.pr:
-        parser.error("remind needs --pr")
     try:
         outcome = commands[args.command](args)
     except (ProjectConfigError, GitHubError, ValueError) as error:

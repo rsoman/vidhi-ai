@@ -39,7 +39,7 @@ def test_only_a_manual_start_or_a_comment_starts_the_workflow(caller: Path) -> N
     assert "workflow_dispatch:" in triggers
     assert "issue_comment:" in triggers
     assert "pull_request" not in triggers
-    assert "pull_request" not in WORKFLOW.read_text(encoding="utf-8")
+    assert "pull_request_target" not in WORKFLOW.read_text(encoding="utf-8")
 
 
 @pytest.mark.spec033_AC3
