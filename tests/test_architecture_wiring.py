@@ -248,6 +248,18 @@ def test_the_reminder_token_can_read_releases_on_a_private_repository() -> None:
     assert "permission-contents: read" in remind
 
 
+@pytest.mark.spec014_AC4
+def test_the_reminder_token_can_comment_on_a_pull_request() -> None:
+    """The reminder is a comment on a PR, and GitHub refuses one (403) from an App token without
+    pull-requests write, even with issues write (seen on vidhi-ai, 2026-12-21)."""
+    text = workflow_text()
+    # The remind job's own lines: from its name to the next job's name, or to the end.
+    start = text.index("  remind:") + len("  remind:")
+    following = re.search(r"(?m)^  [a-z-]+:$", text[start:])
+    remind = text[start : start + following.start()] if following else text[start:]
+    assert "permission-pull-requests: write" in remind
+
+
 @pytest.mark.spec014_AC7
 def test_the_review_token_can_read_check_results() -> None:
     text = workflow_text()
