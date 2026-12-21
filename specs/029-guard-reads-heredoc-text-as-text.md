@@ -32,6 +32,11 @@ keeps checking the command itself and keeps refusing text that would run as code
 2. **Code in disguise.** A team member feeds a shell a heredoc full of commands. The guard refuses
    it, as it refuses a shell fed by a pipe.
 
+## Assumptions
+
+- A heredoc's text is data for the command it is handed to. Only a shell or interpreter would
+  run it, and AC3 covers that case.
+
 ## Acceptance criteria
 
 - **AC1** A command that hands a program text through a heredoc (`<<EOF`, `<<'EOF'`, `<<"EOF"`,
