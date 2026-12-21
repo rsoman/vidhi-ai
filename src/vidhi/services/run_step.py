@@ -7,7 +7,7 @@ environment (see minimal_env), then posts one run record built from Claude's res
 there is no result message, nothing is posted and the command fails.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
@@ -22,12 +22,14 @@ from vidhi.core.outcome import Outcome
 from vidhi.core.project import SETTINGS_FILE, StepModel
 from vidhi.core.run_output import last_words, shown_last_words
 from vidhi.core.run_record import (
+    TIME_FORMAT,
     RunDetails,
     Usage,
     format_record,
     harness_hash,
     outcome_of,
     read_run_records,
+    seconds_between,
     step_rules_hash,
 )
 from vidhi.core.steps import DESIGN_APPROVAL_STEPS, FREEZE_STEPS, ISSUE_STEPS, STEP_ROLES
@@ -185,7 +187,7 @@ def run_step(
         harness=harness_hash(project, step=step, generic_dir=run.generic_dir),
         rules=step_rules_hash(project, role=role, generic_dir=run.generic_dir),
         head=head,
-        usage=Usage.from_result(result),
+        usage=replace(Usage.from_result(result), duration_s=seconds_between(started, ended)),
         # Tests that fail the mechanical checks are not written yet, so the run is not ok.
         outcome="error" if checked and checked.code else outcome_of(result),
         freeze=freeze,
@@ -283,4 +285,4 @@ def _keep_transcript(place: RunPlace, name: str, output: str, known: tuple[str, 
 
 def _utc_now() -> str:
     """The time now in UTC, to the second, as 2026-12-07T13:20:00Z."""
-    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime(TIME_FORMAT)

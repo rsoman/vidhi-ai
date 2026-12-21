@@ -1,10 +1,10 @@
-"""The [architecture-review] table of the project settings: the architecture page and how often the
-harness reminds the owner that a review is due."""
+"""The [architecture-review] table of the project settings: where the architecture page is."""
 
 from typing import Any, cast
 
 DEFAULT_PAGE = "docs/system/architecture.md"
-DEFAULT_EVERY = 10
+# Settings the harness once read and now ignores; the health check names them.
+NO_LONGER_USED = ("remind_after",)
 
 
 class ArchitectureSettingsError(Exception):
@@ -12,12 +12,7 @@ class ArchitectureSettingsError(Exception):
 
 
 def read_architecture_settings(value: object) -> dict[str, Any]:
-    """The table as Project fields: architecture_page and architecture_every, both optional.
-
-    remind_after must be a whole number of 1 or more (a flag such as true is not one), so a typo
-    cannot switch the reminder off by accident or make it fire on every merge. A missing key keeps
-    its default.
-    """
+    """The table as Project fields: architecture_page, optional. Old keys are ignored."""
     if not isinstance(value, dict):
         raise ArchitectureSettingsError("[architecture-review] must be a table.")
     table = cast(dict[str, Any], value)
@@ -27,9 +22,11 @@ def read_architecture_settings(value: object) -> dict[str, Any]:
         if not isinstance(page, str) or not page.strip():
             raise ArchitectureSettingsError("[architecture-review] page must be a file path.")
         found["architecture_page"] = page.strip()
-    if "remind_after" in table:
-        every = table["remind_after"]
-        if isinstance(every, bool) or not isinstance(every, int) or every < 1:
-            raise ArchitectureSettingsError("[architecture-review] remind_after must be 1 or more.")
-        found["architecture_every"] = every
     return found
+
+
+def unused_settings(value: object) -> list[str]:
+    """The keys of the table the harness no longer reads, in the order they are listed above."""
+    if not isinstance(value, dict):
+        return []
+    return [key for key in NO_LONGER_USED if key in cast(dict[str, Any], value)]

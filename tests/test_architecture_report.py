@@ -7,8 +7,6 @@ from vidhi.core.architecture_review import (
     final_body,
     parse_raise,
     quote_finding,
-    release_due,
-    reminder_due,
     source_files,
 )
 
@@ -80,10 +78,11 @@ def test_a_prose_list_names_each_wrong_word_once() -> None:
 
 
 @pytest.mark.spec014_AC9
-def test_the_verdict_must_exist_and_be_short() -> None:
+@pytest.mark.spec032_AC5
+def test_the_verdict_must_exist_and_a_long_one_is_only_a_note() -> None:
     assert any("Verdict" in p for p in problems(replace(GOOD, "## Verdict", "## Summary")))
     long = replace(GOOD, "The codebase is mostly sound.", "word " * 120)
-    assert any("Verdict" in p for p in problems(long))
+    assert problems(long) == []
 
 
 @pytest.mark.spec014_AC7
@@ -190,31 +189,6 @@ def test_a_quoted_finding_cannot_notify_people_or_forge_commands() -> None:
     assert "<!--" not in quoted
     assert "/approve-spec" not in quoted
     assert "block R3" not in quoted
-
-
-@pytest.mark.spec014_AC4
-def test_every_nth_merged_pr_since_the_last_review_gets_the_reminder() -> None:
-    assert [reminder_due(rank, 10) for rank in (1, 9, 10, 11, 20)] == [
-        False,
-        False,
-        True,
-        False,
-        True,
-    ]
-    assert reminder_due(0, 10) is False
-
-
-@pytest.mark.spec014_AC4
-def test_a_release_needs_a_review_only_when_none_ran_since_the_previous_release() -> None:
-    assert (
-        release_due(last_review="2026-01-02T00:00:00Z", last_release="2026-01-01T00:00:00Z")
-        is False
-    )
-    assert (
-        release_due(last_review="2025-12-01T00:00:00Z", last_release="2026-01-01T00:00:00Z") is True
-    )
-    assert release_due(last_review=None, last_release=None) is True
-    assert release_due(last_review="2026-01-02T00:00:00Z", last_release=None) is False
 
 
 @pytest.mark.spec014_AC13

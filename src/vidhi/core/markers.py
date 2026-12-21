@@ -24,8 +24,7 @@ SCHEMAS: dict[str, dict[str, type]] = {
     "design-pin": {"design": int, "approval": int},
     # An architecture review's report issue: running, complete or unfinished.
     "architecture-review": {"state": str},
-    # The reminder on a PR that a review is due, and the answer to /raise for one finding.
-    "architecture-reminder": {"why": str},
+    # The answer to /raise for one finding.
     "architecture-raised": {"finding": str, "issue": int},
     # The product owner's draft in an interview on GitHub: its presence is all that counts.
     "interview-draft": {},

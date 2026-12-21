@@ -80,10 +80,10 @@ def test_a_review_started_by_hand_fails_and_names_what_is_missing(
     assert "ready=false" in bare.read_text(encoding="utf-8")
 
 
-def test_the_reminder_and_raise_events_skip_quietly_and_do_not_ask_for_claude(
+def test_the_raise_event_skips_quietly_and_does_not_ask_for_claude(
     bare: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request_target")
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "issue_comment")
     assert run(monkeypatch) == 0
     out = capsys.readouterr().out
     assert "skipped" in out
@@ -110,7 +110,7 @@ def job(name: str) -> str:
 def test_the_settings_are_checked_once_in_a_job_the_others_wait_for() -> None:
     assert WORKFLOW.count("harness-architecture-review settings") == 1
     assert "settings:" in WORKFLOW
-    for name in ("review", "raise", "remind"):
+    for name in ("review", "raise"):
         text = job(name)
         assert "needs: settings" in text
         assert "needs.settings.outputs.ready == 'true'" in text

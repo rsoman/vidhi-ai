@@ -231,7 +231,10 @@ workflows. Only an approver can start a step or pass a gate.
 ## Run records and metrics
 
 Every step run through `harness-step` or a workflow leaves one run record comment on the PR or
-issue: role, step, round, rules hash, turns, duration, tokens (from Claude Code's result message),
+issue: role, step, round, rules hash, turns, duration, tokens (from Claude Code's result message;
+a run that waits for background work, such as helpers, prints one result per part: tokens and cost
+come from the last, which covers the whole run, turns are added up over every part, and the
+duration is the run's start to end time, `seconds_between`),
 an estimated cost used only as a common unit, the provider, models, command, prompt and times,
 and a pointer to the run's masked transcript, which is never posted in a comment. A review run on
 GitHub also says so, with a link to the run (spec 004 AC17). Interactive sessions leave none.
@@ -856,8 +859,12 @@ has four jobs by event; the caller `vidhi-architecture.yml` holds only triggers.
   `state=running`), runs the step, then judges what is left: the checkout must be unchanged (same
   `git status` and HEAD as before), a draft comment from a trusted account must exist, findings with
   no Evidence are dropped (ids are not reused), and `check_report` must find nothing wrong. Then the
-  draft becomes the issue body (`state=complete`); otherwise the body says the review did not
-  finish and why and the issue is closed as not planned. The draft is deleted either way.
+  draft becomes the issue body (`state=complete`), with a note when the verdict is longer than
+  asked (`verdict_note`; a long verdict is no longer a refusal). Otherwise the body says the review
+  did not finish and why and the issue is closed as not planned. When the run ended cleanly and the
+  harness refused the posted draft, the body also shows that draft under `## Refused report (not a
+  complete report)`, defused and cut to fit, and the team's last message is not printed; a run
+  that failed or changed files shows no draft. The draft comment is deleted either way.
 - On the owner's computer (`GITHUB_ACTIONS` not `true`) the same command runs: the actor is the
   login of `GITHUB_TOKEN` (`viewer_login`), the agent token and slug are minted from the App key
   (`with_agent_token`) and set as defaults, the default-branch rule does not apply, and the run is
@@ -881,19 +888,17 @@ has four jobs by event; the caller `vidhi-architecture.yml` holds only triggers.
   `.github/workflows/vidhi-architecture.yml` calls `./.github/workflows/architecture.yml` with
   `vidhi_ref: ${{ github.sha }}`, and `.harness/project.toml` holds its settings.
 - A single `settings` job runs `harness-architecture-review settings` (`vidhi.services.architecture_settings`)
-  and the review, raise and remind jobs wait for its `ready` output. It names each missing variable
+  and the review and raise jobs wait for its `ready` output. It names each missing variable
   or secret (approvers, App ID and key, and for a review started by hand Claude's token). A review
-  started by hand fails there with that message; a merge or comment event skips the work with a
-  note, so a project without the App set up gets no red run on every merge. In a public repository
-GitHub blocks the `pull_request_target` event unless an Actions policy allows the caller (ADR 0008);
-a blocked event shows as `startup_failure` with no job, which this check cannot prevent. The inputs and secrets
+  started by hand fails there with that message; a comment event skips the work with a note. No
+  pull request event starts the workflow, so a public repository needs no Actions policy for it
+  (ADR 0009). The inputs and secrets
   of the reusable workflow are `required: false` on purpose: a required one would fail the caller
   with GitHub's generic message before this check can name the value and where to set it.
 - **cleanup**: closes a report issue still marked running after the start job failed or was cancelled.
-- **remind** (`pull_request_target`): after a merge, the PR whose place among the PRs merged since
-  the last complete report is a multiple of `[architecture-review] remind_after` (default 10) gets one
-  comment naming the approvers; a PR an approver labels `release` gets one when no report is newer
-  than the previous release. Only the default branch is checked out; the PR number comes through env.
+- There is no reminder that a review is due (spec 033): the owner starts a review when they want
+  one. An old `[architecture-review] remind_after` setting is ignored, and `harness-doctor` prints
+  a note naming it without failing.
 - **raise** (`issue_comment`): an approver's own `/raise A2 A5` on a finished report made by a
   trusted account makes one issue per finding (quoted with `@`, `#n`, markers and owner commands
   broken, so a finding cannot notify or forge), links both ways, and never makes a second issue for

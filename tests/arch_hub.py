@@ -1,9 +1,9 @@
-"""An in-memory GitHub for the architecture review tests: issues with bodies, comments, merged PRs
-and releases. No network."""
+"""An in-memory GitHub for the architecture review tests: issues with bodies and comments. No
+network."""
 
 from dataclasses import dataclass, field, replace
 
-from vidhi.core.github import Comment, Issue, LabelEvent, MergedPull, PullRequest
+from vidhi.core.github import Comment, Issue, LabelEvent, PullRequest
 
 from .fakes import BOT
 
@@ -16,8 +16,6 @@ class Hub:
 
     issues: dict[int, Issue] = field(default_factory=dict[int, Issue])
     said: dict[int, list[Comment]] = field(default_factory=dict[int, list[Comment]])
-    merged: list[MergedPull] = field(default_factory=list[MergedPull])
-    release: str | None = None
     events: dict[int, list[LabelEvent]] = field(default_factory=dict[int, list[LabelEvent]])
     next_number: int = 40
     next_id: int = 500
@@ -105,9 +103,3 @@ class Hub:
     def labeled_issues(self, label: str, state: str = "open") -> list[Issue]:
         found = [i for i in self.issues.values() if label in i.labels and state in ("all", i.state)]
         return sorted(found, key=lambda issue: issue.number, reverse=True)
-
-    def merged_pulls_since(self, since: str) -> list[MergedPull]:
-        return [pull for pull in self.merged if pull.merged_at > since]
-
-    def latest_release_time(self) -> str | None:
-        return self.release

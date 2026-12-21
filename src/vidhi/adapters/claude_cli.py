@@ -126,11 +126,12 @@ def result_message(stdout: str) -> dict[str, Any] | None:
     """Claude Code's result message from its output, or None if there is none.
 
     How: the output is one JSON message per line (stream-json). Lines that are not JSON objects
-    are skipped; the last message whose type is "result" wins, because a later turn (for example
-    after a background task) can follow an earlier result. A single JSON document, as the json
+    are skipped. A run that waits for background work, such as helpers, has one result per part;
+    the last one wins, with the turns of every part added up. A single JSON document, as the json
     output format prints, is one line and reads the same way.
     """
     found: dict[str, Any] | None = None
+    turns = 0
     for line in stdout.splitlines():
         try:
             data: Any = json.loads(line)
@@ -138,6 +139,9 @@ def result_message(stdout: str) -> dict[str, Any] | None:
             continue
         if isinstance(data, dict) and cast(dict[str, Any], data).get("type") == "result":
             found = cast(dict[str, Any], data)
+            turns += int(found.get("num_turns") or 0)
+    if found is not None and "num_turns" in found:
+        found = {**found, "num_turns": turns}
     return found
 
 

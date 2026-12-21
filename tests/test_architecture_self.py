@@ -31,7 +31,7 @@ def test_the_review_of_vidhi_ai_reads_its_python_source() -> None:
 
 def test_every_checkout_of_vidhi_takes_its_version_from_one_input() -> None:
     pins = re.findall(r"repository: rsoman/vidhi-ai\n\s+ref: (.+)", WORKFLOW)
-    assert len(pins) == 5
+    assert len(pins) == 4
     assert set(pins) == {"${{ inputs.vidhi_ref }}"}
     assert re.search(r'vidhi_ref:\n(?:.*\n){1,4}?\s+default: "v\d+\.\d+\.\d+"', WORKFLOW)
 
@@ -40,5 +40,6 @@ def test_vidhi_ai_calls_its_own_workflow_at_its_own_commit() -> None:
     text = OWN_CALLER.read_text(encoding="utf-8")
     assert "uses: ./.github/workflows/architecture.yml" in text
     assert "vidhi_ref: ${{ github.sha }}" in text
-    for trigger in ("workflow_dispatch", "issue_comment", "pull_request_target"):
+    for trigger in ("workflow_dispatch", "issue_comment"):
         assert trigger in text
+    assert "pull_request_target" not in text

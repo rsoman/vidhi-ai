@@ -237,18 +237,17 @@ your tests.
 Rulesets on a private repository need a paid GitHub plan, and limiting an environment to one
 branch may need one too.
 
-### A public repository: allow the review and the architecture reminder
+### A public repository: allow the automatic review
 
 Since 2 December 2026 GitHub blocks the `pull_request_target` event in every public repository
-unless an Actions policy allows it. `vidhi-review.yml` (automatic review) and
-`vidhi-architecture.yml` (the reminder) start on that event, so in a public repository they never
-start until you allow them, and each PR event shows a run that failed at startup. A private
-repository needs nothing here. Reviews you start by hand from the Actions tab run either way.
+unless an Actions policy allows it. `vidhi-review.yml` (automatic review) starts on that event, so
+in a public repository it never starts until you allow it, and each PR event shows a run that
+failed at startup. A private repository needs nothing here. The architecture review needs no
+policy: it starts only by hand or on a comment.
 
 1. **Settings > Actions > Policies**, then add a policy.
-2. Target the workflow files `.github/workflows/vidhi-review.yml` and
-   `.github/workflows/vidhi-architecture.yml`.
-3. Restrict the events to the ones those files list: `pull_request_target`, `workflow_dispatch`
+2. Target the workflow file `.github/workflows/vidhi-review.yml`.
+3. Restrict the events to the ones that file lists: `pull_request_target`, `workflow_dispatch`
    and `issue_comment`.
 4. Leave the other limits unset and save.
 
@@ -413,7 +412,8 @@ you set the variable; see one feature through by hand first. It runs on your Cla
 
 A review of the whole codebase, which a review of one PR cannot give you. It needs the file
 `.github/workflows/vidhi-architecture.yml` (`harness-init` writes it) and the settings the review
-already uses. In a public repository the reminder also needs the Actions policy from step 6.
+already uses. It runs only when an approver starts it, so start one when you want one, for
+example before a release.
 
 - Start one: **Actions > vidhi architecture review > Run workflow**, on the default branch. Only an
   approver's run counts. It reads every source file, so it costs much more than a PR review, and
@@ -430,12 +430,10 @@ already uses. In a public repository the reminder also needs the Actions policy 
   issue and is closed. It advises; it blocks no merge or release.
 - To act on findings, comment `/raise A2 A5` on the report. Each finding becomes its own issue,
   linked to the report. The next review says which findings are fixed and which stand.
-- You are reminded once (a comment naming the approvers) after every 10th merged PR since the last
-  review, and when you label a release PR `release` and no review ran since the previous release.
-  Change the 10 with `remind_after` under `[architecture-review]` in `.harness/project.toml`; name
-  another architecture page with `page` there (default `docs/system/architecture.md`).
-- If a variable or secret is missing, the review's run fails and names it; the reminder and
-  `/raise` jobs skip with a note instead of failing.
+- Name another architecture page with `page` under `[architecture-review]` in
+  `.harness/project.toml` (default `docs/system/architecture.md`).
+- If a variable or secret is missing, the review's run fails and names it; the `/raise` job skips
+  with a note instead of failing.
 - The agent App needs Issues read and write, and Checks and Actions read, to include the project's
   check results; without them the report says it could not read them.
 

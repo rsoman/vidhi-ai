@@ -14,11 +14,13 @@ secrets by name, the default branch's ruleset, the required checks and the agent
 
 import json
 import re
+import tomllib
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from vidhi.adapters.github_cli import AppCheckError, Gh
+from vidhi.core.architecture_settings import unused_settings
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import SETTINGS_FILE, Project, ProjectConfigError, load_project
 from vidhi.core.rules import RulesError, resolve_rule, resolve_rules
@@ -147,6 +149,19 @@ def _rule_problems(project: Project, rules_dir: Path | None) -> list[str]:
     return sorted(problems)
 
 
+def _unused_settings(root: Path) -> list[str]:
+    """A note for each setting in the project's settings that the harness no longer reads."""
+    try:
+        data = tomllib.loads((root / SETTINGS_FILE).read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError):
+        return []
+    return [
+        f"Note: [architecture-review] {key} is no longer used; you can delete it from "
+        f"{SETTINGS_FILE.as_posix()}."
+        for key in unused_settings(data.get("architecture-review"))
+    ]
+
+
 def diagnose(
     root: Path,
     *,
@@ -172,6 +187,8 @@ def diagnose(
             f"vidhi {project.vidhi_version} everywhere: plugin pin, workflows and settings; rules "
             f"resolve for {len(project.role_writes)} roles."
         )
+    for note in _unused_settings(root):
+        outcome.say(note)
     if github is not None:
         try:
             project = load_project(root)
