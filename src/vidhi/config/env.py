@@ -38,6 +38,15 @@ def trusted_accounts(project: Project) -> frozenset[str]:
     return frozenset(trusted)
 
 
+def take_workflow_approvers(project: Project) -> None:
+    """Copy the approvers a workflow sent into the variable the project's settings name.
+
+    The workflows always send them as HARNESS_OWNER. A value already set under the project's
+    name is kept.
+    """
+    set_default(project.owner_variable, os.environ.get("HARNESS_OWNER", ""))
+
+
 def approvers(project: Project) -> frozenset[str]:
     """The logins of the project's approvers, read from the variable the settings name.
 

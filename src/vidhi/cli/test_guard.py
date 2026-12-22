@@ -13,7 +13,7 @@ from pathlib import Path
 
 from vidhi.adapters.github_pipeline import PipelineClient
 from vidhi.cli.output import fail, finish, keep_printing
-from vidhi.config.env import approvers, environment, set_default, trusted_accounts
+from vidhi.config.env import approvers, environment, take_workflow_approvers, trusted_accounts
 from vidhi.config.wiring import client_for
 from vidhi.core.context import PrContext
 from vidhi.core.github import GitHubError
@@ -48,6 +48,7 @@ def main() -> None:
         if not args.base:
             parser.error("--pr needs --base")
         try:
+            take_workflow_approvers(project)
             context = PrContext(
                 project, client_for(project), approvers(project), trusted_accounts(project)
             )
@@ -83,8 +84,7 @@ def _rerun(argv: list[str]) -> None:
         fail("Set GITHUB_REPOSITORY, GH_TOKEN and VIDHI_DISPATCH_TOKEN.", 2)
     try:
         project = load_project(Path.cwd())
-        # The workflow hands the approvers over as HARNESS_OWNER; the settings may name another.
-        set_default(project.owner_variable, env.get("HARNESS_OWNER", ""))
+        take_workflow_approvers(project)
         outcome = rerun_for_comment(
             PipelineClient(token=token, repository=repository),
             PipelineClient(token=workflow_token, repository=repository),

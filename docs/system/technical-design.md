@@ -467,8 +467,7 @@ environment (default branch only); the checks run only in a project that has the
 - `test-guard.yml` (reusable, `workflow_call`): inputs `pr`, `approvers` (comma-separated logins) and
   `agent_slug`. It checks out the project with full history and vidhi at its stamped version into
   `$RUNNER_TEMP/vidhi`, then runs `harness-secret-scan` and `harness-test-guard --pr` from it with
-  `uvx`. Event values reach the shell only through `env`. The guard reads the owner's login from
-  `HARNESS_OWNER`, so a project must keep the default `owner_variable`. The stamped version is
+  `uvx`. Event values reach the shell only through `env`. The stamped version is
   `v0.1.0`, which exists only from the release (port PR 8); a test keeps every stamped version
   equal to the package version.
 - Trusted accounts: every approver (`vidhi.config.env.approvers`), `github-actions[bot]`,
@@ -488,6 +487,9 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   `ValueError`). Every command that used to compare with one owner login takes the approvers as a
   set: the gates, `/fix`, the test guard's `/allow-*`, the owner-only ledger moves, the metrics'
   and export's judgements. Several approvers work without a harness change.
+  The workflows always send the list as `HARNESS_OWNER`. Each command a workflow starts calls
+  `vidhi.config.env.take_workflow_approvers` first, which copies it under the project's
+  `owner_variable` unless that one is already set.
 - Gates (spec 002 AC8, AC12, AC24): `run_step` calls `gate_refusal` (`vidhi.services.gates`) before Claude runs. `tests`
   needs a comment whose whole first line is `/approve-spec` from an approver; approvals from
   anyone else, the agent App included, are named as ignored in the refusal; with no approver
