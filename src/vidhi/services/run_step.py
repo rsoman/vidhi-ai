@@ -34,7 +34,7 @@ from vidhi.core.run_record import (
 )
 from vidhi.core.steps import FREEZE_STEPS, ISSUE_STEPS, STEP_ROLES
 from vidhi.services import plugin_check
-from vidhi.services.around_step import check_after, commit_before, pass_gates
+from vidhi.services.around_step import answer_after, check_after, commit_before, pass_gates
 from vidhi.services.gates import GateInput, open_blocking_tests
 from vidhi.services.owner_commands import apply_owner_commands
 from vidhi.services.team_env import team_env
@@ -127,7 +127,8 @@ def run_step(
         if applied.code:
             outcome.code = 1
             return outcome
-    refusal = pass_gates(GateInput(step, context, pr, comments, round_number))
+    gate = GateInput(step, context, pr, comments, round_number)
+    refusal = pass_gates(gate)
     if refusal:
         return _stop(outcome, 1, refusal)
 
@@ -198,14 +199,15 @@ def run_step(
     )
     github.create_comment(pr, record)
     if outcome_of(result) == "ok":
-        return _with_checks(outcome, checked)
+        return _finished(outcome, gate, checked)
     outcome.warn(f"Step '{step}' did not finish (outcome: {outcome_of(result)}).")
     _explain_refused_model(outcome, result, model)
     return _stop(outcome, 1, outcome.last_message)
 
 
-def _with_checks(outcome: Outcome, checked: Outcome | None) -> Outcome:
-    """Add the result of the checks on new tests, when they ran."""
+def _finished(outcome: Outcome, gate: GateInput, checked: Outcome | None) -> Outcome:
+    """Close a run that finished: mark the requests it answered and add the result of its checks."""
+    answer_after(gate, checked)
     if checked:
         outcome.include(checked)
         outcome.code = checked.code

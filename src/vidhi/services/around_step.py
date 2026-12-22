@@ -13,7 +13,14 @@ from vidhi.core.steps import DESIGN_APPROVAL_STEPS, PLAN_APPROVAL_STEPS
 from vidhi.services.design_comments import pin_approved_design, reply_to_empty_approvals
 from vidhi.services.gates import GateInput, gate_refusal
 from vidhi.services.new_tests import check_new_tests
-from vidhi.services.plan import check_plan, pin_approved_plan, reply_to_empty_plan_approvals
+from vidhi.services.plan import (
+    check_plan,
+    mark_revisions_answered,
+    pin_approved_plan,
+    reply_to_empty_plan_approvals,
+    reply_to_refused_revisions,
+    waiting_revisions,
+)
 
 
 def pass_gates(gate: GateInput) -> str | None:
@@ -26,6 +33,7 @@ def pass_gates(gate: GateInput) -> str | None:
         reply_to_empty_approvals(gate.context, pr=gate.pr, comments=gate.comments)
     if gate.step in PLAN_APPROVAL_STEPS:
         reply_to_empty_plan_approvals(gate.context, pr=gate.pr, comments=gate.comments)
+        reply_to_refused_revisions(gate.context, pr=gate.pr, comments=gate.comments)
     refusal = gate_refusal(gate)
     if refusal is None and gate.step == "tests":
         pin_approved_design(gate.context, pr=gate.pr, comments=gate.comments)
@@ -49,3 +57,11 @@ def check_after(
     if step == PLAN_STEP:
         return check_plan(context.github, pr, repo, before=before)
     return None
+
+
+def answer_after(gate: GateInput, checked: Outcome | None) -> None:
+    """After a plan run that passed its checks, mark the requests that were waiting before it."""
+    if gate.step != PLAN_STEP or (checked and checked.code):
+        return
+    waiting = waiting_revisions(gate.context, gate.comments).waiting
+    mark_revisions_answered(gate.context, pr=gate.pr, waiting=waiting)

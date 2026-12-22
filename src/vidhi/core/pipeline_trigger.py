@@ -4,7 +4,14 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, cast
 
-from vidhi.core.commands import APPROVE_DESIGN, APPROVE_PLAN, APPROVE_SPEC, FIX, is_command
+from vidhi.core.commands import (
+    APPROVE_DESIGN,
+    APPROVE_PLAN,
+    APPROVE_SPEC,
+    FIX,
+    REVISE_PLAN,
+    is_command,
+)
 from vidhi.core.github import Comment
 from vidhi.core.ledger import parse_ruling
 
@@ -25,8 +32,8 @@ class Trigger:
 def is_gate_comment(body: str) -> bool:
     """Whether a comment is one of the commands the pipeline continues on, written the way the
     gates and the ledger read it."""
-    approvals = (APPROVE_SPEC, APPROVE_DESIGN, APPROVE_PLAN)
-    if any(is_command(body, command.word) for command in approvals):
+    whole_line = (APPROVE_SPEC, APPROVE_DESIGN, APPROVE_PLAN, REVISE_PLAN)
+    if any(is_command(body, command.word) for command in whole_line):
         return True
     return body.strip() == FIX.word or parse_ruling(body) is not None
 

@@ -42,6 +42,11 @@ APPROVE_PLAN = OwnerCommand(
     False,
     "Passes the plan gate, so tests may start (the gates).",
 )
+REVISE_PLAN = OwnerCommand(
+    "/revise-plan",
+    False,
+    "Asks the engineer to answer the lines below it and revise the plan (the pipeline).",
+)
 FIX = OwnerCommand(
     "/fix", False, "Allows one more fix round after the loop hit its round cap (the gates)."
 )
@@ -85,6 +90,7 @@ OWNER_COMMANDS: tuple[OwnerCommand, ...] = (
     APPROVE_SPEC,
     APPROVE_DESIGN,
     APPROVE_PLAN,
+    REVISE_PLAN,
     FIX,
     UPHOLD,
     DISMISS,

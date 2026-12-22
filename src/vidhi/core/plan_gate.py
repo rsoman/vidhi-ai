@@ -5,12 +5,15 @@ This module only reads text and comments it is given.
 """
 
 import re
+from dataclasses import dataclass
 
 from vidhi.core.ac_coverage import read_criteria
-from vidhi.core.commands import APPROVE_PLAN
+from vidhi.core.commands import APPROVE_PLAN, REVISE_PLAN, is_command
 from vidhi.core.github import Comment
+from vidhi.core.markers import read_markers
+from vidhi.core.owner import is_approver_comment, not_approver_reason
 from vidhi.core.project import Project
-from vidhi.core.step_approval import Approval, approval_state, step_runs
+from vidhi.core.step_approval import Approval, approval_state, first_finished, step_runs
 
 PLAN_STEP = "plan"
 # The line in a spec that says the owner need not approve the plan. The template's
@@ -72,3 +75,50 @@ def pin_text(
         f"Plan approved: {base}{plan.id}, approved in {base}{approval.id}.{links}\n"
         f"<!-- harness-plan-pin v1 project={project.id} plan={plan.id} approval={approval.id} -->"
     )
+
+
+@dataclass(frozen=True)
+class Revisions:
+    """The /revise-plan comments nobody has answered yet.
+
+    waiting are the ones the next plan run answers. refused start nothing, each with the reply
+    that says why.
+    """
+
+    waiting: tuple[Comment, ...] = ()
+    refused: tuple[tuple[Comment, str], ...] = ()
+
+
+def revision_requests(
+    comments: list[Comment],
+    *,
+    project: str,
+    trusted: frozenset[str],
+    approvers: frozenset[str],
+) -> Revisions:
+    """Sort the unanswered /revise-plan comments on a PR into waiting and refused ones."""
+    answered = {
+        int(marker.fields["comment"])
+        for comment in comments
+        if comment.author in trusted
+        for marker in read_markers(comment.body, kind="command", project=project)
+    }
+    first_plan = first_finished(comments, step=PLAN_STEP, project=project, trusted=trusted)
+    tested = first_finished(comments, step="tests", project=project, trusted=trusted)
+    waiting: list[Comment] = []
+    refused: list[tuple[Comment, str]] = []
+    word = REVISE_PLAN.word
+    for comment in comments:
+        if comment.id in answered or not is_command(comment.body, word):
+            continue
+        if not is_approver_comment(comment, approvers):
+            reason = not_approver_reason(comment)
+            refused.append((comment, f"Ignored `{word}` from {comment.author}: {reason}."))
+        elif first_plan is None or comment.id < first_plan:
+            refused.append((comment, f"`{word}` starts nothing: there is no plan to revise yet."))
+        elif tested is not None:
+            why = "the tests are written, so the plan can no longer be revised this way"
+            refused.append((comment, f"`{word}` starts nothing: {why}. Raise it on the PR."))
+        else:
+            waiting.append(comment)
+    return Revisions(tuple(waiting), tuple(refused))
