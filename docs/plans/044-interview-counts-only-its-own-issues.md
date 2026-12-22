@@ -10,8 +10,12 @@ that writes down each request and its answer. The harness reads that account aft
 
 **The command.** `harness-issue create --title T [--label L]... [--milestone N]`, the body on
 standard input (a quoted heredoc). It works only when `VIDHI_ISSUE_ACCOUNT` is set, which only the
-terminal interview does. It prints the new number and link, or says the issue was not created, or
-says it may have been created and to check the issue list before trying again.
+terminal interview does. It ends in one of three ways:
+
+- created: it prints the new number and link;
+- refused before anything is sent: it says why, and that the issue was not created;
+- sent, but no number back: it says what failed (with GitHub's status code, if any) and to check the
+  issue list before trying again.
 
 **The account.** A temporary file of JSON lines, one per event:
 
@@ -20,15 +24,18 @@ says it may have been created and to check the issue list before trying again.
 | `{"event": "open"}` | the harness | before Claude Code starts |
 | `{"event": "asked", "ask": id}` | the command | before the request to GitHub |
 | `{"event": "created", "ask": id, "number": n}` | the command | GitHub gave a number |
-| `{"event": "refused", "ask": id}` | the command | GitHub answered 400 to 499 |
 
 **Reading it.** Known own issues are the numbers on `created` lines. Unsure, reason (a): an `asked`
-with no `created` or `refused`. Reason (b): no file, no `open` first line, a line that cannot be
-read, or an answer to a request that was never noted. Numbers on good lines still count.
+with no `created`. Reason (b): no file, no `open` first line, a line that cannot be read, or a
+`created` for a request that was never noted. Numbers on good lines still count.
 
-**Clear refusal** (the spec leaves the term open): a 400 to 499 answer, rate limits included. A
-500 to 599 answer, a dropped connection, a timeout or an unreadable success answer is not one.
-A problem found before the request (no token, bad project settings) writes no line.
+**Clear refusal** (the spec leaves the term open; owner, 2026-12-22): the issue is refused with a
+logical reason. A 4XX or 5XX answer is a failure, not a refusal. GitHub sends every rejection as
+one of those, so no answer from GitHub counts as a refusal. A clear refusal is therefore one made
+before the request is sent: an empty title, no token, bad project settings, or a command the guard
+blocks. It writes no line, so it reads as "created none". Once `asked` is written, anything but a
+number leaves the interview unsure: a 4XX or 5XX, a dropped connection, a timeout or an unreadable
+success answer.
 
 **When the account cannot be written.** The command still creates the issue and removes the file,
 so it reads as missing. The interview is never stopped by the counting.
@@ -83,8 +90,9 @@ written the way a real run writes it.
   the environment Claude Code is given.
 - AC3: with three own issues the lowest holds the numbers and the others name it; a lower number
   that is not own never does.
-- AC4: a request with no answer (connection dropped, 500), and a deleted, emptied or garbled
-  account, each with no number: nothing is posted.
+- AC4: a request with no number back (connection dropped, 422, 500), and a deleted, emptied or
+  garbled account, each with no number: nothing is posted. A request the command refuses before
+  sending leaves no line and reads as "No issue was created".
 - AC5: each of those prints one line with its reason, both reasons when both hold, and the link.
 - AC6: the weekly file for a PR closing an issue that interview left alone has no tokens, cost or
   unknown run.
@@ -100,20 +108,28 @@ written the way a real run writes it.
   says no issue holds the numbers, and the weekly file gets none. A failed non-holder is left out
   of the list.
 
-## Existing tests that need the owner's decision
+## Existing tests that change
 
-The tests step will post a test dispute for these before changing any:
+The owner approved this on PR 168 (2026-12-22): impacted tests follow this spec's criteria. The
+tests step changes them in the `Red:` commit, before the test review freezes the tests.
 
-- `tests/test_run_ran_by.py` (spec 034 AC5 to AC8) and `tests/test_interview_usage.py` (spec 042)
-  tell the harness about issues only through the GitHub listing. Their shared setup must create
-  the issues through the command instead. The assertions stay.
-- `test_the_next_issue_holds_them_when_the_lowest_refuses_the_record` (spec 042 AC7) asserts what
-  AC12 replaces. It needs to be removed.
+- `tests/test_run_ran_by.py` (spec 034 AC5 to AC8): the stand-in session creates its issues through
+  the command, and the fake GitHub no longer lists issues. The assertions stay. The "no issue" test
+  keeps someone else's issue on GitHub while the session creates none.
+- `tests/test_interview_usage.py` (spec 042): the same change to `_interview`. The assertions stay,
+  except in the next test.
+- `test_the_next_issue_holds_them_when_the_lowest_refuses_the_record` (spec 042 AC7, replaced): it
+  is rewritten for this spec's AC12. Issue 42 gets a record that names 41 and holds nothing.
+- `test_with_several_issues_the_lowest_holds_the_numbers` is still true and also gets this spec's
+  AC3 tag.
 
 ## Risks
 
 - The guard reads command text, so an issue created by a script the agent wrote would not be in
   the account and would get no record and no warning. It never lands on the wrong issue.
+- Because a 4XX is not a refusal, a request GitHub rejects (an unknown label, say) leaves the
+  interview unsure. If the retry then works, the terminal still says an issue may be without a run
+  record, although none is.
 - The account is a file in the temporary folder, which the run can write. The guard refuses
   commands that name it; this is not a sandbox.
 - The model may put text in a title or body that the guard already refuses (backticks, secret file
@@ -129,6 +145,8 @@ The tests step will post a test dispute for these before changing any:
 - Reading Claude Code's session files: their format is not ours, and clearing the conversation
   starts another file.
 - Telemetry logs: they report that a tool ran, and do not reliably carry the number returned.
+- Treating a 400 to 499 answer as a refusal (the first version of this plan): the owner ruled that
+  it is a failure.
 - A hidden marker the model writes in each issue: a forgotten marker looks like "created none".
 - The model listing its issues at the end: lost if the session ends early.
 
