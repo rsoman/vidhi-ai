@@ -69,13 +69,10 @@ def pin_text(
 
 @dataclass(frozen=True)
 class Revisions:
-    """The /revise-plan comments nobody has answered yet.
-
-    waiting are the ones the next plan run answers. refused start nothing, each with the reply
-    that says why.
-    """
+    """The /revise-plan comments nobody has answered yet."""
 
     waiting: tuple[Comment, ...] = ()
+    # These start nothing; each comes with the reply that says why.
     refused: tuple[tuple[Comment, str], ...] = ()
 
 
