@@ -20,7 +20,7 @@ from vidhi.core.run_record import read_run_records
 from vidhi.core.screens import screens_check
 from vidhi.core.spec_pr import is_spec_pr
 from vidhi.services.owner_commands import load_ledger, mark_ready
-from vidhi.services.plan import plan_review_needed
+from vidhi.services.plan import plan_review_needed, waiting_revisions
 
 # Folders a PR may not change and still be run by the pipeline: they set what the run may do.
 SETTINGS_FOLDERS = (".harness/", ".claude/")
@@ -125,6 +125,7 @@ def _state(context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest) ->
         plan_posted=plan.version is not None,
         plan_approved=plan.approval is not None,
         plan_review=not waiting or plan_review_needed(github, pr.number),
+        revision_waiting=bool(waiting_revisions(context, comments).waiting),
         bug=bug,
         records=read_run_records(comments, project=project.id, trusted=context.trusted),
         findings=load_ledger(github, project, pr.number).findings,

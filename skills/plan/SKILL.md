@@ -22,7 +22,8 @@ on a screen change.
 4. Write no tests and no code: change nothing outside `docs/plans/`. The step fails if you do.
 5. A new architecture decision (ADR) is needed? Comment the question, label `ai:needs-human`,
    stop.
-6. The owner's comments since your last plan are questions or changes. Answer each one in a
+6. The owner's comments since your last plan are questions or changes, the lines under a
+   `/revise-plan` command included. Answer each one in a
    reply, revise the plan where the answer changes it, and say what changed. Round after round,
    as often as the owner asks.
 7. Commit `Plan: <spec>`, push, and comment a short summary with a link to the plan. Say that the
