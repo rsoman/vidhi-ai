@@ -8,8 +8,9 @@ in the same PR and the old wording moves to the page's History.
 **Status today (2026-12-20):** mostly built, per criterion below. Every criterion is `planned` until the PR
 that delivers it merges; then it becomes `built`. v0.1.0 was released on 14 Dec 2026 (spec 001).
 Still planned: the plan review before tests (spec 012), the command that moves a project to another
-version (spec 013), issues from a requirements document (spec 015), the design check of built screens
-(DES-3), and parts of the knowledge base (KB-2 to KB-4). `built` means built and tested in this
+version (spec 013), issues from a requirements document (spec 015), specs 035 to 039 (required project
+checks, describing an existing project, QA's spec review, root step per finding, question counts), the
+design check of built screens (DES-3), and parts of the knowledge base (KB-2 to KB-4). `built` means built and tested in this
 repository; most of the GitHub side has not yet run in a project.
 
 ## Words used
@@ -28,6 +29,10 @@ These words mean one thing each, in every spec, page and decision record of the 
 | **agent App** | The project's own GitHub App, under whose name the team posts. Each project's owner creates one. | One App shared by all projects. |
 | **requirements document** | An optional Markdown document in a project, such as a PRD, that says what the owner wants the product to do. The product owner turns it into issues; after that, the specs and product pages describe the product. | The product pages, which say what the product does today. |
 | **version** | A release of the harness, such as v0.1.0, that a project pins. | The project's own version. |
+| **spec PR** | A PR that adds or changes a spec and changes nothing but specs and product pages. | A code PR that also touches a spec. |
+| **gap report** | The list of differences between what a project's code does and what its specs and product pages say. | A review's findings. |
+| **root step** | The step where the mistake behind a finding was made: spec, design, plan, tests, code or unknown. | The step that found it. |
+| **question round** | Every question one step asked about one issue, counted together. | One comment or one question. |
 
 ## Capabilities
 

@@ -12,6 +12,7 @@ The project owner, who approves at the gates and merges; later, other approvers 
 - **Reviewed on GitHub.** A PR that is ready gets the independent review on its own, under the agent App's name. The owner asks for another look with the re-review label, and can switch automatic review off with one setting. ([spec 004 journeys](../../specs/004-review-on-github.md#journeys))
 - **Rule on a dispute.** The owner comments `/uphold R3` or `/dismiss R3` on the PR, optionally with a reason. The ruling applies before the next step runs, and the harness replies saying what changed. ([spec 006 journeys](../../specs/006-rule-on-disputes-by-comment.md#journeys))
 - **Review the whole codebase.** An approver starts an independent architecture review from the Actions tab. The lead engineer reads every source file against the architecture page, the rules and the decision records, and the report opens as an issue: verdict first, what each part is for, findings ranked with evidence, and what to keep. The owner turns any finding into its own issue with `/raise A2`. An approver starts a review whenever they want one; nothing reminds them. ([spec 014 journeys](../../specs/014-architecture-review.md#journeys))
+- **Check a spec before approving it.** QA reviews each spec PR, the product owner answers the findings, and the owner approves once no blocking finding is open. ([spec 037 journeys](../../specs/037-qa-reviews-each-spec.md#journeys))
 
 ## Current criteria
 
@@ -68,6 +69,9 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | REV-49 | A report the harness refuses stays readable on the closed issue, under the reasons and a heading saying it was refused; it is made safe to show, never counts as an earlier report and its findings cannot be raised. | [spec 032 AC1 to AC4](../../specs/032-refused-report-stays-readable.md#acceptance-criteria) | built |
 | REV-50 | A verdict longer than one or two sentences is a note on the published report, not a refusal; the reviewer is told the limit. | [spec 032 AC5, AC6](../../specs/032-refused-report-stays-readable.md#acceptance-criteria) | built |
 | REV-51 | The architecture review starts only when an approver starts it (and on report comments, for `/raise`); no reminder is posted after merges or before a release, and a public repository needs no Actions policy for it; an old reminder setting is ignored and named by the health check. | [spec 033 AC1 to AC6](../../specs/033-architecture-review-runs-only-by-hand.md#acceptance-criteria) | built |
+| REV-52 | A spec PR, draft or ready, gets QA's spec review in place of the lead engineer's, in the pipeline before the approval is asked for. Narrows REV-11 and REV-12 for spec PRs. | [spec 037 AC1 to AC3](../../specs/037-qa-reviews-each-spec.md#acceptance-criteria) | planned |
+| REV-53 | QA checks the spec against every spec and product page, its size and focus, and each criterion, and changes no file. | [spec 037 AC4 to AC7](../../specs/037-qa-reviews-each-spec.md#acceptance-criteria) | planned |
+| REV-54 | The product owner answers each finding; a spec approval does not count while a blocking one is open; a later review looks only at what changed, and an unfinished one records nothing. | [spec 037 AC8 to AC11](../../specs/037-qa-reviews-each-spec.md#acceptance-criteria) | planned |
 
 In a public repository, GitHub runs the automatic review (REV-11, REV-12) only after the owner
 allows the review's workflow in the repository's Actions settings; the setup guide says how. A
