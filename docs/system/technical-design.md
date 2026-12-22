@@ -934,6 +934,12 @@ only while the variable `VIDHI_PIPELINE` is `on`.
   feature (its issue): labels `ai:pipeline` and `ai:queued`, and a `harness-pipeline` comment whose
   id gives the queue order. Anyone else's label is noted; their `/uphold` or `/dismiss` gets the
   usual reply. Rulings queue only once no dispute is open, so one fix round follows.
+  An approver's `/run-next`, on the issue or the PR, carries on a stopped feature (spec 045):
+  accept applies waiting owner commands such as `block` to the open PR, asks `plan_feature` for
+  the next move as after a restart, and queues only when there is a step to run; otherwise it
+  answers with one comment. It runs even while the pipeline is off, to say so.
+  `step.yml` takes vidhi from the input `vidhi_ref` (default: its release tag). vidhi-ai's own
+  caller, `vidhi-pipeline.yml`, passes its own commit, so it runs the default branch's harness.
 - **run** (`vidhi.services.pipeline_run`): one job at a time per repository (`queue: max`). `claim`
   takes the running feature named by a dispatch, or the next queued one, and works out the next
   step with `vidhi.core.pipeline.next_move` from run records, ledger, gate comments and
@@ -975,7 +981,7 @@ only while the variable `VIDHI_PIPELINE` is `on`.
 - Stops: a failed step labels `ai:needs-human`; a refused token or reached limit labels
   `ai:pipeline-halted` and starts nothing until the owner restarts; a PR changing `.harness/` or
   `.claude/` is not run.
-- A gate frees the running slot; the gate comment queues the feature again.
+- A gate frees the running slot; the gate comment or `/run-next` queues the feature again.
 - The automatic review skips a PR labelled `ai:pipeline`, except when a person adds `re-review`.
   Every stop but a finished PR takes the label off.
 - A queued feature needs the harness's queued comment and an approver's `ready` label event, so a

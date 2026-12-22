@@ -1,6 +1,7 @@
 """A /run-next comment carries on a stopped GitHub pipeline (spec 045)."""
 
 import re
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -163,6 +164,9 @@ def test_an_earlier_block_takes_effect_before_the_next_step(
             "confidence": "high",
             "rule": "r",
             "evidence": "e",
+            "file": None,
+            "line_start": None,
+            "line_end": None,
         }
     )
     hub.create_comment(2, Ledger((finding,)).to_comment("example"))
@@ -243,7 +247,7 @@ def test_only_an_approvers_own_comment_counts(
 @pytest.mark.parametrize("role", ROLES)
 def test_no_role_can_post_the_command(context: PrContext[Hub], role: str) -> None:
     command = 'gh issue comment 1 --body "/run-next"'
-    assert not decide(role, "Bash", {"command": command}, context.project).allow
+    assert not decide(role, "Bash", {"command": command}, context.project).allowed
 
 
 @pytest.mark.spec045_AC9
@@ -298,3 +302,20 @@ def test_vidhi_ai_calls_the_pipeline_at_its_own_commit() -> None:
     assert "vidhi_ref: ${{ github.sha }}" in text
     assert "types: [labeled]" in text and "workflow_dispatch:" in text
 
+
+@pytest.mark.spec045_AC5
+def test_a_closed_pr_leaves_nothing_to_carry_on(context: PrContext[Hub], hub: Hub) -> None:
+    hub.add_pr(2, 1)
+    hub.prs[2] = replace(hub.prs[2], state="closed")
+    assert not _ask(context, hub).queued
+    assert "PR is closed" in said(hub, 1)
+
+
+@pytest.mark.spec045_AC4
+def test_a_findings_record_that_cannot_be_read_stops_before_any_step(
+    context: PrContext[Hub], hub: Hub
+) -> None:
+    hub.add_pr(2, 1)
+    hub.create_comment(2, "<!-- harness-ledger v1 project=example -->\n```json\nbroken\n```")
+    accepted = _ask(context, hub)
+    assert accepted.outcome.code == 1 and not accepted.queued

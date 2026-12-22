@@ -42,7 +42,8 @@ Spec 002 AC3 to AC5, with the cross-spec check of spec 005 AC9 to AC16, criteria
    questions on the issue, each with a recommended answer and naming the spec, AC, ADR or record
    it concerns. Label the issue `ai:needs-human` and stop. A second round only when the answers open
    new gaps. Never ask what the issue, its comments or an earlier answer already answer. Nothing
-   to ask: go on.
+   to ask: go on. An approver's comment whose first line is `/run-next` holds answers in the lines
+   below it.
    Count the questions. When you send a round, comment on the issue a hidden line with how many
    questions it held: `<!-- harness-questions v1 project=<id> step=spec count=<n> -->`, the project
    id from `.harness/project.toml`. A later round adds its own line, and all the lines of this step

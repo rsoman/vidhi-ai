@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from vidhi.core.commands import REVISE_PLAN, is_command
+from vidhi.core.commands import REVISE_PLAN, RUN_NEXT, is_command
 from vidhi.core.constants import (
     HALTED_LABEL,
     NEEDS_HUMAN_LABEL,
@@ -16,13 +16,22 @@ from vidhi.core.github import Issue, PipelineGitHub
 from vidhi.core.ledger import parse_ruling
 from vidhi.core.markers import read_markers
 from vidhi.core.outcome import Outcome
-from vidhi.core.owner import is_approver_comment
+from vidhi.core.owner import is_approver_comment, not_approver_reason
 from vidhi.core.pipeline import READY, Trigger
 from vidhi.services.owner_commands import apply_owner_commands, load_ledger
+from vidhi.services.pipeline_plan import plan_feature
 from vidhi.services.plan import reply_to_refused_revisions
 
 # Marks the harness's "queued" comment; {project} is the project's id.
 QUEUED_MARKER = "<!-- harness-pipeline v1 project={project} state=queued -->"
+PIPELINE_OFF = (
+    "The pipeline is off, so nothing started. Set the repository variable `VIDHI_PIPELINE` to "
+    "`on`, or run the step by hand."
+)
+NOT_STARTED = (
+    "The pipeline did not start this, so there is nothing to carry on. To start it, label the "
+    "issue `ready`."
+)
 
 
 @dataclass
@@ -33,12 +42,16 @@ class Accepted:
     queued: bool = False
 
 
-def accept(context: PrContext[PipelineGitHub], trigger: Trigger) -> Accepted:
+def accept(
+    context: PrContext[PipelineGitHub], trigger: Trigger, *, enabled: bool = True
+) -> Accepted:
     """Act on one event: queue the feature, or answer and do nothing. No Claude
     work happens here.
     """
     if trigger.kind == "ready":
         return _accept_ready(context, trigger)
+    if trigger.kind == "next":
+        return _accept_next(context, trigger, enabled=enabled)
     return _accept_gate(context, trigger)
 
 
@@ -92,6 +105,72 @@ def _accept_gate(context: PrContext[PipelineGitHub], trigger: Trigger) -> Accept
     accepted = _enqueue(context, issue)
     outcome.include(accepted.outcome)
     return Accepted(outcome, accepted.queued)
+
+
+def _accept_next(
+    context: PrContext[PipelineGitHub], trigger: Trigger, *, enabled: bool
+) -> Accepted:
+    """Carry on a stopped feature if an approver asks and there is a step to run, else say why
+    not in one reply."""
+    number, comment = trigger.number, trigger.comment
+    if not is_approver_comment(comment, context.approvers):
+        why = not_approver_reason(comment)
+        return _reply(
+            context, number, f"`{RUN_NEXT.word}` from {comment.author} was ignored: {why}."
+        )
+    if not enabled:
+        return _reply(context, number, PIPELINE_OFF)
+    issue = _feature(context, trigger)
+    if issue is None:
+        return _reply(context, number, NOT_STARTED)
+    if RUNNING_LABEL in issue.labels:
+        return _reply(context, number, f"Feature {issue.number} is already running.")
+    if QUEUED_LABEL in issue.labels and _queued_at(context, issue):
+        waiting = _reply(context, number, f"Feature {issue.number} is already waiting its turn.")
+        # Say it waits, so that a queue nothing is working starts again.
+        return Accepted(waiting.outcome, queued=True)
+    refused = _apply_commands(context, issue)
+    if refused.code:
+        return Accepted(refused)
+    plan = plan_feature(context, issue, fresh=True)
+    if plan.dropped:
+        return _reply(context, number, "Its PR is closed, so there is nothing to carry on.")
+    if not plan.move.step:
+        return _reply(context, number, plan.move.message)
+    return _enqueue(context, issue)
+
+
+def _feature(context: PrContext[PipelineGitHub], trigger: Trigger) -> Issue | None:
+    """The open pipeline issue the comment is about, or None when the pipeline did not start it."""
+    github, number = context.github, trigger.number
+    if trigger.on_pr:
+        pr = github.pull_request(number)
+        linked = github.issue_closed_by(number)
+        if linked is None or pr.state != "open" or pr.head_repo != pr.base_repo:
+            return None
+        number = linked
+    issue = github.issue(number)
+    return issue if issue.state == "open" and PIPELINE_LABEL in issue.labels else None
+
+
+def _apply_commands(context: PrContext[PipelineGitHub], issue: Issue) -> Outcome:
+    """Apply the owner's waiting commands, such as block, to the feature's open PR, so the next
+    step is chosen with them in effect."""
+    outcome = Outcome()
+    for pr in context.github.pulls_closing(issue.number):
+        if pr.state == "open" and pr.head_repo == pr.base_repo:
+            applied = apply_owner_commands(context, pr=pr.number)
+            outcome.include(applied)
+            outcome.code = outcome.code or applied.code
+    return outcome
+
+
+def _reply(context: PrContext[PipelineGitHub], number: int, message: str) -> Accepted:
+    """Answer on the issue or PR and start nothing."""
+    context.github.create_comment(number, message)
+    outcome = Outcome()
+    outcome.say(message)
+    return Accepted(outcome)
 
 
 def _enqueue(context: PrContext[PipelineGitHub], issue: Issue) -> Accepted:

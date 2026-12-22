@@ -8,6 +8,10 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **Carry on the GitHub pipeline with `/run-next`** (spec 045, issue #177). After answering the
+  team's questions or blocking a finding, comment `/run-next` on the issue or PR; answers go on
+  the lines below it. vidhi-ai now runs its own pipeline from its default branch.
+- **The issue interview counts its tokens only on the issues it created** (spec 044, issue #164).
 - **The owner reviews the plan before the tests are written** (spec 012, issue #38). A new
   `plan` step writes the implementation plan and stops. Ask questions on the PR, run the step
   again, and comment `/approve-plan`. The review then checks the code against the plan. A spec
