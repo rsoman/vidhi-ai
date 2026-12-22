@@ -8,6 +8,8 @@ repository = "rsoman/vidhi-ai"
 vidhi_version = "0.2.0"
 owner_variable = "HARNESS_OWNER"
 model = "sonnet"
+# The job of ci.yml that runs vidhi-ai's own test suite.
+required_checks = ["python"]
 
 [paths]
 # Never written by an agent: decisions the owner makes.

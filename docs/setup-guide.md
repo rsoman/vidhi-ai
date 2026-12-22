@@ -58,9 +58,9 @@ the tools from the version's tag.
    vidhi() { uvx --from "git+https://github.com/rsoman/vidhi-ai@v$VIDHI_VERSION" "$@"; }
    ```
 
-   Moving this computer to another version is one change: set `VIDHI_VERSION` to it, open a new
-   terminal, then upgrade each project's files. If a project still names the old version,
-   `vidhi harness-doctor` says so instead of checking it with the wrong version.
+   Moving this computer to another version: set `VIDHI_VERSION` to it, open a new terminal, then
+   [move each project](#move-a-project-to-another-version). If a project still names the old
+   version, `vidhi harness-doctor` says so instead of checking it with the wrong version.
 
 **It worked when:** `claude --version`, `uv --version`, `git --version` and `gh auth status` each
 answer in a new terminal (PowerShell on Windows), and `vidhi harness-init --help` prints the setup
@@ -140,7 +140,8 @@ Without the `vidhi` command from step 1, the same is
 It then:
 
 1. reads the repository name from the GitHub remote (it asks when there is none);
-2. suggests the stack, the test folders, the protected areas and the approvers from what the
+2. suggests the stack, the test folders, the protected areas, the approvers and the project's own
+   required checks (the checks that ran on the default branch's latest commit) from what the
    repository holds, as defaults you accept with Enter. In a new, empty repository there is
    nothing to suggest, so it asks without defaults; `none` answers "nothing";
 3. lists every file it will add. A file the project already has is never overwritten: it adds the
@@ -149,7 +150,8 @@ It then:
 4. writes only after you say yes, then runs the health check.
 
 To run it without questions (for example to repeat a setup), give every answer as a flag:
-`harness-init --help` lists them, and `--no-input` stops before writing if one is missing.
+`harness-init --help` lists them (`--checks` names the project's own checks), and `--no-input`
+stops before writing if one is missing.
 
 **It worked when:** it ends with `Wrote N files.` and the health check line
 `vidhi X.Y.Z everywhere`. `git status` shows the new files, for example `.harness/project.toml`.
@@ -161,6 +163,11 @@ settings decide what the team may write and what it must never touch.
 
 Open `.harness/project.toml` and check:
 
+- `[project] required_checks`: the names of the project's own checks that must pass before merge,
+  such as `["CI / test"]`. The harness does not run the project's full test suite (the test guard
+  and the step checks cover the new tests only), so the project needs its own check that does, and
+  this list names it. `harness-doctor --github` fails while the list is empty, or while GitHub
+  does not require a listed check on the default branch.
 - `[paths] forbidden`: folders no team member may change, added to the harness's own list.
 - `[paths] tests`: where the tests live; the test guard freezes them after the test gate. The
   team writes the tests for each criterion as Gherkin scenarios in `.feature` files under these
@@ -230,9 +237,11 @@ By hand:
    approval and **Require status checks to pass** with the two checks above. GitHub suggests a
    check's name only after it has run once; type it in if the list is empty.
 
-Add your project's own CI checks (the jobs that run its test suite) to the same ruleset's required
-checks. The harness does not require them for you yet (issue #105), and the test guard does not run
-your tests.
+Also add your project's own checks (the jobs that run its test suite) to the same ruleset's
+required checks, and name them in `required_checks` in `.harness/project.toml` (step 5). The
+harness does not run the project's full test suite, and the test guard does not run your tests.
+`harness-init` requires the checks you name, together with the harness's own, and
+`harness-doctor --github` fails until GitHub requires each of them.
 
 Rulesets on a private repository need a paid GitHub plan, and limiting an environment to one
 branch may need one too.
@@ -327,6 +336,28 @@ team posts under your agent App.
 **It worked when:** a PR appears on the issue, opened by your agent App (`<slug>[bot]`), with a
 spec for you to approve. The run stops there, at your first gate.
 
+## Move a project to another version
+
+**What it is for:** one command changes every place in the project that names the harness version
+(`vidhi_version`, the plugin pin and each workflow line), so never edit them by hand. It exists
+from version 0.3.0.
+
+1. In the project folder, run the command of the version you want:
+
+   ```
+   uvx --from git+https://github.com/rsoman/vidhi-ai@vX.Y.Z harness-move
+   ```
+
+   To go back to a version older than 0.3.0, which has no `harness-move`, name it as the
+   argument of a newer one: `...@v0.3.0 harness-move 0.2.0`.
+2. Read the changes and what the release notes ask of the project, then answer `y`. The command
+   writes the files and runs the health check. It needs `gh` signed in, to read the releases.
+3. Do what the release notes ask, open one PR with all the changes, and merge it.
+4. Move every other project on this computer to the same version, set `VIDHI_VERSION` to it, open
+   a new terminal and restart Claude Code.
+
+**It worked when:** the command prints the health check without problems and the PR's checks pass.
+
 ## From a rough line to an issue
 
 Start a requirement as one rough line and let the product owner shape it into an issue with you,
@@ -360,6 +391,37 @@ Close the interview issue or take the label off to stop; nothing is created. Onl
 label and comments start anything. Each comment costs one Claude run that reads the whole issue,
 so the terminal is the cheaper way when you are at your computer.
 
+## Describe a project that already has code
+
+A project built by hand has no specs and no product pages, so the spec step has nothing to check a
+new requirement against. The onboard step checks what the code really does against what is written,
+one area at a time, and ends with product pages the owner has approved. `harness-init` names it when
+it finds code, and never runs it.
+
+In your terminal, from the project folder, `harness-step onboard [area]` (through the shell
+function, `vidhi harness-step onboard [area]`). With no area, the engineer proposes areas from the
+code and you pick one. Then:
+
+1. The engineer shows the commands it wants to run, and runs only the ones you agree to. Running
+   code can change real data or call real services, so refuse any that could.
+2. The engineer reports each behaviour as seen by running or only read, and the product owner
+   reports what the specs and product pages say, apart from each other.
+3. The product owner takes you through the gaps, one at a time, each with a recommended answer. For
+   each you say the code is right, that it is a bug, or leave it open. A bug is written as not yet
+   working, with a bug issue created on your yes; a gap left open is written nowhere.
+4. The product pages arrive as one PR, with the gap report. It changes no code.
+
+Each behaviour becomes a page criterion with an id such as `LES-3`, marked existing behaviour. A bug
+in that behaviour goes through the bug step by that id, with no spec needed.
+
+Away from your computer, put the `onboarding` label on an issue whose title or body names the area,
+with the pipeline switched on. The gap report is commented on the issue, and each answer you comment
+starts one run that records it and asks the next question. The runner is thrown away after each run,
+so there is no command approval, and the run holds none of the project's secrets. The GitHub run
+cannot run behaviour that needs a database, an outside service or a secret: it reports that
+behaviour as only read, naming what was missing. In a public repository the gap report is public.
+Close the issue or take the label off to stop; no PR is opened.
+
 ## Reviews on GitHub
 
 Once the setup PR is merged, every PR in the project gets the independent review on GitHub
@@ -387,7 +449,7 @@ anyone signed in to GitHub could download it.
 
 With the variable `VIDHI_PIPELINE` set to `on`, you work from GitHub: label an issue `ready` and
 the team writes the spec and stops for you. After each of your gate comments (`/approve-spec`,
-`/approve-design`, `/uphold`, `/dismiss`, `/fix`) it carries on to the next gate. It is off until
+`/approve-design`, `/approve-plan`, `/uphold`, `/dismiss`, `/fix`) it carries on to the next gate. It is off until
 you set the variable; see one feature through by hand first. It runs on your Claude subscription.
 
 - Your agent App needs Contents, Issues and Pull requests read and write (step 2).
@@ -449,7 +511,7 @@ review-tests = "opus"
 ```
 
 - A key is a step name: `issue`, `spec`, `design`, `tests`, `review-tests`, `implement`, `review`,
-  `qa`, `triage`, `fix`, `bug`, `bug-repro`, `bug-check` or `walkthrough`. A value is any model name Claude Code
+  `qa`, `triage`, `fix`, `bug`, `bug-repro`, `bug-check`, `page-status` or `walkthrough`. A value is any model name Claude Code
   accepts, such as `sonnet`, `opus`, `haiku` or a full model id.
 - The step runs on that model wherever it runs, on your computer or in the review on GitHub, and
   so does every subagent it starts.
@@ -496,6 +558,14 @@ start on a spec with screens until you do, and a design revised afterwards needs
 Before the tests start, the harness posts a `Design approved` comment linking the version you
 approved.
 
+## Approving the plan
+
+Before any test is written, run `harness-step plan <pr>` (the pipeline does it for you). The
+engineer writes the plan in `docs/plans/` and stops. Ask questions as comments on the PR and run
+the step again to have them answered. When you are happy, comment `/approve-plan`. A plan revised
+afterwards needs a new approval. A spec that says `**Plan review:** not needed` still gets a plan,
+but the tests start without your approval.
+
 ## When something goes wrong
 
 - **The command says the folder is not inside a git repository:** run `git init` or clone the
@@ -511,5 +581,6 @@ approved.
 - **The metrics run fails naming `VIDHI_METRICS_KEY`:** add the key to the environment (step 6).
   A push refused by a rule means the deploy key is missing, has no write access, or the ruleset's
   bypass list lacks Deploy keys.
-- **`harness-doctor` names a version mismatch:** every place must name the same version. Upgrades
-  are a separate command (issue #40); until then, change all of them together.
+- **`harness-doctor` names a version mismatch:** every place must name the same version. Do not
+  edit them by hand: run `harness-move` (see
+  [Move a project to another version](#move-a-project-to-another-version)).

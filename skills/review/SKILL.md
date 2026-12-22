@@ -11,10 +11,16 @@ Spec 002 AC14, AC16.
    `harness-step`, which sets the role and the guard. Then read
    `${CLAUDE_PLUGIN_ROOT}/agents/lead-engineer.md` and act as the lead-engineer.
 2. Get the diff and the PR (`gh api repos/<repository>/pulls/<pr>` and its `.diff`). Find the spec
-   the PR names; a code PR with no approved spec is a blocking finding.
+   the PR names; a code PR with no approved spec is a blocking finding, except a bug PR tied to a
+   page criterion on the default branch: judge it against that criterion's wording and raise no
+   finding for naming no spec.
 3. Follow the review rule you loaded. The AC-to-scenario check was done in `vidhi:review-tests`;
    here check the code, the plan, the ADRs, the `docs/system/` and `docs/product/` pages for drift,
    and that the test guard passed.
+   Compare the code with the approved plan (the newest `Plan approved` comment, or the PR's plan
+   file when no approval was needed). A difference the PR does not explain is a finding that
+   cites the plan. A plan changed during the build is a finding too, saying what changed, so the
+   owner can decide whether it stands (spec 012 AC13, AC14).
 4. Finding ids `R1`, `R2`...; file-specific ones also as inline comments. Each has a confidence
    (`low` never blocks). At most 5 non-blocking. Breaking an accepted ADR is blocking; a clearly
    simpler design is a non-blocking suggestion.
@@ -22,3 +28,4 @@ Spec 002 AC14, AC16.
    whether it is resolved.
 6. End the summary with `<!-- harness-review v1 project=<id> blocking=<n> nonblocking=<m> -->`, and
    hand the findings to `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger add <pr>`.
+   Give each finding a `root_step`: the step where the mistake behind it was made (`spec`, `design`, `plan`, `tests` or `code`, and `unknown` when you cannot tell).

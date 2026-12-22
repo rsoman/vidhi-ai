@@ -24,12 +24,14 @@ from typing import TextIO
 
 from vidhi.adapters.github_cli import Gh, GhCli
 from vidhi.config.env import environment, generic_dir
-from vidhi.core.project import ProjectConfigError, load_project
+from vidhi.core.project import SETTINGS_FILE, ProjectConfigError, load_project
 from vidhi.core.run_record import vidhi_version
 from vidhi.services.doctor import check_project
+from vidhi.services.existing_code import has_existing_code
 from vidhi.services.github_settings import (
     APP_ID_VARIABLE,
     GUIDE_SECTION,
+    REQUIRED_CHECKS,
     REQUIRED_SECRETS,
     REQUIRED_VARIABLES,
     SLUG,
@@ -37,6 +39,8 @@ from vidhi.services.github_settings import (
     Change,
     GitHubUnreachable,
     apply,
+    found_check_names,
+    own_checks,
     planned_changes,
 )
 from vidhi.services.metrics_settings import ENVIRONMENT, SECRET, metrics_changes
@@ -55,6 +59,12 @@ from vidhi.services.setup_files import (
 )
 
 # Said by the command as well as the guide, in the same words, so the owner reads it once.
+# Said when the project already has code: the step that checks it against what is written.
+ONBOARD_HINT = (
+    "This project already has code. Before its first feature, run `harness-step onboard [area]` "
+    "(one area at a time) to check what the code does against its specs and product pages. "
+    "Setup does not run it."
+)
 ONE_VERSION = (
     "Note: every project on this computer must use the same harness version (vidhi {version}). "
     "Moving one project to another version means moving them all."
@@ -119,6 +129,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--tests", help="test folders, comma-separated")
     parser.add_argument("--protected", help="protected areas, comma-separated")
     parser.add_argument("--approvers", help="approvers' GitHub logins, comma-separated")
+    parser.add_argument("--checks", help="the project's own required checks, comma-separated")
     parser.add_argument("--agent-slug", help="the agent App's slug")
     parser.add_argument("--github", choices=("now", "manual"), help="apply GitHub settings now")
     parser.add_argument("--yes", action="store_true", help="confirm the files and each change")
@@ -187,7 +198,7 @@ def run(  # noqa: PLR0913
         return 2
     asker = Asker(ask, out, args.no_input)
     try:
-        answers, approvers = _gather(asker, args, root, rules_dir)
+        answers, approvers = _gather(asker, args, root, rules_dir, gh)
         if args.no_input:
             _check_github_answers(args)
         changes = plan_files(root, template_dir, answers, version)
@@ -201,6 +212,9 @@ def run(  # noqa: PLR0913
     code = _files_step(asker, args, root, changes=changes, rules_dir=rules_dir, version=version)
     if code is None:
         return 0
+    _name_onboarding(out, root)
+    checks = _saved_checks(root)
+    _check_notes(out, answers.checks, checks)
     try:
         github_code = _github_step(
             asker,
@@ -209,6 +223,7 @@ def run(  # noqa: PLR0913
             repository=answers.repository,
             root=root,
             approvers=approvers,
+            checks=checks,
             version=version,
         )
     except MissingAnswer as missing:
@@ -218,7 +233,7 @@ def run(  # noqa: PLR0913
 
 
 def _gather(
-    asker: Asker, args: argparse.Namespace, root: Path, rules_dir: Path
+    asker: Asker, args: argparse.Namespace, root: Path, rules_dir: Path, gh: Gh
 ) -> tuple[Answers, tuple[str, ...]]:
     """Every answer for the files, plus the approvers (they go to GitHub, not to a file)."""
     found: Found = find_defaults(root)
@@ -259,7 +274,17 @@ def _gather(
             _joined(found.approvers, found.empty),
         )
     )
-    answers = Answers(repository, project_id, stack, tests, protected, found.sources)
+    # A new, empty repository has no checks to find.
+    ran = () if found.empty else found_check_names(gh, repository)
+    checks = _items(
+        asker.text(
+            "Required checks (the project's own, comma-separated)",
+            "--checks",
+            args.checks,
+            _joined(ran, found.empty),
+        )
+    )
+    answers = Answers(repository, project_id, stack, tests, protected, found.sources, checks)
     return answers, approvers
 
 
@@ -341,6 +366,7 @@ def _github_step(  # noqa: PLR0913
     repository: str,
     root: Path,
     approvers: tuple[str, ...],
+    checks: tuple[str, ...],
     version: str,
 ) -> int:
     """Ask now or by hand; by hand changes nothing; now shows and asks per change.
@@ -364,6 +390,8 @@ def _github_step(  # noqa: PLR0913
         out.write(f"Nothing changed on GitHub. Follow the guide: {guide}\n")
         out.write(f"  {owner_variable} = {', '.join(approvers) or '<approvers>'}\n")
         out.write(f"  {SLUG_VARIABLE} = {args.agent_slug or '<your agent App slug>'}\n")
+        required = (*REQUIRED_CHECKS, *own_checks(checks))
+        out.write(f"  checks required on the default branch: {', '.join(required)}\n")
         _by_hand(out, guide)
         return 0
     slug = _agent_slug(asker, args)
@@ -371,7 +399,12 @@ def _github_step(  # noqa: PLR0913
         return 2
     try:
         changes = planned_changes(
-            gh, repository, owner_variable=owner_variable, approvers=approvers, agent_slug=slug
+            gh,
+            repository,
+            owner_variable=owner_variable,
+            approvers=approvers,
+            agent_slug=slug,
+            project_checks=checks,
         )
     except GitHubUnreachable as error:
         out.write(f"Could not read {repository} on GitHub: {error}\n")
@@ -461,9 +494,40 @@ def _by_hand(out: TextIO, guide: str) -> None:
     )
 
 
+def _name_onboarding(out: TextIO, root: Path) -> None:
+    """Say which step describes the code, when the project already has some."""
+    if has_existing_code(root):
+        out.write(ONBOARD_HINT + "\n")
+
+
 def _names(names: list[str]) -> str:
     """A list of change names in brackets, or nothing when empty."""
     return f" ({'; '.join(names)})" if names else ""
+
+
+def _saved_checks(root: Path) -> tuple[str, ...]:
+    """The project checks the settings file names, none when it cannot be read (the health check
+    reports unreadable settings on its own)."""
+    try:
+        return load_project(root).required_checks
+    except ProjectConfigError:
+        return ()
+
+
+def _check_notes(out: TextIO, answered: tuple[str, ...], saved: tuple[str, ...]) -> None:
+    """Say what the owner still has to do about the project's checks: add them to a settings file
+    that was kept as it was, or name one, since the health check fails without one."""
+    if answered and answered != saved:
+        out.write(
+            f"\n{SETTINGS_FILE.as_posix()} was kept as it is. Add the checks to it: "
+            f"required_checks = {list(answered)} under [project].\n"
+        )
+    if not own_checks(saved) and not answered:
+        out.write(
+            "\nNo check of the project's own is named, so the health check that looks at GitHub "
+            "will fail until one is. Name one in required_checks under [project] in "
+            f"{SETTINGS_FILE.as_posix()}.\n"
+        )
 
 
 def _owner_variable(root: Path) -> str:

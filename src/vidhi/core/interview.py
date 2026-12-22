@@ -16,7 +16,7 @@ from enum import Enum
 from vidhi.core.commands import CREATE
 from vidhi.core.github import Comment, Issue, LabelEvent
 from vidhi.core.markers import MARKER, PAIR, read_markers
-from vidhi.core.owner import is_approver_comment
+from vidhi.core.owner import is_approver_comment, labeled_by
 
 # The label that starts the interview on an issue.
 INTERVIEW = "interview"
@@ -96,7 +96,7 @@ def next_interview_move(  # noqa: PLR0913 (each argument is one fact the rule ne
     """
     if issue.state != "open" or INTERVIEW not in issue.labels:
         return Move.NOTHING
-    if _labeled_by(label_events) not in approvers:
+    if labeled_by(label_events, INTERVIEW) not in approvers:
         return Move.NOTHING
     if event.comment is None:
         return Move.ASK
@@ -106,15 +106,6 @@ def next_interview_move(  # noqa: PLR0913 (each argument is one fact the rule ne
     if first_line and first_line[0].strip() == CREATE.word:
         return Move.CREATE if _draft_shown(comments, team, project) else Move.TOO_EARLY
     return Move.ASK
-
-
-def _labeled_by(label_events: Iterable[LabelEvent]) -> str:
-    """The login that last put the interview label on, or "" when no one did."""
-    actor = ""
-    for event in label_events:
-        if event.action == "labeled" and event.label == INTERVIEW:
-            actor = event.actor
-    return actor
 
 
 def _draft_shown(comments: list[Comment], team: frozenset[str], project: str) -> bool:

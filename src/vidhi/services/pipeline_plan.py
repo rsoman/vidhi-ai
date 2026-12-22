@@ -19,9 +19,12 @@ from vidhi.core.github import Issue, PipelineGitHub, PullRequest
 from vidhi.core.markers import read_markers
 from vidhi.core.owner import is_approver_comment
 from vidhi.core.pipeline import Move, PrState, next_move
+from vidhi.core.plan_gate import plan_state
 from vidhi.core.run_record import read_run_records
 from vidhi.core.screens import screens_check
+from vidhi.core.spec_pr import is_spec_pr
 from vidhi.services.owner_commands import load_ledger, mark_ready
+from vidhi.services.plan import plan_review_needed
 
 # Folders a PR may not change and still be run by the pipeline: they set what the run may do.
 SETTINGS_FOLDERS = (".harness/", ".claude/")
@@ -108,10 +111,14 @@ def _bug_move(
 def _state(context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest) -> PrState:
     """Read from GitHub what choosing the next step needs."""
     github, project, approvers = context.github, context.project, context.approvers
+    bug = "bug" in issue.labels or "bug" in pr.labels
     comments = github.comments(pr.number)
     design = design_state(
         comments, project=project.id, trusted=context.trusted, approvers=approvers
     )
+    plan = plan_state(comments, project=project.id, trusted=context.trusted, approvers=approvers)
+    # The specs are read only when the answer matters: a plan is waiting for an approval.
+    waiting = plan.version is not None and plan.approval is None
     own = [c for c in comments if is_approver_comment(c, approvers)]
     screens = screens_check(pr.labels, github.label_events(pr.number), approvers)
     walkthroughs = frozenset(
@@ -127,9 +134,13 @@ def _state(context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest) ->
         screens=screens.changes_screens or bool(screens.overridden),
         design_posted=design.version is not None,
         design_approved=design.approval is not None,
-        bug="bug" in issue.labels or "bug" in pr.labels,
+        plan_posted=plan.version is not None,
+        plan_approved=plan.approval is not None,
+        plan_review=not waiting or plan_review_needed(github, pr.number),
+        bug=bug,
         records=read_run_records(comments, project=project.id, trusted=context.trusted),
         findings=load_ledger(github, project, pr.number).findings,
         walkthrough_heads=walkthroughs,
         fixes=sum(1 for c in own if c.body.strip() == FIX.word),
+        spec_pr=not bug and is_spec_pr(github.changed_files(pr.number)),
     )

@@ -110,7 +110,7 @@ def test_the_spec_gate_still_passes_on_a_plain_approval(example_repo: Path) -> N
     github.post_as("second-approver", "/approve-spec")
     refusal = gate_refusal(
         GateInput(
-            "tests",
+            "plan",
             PrContext(load_project(example_repo), github, APPROVERS, frozenset()),
             7,
             github.comments(7),

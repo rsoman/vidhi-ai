@@ -37,6 +37,11 @@ APPROVE_DESIGN = OwnerCommand(
     False,
     "Passes the design gate, so tests may start on a spec that changes screens (the gates).",
 )
+APPROVE_PLAN = OwnerCommand(
+    "/approve-plan",
+    False,
+    "Passes the plan gate, so tests may start (the gates).",
+)
 FIX = OwnerCommand(
     "/fix", False, "Allows one more fix round after the loop hit its round cap (the gates)."
 )
@@ -65,6 +70,11 @@ CREATE = OwnerCommand(
     "Creates the issue from the draft of an interview on GitHub, and closes the interview issue "
     "(the interview).",
 )
+ROOT = OwnerCommand(
+    "/root",
+    True,
+    "Changes the root step of a finding, as in /root R3 plan (the ledger).",
+)
 BLOCK = OwnerCommand("block", True, "Makes a finding blocking (the ledger).")
 VALID = OwnerCommand("valid", True, "The owner's verdict that a finding was right (the metrics).")
 INVALID = OwnerCommand(
@@ -74,6 +84,7 @@ INVALID = OwnerCommand(
 OWNER_COMMANDS: tuple[OwnerCommand, ...] = (
     APPROVE_SPEC,
     APPROVE_DESIGN,
+    APPROVE_PLAN,
     FIX,
     UPHOLD,
     DISMISS,
@@ -81,6 +92,7 @@ OWNER_COMMANDS: tuple[OwnerCommand, ...] = (
     ALLOW_PROTECTED_CHANGE,
     RAISE,
     CREATE,
+    ROOT,
     BLOCK,
     VALID,
     INVALID,

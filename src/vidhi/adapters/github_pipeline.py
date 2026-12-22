@@ -36,11 +36,6 @@ class PipelineClient(IssueClient):
         found = CLOSES.search(str(data.get("body") or ""))
         return int(found.group(1)) if found else None
 
-    def changed_files(self, pr: int) -> list[str]:
-        """The paths the PR changes."""
-        items = self.pages(f"/repos/{self.repository}/pulls/{pr}/files")
-        return [str(item["filename"]) for item in items]
-
     def dispatch(self, workflow: str, *, ref: str, inputs: dict[str, str]) -> None:
         """Start a workflow file by hand (workflow_dispatch) on ref with these inputs."""
         path = f"/repos/{self.repository}/actions/workflows/{workflow}/dispatches"

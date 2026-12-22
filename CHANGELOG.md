@@ -4,6 +4,84 @@ One version covers the plugin, the reusable workflows and the CLI (ADR 0001 sect
 a minor bump is a breaking change. Each section says what changed and what a project must do to
 upgrade; `release.yml` publishes it as the GitHub release notes.
 
+## 0.3.0 (not released yet)
+
+### What changed
+
+- **The owner reviews the plan before the tests are written** (spec 012, issue #38). A new
+  `plan` step writes the implementation plan and stops. Ask questions on the PR, run the step
+  again, and comment `/approve-plan`. The review then checks the code against the plan. A spec
+  that says `Plan review: not needed` gets a plan but no stop.
+
+  Upgrade: a feature that has an approved spec but no tests yet needs `harness-step plan <pr>` and
+  an approval before `harness-step tests <pr>`.
+
+- **One command moves a project to another version** (spec 013, issue #40). `harness-move` shows
+  every place that names the version and what the release notes ask, writes them all on your yes
+  and runs the health check. It also goes back to an older version
+  (`harness-move 0.2.0`). The health check's message about versions that disagree names it.
+
+  Upgrade: to move a project to this version, run
+  `uvx --from git+https://github.com/rsoman/vidhi-ai@v0.3.0 harness-move` in it instead of editing
+  the version pins by hand. From now on, upgrade every project this way.
+
+- **A renamed approvers variable works on GitHub** (issue #73). The workflows send the approvers
+  as `HARNESS_OWNER`. The metrics, export, test guard, criteria coverage and walkthrough commands
+  now copy them under the project's `owner_variable`, as review and pipeline already did.
+
+  Upgrade: nothing to change.
+
+- **The metrics count the questions asked before building** (spec 039, issue #135). The issue step
+  and the spec step each leave a hidden line on the issue with how many questions they asked, all
+  rounds of one step added together. The weekly metrics file gets `questions_issue` and
+  `questions_spec` next to the fix rounds, empty when no count was recorded, and the export has one
+  `questions` line per issue and step. A requirement split into several issues counts the
+  interview's questions once, on the first issue.
+
+  Upgrade: nothing to change. Issues from before this show an empty count.
+
+- **Each finding names the step that caused it** (spec 038, issue #134). The reviewer, test
+  reviewer, bug check and QA now name the root step of every finding: spec, design, plan, tests,
+  code or unknown. You correct one with `/root R3 plan` on the PR (approvers only, like `/uphold`).
+  The weekly metrics file gets six columns, `findings_root_spec` to `findings_root_unknown`, that
+  leave out dismissed findings, and the export says who set each step.
+
+  Upgrade: nothing to change. Findings saved before this read as unknown.
+
+- **QA reviews each spec before you approve it** (spec 037, issue #97). A PR that only changes
+  specs and product pages now gets QA's spec review on its own, even as a draft, in place of the
+  lead engineer's review. QA checks the spec against every other spec and product page, its size
+  and each criterion, and reports findings you rule on as usual. The product owner answers each
+  finding (new step `spec-answer`) by changing the spec or rejecting it with evidence. A spec
+  approval does not count while a blocking finding is open. The spec check also warns, without
+  failing, about more than 12 criteria and about fast, clear, easy or properly with no number.
+
+  Upgrade: nothing to change. Not yet run on a real spec PR on GitHub.
+
+- **Describe a project that already has code** (specs 036, 040, 041, issue #96). The new step
+  `harness-step onboard [area]` checks what one area of the code really does against the specs and
+  product pages: the engineer reads and runs the code (only the commands you agree to), the product
+  owner reads what is written, and you settle each gap in an interview. The result is one PR of
+  product pages whose rows are page criteria marked existing behaviour. On GitHub, the `onboarding`
+  label on an issue starts the same step by comments (no command approval, none of the project's
+  secrets). A bug can now be tied to a page criterion as well as to a spec AC
+  (`harness-page-criteria find <id> --base <branch>`), so bugs in code that was built before the
+  project had specs go through the bug step. After review and QA of such a bug fix, a new
+  product-owner step, `page-status`, marks the page criterion `built`. `harness-init` names the step
+  when it finds code.
+
+  Upgrade: nothing to change. The pipeline file already receives the label and comment events.
+
+- **Breaking: the project names its own required checks** (spec 035, issue #105). The harness does
+  not run the project's full test suite, so a project could merge a PR that breaks its tests. The
+  settings now have `required_checks` under `[project]`, and `harness-doctor --github` fails while
+  it is empty or while a listed check is not required on the default branch. `harness-init` asks
+  for the names (`--checks`) and requires them together with the harness's own.
+
+  Upgrade: add `required_checks = ["<the check that runs your tests>"]` under `[project]` in
+  `.harness/project.toml`, require that check in the default branch's ruleset (run `harness-init`
+  again, or see step 6 of `docs/setup-guide.md`), then run `harness-doctor --github`.
+
 ## 0.2.0
 
 The first version whose GitHub workflows (review, pipeline, interview, metrics, architecture

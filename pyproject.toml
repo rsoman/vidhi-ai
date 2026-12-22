@@ -23,8 +23,10 @@ harness-export = "vidhi.cli.export:main"
 harness-walkthrough-check = "vidhi.cli.walkthrough:main"
 harness-doctor = "vidhi.cli.doctor:main"
 harness-init = "vidhi.cli.setup:main"
+harness-move = "vidhi.cli.move:main"
 harness-review = "vidhi.cli.review:main"
 harness-architecture-review = "vidhi.cli.architecture_review:main"
+harness-page-criteria = "vidhi.cli.page_criteria:main"
 
 [dependency-groups]
 dev = [

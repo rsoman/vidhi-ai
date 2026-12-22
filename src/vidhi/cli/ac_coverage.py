@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 from vidhi.cli.output import fail, keep_printing
-from vidhi.config.env import approvers, trusted_accounts
+from vidhi.config.env import approvers, take_workflow_approvers, trusted_accounts
 from vidhi.config.wiring import client_for
 from vidhi.core.ac_coverage import CoverageResult
 from vidhi.core.context import PrContext
@@ -38,6 +38,7 @@ def main() -> None:
     try:
         project = load_project(root)
         if args.pr is not None:
+            take_workflow_approvers(project)
             context = PrContext(
                 project, client_for(project), approvers(project), trusted_accounts(project)
             )

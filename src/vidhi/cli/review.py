@@ -24,7 +24,7 @@ from vidhi.config.env import (
     approvers,
     environment,
     generic_dir,
-    set_default,
+    take_workflow_approvers,
     trusted_accounts,
 )
 from vidhi.core.context import PrContext
@@ -80,6 +80,7 @@ def _cmd_decide(pr: int) -> Outcome:
         github.pull_request(pr),
         repository=github.repository,
         auto_review=env.get(AUTO_VARIABLE, ""),
+        files=github.changed_files(pr),
     )
     _write_output("action", decision.action)
     outcome = Outcome(code=1 if decision.owner_fix else 0)
@@ -115,9 +116,8 @@ def _cmd_run(pr: int) -> Outcome:
     How: first put the default branch's settings folders in place of the PR's
     (use_default_branch_settings, from origin/<VIDHI_DEFAULT_BRANCH>); then load the project and
     the harness-doctor findings for it, then review_on_github with the plugin folder, the place
-    and the time limit the workflow set. The workflow hands the
-    approvers over as HARNESS_OWNER; a project whose settings name another variable gets them
-    under that name too, so approvers() finds them.
+    and the time limit the workflow set. The workflow's
+    approvers are taken over first, so approvers() finds them.
     """
     rules_dir = generic_dir()
     root = Path.cwd()
@@ -132,7 +132,7 @@ def _cmd_run(pr: int) -> Outcome:
     problems = check_project(root, generic_dir=rules_dir, running_version=vidhi_version())
     try:
         project = load_project(root)
-        set_default(project.owner_variable, env.get("HARNESS_OWNER", ""))
+        take_workflow_approvers(project)
         slug = env.get("VIDHI_AGENT_SLUG", "")
         minutes = float(env.get("VIDHI_STEP_TIMEOUT_MIN") or DEFAULT_MINUTES)
         plugin = env.get("VIDHI_PLUGIN_DIR", "")

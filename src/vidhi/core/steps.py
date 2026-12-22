@@ -8,6 +8,7 @@ STEP_ROLES = {
     "issue": "product-owner",
     "spec": "product-owner",
     "design": "designer",
+    "plan": "engineer",
     "tests": "engineer",
     "review-tests": "lead-engineer",
     "implement": "engineer",
@@ -20,11 +21,19 @@ STEP_ROLES = {
     "bug-check": "lead-engineer",
     "walkthrough": "engineer",
     "architecture-review": "lead-engineer",
+    "onboard": "product-owner",
+    "spec-review": "qa",
+    "spec-answer": "product-owner",
+    "page-status": "product-owner",
 }
 
 
 # Steps around the design gate: each answers an /approve-design that counted for nothing.
 DESIGN_APPROVAL_STEPS = {"design", "tests"}
+
+
+# Steps around the plan gate: each answers an /approve-plan that counted for nothing.
+PLAN_APPROVAL_STEPS = {"plan", "tests"}
 
 
 # Steps whose clean run sets the test freeze point.
@@ -37,14 +46,22 @@ FREEZE_STEPS = {"review-tests", "bug-check"}
 FINDING_STEPS = ("review-tests", "bug-check", "review", "qa")
 
 
-# Steps that take the owner's rough line instead of a number. The issue step makes the issue, so
-# there is no number yet, and its interview needs the owner's answers, so it runs in the owner's
-# terminal rather than headless.
-LINE_STEPS = {"issue"}
+# Steps that take the owner's words instead of a number. The issue step makes the issue, so there
+# is no number yet, and the onboard step names an area, not a PR. Both need the owner's answers, so
+# they run in the owner's terminal rather than headless.
+LINE_STEPS = {"issue", "onboard"}
+
+
+# Of those, the steps that also work with no words: onboard then proposes the areas itself.
+OPTIONAL_LINE_STEPS = {"onboard"}
+
+
+# The label that starts each line step on GitHub, named when it cannot run in a terminal.
+GITHUB_LABELS = {"issue": "interview", "onboard": "onboarding"}
 
 
 # Steps that run on an issue, not a PR.
-ISSUE_STEPS = {"issue", "spec", "bug", "bug-repro", "architecture-review"}
+ISSUE_STEPS = {"issue", "spec", "bug", "bug-repro", "architecture-review", "onboard"}
 
 
 # After this many fix rounds the loop stops; each further round needs the owner's /fix.

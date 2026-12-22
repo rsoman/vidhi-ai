@@ -20,7 +20,7 @@ from typing import NoReturn
 
 from vidhi.adapters.metrics_source import GitHubMetricsSource
 from vidhi.cli.output import fail, finish
-from vidhi.config.env import approvers, trusted_accounts
+from vidhi.config.env import approvers, take_workflow_approvers, trusted_accounts
 from vidhi.config.wiring import MissingTokenError, client_for
 from vidhi.core.constants import AGENT_SLUG_VARIABLE
 from vidhi.core.outcome import Outcome
@@ -61,6 +61,7 @@ def command_setup(
         project = load_project(Path.cwd())
     except ProjectConfigError as error:
         stop(error, 1)
+    take_workflow_approvers(project)
     try:
         # approvers() refuses a bot login: trusting one as the owner would let an App judge.
         owners = approvers(project)

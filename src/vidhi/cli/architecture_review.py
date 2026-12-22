@@ -23,7 +23,14 @@ from vidhi.adapters.git import tracked_files
 from vidhi.adapters.github_architecture import ArchitectureClient
 from vidhi.cli.claude_run import claude_run_from_environment
 from vidhi.cli.output import fail, finish
-from vidhi.config.env import approvers, environment, generic_dir, set_default, trusted_accounts
+from vidhi.config.env import (
+    approvers,
+    environment,
+    generic_dir,
+    set_default,
+    take_workflow_approvers,
+    trusted_accounts,
+)
 from vidhi.config.wiring import MissingTokenError, client_for, with_agent_token
 from vidhi.core.architecture_review import source_files
 from vidhi.core.constants import AGENT_SLUG_VARIABLE, AGENT_TOKEN_VARIABLE
@@ -77,7 +84,7 @@ def _context() -> PrContext[ArchitectureGitHub]:
     # Inside the agent's run only the token and the slug are passed on, so the repository comes from
     # the project's settings when the variable is missing.
     repository = env.get("GITHUB_REPOSITORY") or project.repository
-    set_default(project.owner_variable, env.get("HARNESS_OWNER", ""))
+    take_workflow_approvers(project)
     client = ArchitectureClient(token=token, repository=repository)
     return PrContext(project, client, approvers(project), trusted_accounts(project))
 

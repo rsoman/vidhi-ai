@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.ghfake import FakeGh
+from tests.ghfake import FakeGh, good_ruleset
 from vidhi.cli.setup import run
 from vidhi.services.doctor import check_project
 
@@ -102,7 +102,7 @@ def _snapshot(root: Path) -> dict[str, bytes]:
     }
 
 
-YES_MANUAL = {"Write these files": "y", "GitHub settings": "manual"}
+YES_MANUAL = {"Write these files": "y", "GitHub settings": "manual", "Required checks": "none"}
 
 
 # AC12 ------------------------------------------------------------------------------------------
@@ -430,6 +430,7 @@ ALL_ANSWERS = (
     "--tests=tests/",
     "--protected=none",
     "--approvers=acme",
+    "--checks=none",
     "--github=manual",
     "--yes",
 )
@@ -606,3 +607,115 @@ def test_gh_missing_is_named_and_points_to_the_guide(repo: Path) -> None:
     assert code == 1
     assert "gh is not installed or not on PATH" in out
     assert "docs/setup-guide.md#step-6-set-up-github" in out
+
+
+# Spec 035: the project's own required checks -----------------------------------------------------
+
+FOUND_CHECKS = ["CI / test", "test-guard / test-guard", "CI / lint"]
+
+
+@pytest.mark.spec035_AC7
+def test_it_offers_the_checks_found_on_the_default_branch(repo: Path) -> None:
+    script = Script(YES_MANUAL)
+    del script.answers["Required checks"]
+    code, out = _run(repo, script, gh=FakeGh(check_runs=FOUND_CHECKS))
+    assert code == 0, out
+    (prompt,) = [p for p in script.prompts if p.startswith("Required checks")]
+    # The harness's own check is not offered; the others are, in name order.
+    assert "[CI / lint, CI / test]" in prompt
+    settings = tomllib.loads((repo / ".harness" / "project.toml").read_text("utf-8"))
+    assert settings["project"]["required_checks"] == ["CI / lint", "CI / test"]
+
+
+@pytest.mark.spec035_AC7
+def test_an_empty_repository_asks_for_the_checks_without_a_default(empty_repo: Path) -> None:
+    script = Script(
+        {
+            "Repository": "acme/new",
+            "Stack": "python",
+            "Test folders": "tests/",
+            "Protected areas": "none",
+            "Approvers": "acme",
+            "Required checks": "CI / test",
+            **YES_MANUAL,
+        }
+    )
+    code, out = _run(empty_repo, script)
+    assert code == 0, out
+    (prompt,) = [p for p in script.prompts if p.startswith("Required checks")]
+    assert "[" not in prompt
+    settings = tomllib.loads((empty_repo / ".harness" / "project.toml").read_text("utf-8"))
+    assert settings["project"]["required_checks"] == ["CI / test"]
+
+
+@pytest.mark.spec035_AC8
+def test_the_checks_can_be_given_up_front(empty_repo: Path) -> None:
+    args = [arg for arg in ALL_ANSWERS if not arg.startswith("--checks")]
+    script = Script()
+    code, out = _run(empty_repo, script, *args, "--checks=CI / test, CI / lint")
+    assert code == 0, out
+    assert script.prompts == []
+    settings = tomllib.loads((empty_repo / ".harness" / "project.toml").read_text("utf-8"))
+    assert settings["project"]["required_checks"] == ["CI / test", "CI / lint"]
+
+
+@pytest.mark.spec035_AC8
+def test_without_the_checks_and_without_questions_it_stops_before_writing(
+    empty_repo: Path,
+) -> None:
+    args = [arg for arg in ALL_ANSWERS if not arg.startswith("--checks")]
+    code, out = _run(empty_repo, Script(), *args)
+    assert code == 2
+    assert "--checks" in out
+    assert _snapshot(empty_repo) == {}
+
+
+@pytest.mark.spec035_AC9
+def test_no_check_named_finishes_and_says_the_health_check_will_fail(repo: Path) -> None:
+    code, out = _run(repo, Script(YES_MANUAL))
+    assert code == 0, out
+    assert "health check" in out and "fail until" in out
+    settings = tomllib.loads((repo / ".harness" / "project.toml").read_text("utf-8"))
+    assert settings["project"]["required_checks"] == []
+
+
+@pytest.mark.spec035_AC9
+def test_a_named_check_gives_no_such_warning(repo: Path) -> None:
+    _, out = _run(repo, Script(YES_MANUAL), "--checks=CI / test")
+    assert "fail until" not in out
+
+
+@pytest.mark.spec035_AC10
+def test_the_ruleset_asks_for_the_harness_checks_and_the_projects(repo: Path) -> None:
+    gh = FakeGh()
+    _run(repo, Script({**NOW, "Apply": "y"}), "--checks=CI / test", gh=gh)
+    ruleset = next(r for r in gh.rulesets.values() if r["name"] == "vidhi: default branch")
+    rule = next(r for r in ruleset["rules"] if r["type"] == "required_status_checks")
+    contexts = [c["context"] for c in rule["parameters"]["required_status_checks"]]
+    assert contexts == ["harness/walkthrough", "test-guard / test-guard", "CI / test"]
+
+
+@pytest.mark.spec035_AC10
+def test_a_check_the_ruleset_already_asks_for_is_kept(repo: Path) -> None:
+    old = good_ruleset(("legacy / build",))
+    old["name"] = "vidhi: default branch"
+    gh = FakeGh(rulesets={7: old})
+    _run(repo, Script({**NOW, "Apply": "y"}), "--checks=CI / test", gh=gh)
+    rule = next(r for r in gh.rulesets[7]["rules"] if r["type"] == "required_status_checks")
+    contexts = [c["context"] for c in rule["parameters"]["required_status_checks"]]
+    assert contexts == [
+        "harness/walkthrough",
+        "test-guard / test-guard",
+        "CI / test",
+        "legacy / build",
+    ]
+
+
+@pytest.mark.spec035_AC10
+def test_a_ruleset_that_already_asks_for_every_check_is_not_asked_again(repo: Path) -> None:
+    ruleset = good_ruleset(("harness/walkthrough", "test-guard / test-guard", "CI / test"))
+    ruleset["name"] = "vidhi: default branch"
+    gh = FakeGh(rulesets={7: ruleset})
+    script = Script({**NOW, "Apply": "y"})
+    _run(repo, script, "--checks=CI / test", gh=gh)
+    assert "Apply: ruleset vidhi: default branch? [y/N]: " not in script.prompts

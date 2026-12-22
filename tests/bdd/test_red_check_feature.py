@@ -16,7 +16,7 @@ import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
 from tests.conftest import git
-from tests.fakes import BOT, FakeGitHub
+from tests.fakes import BOT, FakeGitHub, approve_plan
 from vidhi.core.context import PrContext
 from vidhi.core.project import load_project
 from vidhi.services.run_step import ClaudeRun, run_step
@@ -196,6 +196,7 @@ def approved(state: dict[str, object]) -> FakeGitHub:
     github = FakeGitHub(head_sha=git(_repo(state), "rev-parse", "HEAD"))
     github.base_sha = str(state["base"])
     github.post_as("the-owner", "/approve-spec")
+    approve_plan(github)
     return github
 
 

@@ -1,6 +1,6 @@
 # Build, test first
 
-Plan, failing tests reviewed against the ACs, then code.
+Plan approved by the owner, failing tests reviewed against the ACs, then code.
 
 ## Users
 
@@ -8,7 +8,7 @@ The project owner, who approves at the gates and merges; later, other approvers 
 
 ## Journeys
 
-- **Watch it built.** The engineer writes a technical plan and failing tests for every AC. The lead engineer checks the tests against the ACs before any code, and the owner sees one table: AC, tests, verdict. Then the engineer writes the code. ([spec 002 journey 4](../../specs/002-harness-v1.md#journeys))
+- **Watch it built.** The engineer writes a technical plan, then failing tests for every AC. The lead engineer checks the tests against the ACs before any code, and the owner sees one table: AC, tests, verdict. Then the engineer writes the code. ([spec 002 journey 4](../../specs/002-harness-v1.md#journeys))
 - **Coverage checked.** After the tests are written, and on every later push, a check names any criterion with no tagged scenario and any tag the spec does not have. ([spec 007 journeys](../../specs/007-ac-coverage-check.md#journeys))
 - **Exclusions stay visible.** A criterion left out of the scenario check after the owner approved the spec is flagged in the coverage list with its reason, so it cannot slip through unseen. ([spec 016 journeys](../../specs/016-flag-excluded-criteria.md#journeys))
 - **Approve the plan.** Before any test is written, the engineer posts the implementation plan; the owner asks questions until satisfied and approves with `/approve-plan`, unless the spec said the change is small. The review then checks the code against that plan. ([spec 012 journeys](../../specs/012-plan-review-before-tests.md#journeys))
@@ -30,19 +30,20 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | BUILD-11 | Only tags on the delivered spec's scenarios count; mentions in prose and other specs' scenarios do not. | [spec 007 AC7, AC8](../../specs/007-ac-coverage-check.md#acceptance-criteria) | built |
 | BUILD-12 | A criterion the spec marks as not testable by a scenario, with a reason, is listed as excluded instead of failing. | [spec 007 AC9](../../specs/007-ac-coverage-check.md#acceptance-criteria) | built |
 | BUILD-13 | The check only reads, and says it proves a tag exists, not that the scenario tests the criterion. | [spec 007 AC10, AC11](../../specs/007-ac-coverage-check.md#acceptance-criteria) | built |
-| BUILD-14 | After the ACs (and the design, for screen changes) are approved, the engineer writes the plan in its own step, with no tests or code; a new architecture decision still stops for the owner. | [spec 012 AC1, AC4, AC5](../../specs/012-plan-review-before-tests.md#acceptance-criteria) | planned |
-| BUILD-15 | The plan covers what the spec leaves open: parts changed, new types and functions, tests per AC, risks, rejected options; an AC with no planned test is named. | [spec 012 AC2, AC3](../../specs/012-plan-review-before-tests.md#acceptance-criteria) | planned |
-| BUILD-16 | The owner can comment on the plan as often as they want; the engineer answers each question and revises the plan, saying what changed. | [spec 012 AC6](../../specs/012-plan-review-before-tests.md#acceptance-criteria) | planned |
-| BUILD-17 | Tests wait for an approver's `/approve-plan`; approvals from anyone else are named as ignored. | [spec 012 AC7, AC8](../../specs/012-plan-review-before-tests.md#acceptance-criteria) | planned |
-| BUILD-18 | An approval counts for the latest plan before it; a revised plan needs a new approval; an approval with no plan counts for nothing. | [spec 012 AC9, AC10](../../specs/012-plan-review-before-tests.md#acceptance-criteria) | planned |
-| BUILD-19 | Each spec states whether it needs a plan review, approved with the ACs; one that does not say needs it. | [spec 012 AC11, AC12](../../specs/012-plan-review-before-tests.md#acceptance-criteria) | planned |
-| BUILD-20 | The review compares the code with the approved plan and raises unexplained differences as findings; plan changes during the build are made in the PR and raised for the owner. | [spec 012 AC13, AC14](../../specs/012-plan-review-before-tests.md#acceptance-criteria) | planned |
-| BUILD-21 | The plan approval is recorded on the PR and the walkthrough points to the approved plan. | [spec 012 AC15](../../specs/012-plan-review-before-tests.md#acceptance-criteria) | planned |
+| BUILD-14 | After the ACs (and the design, for screen changes) are approved, the engineer writes the plan in its own step, with no tests or code; a new architecture decision still stops for the owner. | [spec 012 AC1, AC4, AC5](../../specs/012-plan-review-before-tests.md#acceptance-criteria) | built |
+| BUILD-15 | The plan covers what the spec leaves open: parts changed, new types and functions, tests per AC, risks, rejected options; an AC with no planned test is named. | [spec 012 AC2, AC3](../../specs/012-plan-review-before-tests.md#acceptance-criteria) | built |
+| BUILD-16 | The owner can comment on the plan as often as they want; the engineer answers each question and revises the plan, saying what changed. | [spec 012 AC6](../../specs/012-plan-review-before-tests.md#acceptance-criteria) | built |
+| BUILD-17 | Tests wait for an approver's `/approve-plan`; approvals from anyone else are named as ignored. | [spec 012 AC7, AC8](../../specs/012-plan-review-before-tests.md#acceptance-criteria) | built |
+| BUILD-18 | An approval counts for the latest plan before it; a revised plan needs a new approval; an approval with no plan counts for nothing. | [spec 012 AC9, AC10](../../specs/012-plan-review-before-tests.md#acceptance-criteria) | built |
+| BUILD-19 | Each spec states whether it needs a plan review, approved with the ACs; one that does not say needs it. | [spec 012 AC11, AC12](../../specs/012-plan-review-before-tests.md#acceptance-criteria) | built |
+| BUILD-20 | The review compares the code with the approved plan and raises unexplained differences as findings; plan changes during the build are made in the PR and raised for the owner. | [spec 012 AC13, AC14](../../specs/012-plan-review-before-tests.md#acceptance-criteria) | built |
+| BUILD-21 | The plan approval is recorded on the PR and the walkthrough points to the approved plan. | [spec 012 AC15](../../specs/012-plan-review-before-tests.md#acceptance-criteria) | built |
 | BUILD-22 | When a PR excludes a criterion from the scenario check that the base branch's spec did not exclude, or changes an exclusion's reason, the coverage list flags it and shows the reason (and the old one). An exclusion unchanged from the base branch, or in a spec the PR adds, has no flag. | [spec 016 AC1, AC2, AC3, AC4](../../specs/016-flag-excluded-criteria.md#acceptance-criteria) | built |
 | BUILD-23 | The flag comes from comparing the base branch's spec with the PR's, cannot be written away in the spec, does not fail the check, appears wherever the coverage list does, and changes no file. | [spec 016 AC5, AC6, AC7, AC8](../../specs/016-flag-excluded-criteria.md#acceptance-criteria) | built |
 | BUILD-24 | An approver's `/allow-test-change` or `/allow-protected-change` comment on an open PR runs the test guard again on the PR's latest commit, and the check shows the new result. | [spec 024 AC1, AC2](../../specs/024-allow-comments-rerun-the-test-guard.md#acceptance-criteria) | built |
 | BUILD-25 | The same comment from anyone else, an edited comment, any other comment, and a comment on an issue or a closed PR run nothing. | [spec 024 AC3 to AC5](../../specs/024-allow-comments-rerun-the-test-guard.md#acceptance-criteria) | built |
 | BUILD-26 | When the guard cannot be run again, the PR gets one comment saying so; the re-run works with the pipeline on or off and needs no change to the project's files; the health check names a missing pipeline file; pushes and labels run the guard as before. | [spec 024 AC6 to AC9](../../specs/024-allow-comments-rerun-the-test-guard.md#acceptance-criteria) | built |
+| BUILD-27 | With the pipeline on, an approver's `/revise-plan` comment has the engineer answer it and revise the plan; while it is unanswered no plan approval counts; from anyone else, before a plan or after the tests it starts nothing and gets a reply. | [spec 043 AC1 to AC11](../../specs/043-revise-the-plan-by-comment.md#acceptance-criteria) | planned |
 
 ## History
 

@@ -19,7 +19,9 @@ flowchart TD
   screens -->|no| tests["/tests"]
   screens -->|yes| design["/design"]
   design -->|"owner comments, /design revises"| design
-  design -->|"GATE 1b: /approve-design"| tests
+  design -->|"GATE 1b: /approve-design"| plan["/plan"]
+  plan -->|"owner asks, /plan revises"| plan
+  plan -->|"GATE 1c: /approve-plan"| tests
   tests --> rt["/review-tests"] --> tri1["/triage"]
   tri1 -->|"fix tests, max 2 rounds"| rt
   tri1 --> impl["/implement"] --> rev["/review"] --> qa["/qa"] --> tri2["/triage"]
@@ -42,17 +44,22 @@ passes a gate.
 | Step | Role | Reads | Writes |
 |---|---|---|---|
 | `/vidhi:issue` (interactive) | product-owner | the owner's answers, open issues, specs, product pages, ADRs, design records | a GitHub issue with the interview's decisions, after the owner's OK |
+| `/vidhi:onboard` (interactive, or by comments on GitHub) | product-owner, with the engineer and product-owner helpers | one area of the code, specs, product pages, the owner's answers | product pages only, as page criteria marked existing behaviour, one PR with the gap report (specs 036, 040, 041) |
 | `/vidhi:spec` | product-owner | the issue and its comments, specs, product pages, design records, ADRs | cross-spec questions on the issue, or a spec with numbered ACs, product pages, draft PR with a cross-spec check section |
 | `/vidhi:design` (screens only) | designer | approved ACs, the project's design system (`[design] system`), the existing screens the spec touches, design canvas | artboards in the canvas, the approved version in the spec |
-| `/vidhi:tests` | engineer | approved spec, system pages | plan (contract), Gherkin scenarios tagged `@spec-NNN` and `@ACn`, failing tests |
+| `/vidhi:plan` | engineer | approved spec (and design), the code, the owner's comments | `docs/plans/NNN-name.md`, a summary comment; no tests or code |
+| `/vidhi:tests` | engineer | approved spec and plan, system pages | Gherkin scenarios tagged `@spec-NNN` and `@ACn`, failing tests |
 | `/vidhi:review-tests` | lead-engineer | ACs, plan, scenarios, red output | AC coverage table, findings `T1`... |
 | `/vidhi:implement` | engineer | spec, plan, frozen tests | code, unit tests, system pages |
 | `/vidhi:review` | lead-engineer | diff, spec, plan, product and system pages, CI | findings `R1`..., including page drift |
+| `/vidhi:spec-review` | qa | a spec PR (specs and product pages only), every other spec and product page, the glossary | findings `Q1`... with `step` spec-review; no file changes (spec 037) |
+| `/vidhi:spec-answer` | product-owner | the spec review's open findings | a changed spec, or a finding moved to disputed with evidence (spec 037) |
 | `/vidhi:qa` | qa | ACs, test suites, running app when there is one | acceptance sign-off table, findings `Q1`... |
 | `/vidhi:triage` | engineer | open findings | accept, accept-and-defer, or reject with evidence, per finding |
 | `/vidhi:fix` | engineer | accepted and upheld findings | fixes, system pages if they change |
-| `/vidhi:bug` | lead-engineer | bug issue, specs, code | triage comment |
+| `/vidhi:bug` | lead-engineer | bug issue, specs, product pages of the default branch, code | triage comment naming the spec AC or page criterion (`harness-page-criteria find`) |
 | `/vidhi:bug-repro` | engineer | bug issue, triage comment, spec | failing test on branch `bug-<issue>`, draft PR that closes the issue (refused before a finished triage) |
+| `/vidhi:page-status` | product-owner | bug PR, triage comment, the product page row | after review and QA of a bug PR, the row the bug broke goes from `not yet working` to `built` (one commit that changes only the status; spec 041 AC10) |
 | `/vidhi:walkthrough` | engineer | final diff, spec, plan | walkthrough PR comment, a copy in the owner's local learning folder |
 
 **Requirement interview and cross-spec check (spec 005, plan 005).** Both live only in the
@@ -106,6 +113,7 @@ the team still writes the scenarios and tests. A project with none has no hand-w
 |---|---|
 | 1. ACs approved | `/approve-spec` on the spec PR |
 | 1b. Design approved (screens only) | `/approve-design` on the spec PR |
+| 1c. Plan approved (unless the spec says not needed) | `/approve-plan` on the PR |
 | Disputes | `/uphold <id>` or `/dismiss <id>` |
 | Walkthrough | none: CI fails unless a walkthrough names the PR's current head |
 | 2. Merge | the owner merges |
@@ -116,6 +124,25 @@ Claude runs (built, port PR 6; see "Gates, red check, walkthrough, App token and
 Disputes are decided by an approver's `/uphold <id>` or `/dismiss <id>` comment (built, spec 006;
 see "Rulings on disputes by comment"), or with `harness-ledger move <pr> <id> upheld|dismissed`
 under an approver's sign-in.
+
+### The plan step and its gate (spec 012, plan 012)
+
+`harness-step plan` waits for `/approve-spec` and, on a screen change, the approved design. After a
+clean run `harness-step` checks the checkout (`vidhi.services.plan.check_plan`): nothing outside
+`docs/plans/` changed, and the `## Tests` section of each spec's plan names every criterion not
+marked as untestable. A problem is posted on the PR and the run record says error.
+
+`harness-step tests` then needs a finished plan run and, unless every spec the PR changes says
+`- **Plan review:** not needed`, an approver's `/approve-plan` with a higher comment id than the
+latest plan run of any outcome (`vidhi.core.plan_gate`, sharing `vidhi.core.step_approval` with the
+design gate). The specs are read at the PR's head through GitHub. For the `plan` and `tests` steps,
+an approval written before any plan gets one reply. When the tests gate passes it posts
+`Plan approved: ...` with a `harness-plan-pin` marker, once for each approval. The review compares
+the code with that plan.
+
+The pipeline runs `plan` before `tests` and stops for the approval. A question the owner comments
+on the plan does not start a run: run `harness-step plan <pr>` again to have it answered. Not run
+on a real project yet.
 
 ### The design step's gates (spec 009, plan 009)
 
@@ -463,8 +490,7 @@ environment (default branch only); the checks run only in a project that has the
 - `test-guard.yml` (reusable, `workflow_call`): inputs `pr`, `approvers` (comma-separated logins) and
   `agent_slug`. It checks out the project with full history and vidhi at its stamped version into
   `$RUNNER_TEMP/vidhi`, then runs `harness-secret-scan` and `harness-test-guard --pr` from it with
-  `uvx`. Event values reach the shell only through `env`. The guard reads the owner's login from
-  `HARNESS_OWNER`, so a project must keep the default `owner_variable`. The stamped version is
+  `uvx`. Event values reach the shell only through `env`. The stamped version is
   `v0.1.0`, which exists only from the release (port PR 8); a test keeps every stamped version
   equal to the package version.
 - Trusted accounts: every approver (`vidhi.config.env.approvers`), `github-actions[bot]`,
@@ -484,6 +510,9 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   `ValueError`). Every command that used to compare with one owner login takes the approvers as a
   set: the gates, `/fix`, the test guard's `/allow-*`, the owner-only ledger moves, the metrics'
   and export's judgements. Several approvers work without a harness change.
+  The workflows always send the list as `HARNESS_OWNER`. Each command a workflow starts calls
+  `vidhi.config.env.take_workflow_approvers` first, which copies it under the project's
+  `owner_variable` unless that one is already set.
 - Gates (spec 002 AC8, AC12, AC24): `run_step` calls `gate_refusal` (`vidhi.services.gates`) before Claude runs. `tests`
   needs a comment whose whole first line is `/approve-spec` from an approver; approvals from
   anyone else, the agent App included, are named as ignored in the refusal; with no approver
@@ -494,7 +523,7 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   wins. The round cap runs last because it is the one gate that writes (the stuck label and a
   comment).
 - Approver commands: `vidhi.core.commands` lists every command once (`/approve-spec`,
-  `/approve-design`, `/fix`, `/uphold`, `/dismiss`, `/allow-test-change`,
+  `/approve-design`, `/approve-plan`, `/fix`, `/uphold`, `/dismiss`, `/root`, `/allow-test-change`,
   `/allow-protected-change`, `block`, `valid`, `invalid`) with what it does. The gates, the ledger,
   the test guard and the export take the spelling from it, and the tool guard's pattern is built
   from it, so a command added there is blocked for every role. Each reader keeps its own matching
@@ -511,6 +540,24 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   `<!-- harness-command v1 project=<id> comment=<comment id> -->`, and a command with a trusted
   reply is never applied again; a reply from anyone else does not count. The ledger is saved
   before the replies are posted, so a failed save leaves every command unanswered.
+- Root step per finding (spec 038, plan 038): a finding has `root_step` (`spec`, `design`, `plan`,
+  `tests`, `code` or `unknown`) and `root_set_by` (`reviewer` or `approver`). The reviewer writes
+  `root_step` in the JSON given to `harness-ledger add`; a missing or unlisted value is saved as
+  `unknown`, and `add` always saves `reviewer` as who set it. A finding saved before this reads as
+  unknown. An approver's `/root <id> <step>` (`vidhi.core.root_steps.parse_root`) is applied by
+  `apply_owner_commands` like `block` and the rulings: answered once, the latest on a finding
+  wins, anyone but an approver writing themselves changes nothing, a wrong id or step changes
+  nothing and the reply lists the ids and steps (`vidhi.services.root_commands`). `Ledger.set_root`
+  changes only those two fields, in any status. The weekly metrics have a column per step,
+  `findings_root_<step>`, without dismissed findings (`vidhi.services.metrics_roots`); the export
+  writes both fields as part of the finding.
+- Question counts (spec 039, plan 039): the issue step and the spec step comment a hidden
+  `<!-- harness-questions v1 project=<id> step=issue|spec count=<n> -->` on the issue
+  (`vidhi.core.question_counts`). The metrics source reads the comments of the issue a PR closes
+  (`Closes #n` in its description); the weekly file sums each step's lines into `questions_issue`
+  and `questions_spec` (`vidhi.services.metrics_questions`), only from trusted accounts and only
+  for a count of zero or more. No line is an empty column, never 0. The export has a `questions`
+  line per PR, issue and step.
 - Rulings on disputes by comment (spec 006, plan 006): see "Rulings on disputes by comment" below.
 - AC coverage check (spec 007, plan 007): `harness-ac-coverage`. After a clean `tests` step,
   `harness-step` runs it before the red check and posts its result on the PR; a gap fails the step
@@ -652,7 +699,7 @@ without Claude Code's footer ("Generated by" or "Generated with" `[Claude Code]`
 approver's own session Claude posts under that login. Used by the spec gate, `/fix` rounds, the
 test guard's permissions, `block R3`, metrics and the export; a refusal says whether a comment
 was "posted by Claude" or "not an approver". The guard's `OWNER_COMMAND` blocks any role command
-that contains `/approve-spec`, `/approve-design`, `/uphold`, `/dismiss`, `/fix`, `/allow-...`,
+that contains `/approve-spec`, `/approve-design`, `/approve-plan`, `/uphold`, `/dismiss`, `/fix`, `/allow-...`,
 `valid R3`, `invalid R3` or `block R3` (T and Q ids too). Known gap: a role can write such text
 into a file with the Write tool and post the file; with team runs posting as the agent App, such a
 comment still never counts.
@@ -694,6 +741,21 @@ changelog section as the notes. Otherwise it does nothing. So merging a release 
 changelog section) releases, and nothing else does. It uses `GITHUB_TOKEN` with `contents: write`;
 a tag made with that token starts no other workflow.
 
+## Move to another version (spec 013)
+
+`harness-move [X.Y.Z]` (`vidhi.cli.move`, plan 013); the target defaults to the running version.
+It refuses inside a team run and outside a project (no `.harness/project.toml`). Released versions
+and their notes come from `gh api repos/rsoman/vidhi-ai/releases`; drafts and pre-releases do not
+count. `vidhi.core.version_places` finds `vidhi_version`, the plugin `ref` (not asked of vidhi-ai)
+and every `uses: rsoman/vidhi-ai/...@ref` line that is not a comment, as positions in the text, so
+only the version changes and line endings stay. Every file is read, parsed and checked for write
+access before the question; if a write fails, the files already written are put back.
+`vidhi.core.release_notes` picks each **Breaking** change, the `Upgrade` section and each
+`Upgrade:` paragraph of the versions passed, and shows notes with none of these whole. After
+writing, the health check of the target runs: in-process when it is the running version, else
+`uvx ... harness-doctor` at its tag. Exit 0 moved, declined or nothing to do; 1 a failed health
+check or write; 2 refused before writing.
+
 ## Setup command and GitHub check (spec 003)
 
 **harness-init** (`vidhi.cli.setup`, plan 003). Run with `uvx --from git+...@vX.Y.Z harness-init`
@@ -726,18 +788,24 @@ stdin), so the command never holds a token. A refusal's text is passed through
 `secretscan.mask`. Changes, in order, each shown with today's value and asked: the approvers'
 variable (compared as a set of logins), `VIDHI_AGENT_SLUG`, and the ruleset `vidhi: default branch`
 (target `~DEFAULT_BRANCH`, PR with 1 approval, required checks `harness/walkthrough` and
-`test-guard / test-guard`, bypass `RepositoryRole` 5 only), created or updated by name. Then the metrics branch's
+`test-guard / test-guard`, then the project's own checks from `[project] required_checks`, then any
+check the existing ruleset already asks for; bypass `RepositoryRole` 5 only), created or updated by
+name. The setup command asks for those names (`--checks`; default: the check runs on the default
+branch's latest commit, read by `found_check_names`) and reads them back from the settings file
+before the GitHub part, so a settings file kept as it was is the one that counts. Then the metrics branch's
 ruleset and environment (`vidhi.services.metrics_settings`); an existing environment keeps its wait
 timer and reviewers. A setting
 already in place is not asked. The protection counts as in place when the branch's active rules
-(`GET rules/branches/<b>`), from rulesets that only the admin may bypass, include the PR rule and
-both checks. Classic branch protection is not read.
+(`GET rules/branches/<b>`), from rulesets that only the admin may bypass, include the PR rule, both
+harness checks and every project check. Classic branch protection is not read.
 
 **harness-doctor --github.** After the file checks: each variable (missing, empty, a bot among the
 approvers, a malformed slug, an App ID that is not a number), secrets by name (`GET actions/secrets`;
 the review's `CLAUDE_CODE_OAUTH_TOKEN` and `VIDHI_AGENT_KEY` must be there; the optional
 `VIDHI_AUTO_REVIEW` is not checked),
-the protection and the required checks from the same reading, and the agent App, which signs in as
+the protection and the required checks from the same reading, the project's own checks ("project
+checks": missing when the list is empty or holds only the harness's checks, which needs no GitHub
+read, or when a listed check is not required, all named in one line), and the agent App, which signs in as
 the App with the owner's local key (`apptoken.installed_app_slug`: installation lookup and
 `GET /app`, no token minted) and compares the slug with the variable. In a project with the metrics caller
 it also checks that branch's rules (including that deploy keys may bypass every rule that would refuse the push), the environment
@@ -797,6 +865,19 @@ Known limits: undoing a label is after the fact; the pattern for a refused Claud
 inferred from Claude Code's messages; the points ADR 0005 lists as unverified wait for the first
 run in a project.
 
+**QA's spec review (spec 037, plan 037).** `vidhi.core.spec_pr` says what a spec PR is (it adds or
+changes a `specs/NNN-*.md` and touches only `specs/` and `docs/product/`) and which spec review
+findings still block. `review_on_github` picks `spec-review` for such a PR and `review` for any
+other, and `decide` lets a spec PR start while it is still a draft; the off switch, the fork note
+and the closed-PR checks stay as they were. The gate on `review` refuses a spec PR, so the lead
+engineer's review does not run by hand either. In the pipeline `_spec_review` runs `spec-review`
+on each new commit, then `spec-answer` while findings are open, and `_approvals` names the blocking
+ones instead of asking for the approval; the `design` and `tests` gates refuse the same way. A
+finding of the spec review keeps `step` spec-review in the ledger, which is how both tell it from a
+code finding on the same PR later. Unfinished runs go through the same clean-up as any review. The
+spec check prints `find_warnings` after its verdict: more than 12 criteria, and fast, clear, easy
+or properly with no number in the criterion.
+
 ## Knowledge base
 
 Each project keeps `docs/product/` (what it does, per capability, stable criterion ids) and
@@ -843,6 +924,14 @@ only while the variable `VIDHI_PIPELINE` is `on`.
   exactly one comment per run and, on `--create`, creates the issue, links it and closes the
   interview issue. The job checks out the default branch and vidhi, and its App token has
   `contents: read` and `issues: write`.
+- **onboarding** (`vidhi.services.onboarding`, spec 040): on an issue with the `onboarding` label
+  (not a PR), the label event and every comment not by a bot run `harness-pipeline onboard --issue
+  N --comment ID` (0 for the label), while the pipeline is on. Runs on one issue take turns
+  (`vidhi-onboarding-<repo>-<issue>`, `queue: max`). `vidhi.core.onboarding.next_onboarding_move`
+  decides on plain data: nothing on a closed or unlabelled issue or a label last put on by a
+  non-approver; the label, or an approver's own comment, starts one run; any other comment starts
+  nothing. A run is `run_step("onboard", N)` with `--comments`, so the run record lands on the
+  issue. The job's secrets are the agent App's key and the Claude token, nothing else.
 - Open test findings go to triage unless triage already ran after the latest run of a step that
   reports findings (`FINDING_STEPS` in `vidhi.core.steps`: `review-tests`, `bug-check`, `review`,
   `qa`); then the pipeline stops with "Findings are still open after triage" (spec 023).

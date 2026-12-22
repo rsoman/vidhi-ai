@@ -12,6 +12,7 @@ from vidhi.core.ac_coverage import SPEC_FILE
 from vidhi.core.spec_check import (
     SpecCheckResult,
     find_problems,
+    find_warnings,
     new_problems,
     report,
 )
@@ -22,8 +23,12 @@ AGAIN = "Fix each line above, then run `harness-spec-check --spec <file>` again.
 
 def check_spec_file(repo: Path, spec: str) -> SpecCheckResult:
     """Check one spec in the working tree in full (the product owner's run before the PR)."""
-    problems = find_problems(_read(repo / spec))
-    return _result(report(spec, problems), checked=[spec])
+    text = _read(repo / spec)
+    return _result(
+        report(spec, find_problems(text)),
+        checked=[spec],
+        warnings=report(spec, find_warnings(text)),
+    )
 
 
 def check_pr_specs(repo: Path, base: str) -> SpecCheckResult:
@@ -38,16 +43,20 @@ def check_pr_specs(repo: Path, base: str) -> SpecCheckResult:
        what the spec always had.
     """
     lines: list[str] = []
+    warnings: list[str] = []
     specs = changed_specs(repo, base)
     for spec in specs:
-        problems = find_problems(_read(repo / spec))
+        text = _read(repo / spec)
+        problems, found = find_problems(text), find_warnings(text)
         before = base_text(repo, base, spec)
         if before is not None:
             problems = new_problems(find_problems(before), problems)
+            found = new_problems(find_warnings(before), found)
         lines.extend(report(spec, problems))
+        warnings.extend(report(spec, found))
     if not specs:
         return SpecCheckResult(True, "No spec changed in this PR, so there is nothing to check.")
-    return _result(lines, checked=specs)
+    return _result(lines, checked=specs, warnings=warnings)
 
 
 def changed_specs(repo: Path, base: str) -> list[str]:
@@ -75,9 +84,13 @@ def _read(path: Path) -> str:
     return path.read_bytes().decode("utf-8", errors="replace")
 
 
-def _result(lines: list[str], *, checked: list[str]) -> SpecCheckResult:
-    """Passed with the files checked when there are no lines, else failed with every line."""
+def _result(lines: list[str], *, checked: list[str], warnings: list[str]) -> SpecCheckResult:
+    """Passed with the files checked when there are no lines, else failed with every line. Any
+    warnings are printed after either, and never change the verdict."""
+    extra = ["", "Warnings (these do not fail the check):", *warnings] if warnings else []
     if not lines:
-        return SpecCheckResult(True, "Spec check passed: " + ", ".join(checked) + ".")
+        message = "Spec check passed: " + ", ".join(checked) + "."
+        return SpecCheckResult(True, "\n".join([message, *extra]))
     count = f"{len(lines)} problem" + ("" if len(lines) == 1 else "s")
-    return SpecCheckResult(False, "\n".join([f"Spec check found {count}:", *lines, "", AGAIN]))
+    found = [f"Spec check found {count}:", *lines, "", AGAIN]
+    return SpecCheckResult(False, "\n".join([*found, *extra]))

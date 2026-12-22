@@ -21,3 +21,4 @@ Spec 002 AC11.
 5. Hand the findings to the ledger: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger add <pr>`
    with a JSON list on stdin (the fields of a finding: id, step, round, blocking, confidence, rule,
    file, line_start, line_end, evidence, bug, repro).
+   Also give each finding a `root_step`: the step where the mistake behind it was made (`spec`, `design`, `plan`, `tests` or `code`, and `unknown` when you cannot tell).

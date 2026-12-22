@@ -15,6 +15,7 @@ PAIR = re.compile(r"([a-z_]+)=(\S+)")
 SCHEMAS: dict[str, dict[str, type]] = {
     "review": {"blocking": int, "nonblocking": int},
     "qa": {"blocking": int, "nonblocking": int},
+    "spec-review": {"blocking": int, "nonblocking": int},
     "test-review": {"blocking": int, "nonblocking": int},
     "walkthrough": {"head": str},
     "run": {"role": str, "step": str, "round": int, "outcome": str},
@@ -22,12 +23,16 @@ SCHEMAS: dict[str, dict[str, type]] = {
     "command": {"comment": int},
     # The pin of an approved design names the design and the approval by their comment ids.
     "design-pin": {"design": int, "approval": int},
+    # The pin of an approved plan names the plan run and the approval by their comment ids.
+    "plan-pin": {"plan": int, "approval": int},
     # An architecture review's report issue: running, complete or unfinished.
     "architecture-review": {"state": str},
     # The answer to /raise for one finding.
     "architecture-raised": {"finding": str, "issue": int},
     # The product owner's draft in an interview on GitHub: its presence is all that counts.
     "interview-draft": {},
+    # How many questions the issue step or the spec step asked about an issue.
+    "questions": {"step": str, "count": int},
 }
 # Fields that may be missing (records written before they existed), but must be whole numbers
 # when present.

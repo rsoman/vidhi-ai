@@ -28,3 +28,23 @@ def run_command(command: list[str], *, cwd: Path, env: Mapping[str, str] | None 
         check=False,
     )
     return result.returncode
+
+
+def run_captured(command: list[str], *, cwd: Path) -> tuple[int, str]:
+    """Run the command in cwd without a shell; return its exit code and everything it printed.
+
+    A command that is not installed gives code 1 and says so.
+    """
+    try:
+        result = subprocess.run(  # noqa: S603 (a fixed command, values only as arguments)
+            command,
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
+    except OSError as error:
+        return 1, f"{command[0]} could not be started: {error}"
+    return result.returncode, (result.stdout + result.stderr).strip()

@@ -1,0 +1,43 @@
+---
+name: spec-review
+description: QA reviews a spec PR (specs and product pages only) for overlaps, size, writing rules and testability, and reports findings. Changes no file. Usage /vidhi:spec-review <pr>.
+disable-model-invocation: true
+---
+
+QA's review of a spec before the owner approves it (spec 037). It takes the place of the lead
+engineer's review on a PR that only changes specs and product pages.
+
+1. Check the role and load your rules: run `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-rules show qa
+   --step`. If it fails, stop and report its message: this step runs only inside `harness-step`,
+   which sets the role and the guard. Then read `${CLAUDE_PLUGIN_ROOT}/agents/qa.md` and act as
+   the qa.
+2. Get the PR (`gh api repos/<repository>/pulls/<pr>` and its `.diff`). Read the spec it adds or
+   changes and the "Cross-spec check" section of its description. If the PR changes anything but
+   specs and product pages, stop and say so: it is not a spec PR.
+3. Cross-spec check again, on your own. Compare the spec with every other spec in `specs/` and
+   every product page in `docs/product/` (skip `_template.md`). Raise a finding for each overlap,
+   contradiction or blind spot that the PR's "Cross-spec check" section did not name. A
+   contradiction with an approved criterion is blocking. Do not raise what the section already
+   named.
+4. Size and focus. Raise a finding when the spec holds several independent goals, has more than 12
+   criteria or touches more than one capability page, unless the spec says why it stays whole
+   in its Decisions section.
+5. Each criterion. Raise a finding for a criterion that:
+   - holds more than one behaviour (who acts, what they do and what they observe);
+   - uses fast, clear, easy, properly or a similar word with no number or exact text;
+   - has no failure criterion where a problem can happen: the problem found before any change or
+     costly work, the message naming what failed and what to do, several problems reported
+     together;
+   - uses a word the glossary (`docs/product/README.md`, "Words used") bans, or a new term the PR
+     does not define and add to the glossary;
+   - cannot be shown by a scenario and does not say `Not testable by a scenario: <reason>`. Ask of
+     each criterion: can be tested by someone who has only the spec?
+6. Findings `Q1`, `Q2`... with the spec criterion or rule they rest on (for example `spec 018`),
+   the exact spec line, and a confidence (`low` never blocks; at most 5 non-blocking). A finding
+   that stops the spec being built right is blocking. You change no file.
+7. Round 2 and later (an earlier spec review run exists): look only at the lines changed since the
+   previous spec review and at the findings still open, and for each earlier finding say whether
+   it is resolved.
+8. End the summary with `<!-- harness-spec-review v1 project=<id> blocking=<n> nonblocking=<m>
+   -->`, and hand the findings to `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger add <pr>`.
+   Each finding has `"step": "spec-review"`. Give each finding a `root_step`: the step where the mistake behind it was made (`spec`, `design`, `plan`, `tests` or `code`, and `unknown` when you cannot tell). Leave the tree clean (`git status` shows nothing).

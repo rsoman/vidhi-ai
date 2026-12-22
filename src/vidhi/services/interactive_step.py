@@ -19,7 +19,7 @@ from vidhi.config.wiring import with_agent_token
 from vidhi.core.constants import AGENT_TOKEN_VARIABLE
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import Project, ProjectConfigError, load_project
-from vidhi.core.steps import STEP_ROLES
+from vidhi.core.steps import GITHUB_LABELS, OPTIONAL_LINE_STEPS, STEP_ROLES
 from vidhi.services import plugin_check
 from vidhi.services.interview_record import ClientFor, InterviewRun, post_interview_records
 from vidhi.services.run_step import utc_now
@@ -63,7 +63,7 @@ def run_interactive_step(step: str, line: str, *, short: bool, run: InteractiveR
        (team_env) as the step's role, with the agent App's token;
     4. a missing Claude Code or an exit code other than 0 fails the step with exit code 1.
     """
-    problems, project, source = _problems(line, run)
+    problems, project, source = _problems(step, line, run)
     if problems or project is None:
         outcome = Outcome(code=2)
         outcome.warn(f"The {step} step did not start:")
@@ -71,7 +71,7 @@ def run_interactive_step(step: str, line: str, *, short: bool, run: InteractiveR
             outcome.warn(f"- {problem}")
         return outcome
     words = ["--short", line.strip()] if short else [line.strip()]
-    prompt = " ".join([f"/vidhi:{step}", *words])
+    prompt = " ".join([f"/vidhi:{step}", *(word for word in words if word)])
     model = project.model_for(step)
     command = claude_interactive_command(prompt, model=model.name, plugin_dir=run.plugin_dir)
     with team_env(source, project, role=STEP_ROLES[step], model=model.name) as env:
@@ -93,7 +93,9 @@ def run_interactive_step(step: str, line: str, *, short: bool, run: InteractiveR
     elif code != 0:
         outcome.code = 1
         outcome.warn(f"Claude Code ended with exit code {code}.")
-    if run.client is not None and code is not None:
+    # Only the issue step has issues of its own to record on; onboarding opens a PR, which the
+    # owner reviews.
+    if step == "issue" and run.client is not None and code is not None:
         interview = InterviewRun(
             project, step, tuple(command), prompt, started, ended, code == 0, run.generic_dir
         )
@@ -107,14 +109,16 @@ def run_interactive_step(step: str, line: str, *, short: bool, run: InteractiveR
     return outcome
 
 
-def _problems(line: str, run: InteractiveRun) -> tuple[list[str], Project | None, dict[str, str]]:
+def _problems(
+    step: str, line: str, run: InteractiveRun
+) -> tuple[list[str], Project | None, dict[str, str]]:
     """Every reason the interview cannot start, the project, and the owner's environment with the
     agent App's token added.
 
     Why all at once: the owner fixes everything in one go instead of finding one problem per try.
 
     How, in the order the owner reads them:
-    1. the rough line must hold more than spaces;
+    1. the rough line must hold more than spaces, except for a step that works with none;
     2. someone must be there to answer: GITHUB_ACTIONS is not set (nobody answers in a workflow,
        even one that has a terminal), and input and output are a terminal;
     3. the project's settings must load;
@@ -124,17 +128,18 @@ def _problems(line: str, run: InteractiveRun) -> tuple[list[str], Project | None
     """
     environ = run.environ
     problems: list[str] = []
-    if not line.strip():
+    github_way = f"put the `{GITHUB_LABELS[step]}` label on an issue to run it on GitHub"
+    if not line.strip() and step not in OPTIONAL_LINE_STEPS:
         problems.append(f"No rough line. Give it in quotes: {USAGE}.")
     if environ.get("GITHUB_ACTIONS"):
         problems.append(
-            "This is a GitHub workflow, where no one can answer the interview. Run it from a "
-            "terminal, or put the `interview` label on an issue to run it on GitHub."
+            f"This is a GitHub workflow, where no one can answer. Run it from a terminal, or "
+            f"{github_way}."
         )
     if not run.interactive:
         problems.append(
-            "No terminal: the interview needs the owner's answers. Run it from a terminal, or put "
-            "the `interview` label on an issue to run it on GitHub."
+            f"No terminal: the step needs the owner's answers. Run it from a terminal, or "
+            f"{github_way}."
         )
     try:
         project = load_project(run.folder)

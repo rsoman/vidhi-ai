@@ -1,0 +1,24 @@
+---
+name: spec-answer
+description: The product owner answers each open spec review finding by changing the spec or rejecting the finding with evidence. Usage /vidhi:spec-answer <pr>.
+disable-model-invocation: true
+---
+
+The product owner's answers to QA's spec review (spec 037).
+
+1. Check the role and load your rules: run `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-rules show
+   product-owner --step`. If it fails, stop and report its message: this step runs only inside
+   `harness-step`, which sets the role and the guard. Then read
+   `${CLAUDE_PLUGIN_ROOT}/agents/product-owner.md` and act as the product-owner.
+2. `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger show <pr>`; work on the spec review's
+   findings (step `spec-review`) with status `open` or `upheld`.
+3. For each finding, either:
+   - accept it: change the spec (and the product page if needed) on the PR's branch, run the spec
+     check, commit and push, then `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger move <pr>
+     <id> accepted --reply "..."` followed by `... move <pr> <id> resolved`; or
+   - reject it with evidence from a spec, an approved criterion, the glossary or the issue:
+     `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger move <pr> <id> disputed --reply "..."`.
+     A rejected finding goes to the owner, who rules with `/uphold <id>` or `/dismiss <id>`.
+4. A non-blocking finding may be deferred instead: `... move <pr> <id> deferred --reply "..."`.
+5. Never approve the spec or post an owner command, and never change an approved spec; change only
+   the spec the PR adds.

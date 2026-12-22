@@ -36,6 +36,10 @@ class FakeGitHub:
     base_repo: str = "acme/example"
     # Every label added or taken off, oldest first, with who did it (the issue events API).
     events: list[LabelEvent] = field(default_factory=list[LabelEvent])
+    # The paths the PR changes, for the review's choice between code review and spec review.
+    files: list[str] = field(default_factory=list[str])
+    # The text of files on the PR's head, by path.
+    contents: dict[str, str] = field(default_factory=dict[str, str])
     # When True, every comment edit fails, as when GitHub refuses the save (spec 006 AC13).
     refuse_updates: bool = False
 
@@ -106,6 +110,14 @@ class FakeGitHub:
     def viewer_login(self) -> str:
         """The login the token signs in as."""
         return self.viewer
+
+    def changed_files(self, pr: int) -> list[str]:
+        """The paths the PR changes."""
+        return list(self.files)
+
+    def file_text(self, path: str, ref: str) -> str | None:
+        """A file's text, or None when the PR does not have it."""
+        return self.contents.get(path)
 
     def create_status(self, sha: str, *, state: str, context: str, description: str) -> None:
         """Record a commit status as posted."""
@@ -181,3 +193,11 @@ class FakeSource:
     def escaped_defect_bodies(self) -> list[str]:
         """The escaped-defect issue bodies the Given steps added."""
         return list(self.escaped)
+
+
+def approve_plan(github: FakeGitHub, approver: str = "the-owner") -> None:
+    """Add a finished plan run and the approver's approval, so the tests step may start."""
+    github.post_as(
+        BOT, "<!-- harness-run v1 project=example role=engineer step=plan round=1 outcome=ok -->"
+    )
+    github.post_as(approver, "/approve-plan")

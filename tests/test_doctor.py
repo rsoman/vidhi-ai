@@ -39,7 +39,7 @@ def test_a_workflow_on_another_version_is_named_with_its_version(project: Path) 
     problems = _check(project)
     assert problems == [
         ".github/workflows/vidhi-walkthrough.yml uses vidhi v0.3.0, but "
-        ".harness/project.toml names 0.2.0."
+        ".harness/project.toml names 0.2.0. Run harness-move instead of editing it by hand."
     ]
 
 
@@ -50,7 +50,7 @@ def test_the_plugin_ref_on_another_version_is_named(project: Path) -> None:
     settings.write_text(json.dumps(data), encoding="utf-8")
     assert _check(project) == [
         ".claude/settings.json pins the vidhi plugin to main, but .harness/project.toml names "
-        "0.2.0."
+        "0.2.0. Run harness-move instead of editing it by hand."
     ]
 
 

@@ -168,15 +168,20 @@ def _event(action: str, **extra: Any) -> dict[str, Any]:
 
 
 def _decide(
-    event_name: str, event: dict[str, Any], github: FakeGitHub, auto_review: str = ""
+    event_name: str,
+    event: dict[str, Any],
+    github: FakeGitHub,
+    auto_review: str = "",
+    files: list[str] | None = None,
 ) -> str:
-    """The action decide() picks for PR 7."""
+    """The action decide() picks for PR 7, which changes these files (none by default)."""
     return decide(
         event_name,
         event,
         github.pull_request(7),
         repository=REPOSITORY,
         auto_review=auto_review,
+        files=files or [],
     ).action
 
 

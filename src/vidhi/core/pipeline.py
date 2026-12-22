@@ -1,4 +1,4 @@
-"""What the pipeline does next, and which GitHub events start it.
+"""What the pipeline does next.
 
 Why pure functions: the rules about what runs and where it stops decide how much of the owner's
 subscription is spent, so they are kept free of GitHub and tested on plain data.
@@ -8,18 +8,19 @@ records, the findings ledger, gate comments, walkthrough markers), so a step run
 the same as one the pipeline ran.
 """
 
-from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any, cast
 
-from vidhi.core.commands import APPROVE_DESIGN, APPROVE_SPEC, FIX, is_command
-from vidhi.core.github import Comment
-from vidhi.core.ledger import Finding, parse_ruling
+from vidhi.core.commands import APPROVE_DESIGN, APPROVE_PLAN, APPROVE_SPEC, FIX
+from vidhi.core.ledger import Finding
 from vidhi.core.markers import Marker
+from vidhi.core.pipeline_trigger import READY, Trigger, is_gate_comment, read_trigger
+from vidhi.core.spec_pr import SPEC_REVIEW, open_blocking_findings
 from vidhi.core.steps import FINDING_STEPS, FREEZE_STEPS, MAX_FIX_ROUNDS
 
-# The label an approver puts on an issue to start the pipeline.
-READY = "ready"
+__all__ = ["READY", "Move", "PrState", "Trigger", "is_gate_comment", "next_move", "read_trigger"]
+
+# The statuses of a spec finding the product owner still has to answer.
+ANSWERABLE = ("open", "accepted", "upheld")
 
 
 @dataclass(frozen=True)
@@ -28,6 +29,7 @@ class PrState:
 
     records are the trusted run records, oldest first. walkthrough_heads are the commits that have
     a walkthrough. fixes is how many times an approver commented /fix, each allowing one more round.
+    spec_pr is True while the PR changes nothing but specs and product pages.
     """
 
     spec_approved: bool
@@ -40,6 +42,11 @@ class PrState:
     findings: tuple[Finding, ...] = ()
     walkthrough_heads: frozenset[str] = frozenset()
     fixes: int = 0
+    spec_pr: bool = False
+    plan_posted: bool = False
+    plan_approved: bool = False
+    # False when the spec says the owner need not approve the plan.
+    plan_review: bool = True
 
     def ok_runs(self, step: str) -> list[Marker]:
         """The runs of a step that finished, oldest first; a failed run counts as not done."""
@@ -89,8 +96,32 @@ def _stuck(what: str) -> Move:
     return _gate(f"{what} Comment `{FIX.word}` for one more round, take the PR over, or close it.")
 
 
+def _spec_review(state: PrState) -> Move | None:
+    """QA reviews a spec PR on each new commit; the product owner answers the open findings."""
+    if state.spec_pr and not state.ran_here(SPEC_REVIEW):
+        if state.rounds_spent(SPEC_REVIEW, extra=1):
+            return _stuck("The spec review round cap was reached.")
+        return Move(SPEC_REVIEW)
+    waiting = [f.id for f in state.findings if f.step == SPEC_REVIEW and f.status in ANSWERABLE]
+    if waiting and state.last_index("spec-answer") < state.last_index(SPEC_REVIEW):
+        return Move("spec-answer")
+    return None
+
+
 def _approvals(state: PrState, _fresh: bool) -> Move | None:
     """The owner's gates before anything is built: the criteria, the design, the disputes."""
+    review = _spec_review(state)
+    if review:
+        return review
+    blocking = open_blocking_findings(state.findings)
+    if blocking:
+        ids = ", ".join(blocking)
+        disputed = state.with_status("disputed")
+        what = "Rule on the disputed ones with `/uphold <id>` or `/dismiss <id>`."
+        return _gate(
+            f"An approval does not count while blocking spec findings are open ({ids}). "
+            + (what if disputed else "The product owner has to answer them first (spec-answer).")
+        )
     if not state.bug and not state.spec_approved:
         return _gate(f"Approve the acceptance criteria: comment `{APPROVE_SPEC.word}`.")
     if state.screens and not state.design_approved:
@@ -150,6 +181,15 @@ def _producing(state: PrState, step: str, fresh: bool) -> Move | None:
     return None
 
 
+def _plan_first(state: PrState) -> Move | None:
+    """Before the tests, the plan is written and, unless the spec says not, approved."""
+    if not state.plan_posted:
+        return Move("plan")
+    if state.plan_review and not state.plan_approved:
+        return _gate(f"Read the plan, then approve it: comment `{APPROVE_PLAN.word}`.")
+    return None
+
+
 def _freeze_tests(state: PrState, fresh: bool) -> Move | None:
     """Before any code, the tests are written, then reviewed until they are frozen."""
     frozen = any(r.fields["step"] in FREEZE_STEPS and r.fields.get("freeze") for r in state.records)
@@ -157,6 +197,9 @@ def _freeze_tests(state: PrState, fresh: bool) -> Move | None:
         return None
     check = "bug-check" if state.bug else "review-tests"
     if not state.bug:
+        plan = None if state.ok_runs("tests") else _plan_first(state)
+        if plan:
+            return plan
         tests = _producing(state, "tests", fresh)
         if tests:
             return tests
@@ -174,13 +217,31 @@ def _build(state: PrState, fresh: bool) -> Move | None:
     if code:
         return code
     for step in ("review", "qa"):
-        if not state.ran_here(step):
+        if not _checked(state, step):
             if step == "review" and state.rounds_spent(step, extra=1):
                 return _stuck("Review round cap reached.")
             return Move(step)
     if state.with_status("open"):
         return _triage(state, fresh)
+    if state.bug and not state.ok_runs("page-status"):
+        return Move("page-status")
     return None
+
+
+def _checked(state: PrState, step: str) -> bool:
+    """Whether review or QA has looked at the PR as it is now.
+
+    That is a run on the current commit. A bug PR also counts a run on the commit the page-status
+    step started from, while no code step ran since: that step changes only a product page, so
+    its commit needs no second review.
+    """
+    if state.ran_here(step):
+        return True
+    pages = state.last_index("page-status")
+    if pages < 0 or state.last_index("fix", "implement") > pages:
+        return False
+    started_from = state.records[pages].fields.get("head")
+    return any(r.fields.get("head") == started_from for r in state.ok_runs(step))
 
 
 def _finish(state: PrState, fresh: bool) -> Move:
@@ -207,46 +268,3 @@ def next_move(state: PrState, fresh: bool = False) -> Move:
         if move:
             return move
     return _finish(state, fresh)
-
-
-@dataclass(frozen=True)
-class Trigger:
-    """An event that may start work: "ready" (an issue was labelled) or "gate" (a gate comment on
-    a PR), the issue or PR number, and the comment. For a label, comment holds only who did it."""
-
-    kind: str
-    number: int
-    comment: Comment
-
-
-def is_gate_comment(body: str) -> bool:
-    """Whether a comment is one of the commands the pipeline continues on, written the way the
-    gates and the ledger read it."""
-    if is_command(body, APPROVE_SPEC.word) or is_command(body, APPROVE_DESIGN.word):
-        return True
-    return body.strip() == FIX.word or parse_ruling(body) is not None
-
-
-def read_trigger(event_name: str, event: Mapping[str, Any]) -> Trigger | None:
-    """The trigger in a GitHub event, or None when the event starts nothing.
-
-    Who sent it is not judged here; the caller checks the approvers, so it can answer others.
-    """
-    issue = cast(dict[str, Any], event.get("issue") or {})
-    action = str(event.get("action", ""))
-    if event_name == "issues" and action == "labeled":
-        label = cast(dict[str, Any], event.get("label") or {})
-        if label.get("name") != READY:
-            return None
-        sender = cast(dict[str, Any], event.get("sender") or {})
-        who = Comment(0, "", str(sender.get("login", "")))
-        return Trigger("ready", int(issue["number"]), who)
-    if event_name == "issue_comment" and action == "created" and "pull_request" in issue:
-        data = cast(dict[str, Any], event.get("comment") or {})
-        body = str(data.get("body") or "")
-        if not is_gate_comment(body):
-            return None
-        user = cast(dict[str, Any], data.get("user") or {})
-        comment = Comment(int(data["id"]), body, str(user.get("login", "")))
-        return Trigger("gate", int(issue["number"]), comment)
-    return None
