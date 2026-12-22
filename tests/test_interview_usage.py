@@ -9,7 +9,12 @@ import pytest
 
 from tests.fakes import BOT
 from tests.otlp_fake import ALL_KINDS, EMAIL, report, send
-from tests.test_run_ran_by import OWNER_ENV, TRUSTED, FakeInterviewGitHub, _issue
+from tests.test_run_ran_by import (
+    OWNER_ENV,
+    TRUSTED,
+    FakeInterviewGitHub,
+    create_through_command,
+)
 from vidhi.adapters import telemetry
 from vidhi.core.github import Comment
 from vidhi.core.outcome import Outcome
@@ -43,14 +48,16 @@ def _interview(
     code: int = 0,
     team: FakeInterviewGitHub | None = None,
 ) -> tuple[Outcome, FakeInterviewGitHub, list[dict[str, str]]]:
-    """Run the issue step with a stand-in session; the outcome, the team's GitHub and every
-    environment Claude Code was given."""
-    team = team or FakeInterviewGitHub(issues=tuple(_issue(number) for number in issues))
+    """Run the issue step with a stand-in session that creates the issues first; the outcome, the
+    team's GitHub and every environment Claude Code was given."""
+    team = team or FakeInterviewGitHub(numbers=issues)
     owner = FakeInterviewGitHub(viewer="the-owner")
     seen: list[dict[str, str]] = []
 
     def claude(command: list[str], env: dict[str, str]) -> int:
         seen.append(env)
+        for _ in range(len(team.numbers)):
+            create_through_command(env, folder, team)
         session(env)
         return code
 
@@ -185,6 +192,7 @@ def test_an_interview_that_ends_with_an_error_keeps_what_was_reported(example_re
 
 
 @pytest.mark.spec042_AC7
+@pytest.mark.spec044_AC3
 def test_with_several_issues_the_lowest_holds_the_numbers(example_repo: Path) -> None:
     _, team, _ = _interview(example_repo, GOOD, issues=(43, 41, 42))
     posted = dict(team.posted)
@@ -195,8 +203,8 @@ def test_with_several_issues_the_lowest_holds_the_numbers(example_repo: Path) ->
         assert "usage=unknown" not in posted[number]
 
 
-@pytest.mark.spec042_AC7
-def test_the_next_issue_holds_them_when_the_lowest_refuses_the_record(example_repo: Path) -> None:
+@pytest.mark.spec044_AC12
+def test_no_issue_holds_them_when_the_lowest_refuses_the_record(example_repo: Path) -> None:
     class RefusingFirst(FakeInterviewGitHub):
         def create_comment(self, pr: int, body: str) -> int:
             if pr == 41:
@@ -206,11 +214,12 @@ def test_the_next_issue_holds_them_when_the_lowest_refuses_the_record(example_re
             finally:
                 self.fail = False
 
-    team = RefusingFirst(issues=(_issue(41), _issue(42)))
+    team = RefusingFirst(numbers=(41, 42))
     _interview(example_repo, GOOD, team=team)
     [(number, body)] = team.posted
     assert number == 42
-    assert _numbers(body) == (100, 7, 200, 50, "0.5000")
+    assert _fields(body)["usage_on"] == "41"
+    assert _numbers(body) == (None,) * 5
 
 
 @pytest.mark.spec042_AC10

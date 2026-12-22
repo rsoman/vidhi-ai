@@ -1,6 +1,7 @@
 """Every run records who ran it (spec 034): team runs, the interview in the terminal and the
 weekly metrics. No network: GitHub and Claude are in-memory stand-ins."""
 
+import io
 import json
 from pathlib import Path
 from typing import Any
@@ -10,8 +11,10 @@ import pytest
 
 from tests.conftest import write_settings
 from tests.fakes import BOT, FakeGitHub
+from vidhi.cli.issue import run_issue
 from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, GitHubError, Issue
+from vidhi.core.outcome import Outcome
 from vidhi.core.pr_record import PrRecord
 from vidhi.core.project import Project, load_project
 from vidhi.core.run_record import RunDetails, Usage, format_record, read_run_records
@@ -154,25 +157,25 @@ def test_a_record_never_holds_the_folders_on_the_owners_computer(folder: str) ->
 
 
 class FakeInterviewGitHub:
-    """GitHub as the interview's record needs it: who the token is, the issues the team opened
-    during the run, and the comments posted."""
+    """GitHub as the interview needs it: who the token is, the numbers new issues get, and the
+    comments posted."""
 
-    def __init__(
-        self, viewer: str = "", issues: tuple[Issue, ...] = (), fail: bool = False
-    ) -> None:
-        """Start with the issues the team opened since the start, and no comments."""
-        self.viewer, self.issues, self.fail = viewer, issues, fail
-        self.since: list[str] = []
+    def __init__(self, viewer: str = "", numbers: tuple[int, ...] = (), fail: bool = False) -> None:
+        """Start with the numbers the next issues will get, and no comments."""
+        self.viewer, self.numbers, self.fail = viewer, list(numbers), fail
+        self.created: list[tuple[str, str, list[str], int | None]] = []
         self.posted: list[tuple[int, str]] = []
 
     def viewer_login(self) -> str:
         """The login the token signs in as."""
         return self.viewer
 
-    def issues_opened_since(self, since: str) -> list[Issue]:
-        """The issues opened since the time."""
-        self.since.append(since)
-        return list(self.issues)
+    def create_issue(
+        self, title: str, body: str, labels: list[str], milestone: int | None = None
+    ) -> int:
+        """Open an issue and give it the next number."""
+        self.created.append((title, body, labels, milestone))
+        return self.numbers.pop(0)
 
     def create_comment(self, pr: int, body: str) -> int:
         """Post a comment, or fail the way GitHub does."""
@@ -187,11 +190,47 @@ def _issue(number: int, author: str = BOT) -> Issue:
     return Issue(number=number, labels=(), author=author, created_at="2099-01-01T00:00:00Z")
 
 
+class BusyGitHub(FakeInterviewGitHub):
+    """A GitHub where other runs open issues too, and would list them if asked."""
+
+    def __init__(self, *, others: tuple[int, ...] = (), numbers: tuple[int, ...] = ()) -> None:
+        """Start with the issues other runs opened."""
+        super().__init__(numbers=numbers)
+        self.others = [_issue(number) for number in others]
+
+    def issues_opened_since(self, since: str) -> list[Issue]:
+        """Every issue another run opened."""
+        return list(self.others)
+
+
+def create_through_command(
+    env: dict[str, str],
+    folder: Path,
+    github: FakeInterviewGitHub,
+    *,
+    title: str = "Save a lesson",
+) -> Outcome:
+    """Create one issue the way a real interview does: through the harness's own command."""
+    return run_issue(
+        ["create", "--title", title, "--label", "feature"],
+        stdin=io.StringIO("Learners can save a lesson."),
+        environ=env,
+        folder=folder,
+        client=lambda _project, _token: github,
+    )
+
+
 def _interview(
     folder: Path, owner: FakeInterviewGitHub, team: FakeInterviewGitHub, code: int | None = 0
 ) -> tuple[Any, list[str]]:
-    """Run the interview with a stand-in Claude and fake GitHub; the outcome and the tokens used."""
+    """Run the interview with a stand-in Claude and fake GitHub; the outcome and the tokens used.
+    The stand-in creates one issue for each number the team's GitHub has ready."""
     tokens: list[str] = []
+
+    def claude(_command: list[str], env: dict[str, str]) -> int | None:
+        for _ in range(len(team.numbers)):
+            create_through_command(env, folder, team)
+        return code
 
     def client(_project: Project, token: str) -> FakeInterviewGitHub:
         tokens.append(token)
@@ -200,8 +239,7 @@ def _interview(
     outcome = run_interactive_step(
         "issue", "let learners save a lesson", short=False,
         run=InteractiveRun(
-            lambda command, env: code, interactive=True, folder=folder, environ=OWNER_ENV,
-            client=client,
+            claude, interactive=True, folder=folder, environ=OWNER_ENV, client=client
         ),
     )  # fmt: skip
     return outcome, tokens
@@ -210,7 +248,7 @@ def _interview(
 @pytest.mark.spec034_AC5
 def test_the_interview_leaves_a_record_on_the_issue_it_created(example_repo: Path) -> None:
     owner = FakeInterviewGitHub(viewer="the-owner")
-    team = FakeInterviewGitHub(issues=(_issue(41),))
+    team = FakeInterviewGitHub(numbers=(41,))
     outcome, tokens = _interview(example_repo, owner, team)
     assert outcome.code == 0
     # The owner's own sign-in tells who ran; the App's token posts.
@@ -235,7 +273,7 @@ def test_the_interview_leaves_a_record_on_the_issue_it_created(example_repo: Pat
 def test_the_interview_record_says_tokens_and_cost_are_unknown_not_zero(
     example_repo: Path,
 ) -> None:
-    team = FakeInterviewGitHub(issues=(_issue(41),))
+    team = FakeInterviewGitHub(numbers=(41,))
     _interview(example_repo, FakeInterviewGitHub(viewer="the-owner"), team)
     [(_, body)] = team.posted
     assert "usage=unknown" in body
@@ -249,7 +287,7 @@ def test_the_interview_record_says_tokens_and_cost_are_unknown_not_zero(
 
 @pytest.mark.spec034_AC7
 def test_an_interview_with_no_issue_posts_nothing_and_says_so(example_repo: Path) -> None:
-    team = FakeInterviewGitHub(issues=(_issue(50, author="the-owner"),))
+    team = BusyGitHub(others=(50,))
     outcome, _ = _interview(example_repo, FakeInterviewGitHub(viewer="the-owner"), team)
     assert team.posted == []
     assert outcome.code == 0
@@ -260,7 +298,7 @@ def test_an_interview_with_no_issue_posts_nothing_and_says_so(example_repo: Path
 def test_a_record_that_cannot_be_posted_never_changes_the_interviews_result(
     example_repo: Path,
 ) -> None:
-    team = FakeInterviewGitHub(issues=(_issue(41),), fail=True)
+    team = FakeInterviewGitHub(numbers=(41,), fail=True)
     outcome, _ = _interview(example_repo, FakeInterviewGitHub(viewer="the-owner"), team)
     assert outcome.code == 0
     assert "41" in outcome.stderr
@@ -269,7 +307,7 @@ def test_a_record_that_cannot_be_posted_never_changes_the_interviews_result(
 
 @pytest.mark.spec034_AC5
 def test_a_failed_interview_that_created_an_issue_still_leaves_a_record(example_repo: Path) -> None:
-    team = FakeInterviewGitHub(issues=(_issue(41),))
+    team = FakeInterviewGitHub(numbers=(41,))
     outcome, _ = _interview(example_repo, FakeInterviewGitHub(viewer="the-owner"), team, code=3)
     assert outcome.code == 1
     assert "outcome=error" in team.posted[0][1]
