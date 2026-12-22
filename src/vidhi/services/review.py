@@ -23,6 +23,7 @@ from vidhi.core.outcome import Outcome
 from vidhi.core.project import Project
 from vidhi.core.run_record import outcome_of
 from vidhi.services.owner_commands import apply_owner_commands
+from vidhi.services.run_by import ran_by_from_environment
 from vidhi.services.run_step import ClaudeRun, RunPlace, run_step
 
 # The label the owner adds to ask for another review.
@@ -451,7 +452,7 @@ def place_from_env(environ: Mapping[str, str]) -> RunPlace:
     The link is built from GITHUB_SERVER_URL, GITHUB_REPOSITORY and GITHUB_RUN_ID, which Actions
     sets in every job. The transcript is kept only when VIDHI_REPO_PRIVATE is exactly "true"
     (the workflow passes github.event.repository.private); anything else counts as public, so a
-    transcript is never kept by mistake.
+    transcript is never kept by mistake. Who ran is the person who started the workflow.
     """
     server = environ.get("GITHUB_SERVER_URL", "https://github.com")
     repository, run_id = environ.get("GITHUB_REPOSITORY", ""), environ.get("GITHUB_RUN_ID", "")
@@ -460,4 +461,5 @@ def place_from_env(environ: Mapping[str, str]) -> RunPlace:
         ran_on="github",
         run_url=url,
         keep_transcript=environ.get("VIDHI_REPO_PRIVATE", "") == "true",
+        ran_by=ran_by_from_environment(environ),
     )

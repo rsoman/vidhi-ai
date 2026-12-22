@@ -26,7 +26,7 @@ between the two decided by the owner. Later specs then have something true to be
 ## Out of scope
 
 - Baseline specs with numbered criteria for code that already exists. The result is product pages.
-- Running this from GitHub. It runs on the owner's computer.
+- Running this from GitHub. That is spec 040.
 - Fixing the gaps. A bug found here becomes an issue.
 
 ## Journeys

@@ -37,7 +37,7 @@ rounds after it, so a rule change that moves work earlier can be seen.
 
 - Each step has one round for an issue, so the useful number is how many questions the round held.
 - For an interview in the terminal, the product owner counts its own questions.
-- Builds on spec 034, which gives the terminal interview a run record. Spec 034 must be built first.
+- Builds on spec 034, which gives the terminal interview a run record.
 
 ## Acceptance criteria
 
