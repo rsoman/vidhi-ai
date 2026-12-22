@@ -21,6 +21,7 @@ from vidhi.core.owner import is_approver_comment
 from vidhi.core.pipeline import Move, PrState, next_move
 from vidhi.core.run_record import read_run_records
 from vidhi.core.screens import screens_check
+from vidhi.core.spec_pr import is_spec_pr
 from vidhi.services.owner_commands import load_ledger, mark_ready
 
 # Folders a PR may not change and still be run by the pipeline: they set what the run may do.
@@ -108,6 +109,7 @@ def _bug_move(
 def _state(context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest) -> PrState:
     """Read from GitHub what choosing the next step needs."""
     github, project, approvers = context.github, context.project, context.approvers
+    bug = "bug" in issue.labels or "bug" in pr.labels
     comments = github.comments(pr.number)
     design = design_state(
         comments, project=project.id, trusted=context.trusted, approvers=approvers
@@ -127,9 +129,10 @@ def _state(context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest) ->
         screens=screens.changes_screens or bool(screens.overridden),
         design_posted=design.version is not None,
         design_approved=design.approval is not None,
-        bug="bug" in issue.labels or "bug" in pr.labels,
+        bug=bug,
         records=read_run_records(comments, project=project.id, trusted=context.trusted),
         findings=load_ledger(github, project, pr.number).findings,
         walkthrough_heads=walkthroughs,
         fixes=sum(1 for c in own if c.body.strip() == FIX.word),
+        spec_pr=not bug and is_spec_pr(github.changed_files(pr.number)),
     )

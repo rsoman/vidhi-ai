@@ -23,6 +23,7 @@ from vidhi.core.owner import is_approver_comment, not_approver_reason
 from vidhi.core.project import Project
 from vidhi.core.run_record import read_run_records
 from vidhi.core.screens import ScreensCheck, screens_check
+from vidhi.core.spec_pr import SPEC_REVIEW, is_spec_pr, open_blocking_findings
 from vidhi.core.steps import MAX_FIX_ROUNDS
 from vidhi.services.owner_commands import load_ledger
 
@@ -48,7 +49,9 @@ Gate = Callable[[GateInput], str | None]
 def _spec_approved(gate: GateInput) -> str | None:
     """The design and tests steps wait for an approver's own /approve-spec.
 
-    How: with no approver named, refuse and name the variable to set. Otherwise look for comments
+    How: with no approver named, refuse and name the variable to set. While QA's spec review has a
+    blocking finding that is not closed, refuse and name it: no approval counts yet. Otherwise look
+    for comments
     whose first line is exactly /approve-spec; one an approver wrote themselves passes (their
     login and no Claude footer, vidhi.core.owner). Every other approval, the agent App's or one
     Claude posted under an approver's login, is listed in the refusal as ignored with the reason,
@@ -59,6 +62,14 @@ def _spec_approved(gate: GateInput) -> str | None:
             "No approver is named, so no gate can pass. Set "
             f"{gate.context.project.owner_variable} to the approvers' GitHub logins, separated "
             "by commas."
+        )
+    blocking = open_blocking_findings(
+        load_ledger(gate.context.github, gate.context.project, gate.pr).findings
+    )
+    if blocking:
+        return (
+            f"PR {gate.pr} has blocking spec review findings still open: {', '.join(blocking)}. "
+            f"An {APPROVE_SPEC.word} does not count until each is resolved or dismissed."
         )
     approvals = [c for c in gate.comments if is_command(c.body, APPROVE_SPEC.word)]
     if any(is_approver_comment(c, gate.context.approvers) for c in approvals):
@@ -135,6 +146,16 @@ def _design_approved(gate: GateInput) -> str | None:
     )
 
 
+def _not_a_spec_pr(gate: GateInput) -> str | None:
+    """The lead engineer's review waits out a spec PR: QA's spec review takes its place."""
+    if is_spec_pr(gate.context.github.changed_files(gate.pr)):
+        return (
+            f"PR {gate.pr} only changes specs and product pages, so QA reviews it instead of "
+            f"the lead engineer. Run the {SPEC_REVIEW} step."
+        )
+    return None
+
+
 def _bug_triaged(gate: GateInput) -> str | None:
     """The reproduction of a bug waits until its triage has finished, so the test is written for
     a named criterion."""
@@ -202,6 +223,7 @@ GATES: dict[str, tuple[Gate, ...]] = {
     "tests": (_spec_approved, _design_approved),
     "bug-repro": (_bug_triaged,),
     "implement": (_no_open_blocking_tests,),
+    "review": (_not_a_spec_pr,),
     "fix": (_no_open_disputes, _within_fix_round_cap),
 }
 

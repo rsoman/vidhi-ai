@@ -36,6 +36,8 @@ class FakeGitHub:
     base_repo: str = "acme/example"
     # Every label added or taken off, oldest first, with who did it (the issue events API).
     events: list[LabelEvent] = field(default_factory=list[LabelEvent])
+    # The paths the PR changes, for the review's choice between code review and spec review.
+    files: list[str] = field(default_factory=list[str])
     # When True, every comment edit fails, as when GitHub refuses the save (spec 006 AC13).
     refuse_updates: bool = False
 
@@ -106,6 +108,10 @@ class FakeGitHub:
     def viewer_login(self) -> str:
         """The login the token signs in as."""
         return self.viewer
+
+    def changed_files(self, pr: int) -> list[str]:
+        """The paths the PR changes."""
+        return list(self.files)
 
     def create_status(self, sha: str, *, state: str, context: str, description: str) -> None:
         """Record a commit status as posted."""

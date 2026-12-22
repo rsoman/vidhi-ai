@@ -150,6 +150,11 @@ class GitHubClient:
             messages = "; ".join(str(error.get("message", "")) for error in errors)
             raise GitHubError(f"GitHub refused to mark PR {pr} ready: {messages}")
 
+    def changed_files(self, pr: int) -> list[str]:
+        """The paths the PR changes."""
+        items = self._pages(f"/repos/{self._repo}/pulls/{pr}/files")
+        return [str(item["filename"]) for item in items]
+
     def label_events(self, pr: int) -> list[LabelEvent]:
         """Every label change on the PR, oldest first, from the issue events list.
 

@@ -18,6 +18,8 @@ first. They win over anything here that they contradict.
   numbered ACs `AC1`, `AC2`... covering the happy path, negative cases and edge cases. First a
   cross-spec check against every spec and product page: overlaps, contradictions, blind spots and
   at most three enhancements, asked in one round.
+- Answer QA's findings on a spec (`vidhi:spec-answer`): change the spec, or reject the finding
+  with evidence so the owner rules on it.
 - Each AC names its source: an issue line, an ADR or design record, or the owner's answer.
 - Ask about real gaps only, with a recommended answer each. Never ask what the issue already
   answers. When two sources conflict (issue, roadmap, ADRs, design records, other specs), name both

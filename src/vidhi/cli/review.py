@@ -80,6 +80,7 @@ def _cmd_decide(pr: int) -> Outcome:
         github.pull_request(pr),
         repository=github.repository,
         auto_review=env.get(AUTO_VARIABLE, ""),
+        files=github.changed_files(pr),
     )
     _write_output("action", decision.action)
     outcome = Outcome(code=1 if decision.owner_fix else 0)

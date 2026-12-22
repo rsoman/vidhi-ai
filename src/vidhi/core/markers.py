@@ -15,6 +15,7 @@ PAIR = re.compile(r"([a-z_]+)=(\S+)")
 SCHEMAS: dict[str, dict[str, type]] = {
     "review": {"blocking": int, "nonblocking": int},
     "qa": {"blocking": int, "nonblocking": int},
+    "spec-review": {"blocking": int, "nonblocking": int},
     "test-review": {"blocking": int, "nonblocking": int},
     "walkthrough": {"head": str},
     "run": {"role": str, "step": str, "round": int, "outcome": str},

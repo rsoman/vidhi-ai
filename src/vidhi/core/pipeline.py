@@ -16,10 +16,13 @@ from vidhi.core.commands import APPROVE_DESIGN, APPROVE_SPEC, FIX, is_command
 from vidhi.core.github import Comment
 from vidhi.core.ledger import Finding, parse_ruling
 from vidhi.core.markers import Marker
+from vidhi.core.spec_pr import SPEC_REVIEW, open_blocking_findings
 from vidhi.core.steps import FINDING_STEPS, FREEZE_STEPS, MAX_FIX_ROUNDS
 
 # The label an approver puts on an issue to start the pipeline.
 READY = "ready"
+# The statuses of a spec finding the product owner still has to answer.
+ANSWERABLE = ("open", "accepted", "upheld")
 
 
 @dataclass(frozen=True)
@@ -28,6 +31,7 @@ class PrState:
 
     records are the trusted run records, oldest first. walkthrough_heads are the commits that have
     a walkthrough. fixes is how many times an approver commented /fix, each allowing one more round.
+    spec_pr is True while the PR changes nothing but specs and product pages.
     """
 
     spec_approved: bool
@@ -40,6 +44,7 @@ class PrState:
     findings: tuple[Finding, ...] = ()
     walkthrough_heads: frozenset[str] = frozenset()
     fixes: int = 0
+    spec_pr: bool = False
 
     def ok_runs(self, step: str) -> list[Marker]:
         """The runs of a step that finished, oldest first; a failed run counts as not done."""
@@ -89,8 +94,41 @@ def _stuck(what: str) -> Move:
     return _gate(f"{what} Comment `{FIX.word}` for one more round, take the PR over, or close it.")
 
 
+def _spec_review(state: PrState) -> Move | None:
+    """QA's review of a spec PR, and the product owner's answers, before the approval counts.
+
+    The spec is reviewed on each new commit. Findings still open are answered by the product owner,
+    who changes the spec or rejects them; a rejected one waits for the owner's ruling. A blocking
+    finding that is not closed means an approval does not count yet.
+    """
+    if state.spec_pr and not state.ran_here(SPEC_REVIEW):
+        if state.rounds_spent(SPEC_REVIEW, extra=1):
+            return _stuck("The spec review round cap was reached.")
+        return Move(SPEC_REVIEW)
+    waiting = [f.id for f in state.findings if f.step == SPEC_REVIEW and f.status in ANSWERABLE]
+    if waiting and state.last_index("spec-answer") < state.last_index(SPEC_REVIEW):
+        return Move("spec-answer")
+    return None
+
+
 def _approvals(state: PrState, _fresh: bool) -> Move | None:
     """The owner's gates before anything is built: the criteria, the design, the disputes."""
+    review = _spec_review(state)
+    if review:
+        return review
+    blocking = open_blocking_findings(state.findings)
+    if blocking:
+        disputed = [i for i in blocking if i in state.with_status("disputed")]
+        return _gate(
+            f"An approval does not count while blocking spec findings are open "
+            f"({', '.join(blocking)}). "
+            + (
+                f"Rule on the disputed ones ({', '.join(disputed)}) with `/uphold <id>` or "
+                "`/dismiss <id>`."
+                if disputed
+                else "The product owner has to answer them first (the spec-answer step)."
+            )
+        )
     if not state.bug and not state.spec_approved:
         return _gate(f"Approve the acceptance criteria: comment `{APPROVE_SPEC.word}`.")
     if state.screens and not state.design_approved:
