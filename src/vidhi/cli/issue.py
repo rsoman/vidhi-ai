@@ -31,7 +31,10 @@ def run_issue(
     try:
         args = _parser().parse_args(list(argv))
     except SystemExit as ended:
-        return _not_created("the command could not be read (see above).", code=int(ended.code or 0))
+        # Asking for help also ends here, with nothing wrong.
+        if not ended.code:
+            return Outcome()
+        return _not_created("the command could not be read (see above).")
     account = environ.get(ACCOUNT_VARIABLE, "")
     token = environ.get("GH_TOKEN") or environ.get("GITHUB_TOKEN", "")
     if not account:
@@ -70,9 +73,9 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _not_created(reason: str, *, code: int = 2) -> Outcome:
+def _not_created(reason: str) -> Outcome:
     """The answer when nothing was sent to GitHub."""
-    outcome = Outcome(code=code)
+    outcome = Outcome(code=2)
     outcome.warn(f"The issue was not created: {reason}")
     return outcome
 

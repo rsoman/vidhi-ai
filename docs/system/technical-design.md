@@ -230,8 +230,9 @@ which hold whatever the hook answers. The guard refuses the same list first, so 
 "base list". Outside a team run the hook approves nothing and no settings file is passed.
 
 In a terminal interview (`VIDHI_ISSUE_ACCOUNT` is set) the guard also refuses every other way of
-creating an issue than `harness-issue create` (`gh issue create`, a `gh api` write to
-`repos/.../issues`, the GraphQL `createIssue`, a connected tool that creates issues), in Bash and
+creating an issue than `harness-issue create` (`gh issue create`, with or without options before
+`create`; a `gh api` write to `repos/.../issues`, also with the repository in a variable; the
+GraphQL `createIssue`, also from a heredoc; a connected tool that creates issues), in Bash and
 PowerShell, and any command that names the variable (`vidhi.core.interview_guard`). It reads command
 text, so a script the agent wrote can still get past.
 
