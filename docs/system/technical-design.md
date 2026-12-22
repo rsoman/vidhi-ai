@@ -229,6 +229,12 @@ it in a headless run. Every team command line also passes `--settings` with
 which hold whatever the hook answers. The guard refuses the same list first, so the reason says
 "base list". Outside a team run the hook approves nothing and no settings file is passed.
 
+In a terminal interview (`VIDHI_ISSUE_ACCOUNT` is set) the guard also refuses every other way of
+creating an issue than `harness-issue create` (`gh issue create`, a `gh api` write to
+`repos/.../issues`, the GraphQL `createIssue`, a connected tool that creates issues), in Bash and
+PowerShell, and any command that names the variable (`vidhi.core.interview_guard`). It reads command
+text, so a script the agent wrote can still get past.
+
 Floor, protected in every project: `.harness/`, `.claude/`, `.github/`, `CLAUDE.md`, `.env*`.
 Shell commands are checked best effort; command substitution is always blocked. Inline code is
 found in every form `vidhi.core.shell_forms` knows: POSIX shells (`bash`, `sh`, `zsh`, `dash`)
@@ -276,6 +282,16 @@ this has no `ran_by`, and the weekly file shows `unknown`. The weekly file also 
 `step:login` once) and `runs_usage_unknown`. The interview in the terminal posts its record
 afterwards, on each issue it created (`vidhi.services.interview_record`).
 
+**Which issues are the interview's own (spec 044, plan 044).** The harness opens an account, a
+temporary file of JSON lines (`vidhi.adapters.issue_account`), and names it in
+`VIDHI_ISSUE_ACCOUNT`. `harness-issue create` (`vidhi.cli.issue`, `vidhi.services.create_issue`)
+notes `asked` before the request to GitHub and `created` with the number after it. After the run,
+`vidhi.core.issue_account` reads it: the `created` numbers are the known own issues. The interview
+is unsure when a request has no number (any 4XX or 5XX, a dropped connection) or the account is
+missing or damaged. A request refused before it is sent writes nothing. An account that cannot be
+written is removed, and the issue is still created. The lowest known issue is the only holder of the
+tokens and cost, even when its record cannot be posted.
+
 **The interview's tokens and cost (spec 042, plan 042).** An interactive session gives the harness
 no result message, so for the issue step only, `vidhi.adapters.telemetry` serves OTLP on
 `127.0.0.1` and a free port, and gives that one Claude Code process the settings of
@@ -286,7 +302,7 @@ not get them. `vidhi.core.interview_usage` keeps only `claude_code.token.usage`,
 read. The record holds `in`, `out`, `cache_read`, `cache_write`, `est_usd` and `models`, no
 `turns`. It says `usage=unknown`, and the terminal why, when the server cannot start, tokens or
 cost never arrive, or any report cannot be read. A company's managed settings can send telemetry
-elsewhere; the interview then reads as unknown. With several issues the lowest holds the numbers
+elsewhere; the interview then reads as unknown. With several own issues the lowest holds the numbers
 and each other record says `usage_on=<issue>`. `harness-metrics` adds the terminal interview's
 record (step `issue`, no `ran_on`, no `usage_on`) on the issue a merged PR closes to that PR's row,
 once, without its time (`vidhi.services.metrics_interview`).
