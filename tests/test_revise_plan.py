@@ -25,9 +25,7 @@ ASK = "/revise-plan\nWhy a new module?"
 
 def _record(step: str = "plan") -> str:
     """A finished run record, cut down to the fields the gates read."""
-    return (
-        f"<!-- harness-run v1 project=example role=engineer step={step} round=1 outcome=ok -->"
-    )
+    return f"<!-- harness-run v1 project=example role=engineer step={step} round=1 outcome=ok -->"
 
 
 def _github(*comments: tuple[str, str]) -> FakeGitHub:
@@ -99,9 +97,7 @@ def test_only_an_approvers_request_queues_the_feature(
     hub.add_pr(2, 1)
     hub.create_comment(2, _record())
     hub.create_comment(2, ASK, author)
-    context = PrContext(
-        load_project(example_repo), hub, frozenset({"owner"}), frozenset({BOT})
-    )
+    context = PrContext(load_project(example_repo), hub, frozenset({"owner"}), frozenset({BOT}))
     accepted = accept(context, Trigger("gate", 2, hub.comments(2)[-1]))
     assert accepted.queued is queued
     assert PipelineClaude().calls == []

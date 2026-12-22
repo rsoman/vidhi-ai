@@ -43,7 +43,7 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | BUILD-24 | An approver's `/allow-test-change` or `/allow-protected-change` comment on an open PR runs the test guard again on the PR's latest commit, and the check shows the new result. | [spec 024 AC1, AC2](../../specs/024-allow-comments-rerun-the-test-guard.md#acceptance-criteria) | built |
 | BUILD-25 | The same comment from anyone else, an edited comment, any other comment, and a comment on an issue or a closed PR run nothing. | [spec 024 AC3 to AC5](../../specs/024-allow-comments-rerun-the-test-guard.md#acceptance-criteria) | built |
 | BUILD-26 | When the guard cannot be run again, the PR gets one comment saying so; the re-run works with the pipeline on or off and needs no change to the project's files; the health check names a missing pipeline file; pushes and labels run the guard as before. | [spec 024 AC6 to AC9](../../specs/024-allow-comments-rerun-the-test-guard.md#acceptance-criteria) | built |
-| BUILD-27 | With the pipeline on, an approver's `/revise-plan` comment has the engineer answer it and revise the plan; while it is unanswered no plan approval counts; from anyone else, before a plan or after the tests it starts nothing and gets a reply. | [spec 043 AC1 to AC11](../../specs/043-revise-the-plan-by-comment.md#acceptance-criteria) | planned |
+| BUILD-27 | With the pipeline on, an approver's `/revise-plan` comment has the engineer answer it and revise the plan; while it is unanswered no plan approval counts; from anyone else, before a plan or after the tests it starts nothing and gets a reply. | [spec 043 AC1 to AC11](../../specs/043-revise-the-plan-by-comment.md#acceptance-criteria) | built |
 
 ## History
 
