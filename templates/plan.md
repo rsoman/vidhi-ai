@@ -1,7 +1,8 @@
 # Plan NNN: Feature name, technical design
 
-Technical plan for `specs/NNN-name.md`, written by the engineer in `vidhi:tests` before the scenarios.
-The spec says what and why; this plan says how. Engineer voice.
+Technical plan for `specs/NNN-name.md`, written by the engineer in `vidhi:plan` before any test.
+The spec says what and why; this plan says how, and does not restate it. Keep it short. Engineer
+voice.
 
 ## Contract
 
@@ -10,8 +11,20 @@ the shape only.
 
 ## Changes
 
-Modules and files that change, and why. Data model changes. New dependencies with a one-line reason.
-A new architecture decision stops here for the owner (ADR).
+Parts of the system that change, and why. New or changed types, functions and data. New
+dependencies with a one-line reason. A new architecture decision stops here for the owner (ADR).
+
+## Tests
+
+One line per AC, at least: `- AC1: what the test does`. Every AC needs one.
+
+## Risks
+
+What could go wrong, and how you would notice.
+
+## Rejected options
+
+Each option you considered and did not take, with the reason.
 
 ## Checks
 

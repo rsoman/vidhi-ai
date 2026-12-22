@@ -17,6 +17,10 @@ Spec 002 AC14, AC16.
 3. Follow the review rule you loaded. The AC-to-scenario check was done in `vidhi:review-tests`;
    here check the code, the plan, the ADRs, the `docs/system/` and `docs/product/` pages for drift,
    and that the test guard passed.
+   Compare the code with the approved plan (the newest `Plan approved` comment, or the PR's plan
+   file when no approval was needed). A difference the PR does not explain is a finding that
+   cites the plan. A plan changed during the build is a finding too, saying what changed, so the
+   owner can decide whether it stands (spec 012 AC13, AC14).
 4. Finding ids `R1`, `R2`...; file-specific ones also as inline comments. Each has a confidence
    (`low` never blocks). At most 5 non-blocking. Breaking an accepted ADR is blocking; a clearly
    simpler design is a non-blocking suggestion.

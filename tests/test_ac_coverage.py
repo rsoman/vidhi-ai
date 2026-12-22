@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from tests.conftest import git
-from tests.fakes import BOT, FakeGitHub
+from tests.fakes import BOT, FakeGitHub, approve_plan
 from vidhi.cli import ac_coverage as cli
 from vidhi.core.ac_coverage import CoverageResult
 from vidhi.core.context import PrContext
@@ -128,6 +128,7 @@ def _tests_step(repo: Path, base: str) -> tuple[int, FakeGitHub]:
     github = FakeGitHub(head_sha=git(repo, "rev-parse", "HEAD"))
     github.base_sha = base
     github.post_as("the-owner", "/approve-spec")
+    approve_plan(github)
     outcome = run_step(
         "tests",
         7,

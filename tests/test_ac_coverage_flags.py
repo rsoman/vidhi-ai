@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from tests.conftest import git
-from tests.fakes import BOT, FakeGitHub
+from tests.fakes import BOT, FakeGitHub, approve_plan
 from vidhi.core.ac_coverage import CoverageResult
 from vidhi.core.context import PrContext
 from vidhi.core.project import Project, load_project
@@ -190,6 +190,7 @@ def test_the_tests_step_posts_the_flag_on_the_pr(git_repo: Path) -> None:
     github = FakeGitHub(head_sha=git(git_repo, "rev-parse", "HEAD"))
     github.base_sha = base
     github.post_as("the-owner", "/approve-spec")
+    approve_plan(github)
     run_step(
         "tests",
         7,

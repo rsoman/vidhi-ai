@@ -136,6 +136,10 @@ class GitHub(Protocol):
         """The paths the PR changes."""
         ...
 
+    def file_text(self, path: str, ref: str) -> str | None:
+        """A file's text at one commit, or None when it is not there."""
+        ...
+
 
 class ReviewGitHub(GitHub, Protocol):
     """What the review on GitHub needs beyond GitHub: removing a comment (a ledger a review that did

@@ -8,6 +8,7 @@ STEP_ROLES = {
     "issue": "product-owner",
     "spec": "product-owner",
     "design": "designer",
+    "plan": "engineer",
     "tests": "engineer",
     "review-tests": "lead-engineer",
     "implement": "engineer",
@@ -28,6 +29,10 @@ STEP_ROLES = {
 
 # Steps around the design gate: each answers an /approve-design that counted for nothing.
 DESIGN_APPROVAL_STEPS = {"design", "tests"}
+
+
+# Steps around the plan gate: each answers an /approve-plan that counted for nothing.
+PLAN_APPROVAL_STEPS = {"plan", "tests"}
 
 
 # Steps whose clean run sets the test freeze point.

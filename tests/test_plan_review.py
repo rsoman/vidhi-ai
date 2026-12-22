@@ -13,7 +13,6 @@ import pytest
 from tests.conftest import git
 from tests.fakes import BOT, FakeGitHub
 from tests.test_review_on_github import _ok
-from vidhi.adapters.claude_cli import ClaudeOutput
 from vidhi.core.context import PrContext
 from vidhi.core.github import LabelEvent
 from vidhi.core.guard import decide as guard_decide
@@ -229,13 +228,13 @@ def test_the_approved_plan_is_pinned_once(project: Project) -> None:
 # AC3 and AC4: what the plan step may leave behind ------------------------------------------------
 
 
-def _claude(during: Callable[[], None] | None = None) -> Callable[..., ClaudeOutput]:
+def _claude(during: Callable[[], None] | None = None) -> Callable[[list[str], dict[str, str]], str]:
     """A stand-in for Claude that does `during` and finishes normally."""
 
-    def run(command: list[str], env: dict[str, str]) -> ClaudeOutput:
+    def run(command: list[str], env: dict[str, str]) -> str:
         if during is not None:
             during()
-        return _ok()
+        return _ok().stdout
 
     return run
 

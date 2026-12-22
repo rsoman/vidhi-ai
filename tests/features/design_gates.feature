@@ -96,6 +96,7 @@ Feature: Design starts from approved ACs, and tests wait for an approved design
     And "the-owner" commented "/approve-spec"
     And PR 7 already has a run record for step "design"
     And "the-owner" commented "/approve-design"
+    And the plan is approved
     When the owner runs "harness-step tests 7"
     Then Claude ran "/vidhi:tests 7" with role "engineer"
 
@@ -125,6 +126,7 @@ Feature: Design starts from approved ACs, and tests wait for an approved design
   @spec009_AC13
   Scenario: A spec without the screens label goes from approved ACs to tests
     Given "the-owner" commented "/approve-spec"
+    And the plan is approved
     When the owner runs "harness-step tests 7"
     Then Claude ran "/vidhi:tests 7" with role "engineer"
 
@@ -169,6 +171,7 @@ Feature: Design starts from approved ACs, and tests wait for an approved design
   Scenario: An approval on a spec without screens gets a reply, and tests still start
     Given "the-owner" commented "/approve-spec"
     And "the-owner" commented "/approve-design"
+    And the plan is approved
     When the owner runs "harness-step tests 7"
     Then Claude ran "/vidhi:tests 7" with role "engineer"
     And PR 7 has 1 reply saying "does not change screens"
@@ -196,6 +199,7 @@ Feature: Design starts from approved ACs, and tests wait for an approved design
     And the designer posted the screens
     And PR 7 already has a run record for step "design"
     And "the-owner" commented "/approve-design"
+    And the plan is approved
     When the owner runs "harness-step tests 7"
     And the owner runs "harness-step tests 7"
     Then PR 7 has 1 design pin
@@ -208,6 +212,7 @@ Feature: Design starts from approved ACs, and tests wait for an approved design
     And the designer posted the screens
     And PR 7 already has a run record for step "design"
     And "the-owner" commented "/approve-design"
+    And the plan is approved
     When the owner runs "harness-step tests 7"
     And the designer posted the screens
     And PR 7 already has a run record for step "design"
@@ -222,6 +227,7 @@ Feature: Design starts from approved ACs, and tests wait for an approved design
     And "the-owner" commented "/approve-spec"
     And PR 7 already has a run record for step "design"
     And "the-owner" commented "/approve-design"
+    And the plan is approved
     When the owner runs "harness-step tests 7"
     Then PR 7 has 1 design pin
     And the newest pin links the design run record

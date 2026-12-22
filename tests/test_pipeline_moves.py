@@ -38,7 +38,7 @@ def finding(finding_id: str, status: str, blocking: bool = True) -> Finding:
     return replace(base, status=status)
 
 
-APPROVED = PrState(spec_approved=True, head=HEAD)
+APPROVED = PrState(spec_approved=True, head=HEAD, plan_posted=True, plan_approved=True)
 FROZEN = [run("tests", "h0"), run("review-tests", "h1", freeze="h1")]
 BUILT = replace(APPROVED, records=[*FROZEN, run("implement", "h1")])
 CHECKED = replace(BUILT, records=[*BUILT.records, run("review"), run("qa")])

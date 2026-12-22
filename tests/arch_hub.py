@@ -73,6 +73,10 @@ class Hub:
     def viewer_login(self) -> str:
         return BOT
 
+    def file_text(self, path: str, ref: str) -> str | None:
+        """No file has text here: the architecture review reads none from GitHub."""
+        return None
+
     def changed_files(self, pr: int) -> list[str]:
         return []
 

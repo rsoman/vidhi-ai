@@ -23,6 +23,8 @@ SCHEMAS: dict[str, dict[str, type]] = {
     "command": {"comment": int},
     # The pin of an approved design names the design and the approval by their comment ids.
     "design-pin": {"design": int, "approval": int},
+    # The pin of an approved plan names the plan run and the approval by their comment ids.
+    "plan-pin": {"plan": int, "approval": int},
     # An architecture review's report issue: running, complete or unfinished.
     "architecture-review": {"state": str},
     # The answer to /raise for one finding.

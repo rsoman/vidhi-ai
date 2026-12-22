@@ -8,6 +8,14 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **The owner reviews the plan before the tests are written** (spec 012, issue #38). A new
+  `plan` step writes the implementation plan and stops. Ask questions on the PR, run the step
+  again, and comment `/approve-plan`. The review then checks the code against the plan. A spec
+  that says `Plan review: not needed` gets a plan but no stop.
+
+  Upgrade: a feature that has an approved spec but no tests yet needs `harness-step plan <pr>` and
+  an approval before `harness-step tests <pr>`.
+
 - **One command moves a project to another version** (spec 013, issue #40). `harness-move` shows
   every place that names the version and what the release notes ask, writes them all on your yes
   and runs the health check. It also goes back to an older version

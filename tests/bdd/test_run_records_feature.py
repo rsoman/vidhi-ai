@@ -19,7 +19,7 @@ from pytest_bdd import given, parsers, scenarios, then, when
 from tests.bdd.block_steps import *  # noqa: F403 (registers the block command steps)
 from tests.bdd.design_steps import *  # noqa: F403 (registers the design gate steps)
 from tests.bdd.rule_steps import *  # noqa: F403 (registers the ruling command steps)
-from tests.fakes import BOT, FakeGitHub
+from tests.fakes import BOT, FakeGitHub, approve_plan
 from vidhi.core.context import PrContext
 from vidhi.core.ledger import Finding, Ledger, save_ledger
 from vidhi.core.markers import Marker
@@ -144,6 +144,12 @@ def existing_records(github: FakeGitHub, count: int, step: str) -> None:
 @given(parsers.parse('"{author}" commented "{text}"'))
 def commented(github: FakeGitHub, author: str, text: str) -> None:
     github.post_as(author, text)
+
+
+@given("the plan is approved")
+def plan_approved(github: FakeGitHub) -> None:
+    """A finished plan run and the owner's approval of it."""
+    approve_plan(github)
 
 
 @then(parsers.parse('PR {pr:d} is labelled "{label}"'))

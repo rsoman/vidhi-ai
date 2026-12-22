@@ -105,6 +105,9 @@ class Hub:
     def changed_files(self, pr: int) -> list[str]:
         return self.files
 
+    def file_text(self, path: str, ref: str) -> str | None:
+        return None
+
     def mark_ready(self, pr: int) -> None:
         return None
 
@@ -213,6 +216,9 @@ def test_approving_the_acs_queues_the_feature_and_runs_the_tests(
     hub.add_labels(1, ["ai:pipeline"])
     hub.add_pr(2, 1)
     hub.create_comment(2, "/approve-spec", OWNER)
+    plan = "<!-- harness-run v1 project=example role=engineer step=plan round=1 outcome=ok -->"
+    hub.create_comment(2, plan, BOT)
+    hub.create_comment(2, "/approve-plan", OWNER)
     accept(context, Trigger("gate", 2, hub.comments(2)[0]))
     marked: list[bool] = []
 

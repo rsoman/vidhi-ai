@@ -13,19 +13,21 @@ list, without touching the others.
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from vidhi.core.commands import APPROVE_DESIGN, APPROVE_SPEC, FIX, is_command
+from vidhi.core.commands import APPROVE_DESIGN, APPROVE_PLAN, APPROVE_SPEC, FIX, is_command
 from vidhi.core.constants import SCREENS_LABEL, STUCK_LABEL
 from vidhi.core.context import PrContext
 from vidhi.core.design_gate import design_state
 from vidhi.core.github import Comment, GitHub
 from vidhi.core.ledger import Ledger
 from vidhi.core.owner import is_approver_comment, not_approver_reason
+from vidhi.core.plan_gate import plan_state
 from vidhi.core.project import Project
 from vidhi.core.run_record import read_run_records
 from vidhi.core.screens import ScreensCheck, screens_check
 from vidhi.core.spec_pr import SPEC_REVIEW, is_spec_pr, open_blocking_findings
 from vidhi.core.steps import MAX_FIX_ROUNDS
 from vidhi.services.owner_commands import load_ledger
+from vidhi.services.plan import plan_review_needed
 
 
 @dataclass(frozen=True)
@@ -47,7 +49,7 @@ Gate = Callable[[GateInput], str | None]
 
 
 def _spec_approved(gate: GateInput) -> str | None:
-    """The design and tests steps wait for an approver's own /approve-spec.
+    """The design, plan and tests steps wait for an approver's own /approve-spec.
 
     How: with no approver named, refuse and name the variable to set. While QA's spec review has a
     blocking finding that is not closed, refuse and name it: no approval counts yet. Otherwise look
@@ -146,6 +148,29 @@ def _design_approved(gate: GateInput) -> str | None:
     )
 
 
+def _plan_approved(gate: GateInput) -> str | None:
+    """The tests step waits for a finished plan, approved by an approver unless every spec on the
+    PR says no plan review is needed."""
+    context = gate.context
+    state = plan_state(
+        gate.comments,
+        project=context.project.id,
+        trusted=context.trusted,
+        approvers=context.approvers,
+    )
+    if state.version is None:
+        return (
+            f"No plan has been written yet on PR {gate.pr}, so the tests wait. Run the plan step."
+        )
+    if state.approval is not None or not plan_review_needed(context.github, gate.pr):
+        return None
+    ignored = "".join(f" ({reason})" for reason in state.ignored)
+    return (
+        f"Waiting for an approver's {APPROVE_PLAN.word} on the latest plan on PR {gate.pr}."
+        f"{ignored}"
+    )
+
+
 def _not_a_spec_pr(gate: GateInput) -> str | None:
     """The lead engineer's review waits out a spec PR: QA's spec review takes its place."""
     if is_spec_pr(gate.context.github.changed_files(gate.pr)):
@@ -220,7 +245,8 @@ def _within_fix_round_cap(gate: GateInput) -> str | None:
 # The gates of each step, in the order they are checked. A step not listed has no gate.
 GATES: dict[str, tuple[Gate, ...]] = {
     "design": (_spec_approved, _changes_screens),
-    "tests": (_spec_approved, _design_approved),
+    "plan": (_spec_approved, _design_approved),
+    "tests": (_spec_approved, _design_approved, _plan_approved),
     "bug-repro": (_bug_triaged,),
     "implement": (_no_open_blocking_tests,),
     "review": (_not_a_spec_pr,),

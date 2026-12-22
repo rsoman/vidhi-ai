@@ -193,3 +193,11 @@ class FakeSource:
     def escaped_defect_bodies(self) -> list[str]:
         """The escaped-defect issue bodies the Given steps added."""
         return list(self.escaped)
+
+
+def approve_plan(github: FakeGitHub, approver: str = "the-owner") -> None:
+    """Add a finished plan run and the approver's approval, so the tests step may start."""
+    github.post_as(
+        BOT, "<!-- harness-run v1 project=example role=engineer step=plan round=1 outcome=ok -->"
+    )
+    github.post_as(approver, "/approve-plan")
