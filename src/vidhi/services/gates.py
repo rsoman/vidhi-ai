@@ -13,7 +13,14 @@ list, without touching the others.
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from vidhi.core.commands import APPROVE_DESIGN, APPROVE_PLAN, APPROVE_SPEC, FIX, is_command
+from vidhi.core.commands import (
+    APPROVE_DESIGN,
+    APPROVE_PLAN,
+    APPROVE_SPEC,
+    FIX,
+    REVISE_PLAN,
+    is_command,
+)
 from vidhi.core.constants import SCREENS_LABEL, STUCK_LABEL
 from vidhi.core.context import PrContext
 from vidhi.core.design_gate import design_state
@@ -27,7 +34,7 @@ from vidhi.core.screens import ScreensCheck, screens_check
 from vidhi.core.spec_pr import SPEC_REVIEW, is_spec_pr, open_blocking_findings
 from vidhi.core.steps import MAX_FIX_ROUNDS
 from vidhi.services.owner_commands import load_ledger
-from vidhi.services.plan import plan_review_needed
+from vidhi.services.plan import plan_review_needed, waiting_revisions
 
 
 @dataclass(frozen=True)
@@ -161,6 +168,11 @@ def _plan_approved(gate: GateInput) -> str | None:
     if state.version is None:
         return (
             f"No plan has been written yet on PR {gate.pr}, so the tests wait. Run the plan step."
+        )
+    if waiting_revisions(context, gate.comments).waiting:
+        return (
+            f"A {REVISE_PLAN.word} request is waiting on PR {gate.pr}, so no approval counts and "
+            "the tests wait. Run the plan step to answer it."
         )
     if state.approval is not None or not plan_review_needed(context.github, gate.pr):
         return None

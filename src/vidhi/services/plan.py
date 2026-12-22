@@ -6,17 +6,19 @@ from pathlib import Path
 
 from vidhi.adapters.git import run_git
 from vidhi.core.ac_coverage import SPEC_FILE
-from vidhi.core.commands import APPROVE_PLAN
+from vidhi.core.commands import APPROVE_PLAN, REVISE_PLAN
 from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, GitHub
 from vidhi.core.markers import read_markers
 from vidhi.core.outcome import Outcome
 from vidhi.core.plan_gate import (
     PLAN_STEP,
+    Revisions,
     acs_without_test,
     pin_text,
     plan_state,
     review_needed,
+    revision_requests,
 )
 from vidhi.core.step_approval import first_finished
 from vidhi.services.design_comments import unanswered_approvals
@@ -46,6 +48,45 @@ def reply_to_empty_plan_approvals(
                 f"been written when it was posted.\n"
                 f"<!-- harness-command v1 project={project} comment={comment.id} -->",
             )
+
+
+def waiting_revisions(context: PrContext[GitHub], comments: list[Comment]) -> Revisions:
+    """The /revise-plan comments on the PR that are not answered yet."""
+    return revision_requests(
+        comments,
+        project=context.project.id,
+        trusted=context.trusted,
+        approvers=context.approvers,
+    )
+
+
+def reply_to_refused_revisions(
+    context: PrContext[GitHub], *, pr: int, comments: list[Comment]
+) -> Revisions:
+    """Answer each request that starts nothing, once, and return all the unanswered ones."""
+    revisions = waiting_revisions(context, comments)
+    for comment, reply in revisions.refused:
+        marker = _answered_marker(context.project.id, comment)
+        context.github.create_comment(pr, f"{reply}\n{marker}")
+    return revisions
+
+
+def mark_revisions_answered(
+    context: PrContext[GitHub], *, pr: int, waiting: tuple[Comment, ...]
+) -> None:
+    """Record that the plan run which just finished answered these requests."""
+    if not waiting:
+        return
+    names = ", ".join(sorted({comment.author for comment in waiting}))
+    markers = "\n".join(_answered_marker(context.project.id, comment) for comment in waiting)
+    context.github.create_comment(
+        pr, f"The plan answers `{REVISE_PLAN.word}` from {names}.\n{markers}"
+    )
+
+
+def _answered_marker(project: str, comment: Comment) -> str:
+    """The hidden line that says a command was answered."""
+    return f"<!-- harness-command v1 project={project} comment={comment.id} -->"
 
 
 def pin_approved_plan(context: PrContext[GitHub], *, pr: int, comments: list[Comment]) -> None:
