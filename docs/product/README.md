@@ -33,6 +33,7 @@ These words mean one thing each, in every spec, page and decision record of the 
 | **root step** | The step where the mistake behind a finding was made: spec, design, plan, tests, code or unknown. | The step that found it. |
 | **question round** | Every question one step asked about one issue, counted together. | One comment or one question. |
 | **page criterion** | A numbered criterion on a product page, such as `BUG-1`. | A spec's AC, which records a change. |
+| **own issue** | An issue that a terminal interview itself created. | An issue another interview, person or run opened while the interview ran. |
 
 ## Capabilities
 
