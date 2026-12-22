@@ -1,18 +1,6 @@
-"""`harness-init`: sets the harness up in a project, new or existing.
+"""harness-init: sets the harness up in a project, showing every change and never overwriting.
 
-Run from the project folder with the version wanted, without installing anything first:
-
-    uvx --from git+https://github.com/rsoman/vidhi-ai@vX.Y.Z harness-init
-
-Why a command: the setup guide's routine parts (copying the template, filling in the settings,
-merging into a settings file the project already has, setting the GitHub variables and the branch
-ruleset) are easy to get slightly wrong by hand. The command shows everything before it changes
-anything, never overwrites, and checks its own work with the health check.
-
-Why it lives in the cli layer: it is a conversation with the owner (questions, answers, a
-confirmation before each change), written to the `out` and `ask` it is given. What it finds and
-writes is vidhi.services.setup_files, and what it changes on GitHub is
-vidhi.services.github_settings.
+uvx --from git+https://github.com/rsoman/vidhi-ai@vX.Y.Z harness-init
 """
 
 import argparse
@@ -78,10 +66,7 @@ class MissingAnswer(Exception):
 
 @dataclass
 class Asker:
-    """Asks the owner, or, with --no-input, answers from the flags and the found defaults.
-
-    ask is input() in real use and a script in tests. given holds the answers from the flags.
-    """
+    """Asks the owner, or with --no-input answers from the options and what was found."""
 
     ask: Callable[[str], str]
     out: TextIO
@@ -171,16 +156,8 @@ def run(  # noqa: PLR0913
     rules_dir: Path | None,
     version: str,
 ) -> int:
-    """The whole command. Exit 0 done or declined, 1 a check failed or GitHub refused, 2 usage
-    or a missing answer.
-
-    How:
-    1. refuse inside a team run (HARNESS_ROLE set): its gh calls would get past the guard;
-    2. outside a git repository, stop;
-    3. gather every answer before anything is written, so --no-input stops early;
-    4. show the one-version note, every file and every merged file, and ask;
-    5. write, then run the health check and show it;
-    6. the GitHub part.
+    """The whole setup. Exit 0 done or declined, 1 a check failed or GitHub refused, 2 a missing
+    answer.
     """
     try:
         args = _parser().parse_args(argv)
@@ -369,18 +346,7 @@ def _github_step(  # noqa: PLR0913
     checks: tuple[str, ...],
     version: str,
 ) -> int:
-    """Ask now or by hand; by hand changes nothing; now shows and asks per change.
-
-    Returns 1 when any change was refused or GitHub could not be read, so a script notices;
-    running the command again finishes the rest.
-
-    How:
-    1. ask whether to apply the settings now or by hand (_github_choice);
-    2. by hand: print the values to set and the guide, change nothing;
-    3. now: get a valid agent App slug (_agent_slug), read what the repository has, and walk
-       through each change, asking before each one (_apply_changes);
-    4. sum up what was made, skipped and refused.
-    """
+    """Offer to change the GitHub settings, or print them to set by hand. 1 if any was refused."""
     out = asker.out
     # The guide at the command's own tag, so the steps match the version being set up.
     guide = f"https://github.com/rsoman/vidhi-ai/blob/v{version}/{GUIDE_SECTION}"
@@ -454,11 +420,7 @@ def _agent_slug(asker: Asker, args: argparse.Namespace) -> str | None:
 def _apply_changes(
     asker: Asker, args: argparse.Namespace, gh: Gh, changes: list[Change]
 ) -> tuple[list[str], list[str], list[str]]:
-    """Show each change not already made and apply it if the owner agrees.
-
-    Returns the names made, skipped (the owner said no) and refused (GitHub said no, with the
-    reason printed).
-    """
+    """Show each change and apply it if the owner agrees."""
     out = asker.out
     made: list[str] = []
     skipped: list[str] = []
@@ -481,12 +443,7 @@ def _apply_changes(
 
 
 def _by_hand(out: TextIO, guide: str) -> None:
-    """Name what the owner adds by hand: the agent App's ID, the secrets the review workflow
-    reads and the metrics run's key.
-
-    Why by hand: the command never handles a secret's value, and it does not ask for the App ID,
-    which the owner already has from setting the App up.
-    """
+    """Name what the owner must add by hand, because the command never handles a secret."""
     out.write(
         f"Set by hand (the guide shows how): variable {APP_ID_VARIABLE}; secrets "
         f"{', '.join(REQUIRED_SECRETS)}; a deploy key with write access, its private half as "

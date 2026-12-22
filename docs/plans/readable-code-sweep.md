@@ -20,6 +20,7 @@ In each part:
 
 - A docstring says in one or two plain sentences what the function, class or module does. The "Why"
   and "How" paragraphs written under the old rule go.
+- Command modules in `cli/` keep their usage lines, which are how an owner learns the command.
 - A reason that the code cannot show stays as a one-line comment on the line it is about.
 - Jargon in comments is replaced by plain words.
 

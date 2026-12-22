@@ -1,16 +1,12 @@
-"""`harness-pipeline`: the pipeline on GitHub, run by step.yml.
+"""harness-pipeline: the pipeline on GitHub, run by step.yml.
 
-    harness-pipeline accept    read the event and queue the feature it starts or continues
-    harness-pipeline claim     take a feature and its next step; hands them to the workflow
-    harness-pipeline run       run that step, then ask for the next run or stop
-    harness-pipeline dispatch  start the next run, after Claude has exited
-    harness-pipeline abort     release a feature whose run died
-    harness-pipeline interview act on a label or comment on an interview issue
-    harness-pipeline onboard   act on a label or comment on an onboarding issue
-
-This module reads the workflow's environment and arguments and prints the results; the rules are
-in vidhi.services.pipeline and vidhi.services.pipeline_run, and the interview's in
-vidhi.services.interview.
+harness-pipeline accept      queue the feature an event starts or continues
+harness-pipeline claim       take a feature and its next step
+harness-pipeline run         run that step, then ask for the next run or stop
+harness-pipeline dispatch    start the next run
+harness-pipeline abort       release a feature whose run died
+harness-pipeline interview   act on an interview issue
+harness-pipeline onboard     act on an onboarding issue
 """
 
 import argparse
@@ -129,11 +125,7 @@ def _cmd_claim(args: argparse.Namespace) -> Outcome:
 
 
 def _cmd_run(args: argparse.Namespace) -> Outcome:
-    """`run`: the claimed step, in the checkout of the feature's branch.
-
-    A project whose harness versions disagree is refused before Claude; the failed job's clean-up
-    then releases the feature.
-    """
+    """Run the claimed step. A project whose harness versions disagree is refused."""
     root = Path.cwd()
     problems = check_project(root, generic_dir=generic_dir(), running_version=vidhi_version())
     if problems:
@@ -144,11 +136,7 @@ def _cmd_run(args: argparse.Namespace) -> Outcome:
 
 
 def _cmd_interview(args: argparse.Namespace) -> Outcome:
-    """`interview`: one event on an interview issue, in the checkout of the default branch.
-
-    --comment 0 means the label event. A project whose harness versions disagree is refused before
-    anything is read, as for `run`.
-    """
+    """Act on one interview event. --comment 0 means a label."""
     root = Path.cwd()
     problems = check_project(root, generic_dir=generic_dir(), running_version=vidhi_version())
     if problems:
@@ -162,11 +150,7 @@ def _cmd_interview(args: argparse.Namespace) -> Outcome:
 
 
 def _cmd_onboard(args: argparse.Namespace) -> Outcome:
-    """`onboard`: one event on an onboarding issue, in the checkout of the default branch.
-
-    --comment 0 means the label event. A project whose harness versions disagree is refused before
-    anything is read, as for `interview`.
-    """
+    """Act on one onboarding event. --comment 0 means a label."""
     root = Path.cwd()
     problems = check_project(root, generic_dir=generic_dir(), running_version=vidhi_version())
     if problems:

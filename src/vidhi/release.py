@@ -1,11 +1,6 @@
-"""Release helpers: one version in every stamped place, a bump, and release notes.
+"""One version written in every place that needs it, and the release notes.
 
-Why stamps: no GitHub or Claude Code context gives a reusable workflow or a plugin hook the
-version it belongs to, so the version is written as a literal wherever it is needed. One release
-PR changes them all with `python -m vidhi.release bump X.Y.Z`; vidhi-ai's tests and
-`release.yml` (`check`) fail if any place disagrees.
-
-Usage: `python -m vidhi.release check | bump X.Y.Z | notes X.Y.Z`.
+python -m vidhi.release check | bump X.Y.Z | notes X.Y.Z
 """
 
 import re
@@ -49,11 +44,7 @@ class ReleaseError(Exception):
 
 
 def stamped_versions(root: Path) -> list[tuple[str, str]]:
-    """(file, version) for every stamp found under root, file relative and in POSIX form.
-
-    How: for each stamp kind, every file its glob finds, every match of its pattern. A file that
-    a stamp names but holds no match is not listed, so the test that expects every place notices.
-    """
+    """Every place that holds a version, with the version it holds."""
     found: list[tuple[str, str]] = []
     for stamp in STAMPS:
         for path in sorted(root.glob(stamp.glob)):
@@ -64,12 +55,7 @@ def stamped_versions(root: Path) -> list[tuple[str, str]]:
 
 
 def bump(root: Path, version: str) -> list[str]:
-    """Write version into every stamped place under root; return the files changed.
-
-    How: replace only group 1 of each match, keeping the text around it, so a workflow's
-    indentation or a JSON file's layout is untouched. uv.lock is not stamped: run `uv lock`
-    after a bump.
-    """
+    """Write the version into every place. Run uv lock afterwards."""
     if not SEMVER.fullmatch(version):
         raise ReleaseError(f"'{version}' is not a version: use X.Y.Z, for example 0.2.0.")
     changed: list[str] = []
@@ -84,11 +70,7 @@ def bump(root: Path, version: str) -> list[str]:
 
 
 def restamp(text: str, pattern: re.Pattern[str], version: str) -> str:
-    """text with every match of pattern carrying version in place of its group 1.
-
-    Shared by bump and by harness-init, which writes the project template at its own version
-    whatever the template file holds.
-    """
+    """Replace only the version number in each match of pattern."""
     return pattern.sub(lambda m: _with_version(m, version), text)
 
 
@@ -101,9 +83,7 @@ def _with_version(match: re.Match[str], version: str) -> str:
 
 
 def notes(changelog: str, version: str) -> str:
-    """The changelog section for version: the lines under `## X.Y.Z ...` up to the next `## `
-    heading, trimmed. Without one the release stops, because every release must say what changed
-    and how to upgrade."""
+    """The release notes of a version. A release without them stops."""
     heading = re.compile(rf"(?m)^## v?{re.escape(version)}\b.*$")
     found = heading.search(changelog)
     if found is None:
@@ -114,12 +94,7 @@ def notes(changelog: str, version: str) -> str:
 
 
 def main() -> None:
-    """`python -m vidhi.release check | bump X.Y.Z | notes X.Y.Z`, run in the repository root.
-
-    check prints the one version and exits 0, or lists each place and its version and exits 1;
-    bump prints the files it changed; notes prints the section for release.yml. Usage errors exit
-    2, release errors 1.
-    """
+    """Run check, bump or notes. Exit 0 ok, 1 release error, 2 usage error."""
     args = sys.argv[1:]
     root = Path.cwd()
     try:

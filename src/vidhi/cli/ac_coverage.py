@@ -1,11 +1,9 @@
-"""`harness-ac-coverage`: fails when a criterion of a spec has no tagged scenario.
+"""harness-ac-coverage: fails when a criterion of a spec has no tagged scenario.
 
-    harness-ac-coverage --pr N --base SHA      (CI: the spec the PR delivers)
+    harness-ac-coverage --pr N --base SHA          (CI: the spec the PR delivers)
     harness-ac-coverage --spec specs/NNN-name.md   (by hand: one spec)
 
-It reads the arguments and the project settings, runs the check in vidhi.services.ac_coverage and
-prints the result. Exit codes: 0 passed (or not checked yet), 1 failed, 2 settings or GitHub
-unusable.
+Exit codes: 0 passed or not checked yet, 1 failed, 2 settings or GitHub unusable.
 """
 
 import argparse

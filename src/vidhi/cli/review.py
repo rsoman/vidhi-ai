@@ -1,15 +1,9 @@
-"""`harness-review decide|settings|fork-note|run [--pr N]`: the independent review on GitHub.
+"""harness-review: the independent review on GitHub, run by review.yml.
 
-A project's caller file (project-template/.github/workflows/vidhi-review.yml) runs vidhi's
-reusable review.yml on pull request events. That workflow calls this command four times:
-
-    harness-review decide --pr N      whether this event starts a review, a fork note, or nothing
-    harness-review settings           every secret and setting the review needs, by name
-    harness-review fork-note --pr N   the one note a fork's PR gets instead of a review
-    harness-review run --pr N         the review itself, through harness-step's run_step
-
-This module reads the workflow's environment and arguments and prints the results; the rules
-themselves are in vidhi.services.review.
+harness-review decide --pr N      whether this event starts a review
+harness-review settings           every setting the review needs
+harness-review fork-note --pr N   the note a fork's PR gets instead
+harness-review run --pr N         the review itself
 """
 
 import argparse
@@ -111,14 +105,7 @@ def _cmd_fork_note(pr: int) -> Outcome:
 
 
 def _cmd_run(pr: int) -> Outcome:
-    """`run`: the review itself, in the project's checkout, as the agent App.
-
-    How: first put the default branch's settings folders in place of the PR's
-    (use_default_branch_settings, from origin/<VIDHI_DEFAULT_BRANCH>); then load the project and
-    the harness-doctor findings for it, then review_on_github with the plugin folder, the place
-    and the time limit the workflow set. The workflow's
-    approvers are taken over first, so approvers() finds them.
-    """
+    """Run the review with the default branch's settings, so the PR cannot change them."""
     rules_dir = generic_dir()
     root = Path.cwd()
     env = environment()

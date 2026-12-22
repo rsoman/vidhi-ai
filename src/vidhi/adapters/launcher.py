@@ -22,7 +22,9 @@ class LauncherError(Exception):
 
 
 def launcher_path(data_dir: Path, version: str) -> Path:
-    """The launcher's path for this version, the same on every OS (see the module docstring)."""
+    """The launcher's path for this version, the same on every system."""
+    # hooks.json can only name one path, so Linux and macOS get a link with the Windows name. One
+    # folder per version, because the data folder survives a plugin update.
     return _venv(data_dir, version) / "Scripts" / "harness-hook.exe"
 
 

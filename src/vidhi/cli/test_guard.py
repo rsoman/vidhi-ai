@@ -1,10 +1,7 @@
-"""`harness-test-guard`: fails a PR that changed frozen tests without the owner's permission.
+"""harness-test-guard: fails a PR that changed reviewed tests without the owner's permission.
 
-It reads the arguments and the project settings, runs the guard in vidhi.services.test_guard and
-prints its verdict.
-
-    harness-test-guard --pr N --base SHA            guard a PR (CI)
-    harness-test-guard rerun --pr N --comment ID    run the guard again after an allow comment
+harness-test-guard --pr N --base SHA            check a PR (CI)
+harness-test-guard rerun --pr N --comment ID    check again after an allow comment
 """
 
 import argparse
@@ -22,12 +19,7 @@ from vidhi.services.test_guard import check_pr, check_tests, rerun_for_comment
 
 
 def main() -> None:
-    """Console entry point `harness-test-guard` for CI.
-
-    Exit codes: 0 passed, 1 frozen tests changed, 2 the settings are invalid or GitHub failed.
-    With --pr it reads the freeze point and the owner's permission from the PR (CI); without it,
-    they are given as --freeze and --allow (by hand). `rerun` is handed to _rerun.
-    """
+    """Run the guard. Exit 0 passed, 1 tests changed, 2 bad settings or GitHub failed."""
     if sys.argv[1:2] == ["rerun"]:
         _rerun(sys.argv[2:])
     parser = argparse.ArgumentParser(description="Fail if frozen tests changed.")
@@ -64,12 +56,8 @@ def main() -> None:
 
 
 def _rerun(argv: list[str]) -> None:
-    """`harness-test-guard rerun`: run by the pipeline workflow on an allow comment.
-
-    Two tokens, because each can do only half: the agent App's (GH_TOKEN) reads the PR and the
-    comment and may post on the PR; the workflow's own (VIDHI_DISPATCH_TOKEN) may re-run a
-    workflow. Exit 0 when the re-run was asked for or nothing had to run, 1 when GitHub or the
-    settings failed, 2 for a usage problem.
+    """Run the guard again after an allow comment. It needs two tokens: one to comment, one to
+    re-run.
     """
     parser = argparse.ArgumentParser(prog="harness-test-guard rerun")
     parser.add_argument("--pr", type=int, required=True, help="the PR the comment is on")

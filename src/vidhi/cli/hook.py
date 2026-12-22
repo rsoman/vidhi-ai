@@ -1,13 +1,8 @@
-"""`harness-hook`: the plugin's hook command for every event it handles.
+"""harness-hook: the plugin's hook command.
 
-- PreToolUse: reads the tool call, asks guard.decide, and exits 0 (allow) or 2 (block, with the
-  reason on stderr). In a team run an allowed call is also approved, as nobody is there to approve.
-- UserPromptExpansion: a vidhi: team step typed without a role is refused.
-- SessionStart: an agent run gets the always-on rules as context.
-
-Claude Code treats exit code 1 as non-blocking, so every error path in a team run exits 2: when in
-doubt, block. The plugin's hooks.json also sets onFailure "block" on the guard, so a hook that
-cannot start blocks the call too.
+It checks each tool call of a team run, refuses a team step typed without a role, and gives a
+team run its rules. When in doubt it blocks, with exit code 2, because Claude Code lets a call
+through on exit code 1.
 """
 
 import io
@@ -35,15 +30,8 @@ APPROVE = json.dumps(
 
 
 def run_hook(stdin: TextIO, stderr: TextIO, *, role: str | None, project_dir: Path) -> int:
-    """Run the guard for one tool call and return the process exit code.
-
-    Why it takes stdin, stderr, role and folder as parameters instead of reading them itself: tests
-    can pass in-memory streams and a temp folder, with no environment variables to set or restore.
-
-    How: no role means a person's own session, so allow at once. Then read the JSON Claude Code
-    sends ({"tool_name": ..., "tool_input": {...}}), load the project's settings, and ask
-    guard.decide. Every failure on the way (bad JSON, missing settings) blocks with a reason, never
-    allows.
+    """Check one tool call and return the exit code. Anything that goes wrong blocks. The streams
+    are passed in for tests.
     """
     if role is None:
         return ALLOW
@@ -88,21 +76,7 @@ def run_event(  # noqa: PLR0913
     rules_dir: Path | None,
     ensure_launcher: Callable[[], str | None] = lambda: None,
 ) -> int:
-    """Handle one plugin hook event and return the process exit code.
-
-    Why one entry point for three events: the plugin's hooks.json calls the same command for
-    PreToolUse, UserPromptExpansion and SessionStart, and Claude Code names the event in the JSON
-    it sends (hook_event_name), so one small dispatcher is simpler than three commands to install.
-
-    How:
-    1. read the event JSON. If it cannot be read: with no role (a person's own session, which is
-       never limited) allow; with a role, block, as the guard always has;
-    2. UserPromptExpansion goes to _expansion. SessionStart first makes sure the hook launcher is
-       installed (ensure_launcher returns a problem or None; a problem is reported with exit 2,
-       because without the launcher every later hook fails and blocks), then _session_start;
-    3. anything else, including an event with no name, is a tool call for the guard (run_hook's
-       rules), so the hook keeps working however Claude Code labels PreToolUse.
-    """
+    """Handle one hook event: a tool call, a typed command or the start of a session."""
     raw = stdin.read()
     try:
         payload: Any = json.loads(raw)
@@ -135,18 +109,7 @@ def run_event(  # noqa: PLR0913
 
 
 def _expansion(event: dict[str, Any], stderr: TextIO, *, role: str | None) -> int:
-    """Allow or block one slash command before it expands.
-
-    Why: an unset role means a person's own session, where the guard lets everything through. A
-    team step started there would run unguarded, so it is refused, with the harness-step command
-    that runs it properly. The reverse also holds: vidhi:run starts harness-step runs itself, so a
-    team member (role set) may not start it.
-
-    How: commands from other plugins or the person's own are not the harness's business. For a
-    vidhi: command, block (exit 2, reason on stderr, which Claude Code shows) when a step has no
-    role or when vidhi:run has one; otherwise allow. The skill's own first line checks the role
-    again, in case this hook does not fire.
-    """
+    """Refuse a team step typed without a role, because it would run with no guard."""
     command = str(event.get("command_name") or "")
     if not command.startswith(COMMAND_PREFIX):
         return ALLOW
@@ -169,14 +132,7 @@ def _expansion(event: dict[str, Any], stderr: TextIO, *, role: str | None) -> in
 def _session_start(
     stdout: TextIO, stderr: TextIO, *, role: str | None, project_dir: Path, rules_dir: Path | None
 ) -> int:
-    """Print the always-on rules into an agent run's context.
-
-    Why only with a role: the rules are for the team, never for the owner's own sessions. Why the
-    same layering as every rule: a project can replace always-on.md or add an always-on.extra.md.
-    How: resolve the rule; print it (Claude Code adds a SessionStart hook's output to the context).
-    If it cannot be resolved, say so on stderr and exit 2: a SessionStart hook cannot stop the
-    session, but the error is shown instead of the run starting quietly without its rules.
-    """
+    """Print the always-on rules into a team run."""
     if role is None:
         return ALLOW
     if rules_dir is None:
@@ -194,13 +150,7 @@ def _session_start(
 
 
 def _installed_launcher() -> str | None:
-    """Install this version's launcher if needed (vidhi.adapters.launcher).
-
-    Returns None when it is ready, else why not.
-
-    Outside a plugin (CLAUDE_PLUGIN_ROOT or CLAUDE_PLUGIN_DATA unset, as when a developer runs
-    the hook by hand) there is nothing to install, so it is ready.
-    """
+    """Install the hook launcher if needed. None when ready, else why not."""
     root = os.environ.get("CLAUDE_PLUGIN_ROOT")
     data = os.environ.get("CLAUDE_PLUGIN_DATA")
     if not root or not data:
@@ -219,13 +169,7 @@ def _installed_launcher() -> str | None:
 
 
 def main() -> None:
-    """Console entry point `harness-hook`, called by Claude Code before every tool call.
-
-    Reads HARNESS_ROLE (an empty value counts as none) and CLAUDE_PROJECT_DIR, which Claude Code
-    sets for hooks. The broad except is deliberate: even a bug in the guard must block, not let the
-    call through, because an exception would otherwise exit with code 1, which Claude Code does not
-    treat as a block.
-    """
+    """Run the hook. Any unexpected error blocks the call."""
     role = os.environ.get("HARNESS_ROLE") or None
     project_dir = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd())
     try:

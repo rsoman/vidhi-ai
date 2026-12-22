@@ -1,8 +1,4 @@
-"""Turns a service's Outcome into printed lines and an exit code: the only place they meet.
-
-Every harness command ends through `finish`, so where output goes (stdout or stderr) and how a
-command exits is decided in one place instead of in each service.
-"""
+"""Prints what a command has to say and ends it with its exit code."""
 
 import io
 import sys
@@ -12,12 +8,7 @@ from vidhi.core.outcome import Outcome
 
 
 def keep_printing() -> None:
-    """Make printing never fail on a character the console cannot show.
-
-    Why: file names are read from git exactly, and a Windows console or pipe often has a small
-    code page. Such a character is printed as an escape (\\u0442) instead of crashing the
-    command before it reports its verdict.
-    """
+    """Stop a console that cannot show a character from crashing the command."""
     for stream in (sys.stdout, sys.stderr):
         if isinstance(stream, io.TextIOWrapper):
             stream.reconfigure(errors="backslashreplace")

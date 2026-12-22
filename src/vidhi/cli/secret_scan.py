@@ -1,7 +1,4 @@
-"""`harness-secret-scan`: fails a PR whose added lines look like they hold a secret.
-
-It only reads the arguments, calls the scan and prints each hit; the scan itself is
-vidhi.services.secret_scan."""
+"""harness-secret-scan: fails a PR whose added lines look like they hold a secret."""
 
 import argparse
 import subprocess
@@ -13,11 +10,7 @@ from vidhi.services.secret_scan import scan_added_lines
 
 
 def main() -> None:
-    """Console entry point `harness-secret-scan --base SHA [--head SHA]`, run by test-guard.yml.
-
-    Exit codes: 0 nothing found, 1 secret-looking values added (each printed as file:line and
-    kind, never the value), 2 a commit could not be resolved.
-    """
+    """Run harness-secret-scan. Exit 0 nothing found, 1 found, 2 a commit could not be read."""
     parser = argparse.ArgumentParser(description="Fail if a PR adds a secret.")
     parser.add_argument("--base", required=True, help="the PR's base commit")
     parser.add_argument("--head", default="HEAD")
