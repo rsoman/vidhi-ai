@@ -102,7 +102,7 @@ is in this session to answer. Step 1 applies as written. Then:
     Only a comment with this line counts as the draft. Say that the approver creates the issue
     with the create command, and write the command's name without its slash (the guard blocks a
     role from writing any approver command).
-- With `--create`: create the issue from your latest draft exactly as shown, in the form's layout
+- With `--create`: create the issue from your latest draft as shown
   (`gh api repos/<repository>/issues -f title=... -f body=...`), then comment the new issue's link on the interview issue and close
   it (`gh api -X PATCH repos/<repository>/issues/<issue> -f state=closed`). Then, as step 11,
   comment the hidden questions line on the new issue (the first one only, when you create several),
