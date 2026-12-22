@@ -1,9 +1,4 @@
-"""Whether the latest finished run of a step has an approver's approval.
-
-The design gate and the plan gate work the same way, so the rule lives here once. It reads the run
-records harness-step posts, so an agent cannot fake a finished run, and comment ids say what came
-after what without comparing clocks.
-"""
+"""Whether an approver approved a step's latest finished run. Used for designs and plans."""
 
 from dataclasses import dataclass
 
@@ -15,11 +10,8 @@ from vidhi.core.run_record import read_run_records
 
 @dataclass(frozen=True)
 class Approval:
-    """Where one PR stands at an approval gate.
-
-    version is the run record comment of the latest run that finished, or None when there is none.
-    approval is the approver's command that covers it, or None. ignored holds one sentence for each
-    command since the latest run that did not count.
+    """Where a PR stands: the latest finished run, its approval, and the approvals that did not
+    count.
     """
 
     version: Comment | None
@@ -34,12 +26,8 @@ def approval_state(
     command: OwnerCommand,
     approvers: frozenset[str],
 ) -> Approval:
-    """The latest finished run of a step and its approval, from the PR's comments, oldest first.
-
-    runs are that step's runs, from step_runs.
-
-    An approval must come after the latest run of any outcome, because a run that stopped part way
-    may already have changed what the owner is asked to approve.
+    """The latest finished run of a step and its approval. The approval must come after every run of
+    that step.
     """
     finished = [comment for comment, outcome in runs if outcome == "ok"]
     if not finished:
@@ -66,11 +54,7 @@ def first_finished(
 def step_runs(
     comments: list[Comment], *, step: str, project: str, trusted: frozenset[str]
 ) -> list[tuple[Comment, object]]:
-    """Each run record comment of the step with its outcome, oldest first.
-
-    Only whole comments from trusted accounts count, so a record quoted by an agent or posted by
-    anyone else is not one.
-    """
+    """The run records of a step with how each ended, oldest first."""
     return [
         (comment, record.fields.get("outcome"))
         for comment in comments

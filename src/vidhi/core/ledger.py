@@ -1,9 +1,5 @@
-"""Finding ledger.
-
-One record per finding, kept as a JSON block in a single PR comment that only the harness edits.
-Agents change it only through these functions, which check the schema and the allowed status
-moves. A Ledger is immutable: every change returns a new Ledger, so a refused change leaves the
-old one exactly as it was.
+"""The list of review findings on a PR, kept in one comment. Every change makes a new list, so a
+refused change leaves the old one as it was.
 """
 
 import json
@@ -51,9 +47,7 @@ class LedgerError(Exception):
 
 @dataclass(frozen=True)
 class Ruling:
-    """One `/uphold` or `/dismiss` comment, read: the status it asks for (upheld or dismissed),
-    the finding ids it names in order without repeats, and the owner's reason (the text after the
-    last id, "" when there is none)."""
+    """One /uphold or /dismiss comment: the new status, the finding ids and the owner's reason."""
 
     status: str
     ids: tuple[str, ...]
@@ -61,18 +55,7 @@ class Ruling:
 
 
 def parse_ruling(body: str) -> Ruling | None:
-    """The ruling in a comment, or None when the comment does not start with /uphold or /dismiss.
-
-    Why the first words only: "I will /uphold R3 tomorrow" must not rule, the same rule as the gate
-    comments and `block R3`.
-
-    How:
-    1. match the command at the start; "/upholding" or "/uphold-x" is not the command;
-    2. take ids one by one from the start of the rest, each after spaces or commas, so "R3 R5" and
-       "R3, R5" both work; an id named twice counts once;
-    3. the rest is the reason, with spaces and a leading ":" or "-" taken off.
-    A command with no id gives an empty ids tuple; the caller says how to write one.
-    """
+    """The ruling in a comment, or None. The comment must start with /uphold or /dismiss."""
     match = RULING_COMMAND.match(body)
     if match is None:
         return None
@@ -89,14 +72,7 @@ def parse_ruling(body: str) -> Ruling | None:
 
 @dataclass(frozen=True)
 class Finding:
-    """One reviewer, QA or test-review finding, as the ledger stores it.
-
-    id is R1, T1 or Q1 (review, test review, QA). rule cites the B rule, spec AC or ADR the finding
-    rests on; without one it cannot block (see evidence.admit). file, line_start and line_end locate
-    it, so a later round can tell whether the fixes touched it. bug and repro mark a claimed bug and
-    its concrete input or failing test. status moves only along MOVES; reply is the engineer's
-    answer and note the harness's own remarks (such as why it was downgraded).
-    """
+    """One finding from a review, test review or QA, as the list stores it."""
 
     id: str
     step: str
@@ -172,15 +148,8 @@ FIELD_TYPES: dict[str, tuple[type, ...]] = {
 
 
 def _check_path(finding: Finding) -> None:
-    """Refuse a history that no sequence of allowed moves could have made.
-
-    Why: the metrics and the export read the owner's decisions (upheld, dismissed) from the
-    path, so a path that skips the dispute must not read as one. How: the path starts at "open"
-    and every step from one status to the next must be in MOVES; the last step leads to the
-    current status. An entry with no history at all was written before history existed and is
-    read as it is. This checks that the path is possible, not who made it (see the export's
-    known limits).
-    """
+    """Refuse a status history that the allowed moves could not have produced."""
+    # A finding saved before history was kept is read as it is.
     if not finding.history:
         return
     path = (*finding.history, finding.status)
@@ -194,11 +163,8 @@ def _check_path(finding: Finding) -> None:
 
 
 def _check_types(finding: Finding) -> None:
-    """Refuse a finding whose fields have the wrong type or an impossible value.
-
-    Why by hand: the JSON comes from an agent and from a PR comment anyone with access could edit,
-    so the ledger never trusts it. bool is tested separately because in Python True is also an int,
-    so `round: true` would otherwise pass as round 1.
+    """Refuse a finding with a wrong or impossible value, because anyone with access can edit the
+    comment.
     """
     for name, allowed in FIELD_TYPES.items():
         value: object = getattr(finding, name)
@@ -223,14 +189,7 @@ def _check_types(finding: Finding) -> None:
 
 
 def _check_lines(finding: Finding) -> None:
-    """Refuse a line range that cannot exist.
-
-    Why: matches_resolved compares line ranges to spot a resolved problem coming back, so a range
-    such as 5 to 4, or an end without a start, would make that check silently wrong.
-
-    How: no lines at all is fine (a file-level finding); otherwise line_start is from 1, and
-    line_end, when given, is not before line_start. line_end alone is refused.
-    """
+    """Refuse a line range that cannot exist."""
     start, end = finding.line_start, finding.line_end
     if start is None:
         if end is not None:
@@ -251,12 +210,7 @@ class Ledger:
     findings: tuple[Finding, ...] = ()
 
     def get(self, finding_id: str) -> Finding:
-        """The finding with this id, or LedgerError listing the ids still open to a move (so an
-        agent or the owner who mistypes an id sees the right ones).
-
-        "Open" here means any status that can still move (a key of MOVES); final ones such as
-        deferred or resolved are left out of the list, because nobody can act on them.
-        """
+        """The finding with this id, or an error that lists the ids still open."""
         for finding in self.findings:
             if finding.id == finding_id:
                 return finding
@@ -277,13 +231,8 @@ class Ledger:
     def move(
         self, finding_id: str, status: str, *, reply: str = "", regression_checked: bool = False
     ) -> "Ledger":
-        """A new ledger with one finding moved to a new status.
-
-        How: the move must be listed in MOVES (so a dismissed finding can never come back as
-        resolved); only non-blocking findings may be deferred; and a bug finding is resolved only
-        when the caller says the regression check passed (a test that failed before the fix and
-        passes after it, see loopstop.check_regression). The engineer's reply is kept unless a new
-        one is given.
+        """A new list with one finding moved to a new status. A bug is resolved only when its test
+        fails before the fix and passes after.
         """
         finding = self.get(finding_id)
         if status not in MOVES.get(finding.status, frozenset()):
@@ -305,17 +254,7 @@ class Ledger:
         return Ledger(tuple(moved if item.id == finding_id else item for item in self.findings))
 
     def make_blocking(self, finding_id: str, *, by: str) -> "Ledger":
-        """A new ledger in which the finding blocks, raised by the owner.
-
-        Why: the evidence check can show a real problem as non-blocking (low confidence, untouched
-        code); the owner's word overrides it, and the finding then goes through the loop like any
-        blocking one.
-
-        How: get() finds the finding, or raises LedgerError listing the open ids; a resolved,
-        dismissed or deferred finding is refused, so a closed finding is never revived (the owner
-        raises a new one); otherwise blocking becomes True and the note says which approver did it.
-        Making an already blocking finding blocking again changes nothing.
-        """
+        """A new list in which the finding blocks, because an approver said so."""
         finding = self.get(finding_id)
         if finding.status in CLOSED:
             raise LedgerError(
@@ -330,17 +269,7 @@ class Ledger:
         return Ledger(tuple(made if item.id == finding_id else item for item in self.findings))
 
     def rule(self, finding_id: str, status: str, *, by: str, reason: str) -> "Ledger":
-        """A new ledger with the owner's ruling on one disputed finding.
-
-        Why its own method: only a disputed finding can be ruled on, and the reply to the owner
-        must say so in words they can act on, which move()'s general refusal does not.
-
-        How: get() finds the finding (or raises LedgerError); a status other than upheld or
-        dismissed is refused; a finding that is not disputed is refused with its current status and
-        the pointer to a new issue; otherwise move() makes the change, so the history records the
-        dispute for the metrics and the export, and the note gains "Upheld by the owner (<login>)"
-        with the reason, when there is one, after a colon.
-        """
+        """A new list with the owner's ruling on a disputed finding."""
         finding = self.get(finding_id)
         if status not in RULING_STATUS.values():
             raise LedgerError(f"A ruling is upheld or dismissed, not {status}")
@@ -357,10 +286,7 @@ class Ledger:
         return Ledger(tuple(ruled if item.id == finding_id else item for item in self.findings))
 
     def set_root(self, finding_id: str, step: str, *, by: str) -> "Ledger":
-        """A new ledger in which the finding has this root step, named by `by`.
-
-        Nothing else about the finding changes, and its status does not matter.
-        """
+        """A new list in which the finding records the step where the mistake was made."""
         finding = self.get(finding_id)
         if step not in ROOT_STEPS:
             raise LedgerError(f"{step} is not a root step. Steps: {', '.join(ROOT_STEPS)}")
@@ -368,11 +294,7 @@ class Ledger:
         return Ledger(tuple(changed if item.id == finding_id else item for item in self.findings))
 
     def disputed_ids(self) -> list[str]:
-        """The ids of the findings still waiting on the owner's ruling, in ledger order.
-
-        Why: an open dispute keeps the PR showing as disputed, refuses marking it ready and holds
-        back the fix round; an unknown id's reply lists them.
-        """
+        """The ids of the findings still waiting for the owner's ruling."""
         return [finding.id for finding in self.findings if finding.status == "disputed"]
 
     def to_comment(self, project: str) -> str:
@@ -388,12 +310,7 @@ class Ledger:
 
     @staticmethod
     def from_comment(text: str, *, project: str) -> "Ledger | None":
-        """The ledger read back from a comment body, or None if the comment is not this project's
-        ledger.
-
-        Every entry goes through Finding.from_dict and add, so a hand-edited or broken comment fails
-        with a clear LedgerError instead of feeding bad data to the loop.
-        """
+        """Read the list back from a comment, or None if the comment is not this project's list."""
         if read_ledger(text, project=project) is None:
             return None
         block = JSON_BLOCK.search(text)
@@ -414,11 +331,7 @@ class Ledger:
 
 
 class CommentStore(Protocol):
-    """Reads and writes a PR's comments (GitHub in real use, a fake in tests).
-
-    A Protocol is a structural interface, like a TypeScript interface: any object with these three
-    methods fits, without inheriting from this class.
-    """
+    """Reads and writes the comments of a PR."""
 
     def list_comments(self, pr: int) -> list[tuple[int, str]]:
         """Every comment on the PR as (comment id, body)."""

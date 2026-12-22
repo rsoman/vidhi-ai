@@ -1,7 +1,5 @@
-"""The base list: things no team run may ever do, whatever its role's rules say.
-
-Two places refuse them: the guard, which says why, and Claude Code itself, through deny rules it
-gets with every team run. So the list still holds if the guard misses a call.
+"""Things no team run may ever do. The guard refuses them, and Claude Code is told to refuse them
+too.
 """
 
 from pathlib import Path, PurePosixPath
@@ -15,9 +13,8 @@ REASON = "The base list refuses this in every team run: {what}."
 
 
 def team_settings() -> str:
-    """The settings file every team run gives Claude Code: the base list as deny rules.
-
-    A file, not JSON on the command line, because Windows can mangle quotes in arguments.
+    """The settings file that tells Claude Code what no team run may do. A file, because Windows can
+    break quotes typed on the command line.
     """
     return str(SETTINGS_FILE)
 

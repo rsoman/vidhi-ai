@@ -1,12 +1,4 @@
-"""Page criteria: the numbered rows of a product page's table, and which of them a bug can break.
-
-A product page lists what the product does in rows `| Id | Criterion | Source | Status |`, where the
-id is a short word and a number such as `BUG-1`. A row onboarding wrote for code that already
-existed says `existing behaviour` at the start of its Source cell.
-
-This module only reads text it is given. Reading the pages from git is in
-vidhi.services.page_criteria.
-"""
+"""Reads the numbered rows of a product page's table, and says which of them a bug can break."""
 
 import re
 from dataclasses import dataclass
@@ -23,9 +15,8 @@ BUG_ISSUE = re.compile(r"#\d+")
 
 @dataclass(frozen=True)
 class PageCriterion:
-    """One row of a page's table: its id, the words, where it comes from, its status and its page.
-
-    existing is True when the row describes behaviour that was built before the project had specs.
+    """One row of the table. existing is True for behaviour that was there before the project had
+    specs.
     """
 
     id: str
@@ -56,10 +47,8 @@ def find_criterion(criteria: list[PageCriterion], criterion_id: str) -> PageCrit
 
 
 def counts_for_bug(criterion: PageCriterion) -> bool:
-    """Whether a bug can break this criterion.
-
-    Built counts. Not yet working counts only with a linked bug issue, which is what onboarding
-    writes. Planned, or anything else, means the behaviour was never built, so no bug can break it.
+    """Whether a bug can break this row: it is built, or known not to work and linked to a bug
+    issue.
     """
     status = criterion.status.lower()
     if status.startswith("built"):

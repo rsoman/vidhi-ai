@@ -1,8 +1,4 @@
-"""One pull request as the metrics and the export see it, and the protocol of where PRs come from.
-
-Why in the core layer: the GitHub reader (an adapter) builds these records and the metrics and
-export services read them, so the type must sit below both.
-"""
+"""One pull request as the metrics and the export see it."""
 
 from dataclasses import dataclass
 from typing import Protocol

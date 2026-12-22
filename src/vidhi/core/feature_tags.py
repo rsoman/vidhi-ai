@@ -1,12 +1,4 @@
-"""Reads the scenarios of a Gherkin feature file with the tags that apply to each.
-
-Why a small reader of our own: only tags and keywords matter to the coverage check, and a project
-may run its scenarios with any Gherkin tool, so the check cannot depend on one of them.
-
-A scenario "belongs" to spec NNN when it, or the Rule or Feature above it, carries the tag
-`@spec-NNN`; its criterion tags (`@ACn`) count only when written on the scenario itself or on its
-Examples, never on the Feature or Rule.
-"""
+"""Reads the scenarios of a feature file and the tags that apply to each."""
 
 import re
 from dataclasses import dataclass, replace
@@ -31,22 +23,14 @@ class Scenario:
 
 
 def read_scenarios(text: str, path: str) -> list[Scenario]:
-    """The scenarios of one feature file, each with the tags that apply to it.
-
-    Why a small reader of our own: only tags and keywords matter here, and a project may run its
-    scenarios with any Gherkin tool, so the check cannot depend on one of them.
+    """The scenarios of one feature file with their tags. It reads the file itself, so any test tool
+    can be used.
     """
     return _FeatureReader(path).read(text)
 
 
 class _FeatureReader:
-    """Reads a feature file line by line and collects its scenarios.
-
-    Tags sit on the lines above the keyword they belong to, so the reader keeps the tags it has
-    seen (pending) until the next keyword line takes them. It remembers the Feature's and the
-    current Rule's tags, because those are inherited by every scenario below them, and it skips
-    doc strings, where a line like "@AC3" is just example text.
-    """
+    """Reads a feature file line by line and collects its scenarios."""
 
     def __init__(self, path: str) -> None:
         """Start with no tags and no scenarios, for the file at path."""
@@ -80,10 +64,8 @@ class _FeatureReader:
             self._keyword(number, line)
 
     def _keyword(self, number: int, line: str) -> None:
-        """Read a line that is not a tag: take the pending tags if it is a keyword that owns them.
-
-        Any other line (a step, a description, a Background) drops the pending tags, because tags
-        only belong to the keyword right after them.
+        """Give the waiting tags to this line if it starts a feature, rule or scenario. Otherwise
+        drop them.
         """
         if line.startswith("Feature:"):
             self.feature, self.rule = self.pending, []

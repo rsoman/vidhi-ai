@@ -1,7 +1,5 @@
-"""Path patterns from the project settings.
-
-An entry ending in "/" is a folder and matches everything below it. Any other entry is a glob
-matched against the whole path from the repository root ("*" also crosses "/").
+"""Matches file paths against the patterns in the project settings. A pattern ending in "/" covers a
+whole folder.
 """
 
 from fnmatch import fnmatchcase

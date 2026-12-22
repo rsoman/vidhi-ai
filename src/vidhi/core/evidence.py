@@ -1,9 +1,4 @@
-"""Evidence check.
-
-Reviewer and QA findings pass through admit() before they are posted. A finding may block only
-with evidence; otherwise it is posted as non-blocking with a note saying why. Scripts, not the
-agents, make this call, so the same finding always gets the same answer.
-"""
+"""Decides whether a review finding may block, so the same finding always gets the same answer."""
 
 from dataclasses import replace
 
@@ -13,10 +8,7 @@ from vidhi.core.ledger import Finding
 def admit(
     finding: Finding, *, round_number: int, changed: dict[str, list[tuple[int, int]]]
 ) -> Finding:
-    """Return the finding as it will be posted: blocking only if every rule below allows it.
-
-    changed maps each file to the line ranges the fixes changed since the previous review.
-    """
+    """The finding as it will be posted. changed gives the lines the fixes changed in each file."""
     if not finding.blocking:
         return finding
     reason = _downgrade_reason(finding, round_number, changed)
@@ -29,12 +21,7 @@ def admit(
 def _downgrade_reason(
     finding: Finding, round_number: int, changed: dict[str, list[tuple[int, int]]]
 ) -> str | None:
-    """Why a blocking finding may not block, or None if it may.
-
-    In order: it cites no rule, AC or decision record; its confidence is low; it claims a bug with
-    no repro; or, from round 2, it is on lines the fixes did not touch and is neither a proven bug
-    nor a security problem ("no moving goalposts"). The first reason found is the one recorded.
-    """
+    """Why a finding may not block, or None if it may."""
     if not finding.rule:
         return "no rule, AC or decision record cited"
     if finding.confidence == "low":
@@ -49,11 +36,7 @@ def _downgrade_reason(
 
 
 def _on_changed_lines(finding: Finding, changed: dict[str, list[tuple[int, int]]]) -> bool:
-    """Whether the finding's lines overlap any line range the fixes changed in its file.
-
-    Two ranges overlap when each starts before the other ends. A finding with no file or line cannot
-    be shown to be on changed code, so it counts as untouched.
-    """
+    """Whether the finding points at lines the fixes changed."""
     if finding.file is None or finding.line_start is None:
         return False
     end = finding.line_end or finding.line_start

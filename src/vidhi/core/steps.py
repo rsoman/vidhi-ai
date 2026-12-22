@@ -1,8 +1,4 @@
-"""The team's steps: which role runs each one, and the step-specific limits.
-
-Why a module of its own: the step runner, the run records and the test guard all need the same
-table, and it holds no logic, so it sits at the bottom layer where everything may read it.
-"""
+"""The team's steps: which role runs each one, and their limits."""
 
 STEP_ROLES = {
     "issue": "product-owner",

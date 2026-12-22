@@ -1,8 +1,5 @@
-"""Separates a shell command's heredoc text from its command lines, for the tool guard.
-
-A heredoc (`cat <<'EOF'` followed by lines of text and a closing `EOF` line) hands a command
-plain text. The guard must check the command lines, but must not read that text as commands,
-or a report with an apostrophe in it looks like a broken command.
+"""Separates the plain text blocks in a shell command (heredocs) from the command itself, so the
+guard does not read the text as commands.
 """
 
 import re
@@ -16,10 +13,8 @@ START = re.compile(r"(?<!<)<<(?!<)(-?)[ \t]*(?:'([^'\n]+)'|\"([^\"\n]+)\"|([A-Za
 
 
 def split_heredocs(command: str) -> tuple[str, str] | None:
-    """Split a command into its command lines and its heredoc text.
-
-    Each heredoc start on a command line is replaced by the word HEREDOC. Returns None when a
-    heredoc never reaches its end marker line.
+    """Split a command into its command lines and its text blocks. None when a block is never
+    closed.
     """
     lines = command.split("\n")
     kept: list[str] = []

@@ -1,9 +1,4 @@
-"""Project settings, read from .harness/project.toml.
-
-The harness code names no project. Everything that belongs to one project (its id, repository,
-protected paths, role areas, turn caps and models) comes from this file in that project's
-repository.
-"""
+"""Reads a project's settings from .harness/project.toml."""
 
 import tomllib
 from dataclasses import dataclass, field
@@ -31,14 +26,7 @@ class ProjectConfigError(Exception):
 
 @dataclass(frozen=True)
 class Runner:
-    """How to run one test file whose path starts with prefix.
-
-    command runs in cwd (relative to the repository root); `{path}` in it is replaced by the test
-    file's path relative to cwd. Used to prove a bug fix: the new test must fail before the fix.
-    junit holds the extra arguments that make the command write a JUnit XML report, with `{junit}`
-    standing for the report's path; the red check reads each new test's result from it. Empty means
-    the runner cannot report, and the red check says so.
-    """
+    """How to run one test file. junit holds the extra words that make it write a report."""
 
     prefix: str
     cwd: str
@@ -48,11 +36,7 @@ class Runner:
 
 @dataclass(frozen=True)
 class StepModel:
-    """The model one step runs on, and where that came from.
-
-    source is "step" when the step has its own line under [models], "project" when it falls back
-    to [project] model.
-    """
+    """The model a step runs on, and whether it was set for the step or for the whole project."""
 
     name: str
     source: str
@@ -67,12 +51,7 @@ class StepModel:
 
 @dataclass(frozen=True)
 class Project:
-    """A project's settings, validated, as the rest of the harness uses them.
-
-    Frozen, so no check can loosen the settings it was given. forbidden already has the floor in
-    front. stack names the language and framework rules to load; secrets adds files the guard never
-    reads.
-    """
+    """A project's settings, checked and ready to use. They cannot be changed after loading."""
 
     root: Path
     id: str
@@ -99,11 +78,7 @@ class Project:
     required_checks: tuple[str, ...] = ()
 
     def model_for(self, step: str) -> StepModel:
-        """The model a step runs on: its own [models] line if it has one, else the project's.
-
-        Why one place: the command line, the run's environment, the run record and the harness
-        hash must all agree on the model, so they all ask here.
-        """
+        """The model a step runs on: its own if set, else the project's."""
         if step in self.models:
             return StepModel(self.models[step], "step", step)
         return StepModel(self.model, "project", step)
@@ -145,6 +120,7 @@ def load_project(root: Path) -> Project:
         secrets=_texts(paths, "secrets"),
         caps=_caps(data.get("caps", {})),
         runners=_runners(data.get("runners", [])),
+        # May be left out so older settings still load; harness-doctor fails without it.
         vidhi_version=_optional_text(project, "vidhi_version"),
         required_checks=_texts(project, "required_checks"),
         models=_models(data.get("models", {})),
@@ -156,13 +132,7 @@ def load_project(root: Path) -> Project:
 def _role_writes(
     roles: dict[str, Any], design_system: tuple[str, ...]
 ) -> dict[str, tuple[str, ...]]:
-    """Each role's write areas from [roles.<name>], with the design system added to the designer's.
-
-    Why: the designer writes the design system when the owner approves a first system or an
-    addition, so those files are reviewed on the spec PR like any other change. It gets nothing
-    else, and no other role gets these paths. A project with no design system and no designer role
-    adds no designer role, as before.
-    """
+    """The folders each role may write to, with the design system added for the designer."""
     writes = {name: _texts(_table(roles, name), "write") for name in roles}
     if design_system:
         writes["designer"] = writes.get("designer", ()) + tuple(
@@ -188,11 +158,7 @@ def _text(table: dict[str, Any], key: str) -> str:
 
 
 def _optional_text(table: dict[str, Any], key: str) -> str:
-    """A string setting that may be left out (empty then); any other type is an error.
-
-    vidhi_version is optional to load, so older settings still work, but harness-doctor fails
-    without it, because a project must name the version it uses.
-    """
+    """A text setting that may be left out."""
     value: object = table.get(key, "")
     if not isinstance(value, str):
         raise ProjectConfigError(f"{key} must be a string in {SETTINGS_FILE.as_posix()}.")
@@ -200,15 +166,11 @@ def _optional_text(table: dict[str, Any], key: str) -> str:
 
 
 def _texts(table: dict[str, Any], key: str) -> tuple[str, ...]:
-    """An optional list of strings (empty if absent), or ProjectConfigError naming the key.
-
-    How: the loop collects items and breaks on the first non-string; the for-else returns only when
-    the loop ended without a break. A value that is not a list skips the loop and falls through to
-    the error too.
-    """
+    """An optional list of text settings, or an error naming the setting."""
     value: object = table.get(key, [])
     items: list[str] = []
     if isinstance(value, list):
+        # The else below the loop runs only when every item was text.
         for item in value:  # pyright: ignore[reportUnknownVariableType]
             if not isinstance(item, str):
                 break
@@ -224,12 +186,7 @@ def _with_floor(forbidden: tuple[str, ...]) -> tuple[str, ...]:
 
 
 def _runners(value: object) -> tuple[Runner, ...]:
-    """The [[runners]] entries as Runner objects, or ProjectConfigError naming what is wrong.
-
-    Optional: a project without runners gets an empty tuple, and the bug-fix regression check then
-    reports that it has no way to run the test instead of passing it. An entry's junit list is
-    optional too, but when given it must contain {junit}, or the report could never be found.
-    """
+    """The test runners in the settings, or an error saying what is wrong."""
     if not isinstance(value, list):
         raise ProjectConfigError("[[runners]] must be a list of tables.")
     runners: list[Runner] = []
@@ -249,12 +206,7 @@ def _runners(value: object) -> tuple[Runner, ...]:
 
 
 def _caps(value: object) -> dict[str, int]:
-    """Turn caps per step ([caps] step = number), or ProjectConfigError naming the bad step.
-
-    Checked one by one so that `implement = "60"` fails with a clear message instead of being
-    converted silently, which the earlier int() call did. bool is refused on its own because in
-    Python True is also an int, and a cap below 1 would stop a step before its first turn.
-    """
+    """The turn limit of each step, which must be a whole number of at least 1."""
     if not isinstance(value, dict):
         raise ProjectConfigError("[caps] must be a table of step = number.")
     caps: dict[str, int] = {}
@@ -266,13 +218,8 @@ def _caps(value: object) -> dict[str, int]:
 
 
 def _models(value: object) -> dict[str, str]:
-    """The model per step ([models] step = "model"), or ProjectConfigError naming the bad setting.
-
-    Why so strict: a typo in a step name would otherwise be ignored and that step would quietly
-    run on the project's model, and an empty model would only fail later inside Claude. Both
-    messages list the valid steps, so the fix is plain from the message alone. The model text is
-    not checked against a list: Claude Code's model names change between its releases, and a name
-    it refuses is reported when the step runs.
+    """The model for each step. A misspelt step or an empty name is an error, so it is not silently
+    ignored.
     """
     valid = f"Valid steps: {', '.join(sorted(STEP_ROLES))}."
     if not isinstance(value, dict):

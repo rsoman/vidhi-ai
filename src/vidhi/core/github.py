@@ -1,8 +1,5 @@
-"""What the harness knows about GitHub: its data types and the protocols a GitHub client meets.
-
-Why in the core layer: rules such as "is this comment an approver's" and "read the run records"
-work on comments and pull requests, but must not depend on how they were fetched. The real client
-(vidhi.adapters.github_rest) and the test fakes both meet these protocols.
+"""The GitHub data the harness uses, and what a GitHub client must be able to do. The real client
+and the test fakes both follow it.
 """
 
 from dataclasses import dataclass
@@ -10,10 +7,8 @@ from typing import Protocol
 
 
 class GitHubError(Exception):
-    """GitHub refused or failed a request.
-
-    status is the HTTP status when GitHub answered (401, 403, 404...), None when it could not be
-    reached. The review on GitHub reads it to tell a refused token from other failures.
+    """GitHub refused or failed a request. status is GitHub's error number, or None if it could not
+    be reached.
     """
 
     def __init__(self, message: str, *, status: int | None = None) -> None:
@@ -35,14 +30,7 @@ class Comment:
 
 @dataclass(frozen=True)
 class PullRequest:
-    """The parts of a PR the harness reads: its number, head commit, label names, the base commit
-    (the red check compares the PR's tests with it) and whether it is still a draft (the ready check
-    marks it ready; the review on GitHub skips drafts).
-
-    The review on GitHub also reads whether it is open or merged, and which repositories its head
-    and base branches live in: a head in another repository is a fork's PR. head_repo is "" when the
-    fork was deleted.
-    """
+    """The parts of a PR the harness reads. head_repo is "" when a forked copy was deleted."""
 
     number: int
     head_sha: str
@@ -59,9 +47,7 @@ class PullRequest:
 
 @dataclass(frozen=True)
 class Issue:
-    """An issue: its number, label names, open or closed, and what the readers of it need beyond
-    that. The pipeline reads the first three; the architecture review also reads the title, the
-    body, who opened it and when (ISO 8601 UTC). A deleted author shows as the empty login."""
+    """An issue and the parts of it the harness reads. A deleted author has an empty login."""
 
     number: int
     labels: tuple[str, ...]
@@ -74,11 +60,7 @@ class Issue:
 
 @dataclass(frozen=True)
 class LabelEvent:
-    """One label added ("labeled") or taken off ("unlabeled") a PR, and the login that did it.
-
-    Why: the review on GitHub puts back label changes its own agent made during the run, and only
-    those.
-    """
+    """A label added to or removed from a PR, and who did it."""
 
     action: str
     label: str
@@ -184,10 +166,8 @@ class WorkflowRun:
 
 
 class GuardRuns(Protocol):
-    """Finding the project's test guard run for a commit and asking GitHub to run it again.
-
-    Kept apart from GitHub because it needs the workflow's own token, which may re-run a workflow;
-    the agent App's token may not.
+    """Finds the test guard run for a commit and asks GitHub to run it again. This needs the
+    workflow's own token, not the agent App's.
     """
 
     def latest_run(self, workflow: str, head_sha: str) -> WorkflowRun | None:

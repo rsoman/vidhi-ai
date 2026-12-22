@@ -1,8 +1,4 @@
-"""Names shared across layers: environment variable names and fixed GitHub logins.
-
-Why here: the configuration layer reads these variables and the adapters pass them on to a team
-run, so both need the same spelling, and only the bottom layer can be imported by both.
-"""
+"""Setting names and GitHub logins that several parts of the harness share."""
 
 # GitHub's own login for workflow jobs that post with GITHUB_TOKEN (for example walkthrough.yml).
 ACTIONS_BOT = "github-actions[bot]"

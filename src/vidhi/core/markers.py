@@ -1,8 +1,5 @@
-"""Machine-readable markers in PR comments.
-
-Format: <!-- harness-<kind> v1 project=<id> key=value ... --> A marker is used only if it belongs to
-the given project and every field its kind requires is present and well formed. Anything else is
-ignored, never guessed.
+"""Hidden lines in PR comments that the harness reads: <!-- harness-<kind> v1 project=<id> key=value
+--> A wrong or incomplete one is ignored.
 """
 
 import re
@@ -69,15 +66,7 @@ def read_markers(text: str, *, kind: str, project: str) -> list[Marker]:
 def _typed(
     pairs: dict[str, str], schema: dict[str, type], optional_ints: tuple[str, ...]
 ) -> dict[str, int | float | str] | None:
-    """The marker's fields with the schema's numbers converted, or None if any is missing or bad.
-
-    None, not an exception: a malformed marker is skipped by the caller instead of guessed at or
-    crashing the metrics run.
-
-    How: optional whole-number fields are converted first when present; then every required field
-    must be present, and int fields must be all ASCII digits (str.isdigit alone accepts "²",
-    which int() then refuses).
-    """
+    """A hidden line's fields with numbers converted, or None if one is missing or bad."""
     fields: dict[str, int | float | str] = dict(pairs)
     for name in optional_ints:
         if name in pairs:
@@ -101,9 +90,6 @@ def _whole_number(text: str) -> bool:
 
 
 def read_ledger(text: str, *, project: str) -> Marker | None:
-    """The ledger marker of this project in the text, if there is one.
-
-    A PR holds one ledger comment per project; the first valid one wins.
-    """
+    """The first findings list of this project found in the text, if any."""
     markers = read_markers(text, kind="ledger", project=project)
     return markers[0] if markers else None

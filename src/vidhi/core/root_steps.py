@@ -1,7 +1,5 @@
-"""The root step of a finding: the step where the mistake behind it was made.
-
-A reviewer names it when raising the finding, and an approver can correct it with
-`/root <id> <step>` in a PR comment.
+"""The step where the mistake behind a finding was made. An approver can correct it with /root <id>
+<step>.
 """
 
 import re

@@ -1,9 +1,4 @@
-"""What a harness command has to say and how it ends, kept apart from printing it.
-
-Services build an `Outcome` instead of calling print or sys.exit, so they can be read and tested
-as plain functions. Only the cli layer turns an Outcome into output and an exit code
-(vidhi.cli.output.finish), which keeps every message on the same stream as before.
-"""
+"""What a harness command has to say and how it ends, kept apart from printing it."""
 
 from dataclasses import dataclass, field
 
@@ -18,11 +13,7 @@ class Line:
 
 @dataclass
 class Outcome:
-    """The lines a command prints, in order, and the exit code it ends with.
-
-    It is mutable on purpose: a service adds lines as it goes (`say`, `warn`) and sets the code
-    once it knows the result, the way the old code printed as it went.
-    """
+    """The lines a command prints and the exit code it ends with."""
 
     code: int = 0
     lines: list[Line] = field(default_factory=list[Line])
@@ -38,11 +29,7 @@ class Outcome:
         self.lines.append(Line(text, error=True))
 
     def include(self, other: "Outcome") -> None:
-        """Add another outcome's lines after these, keeping this outcome's code.
-
-        Used when one service runs another (a step applies the owner's commands first) and both
-        have something to say.
-        """
+        """Add another result's lines after these, keeping this exit code."""
         self.lines.extend(other.lines)
 
     @property

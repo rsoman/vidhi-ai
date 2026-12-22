@@ -1,10 +1,4 @@
-"""Rule resolution and `harness-rules show <role>`.
-
-Generic rules live in the plugin's rules/ folder: core/*.md for every role, roles/<role>.md for one
-role, stack/<name>.md for each language or framework the project names in [rules] stack. A
-project's .harness/rules/ uses the same names: <name>.md replaces the generic rule, <name>.extra.md
-is added after it. Both at once is an error, never a guess.
-"""
+"""Finds the rules a role follows: the harness's own, replaced or extended by the project's."""
 
 import hashlib
 from dataclasses import dataclass
@@ -30,11 +24,7 @@ class Rule:
 def resolve_rules(
     generic_dir: Path, project_root: Path, stack: tuple[str, ...], role: str
 ) -> list[Rule]:
-    """The rules a role follows in this project, sorted by name.
-
-    Core rules come first, then roles/<role>.md, then stack/<name>.md: plain name order, so
-    stack rules are listed alphabetically, not in the order the project names them.
-    """
+    """All the rules a role follows in this project, core rules first."""
     if not generic_dir.is_dir():
         raise RulesError(f"The generic rules folder {generic_dir} does not exist.")
     project_dir = project_root / PROJECT_RULES
@@ -47,20 +37,12 @@ def resolve_rules(
 
 
 def resolve_rule(name: str, generic_dir: Path, project_root: Path) -> Rule:
-    """One rule by name, with the same project layering as every other rule.
-
-    Used for rules outside core, roles and stack, such as always-on.md, which the SessionStart hook
-    prints into every agent run.
-    """
+    """One rule by name, with the project's changes applied."""
     return _resolve_one(name, generic_dir, project_root / PROJECT_RULES)
 
 
 def _names(folder: Path, sub: str) -> list[str]:
-    """The rule names in one sub-folder (core, roles or stack) of a rules folder.
-
-    An extra file counts as its base name (core/x.extra.md -> core/x.md), so a project can extend a
-    generic rule without also copying it. A missing folder simply has no names.
-    """
+    """The rule names in one rules sub-folder."""
     base = folder / sub
     if not base.is_dir():
         return []
@@ -70,12 +52,7 @@ def _names(folder: Path, sub: str) -> list[str]:
 
 
 def _resolve_one(name: str, generic_dir: Path, project_dir: Path) -> Rule:
-    """Resolve one rule name to its text and source.
-
-    How: a project file with the same name replaces the generic rule; a project .extra.md is
-    appended after it. Both at once, an extra with nothing to extend, or no rule anywhere are errors
-    that name the rule, because guessing which one wins would silently change what an agent follows.
-    """
+    """The text of one rule. A project may replace it or add to it, but not both."""
     generic = generic_dir / name
     replace = project_dir / name
     extra = project_dir / (name.removesuffix(".md") + EXTRA)

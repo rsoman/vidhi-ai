@@ -1,17 +1,5 @@
-"""The rules of the acceptance-criteria coverage check: read a spec's criteria, read the tags on
-scenarios, and compare them.
-
-The check proves one thing: every criterion of a spec has at least one scenario tagged with it,
-and no scenario carries a criterion tag the spec does not have. It does not prove that a scenario
-really tests its criterion; the lead engineer's test review judges that.
-
-Words used here: a "criterion" is one `- **ACn** text` bullet under the spec's "Acceptance
-criteria" heading. A "scenario" is one Scenario, Example or Scenario Outline in a `.feature`
-file. A scenario "belongs" to spec NNN when it, or the Rule or Feature above it, carries the tag
-`@spec-NNN`.
-
-This module only reads text it is given. Reading feature files is in vidhi.core.feature_tags;
-finding the files, and git, are in vidhi.services.ac_coverage.
+"""Checks that each criterion of a spec has a tagged scenario. It only reads text it is given, and
+does not judge whether a scenario really tests its criterion.
 """
 
 import re
@@ -62,14 +50,8 @@ class Criterion:
 
 
 def read_criteria(text: str) -> list[Criterion]:
-    """The criteria under the spec's "Acceptance criteria" heading, in spec order.
-
-    Why only that section: a spec mentions criteria elsewhere (goal, decisions), and those are not
-    criteria.
-
-    How: _section cuts out the lines under the heading; _bullets groups them into one entry per
-    bullet, joining a bullet's indented continuation lines; the exclusion mark, if the text has
-    one with a reason after it, takes the criterion out of the check.
+    """The criteria listed under the spec's "Acceptance criteria" heading, in order. A criterion
+    marked as excluded, with a reason, is noted as such.
     """
     criteria: list[Criterion] = []
     for number, words in _bullets(_section(text)):
@@ -80,10 +62,7 @@ def read_criteria(text: str) -> list[Criterion]:
 
 
 def _section(text: str) -> list[str]:
-    """The lines under the criteria heading, up to the next heading of the same or a higher level.
-
-    No heading gives no lines.
-    """
+    """The lines under the criteria heading, up to the next heading at that level or higher."""
     lines = text.splitlines()
     for start, line in enumerate(lines):
         found = CRITERIA_HEADING.match(line)
@@ -104,11 +83,7 @@ def _until_heading(lines: list[str], level: int) -> list[str]:
 
 
 def _bullets(lines: list[str]) -> list[tuple[int, list[str]]]:
-    """(criterion number, its words) for each criterion bullet.
-
-    How: a bullet line starts a new entry; an indented line that is not blank continues the entry
-    before it; a blank line, or any other line, ends it, so later indented text is not part of it.
-    """
+    """The number and words of each criterion bullet. Indented lines below a bullet belong to it."""
     entries: list[tuple[int, list[str]]] = []
     open_entry = False
     for line in lines:
@@ -136,21 +111,8 @@ def compare(
     *,
     approved: list[Criterion] | None = None,
 ) -> CoverageResult:
-    """Compare the spec's criteria with the criterion tags of the scenarios that belong to it.
-
-    How:
-    1. a spec with no criteria, or with one criterion number twice, fails at once;
-    2. only scenarios that belong to this spec count, so another spec's `@AC1` never covers
-       criterion of the same number and never counts as a wrong tag here;
-    3. a criterion tag the spec does not have, or one that only looks like a criterion tag, is a
-       wrong tag, named with its file, line and scenario;
-    4. a criterion with no scenario and no exclusion is missing, named with its text;
-    5. nothing missing and nothing wrong passes, with each criterion and its number of scenarios
-       (or "excluded" and the reason). Every message ends with HONEST.
-
-    approved is the same spec's criteria as the owner approved them (the base branch's copy), or
-    None when there is none to compare with. An exclusion that is new or has another reason is
-    flagged in the list and in a failure message, and never changes whether the check passes.
+    """Compare a spec's criteria with its scenarios' tags and report missing or wrong ones. approved
+    is the owner's approved copy of the criteria, used to point out new or changed exclusions.
     """
     problem = _spec_problem(spec, criteria)
     if problem:
@@ -181,12 +143,7 @@ def _spec_problem(spec: str, criteria: list[Criterion]) -> str:
 
 
 def _tally(scenarios: list[Scenario], known: set[int]) -> tuple[Counter[int], list[str]]:
-    """How many scenarios cover each known criterion, and the wrong tags as message lines.
-
-    A scenario counts once for a criterion however often it repeats the tag. A wrong tag is a
-    criterion tag for a number the spec does not have, or a tag that looks like one but is not
-    written exactly @ACn.
-    """
+    """Count the scenarios for each criterion, and list the tags that name no criterion."""
     counts: Counter[int] = Counter()
     wrong: list[str] = []
     for scenario in scenarios:
@@ -208,16 +165,8 @@ def _is_missing(criterion: Criterion, counts: Counter[int]) -> bool:
 
 
 def _flag(criterion: Criterion, approved: list[Criterion] | None) -> str:
-    """What the owner has not approved about an exclusion, or "" when there is nothing to flag.
-
-    Why: the owner approves the spec, exclusions included, before any test exists. An exclusion
-    that appears later, or gets another reason, is the owner's to notice.
-
-    How: only the parsed exclusions are compared with the approved copy, never the spec's wording,
-    so a reason that claims "approved earlier" changes nothing. No approved copy (the spec is new,
-    or the check runs by hand) means no flag. A criterion the approved spec did not exclude, or did
-    not have, is "new in this PR"; one excluded for another reason is "changed in this PR" and
-    shows the old reason.
+    """A warning when an exclusion is new or has another reason since the owner approved it, else
+    "".
     """
     if approved is None or not criterion.excluded:
         return ""

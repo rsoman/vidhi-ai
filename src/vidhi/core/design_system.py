@@ -1,8 +1,4 @@
-"""The [design] table of the project settings: where the design system lives.
-
-Why a module of its own: the paths become places a role may write, so reading them strictly is
-worth a clear home, and it keeps the settings module short.
-"""
+"""The part of the project settings that says where the design system is."""
 
 from pathlib import PurePosixPath, PureWindowsPath
 from typing import cast
@@ -13,11 +9,8 @@ class DesignSystemError(Exception):
 
 
 def read_design_system(value: object) -> tuple[str, ...]:
-    """The paths in [design] system, or DesignSystemError naming the setting.
-
-    Why strict about paths: they become places a role may write, so each must stay inside the
-    repository. A path that is empty, absolute (also a drive path such as C:/x) or has a `..` part
-    is refused. The table and the list are both optional; leaving them out means no design system.
+    """The design system paths from the settings. Each must stay inside the repository, because the
+    designer may write to it.
     """
     where = "[design] system"
     if not isinstance(value, dict):

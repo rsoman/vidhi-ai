@@ -1,16 +1,5 @@
-"""Recognises the ways a shell or an interpreter is started, so the tool guard can read its code.
-
-An agent can run code through a shell or an interpreter in many spellings: `bash -lc`, `sh -ec`,
-`python3.12 -c`, `/usr/bin/python3 -Ic`, `python.exe`, `pwsh -Command`, `cmd /c`. The guard must
-see the code in every one of them, or a single unusual spelling walks past all its checks. This
-module answers three questions about a command's words, and nothing else:
-
-1. Which family of shell or interpreter does a word name (`interpreter`)?
-2. What inline code do the words give it, and can that code be read as text (`inline_code`)?
-3. Would it read its code from a pipe instead, where the guard cannot see it (`reads_stdin`)?
-
-The guard (vidhi.core.guard) decides what to do with the answers. Everything here is plain text
-work on words already split the way the shell splits them, with no outside system.
+"""Recognises the ways a shell or a program such as python can be given code, so the tool guard can
+read it.
 """
 
 import re
@@ -87,31 +76,18 @@ POWERSHELL_VALUE_PARAMETERS = frozenset(
 
 
 def interpreter(word: str) -> str | None:
-    """The family of shell or interpreter a word names, or None when it names none.
-
-    How: backslashes become slashes so a Windows path splits too, the last part is taken, lower
-    cased (Windows ignores case), and a trailing `.exe` is dropped; the result must match one of
-    the family patterns whole, so `python3.12` matches but `python_tools` does not.
-    """
+    """Which kind of shell or program a word names, or None."""
     name = word.replace("\\", "/").rsplit("/", 1)[-1].lower().removesuffix(".exe")
     return next((family for family, pattern in FAMILIES if pattern.fullmatch(name)), None)
 
 
 def inline_code(family: str, words: list[str]) -> tuple[str | None, bool]:
-    """The inline code the words give the program in words[0], and whether it cannot be read.
-
-    Returns (code, unreadable). code is None when the words give no inline code (a script by name,
-    or nothing). unreadable is True for a form whose code is not plain text, such as PowerShell's
-    encoded command, or code read from the pipe on purpose (`-Command -`).
-
-    How: every word after the program is tried against the family's inline-code flag, not only the
-    leading options. That errs towards finding code where there is none (an argument of a script
-    that happens to look like a flag), which only means a harmless string gets checked. The code is
-    the part joined to the flag, if any, followed by the remaining words, joined with spaces.
-    """
+    """The code typed on the command line, and whether it is in a form that cannot be read."""
     if family == "powershell":
         return _powershell_code(words[1:])
     flag = INLINE_FLAG[family]
+    # Every word is tried, not only the first options. Checking harmless text is better than missing
+    # code.
     for index, word in enumerate(words[1:], start=1):
         found = flag.fullmatch(word)
         if found:
@@ -121,12 +97,7 @@ def inline_code(family: str, words: list[str]) -> tuple[str | None, bool]:
 
 
 def reads_stdin(family: str, words: list[str]) -> bool:
-    """Whether the program in words[0] would read its code from a pipe: no inline code and no
-    script named, or a shell told to read standard input (`bash -s`, a lone `-`).
-
-    Used only for a program that receives a pipe; `cat data.csv | python3 count.py` names a script,
-    so it is not reading code from the pipe.
-    """
+    """Whether the program would take its code from a pipe."""
     code, unreadable = inline_code(family, words)
     if code is not None or unreadable:
         return False
@@ -149,18 +120,7 @@ def reads_stdin(family: str, words: list[str]) -> bool:
 
 
 def _powershell_code(args: list[str]) -> tuple[str | None, bool]:
-    """PowerShell's inline code: what follows -Command, nothing for -File, or the plain words.
-
-    How, left to right, the way PowerShell itself reads its parameters:
-    1. -Command (or any start of it, such as -c): the remaining words are the code; `-` means read
-       it from the pipe, which cannot be checked;
-    2. -EncodedCommand or -EncodedArguments (-e, -enc, -ec, -ea): the code is not text, so it cannot
-       be checked;
-    3. -File: a script by name, no inline code, unless the name is `-` (the pipe again);
-    4. a parameter known to take a value skips that value; any other parameter is a switch;
-    5. a plain word: Windows PowerShell runs the remaining words as a command, so they are taken as
-       code. pwsh would take a script name there instead, but checking it as text does no harm.
-    """
+    """The code PowerShell is given on the command line, and whether it cannot be read."""
     index = 0
     while index < len(args):
         parameter = _powershell_parameter(args[index])
@@ -178,13 +138,7 @@ def _powershell_code(args: list[str]) -> tuple[str | None, bool]:
 
 
 def _powershell_parameter(word: str) -> str | None:
-    """Which PowerShell parameter a word is: "command", "encoded", "file", its lower-case name for
-    any other parameter, or None for a plain word.
-
-    PowerShell accepts -, -- or / before a name and any unambiguous start of it, so -c, -com and
-    -Command are all the command parameter. "e" alone is taken as encoded, the form PowerShell
-    itself resolves it to.
-    """
+    """Which PowerShell option a word is, or None for a plain word."""
     found = re.fullmatch(r"(?:--?|/)([A-Za-z]+)(?::.*)?", word)
     if not found:
         return None

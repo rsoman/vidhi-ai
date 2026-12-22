@@ -1,10 +1,4 @@
-"""The spec check: format problems in a spec, found before the owner approves it.
-
-Pure text rules, no git and no files: the service reads the specs and hands their text here.
-A problem has a line, a kind, a key that says which criterion or section it is about, what is
-wrong and what to change. The criteria are read with the same patterns as the coverage check, so
-a spec that passes here is one the coverage check can read.
-"""
+"""Finds layout problems in a spec before the owner approves it. It only reads text it is given."""
 
 import re
 from collections import Counter
@@ -41,10 +35,8 @@ VAGUE_WORDS = re.compile(r"\b(fast|clear|easy|properly)\b", re.IGNORECASE)
 
 @dataclass(frozen=True)
 class Problem:
-    """One problem in a spec.
-
-    `key` names what the problem is about (a section, a criterion number, a line's text), so the
-    same problem in two versions of a spec can be matched even when its line moved.
+    """One problem in a spec. key names what it is about, so it can be matched even if its line
+    moves.
     """
 
     line: int
@@ -72,11 +64,7 @@ class _Entry:
 
 
 def find_problems(text: str) -> list[Problem]:
-    """Every format problem in a spec's text, in line order.
-
-    How: each kind of problem has its own small function; all of them run on the whole text, so
-    every problem is found before any is reported, and the list is sorted by line at the end.
-    """
+    """Every layout problem in a spec, in line order."""
     lines = text.splitlines()
     entries, misshapen = _criteria(lines)
     problems = [
@@ -92,11 +80,8 @@ def find_problems(text: str) -> list[Problem]:
 
 
 def find_warnings(text: str) -> list[Problem]:
-    """What the check only warns about, in line order: too many criteria, and a vague word in a
-    criterion that has no number.
-
-    Why warnings: both need a person's judgement (a big spec may be right to stay whole), so they
-    never fail the check.
+    """Things that need a person's judgement, such as too many criteria or a vague word. They never
+    fail the check.
     """
     entries, _ = _criteria(text.splitlines())
     warnings: list[Problem] = []
@@ -128,14 +113,8 @@ def find_warnings(text: str) -> list[Problem]:
 
 
 def new_problems(before: list[Problem], after: list[Problem]) -> list[Problem]:
-    """The problems in `after` that `before` did not have.
-
-    Why: a PR that edits an older spec (to mark it built, say) must not fail for problems the
-    spec already had on the base branch; only what the PR brings in counts.
-
-    How: problems are matched by kind and key, not by line, so moved lines do not look new. When
-    the same kind and key occur several times, only the extra ones are new.
-    """
+    """Problems the PR added, leaving out those the spec already had."""
+    # Matched by what the problem is about, not by line number, so moved lines do not look new.
     left = Counter((problem.kind, problem.key) for problem in before)
     kept: list[Problem] = []
     for problem in after:
@@ -183,14 +162,7 @@ def _plan_review(lines: list[str]) -> list[Problem]:
 
 
 def _criteria(lines: list[str]) -> tuple[list[_Entry], list[Problem]]:
-    """The well-formed criteria under the criteria heading, and a problem for each misshapen one.
-
-    How: find the heading, then walk its lines until the next heading of the same or a higher
-    level. A line matching the criterion pattern starts an entry; an indented, non-blank line
-    continues the open entry (that is how a criterion wraps, so a wrapped "AC4)" is never taken
-    for a criterion of its own); any other unindented line that looks like a criterion is
-    misshapen.
-    """
+    """The well-formed criteria of a spec, and a problem for each badly formed one."""
     start, level = _criteria_heading(lines)
     entries: list[_Entry] = []
     misshapen: list[Problem] = []

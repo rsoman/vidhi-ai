@@ -1,9 +1,4 @@
-"""Whether the latest design of a spec PR is approved (the design gate).
-
-Why from the run records: a design version is the record harness-step posts after a design run, so
-it is written by the harness, not by an agent, and comment ids say what came after what without
-comparing clocks.
-"""
+"""Whether the latest design of a spec PR is approved."""
 
 from vidhi.core.commands import APPROVE_DESIGN
 from vidhi.core.github import Comment
@@ -28,9 +23,8 @@ def design_state(
 
 
 def first_design(comments: list[Comment], *, project: str, trusted: frozenset[str]) -> int | None:
-    """The comment id of the first design run that ended ok, or None when there is none.
-
-    Why: an approval older than it was given when there was nothing to approve.
+    """The comment id of the first design run that worked, or None. An approval older than this
+    approved nothing.
     """
     return first_finished(comments, step="design", project=project, trusted=trusted)
 
@@ -38,11 +32,8 @@ def first_design(comments: list[Comment], *, project: str, trusted: frozenset[st
 def screens_comment(
     comments: list[Comment], version: Comment, *, project: str, trusted: frozenset[str]
 ) -> Comment:
-    """The designer's screens comment for this design version, or the version's run record.
-
-    Why: the run record shows no screens, so a reader wants the designer's own comment. The
-    designer marks it, and it belongs to this version when it was posted after the previous design
-    run and before this one. An unmarked design still gets a link, to its run record.
+    """The designer's comment that shows the screens of this design version. If there is none, the
+    run record.
     """
     runs = step_runs(comments, step="design", project=project, trusted=trusted)
     previous = max((c.id for c, _ in runs if c.id < version.id), default=0)

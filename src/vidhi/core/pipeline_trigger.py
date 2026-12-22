@@ -32,10 +32,7 @@ def is_gate_comment(body: str) -> bool:
 
 
 def read_trigger(event_name: str, event: Mapping[str, Any]) -> Trigger | None:
-    """The trigger in a GitHub event, or None when the event starts nothing.
-
-    Who sent it is not judged here; the caller checks the approvers, so it can answer others.
-    """
+    """What a GitHub event starts, or None. The caller checks who sent it."""
     issue = cast(dict[str, Any], event.get("issue") or {})
     action = str(event.get("action", ""))
     if event_name == "issues" and action == "labeled":
