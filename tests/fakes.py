@@ -38,6 +38,8 @@ class FakeGitHub:
     events: list[LabelEvent] = field(default_factory=list[LabelEvent])
     # The paths the PR changes, for the review's choice between code review and spec review.
     files: list[str] = field(default_factory=list[str])
+    # The text of files on the PR's head, by path.
+    contents: dict[str, str] = field(default_factory=dict[str, str])
     # When True, every comment edit fails, as when GitHub refuses the save (spec 006 AC13).
     refuse_updates: bool = False
 
@@ -112,6 +114,10 @@ class FakeGitHub:
     def changed_files(self, pr: int) -> list[str]:
         """The paths the PR changes."""
         return list(self.files)
+
+    def file_text(self, path: str, ref: str) -> str | None:
+        """A file's text, or None when the PR does not have it."""
+        return self.contents.get(path)
 
     def create_status(self, sha: str, *, state: str, context: str, description: str) -> None:
         """Record a commit status as posted."""
