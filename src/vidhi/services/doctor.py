@@ -13,7 +13,6 @@ secrets by name, the default branch's ruleset, the required checks and the agent
 """
 
 import json
-import re
 import tomllib
 from collections.abc import Callable
 from pathlib import Path
@@ -24,19 +23,20 @@ from vidhi.core.architecture_settings import unused_settings
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import SETTINGS_FILE, Project, ProjectConfigError, load_project
 from vidhi.core.rules import RulesError, resolve_rule, resolve_rules
+from vidhi.core.version_places import HARNESS_REPOSITORY, USES
 from vidhi.services.github_settings import github_checks
 from vidhi.services.metrics_settings import metrics_checks
 
 # The plugin's marketplace name and its repository.
 MARKETPLACE = "vidhi"
-REPOSITORY = "rsoman/vidhi-ai"
+REPOSITORY = HARNESS_REPOSITORY
+# Added to each problem about versions that disagree.
+USE_MOVE = "Run harness-move instead of editing it by hand."
 CLAUDE_SETTINGS = Path(".claude") / "settings.json"
 WORKFLOWS = Path(".github") / "workflows"
 # The project's pipeline caller. Besides the pipeline itself, it re-runs the test guard after an
 # approver's allow comment, so a project needs it even with the pipeline switched off.
 PIPELINE_CALLER = WORKFLOWS / "vidhi-pipeline.yml"
-# `uses: rsoman/vidhi-ai/<path>@<ref>` in a workflow file; group 1 is the ref.
-USES = re.compile(rf"uses:\s*{re.escape(REPOSITORY)}/\S+@(\S+)")
 
 
 def check_project(root: Path, *, generic_dir: Path | None, running_version: str) -> list[str]:
@@ -98,7 +98,7 @@ def _plugin_pin(root: Path, version: str) -> list[str]:
     if ref != f"v{version}":
         return [
             f"{CLAUDE_SETTINGS.as_posix()} pins the vidhi plugin to {ref}, but "
-            f"{SETTINGS_FILE.as_posix()} names {version}."
+            f"{SETTINGS_FILE.as_posix()} names {version}. {USE_MOVE}"
         ]
     return []
 
@@ -127,7 +127,7 @@ def _workflow_refs(root: Path, version: str) -> list[str]:
         for ref in sorted(set(refs) - {f"v{version}"}):
             problems.append(
                 f"{(WORKFLOWS / path.name).as_posix()} uses vidhi {ref}, but "
-                f"{SETTINGS_FILE.as_posix()} names {version}."
+                f"{SETTINGS_FILE.as_posix()} names {version}. {USE_MOVE}"
             )
     return problems
 

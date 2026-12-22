@@ -41,7 +41,8 @@ class Releases:
         """The releases, newest first, plus a draft that must not count."""
         if self.error:
             return GhResult(False, None, None, self.error)
-        data = [{"tag_name": f"v{v}", "body": text} for v, text in self.notes.items()]
+        data: list[dict[str, Any]] = []
+        data += [{"tag_name": f"v{v}", "body": text} for v, text in self.notes.items()]
         data.append({"tag_name": "v9.0.0", "body": "", "draft": True})
         return GhResult(True, 200, data[::-1], "")
 

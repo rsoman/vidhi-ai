@@ -8,6 +8,15 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **One command moves a project to another version** (spec 013, issue #40). `harness-move` shows
+  every place that names the version and what the release notes ask, writes them all on your yes
+  and runs the health check. It also goes back to an older version
+  (`harness-move 0.2.0`). The health check's message about versions that disagree names it.
+
+  Upgrade: to move a project to this version, run
+  `uvx --from git+https://github.com/rsoman/vidhi-ai@v0.3.0 harness-move` in it instead of editing
+  the version pins by hand. From now on, upgrade every project this way.
+
 - **A renamed approvers variable works on GitHub** (issue #73). The workflows send the approvers
   as `HARNESS_OWNER`. The metrics, export, test guard, criteria coverage and walkthrough commands
   now copy them under the project's `owner_variable`, as review and pipeline already did.

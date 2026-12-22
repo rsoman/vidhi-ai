@@ -104,6 +104,16 @@ def member_value_start(text: str, key: str) -> int:
     return [member for member in members if member.key == key][-1].value_start
 
 
+def value_span(text: str, keys: tuple[str, ...]) -> tuple[int, int]:
+    """Where the value reached by following keys through nested objects starts and ends."""
+    start, end = skip_space(text, 0), len(text)
+    for key in keys:
+        members, _ = _members(text, start)
+        member = [member for member in members if member.key == key][-1]
+        start, end = member.value_start, member.value_end
+    return start, end
+
+
 def _line_indent(text: str, index: int) -> str:
     """The whitespace at the start of the line that holds index."""
     start = text.rfind("\n", 0, index) + 1
