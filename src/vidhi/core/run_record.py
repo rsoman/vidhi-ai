@@ -31,16 +31,19 @@ WHOLE_RECORD = re.compile(r"(?:Run record: [^\n]*\n)?<!-- harness-run v1 [^<>]* 
 class Usage:
     """What one step run cost: turns, seconds, tokens by kind, and Claude's own cost estimate."""
 
-    turns: int
+    # None when the run's turns are not counted.
+    turns: int | None
     duration_s: int
     input: int
     output: int
     cache_read: int
     cache_write: int
     est_usd: float
-    # False for a run that cannot report tokens (the interview in a terminal): the record then says
-    # "usage=unknown" and leaves the counts out, so no one reads them as 0.
+    # False when the tokens are not known: the record then says "usage=unknown" and leaves the
+    # counts out, so no one reads them as 0.
     counted: bool = True
+    # The issue whose record already holds these numbers; this one then holds none.
+    usage_on: int = 0
 
     @staticmethod
     def from_result(result: dict[str, Any]) -> "Usage":
@@ -184,12 +187,15 @@ def format_record(  # noqa: PLR0913
 
 
 def _usage_fields(usage: Usage) -> list[str]:
-    """The marker fields for what a run cost, or only its time and "usage=unknown" when the run
-    cannot report tokens."""
+    """The marker fields for what a run cost. Only its time is written when the numbers are on
+    another issue or not known."""
+    if usage.usage_on:
+        return [f"duration_s={usage.duration_s}", f"usage_on={usage.usage_on}"]
     if not usage.counted:
         return [f"duration_s={usage.duration_s}", "usage=unknown"]
+    turns = [] if usage.turns is None else [f"turns={usage.turns}"]
     return [
-        f"turns={usage.turns}",
+        *turns,
         f"duration_s={usage.duration_s}",
         f"in={usage.input}",
         f"out={usage.output}",

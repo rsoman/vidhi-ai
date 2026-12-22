@@ -3,11 +3,13 @@ terminal, locked down like any team run.
 """
 
 from collections.abc import Mapping
+from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 
 from vidhi.adapters.app_token import AppTokenError
 from vidhi.adapters.claude_interactive import InteractiveClaude, claude_interactive_command
+from vidhi.adapters.telemetry import count_usage
 from vidhi.config.wiring import with_agent_token
 from vidhi.core.constants import AGENT_TOKEN_VARIABLE
 from vidhi.core.outcome import Outcome
@@ -57,9 +59,13 @@ def run_interactive_step(step: str, line: str, *, short: bool, run: InteractiveR
             outcome = Outcome(code=1)
             outcome.warn(problem)
             return outcome
-        started = utc_now()
-        code = run.claude(command, env)
-        ended = utc_now()
+        # Only the issue step has issues of its own to record on; onboarding opens a PR, which
+        # the owner reviews.
+        records = step == "issue" and run.client is not None
+        with count_usage() if records else nullcontext() as counter:
+            started = utc_now()
+            code = run.claude(command, {**env, **(counter.env if counter else {})})
+            ended = utc_now()
     outcome = Outcome()
     if code is None:
         outcome.code = 1
@@ -67,11 +73,12 @@ def run_interactive_step(step: str, line: str, *, short: bool, run: InteractiveR
     elif code != 0:
         outcome.code = 1
         outcome.warn(f"Claude Code ended with exit code {code}.")
-    # Only the issue step has issues of its own to record on; onboarding opens a PR, which the
-    # owner reviews.
-    if step == "issue" and run.client is not None and code is not None:
+    if counter is not None and run.client is not None and code is not None:
+        usage = counter.usage()
+        if usage.problem:
+            outcome.warn(f"The interview's tokens and cost are unknown: {usage.problem}.")
         interview = InterviewRun(
-            project, step, tuple(command), prompt, started, ended, code == 0, run.generic_dir
+            project, step, tuple(command), prompt, started, ended, code == 0, run.generic_dir, usage
         )
         post_interview_records(
             interview,

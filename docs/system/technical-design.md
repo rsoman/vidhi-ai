@@ -274,8 +274,22 @@ person who started the workflow on GitHub (`GITHUB_TRIGGERING_ACTOR`, else `GITH
 `automatic` for a schedule or a bot. The login is percent-encoded in the marker. A record from before
 this has no `ran_by`, and the weekly file shows `unknown`. The weekly file also has `ran_by` (each
 `step:login` once) and `runs_usage_unknown`. The interview in the terminal posts its record
-afterwards, on each issue it created (`vidhi.services.interview_record`), with `usage=unknown` and
-no token or cost fields, so the sums leave it out instead of counting 0.
+afterwards, on each issue it created (`vidhi.services.interview_record`).
+
+**The interview's tokens and cost (spec 042, plan 042).** An interactive session gives the harness
+no result message, so for the issue step only, `vidhi.adapters.telemetry` serves OTLP on
+`127.0.0.1` and a free port, and gives that one Claude Code process the settings of
+[its telemetry](https://code.claude.com/docs/en/monitoring-usage): metrics only, `http/json`,
+delta, every 10 seconds and on exit, with a random key per run in a header. The plugin check does
+not get them. `vidhi.core.interview_usage` keeps only `claude_code.token.usage`,
+`claude_code.cost.usage` and the model names; identity attributes are dropped as each report is
+read. The record holds `in`, `out`, `cache_read`, `cache_write`, `est_usd` and `models`, no
+`turns`. It says `usage=unknown`, and the terminal why, when the server cannot start, tokens or
+cost never arrive, or any report cannot be read. A company's managed settings can send telemetry
+elsewhere; the interview then reads as unknown. With several issues the lowest holds the numbers
+and each other record says `usage_on=<issue>`. `harness-metrics` adds the terminal interview's
+record (step `issue`, no `ran_on`, no `usage_on`) on the issue a merged PR closes to that PR's row,
+once, without its time (`vidhi.services.metrics_interview`).
 
 `harness-metrics` reads every PR through the GitHub API and writes `.harness/metrics/prs.csv` in
 the project, one row per PR: lead time, review and QA results, findings judged valid or invalid,

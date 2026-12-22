@@ -2,6 +2,7 @@
 harness gives it."""
 
 import json
+import urllib.error
 import urllib.request
 from typing import Any
 
@@ -41,11 +42,13 @@ def report(model: str, *, tokens: dict[str, int], usd: float | None) -> bytes:
 ALL_KINDS = {"input": 100, "output": 7, "cacheRead": 200, "cacheCreation": 50}
 
 
-def send(env: dict[str, str], body: bytes, *, key: str | None = None) -> int:
+def send(
+    env: dict[str, str], body: bytes, *, key: str | None = None, path: str = "/v1/metrics"
+) -> int:
     """Post one report to the address in the environment and return the HTTP status."""
     name, _, value = env["OTEL_EXPORTER_OTLP_HEADERS"].partition("=")
-    request = urllib.request.Request(
-        env["OTEL_EXPORTER_OTLP_ENDPOINT"] + "/v1/metrics",
+    request = urllib.request.Request(  # noqa: S310 (the local address the harness gave)
+        env["OTEL_EXPORTER_OTLP_ENDPOINT"] + path,
         data=body,
         headers={"Content-Type": "application/json", name: value if key is None else key},
         method="POST",

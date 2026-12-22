@@ -19,6 +19,11 @@ from vidhi.core.owner import is_approver_comment
 from vidhi.core.pr_record import MetricsSource, PrRecord
 from vidhi.core.project import Project
 from vidhi.core.run_record import read_run_records
+from vidhi.services.metrics_interview import (
+    interview_records,
+    is_terminal_interview,
+    repeated_closers,
+)
 from vidhi.services.metrics_questions import QUESTION_COLUMNS, question_columns
 from vidhi.services.metrics_roots import ROOT_COLUMNS, root_counts
 
@@ -86,8 +91,16 @@ def run_metrics(
     try:
         prs = sorted(source.metric_prs(), key=lambda pr: pr.number)
         escaped = escaped_counts(source.escaped_defect_bodies())
+        repeats = repeated_closers(prs)
         rows = [
-            build_row(pr, project=project.id, approvers=approvers, trusted=trusted, escaped=escaped)
+            build_row(
+                pr,
+                project=project.id,
+                approvers=approvers,
+                trusted=trusted,
+                escaped=escaped,
+                with_interview=pr.number not in repeats,
+            )
             for pr in prs
         ]
         kinds = recurring_kinds(prs, project=project.id, trusted=trusted)
@@ -109,15 +122,18 @@ def run_metrics(
     return outcome
 
 
-def build_row(
+# Exempt from the argument limit: each is one fact the row is built from, named at every call.
+def build_row(  # noqa: PLR0913
     pr: PrRecord,
     *,
     project: str,
     approvers: frozenset[str],
     trusted: frozenset[str],
     escaped: dict[int, int],
+    with_interview: bool = True,
 ) -> dict[str, str]:
-    """One row for one PR, with every column, empty when unknown."""
+    """One row for one PR, with every column, empty when unknown. with_interview is off when the
+    interview of the closed issue is already in another row."""
     trusted_comments = [c for c in pr.comments if c.author in trusted]
     reviews = _markers(trusted_comments, "review", project)
     qa = _markers(trusted_comments, "qa", project)
@@ -125,6 +141,8 @@ def build_row(
     # Run records count only as whole comments, as everywhere else (vidhi.core.run_record): a marker
     # quoted inside a ledger reply or other text could be one an agent planted.
     records = read_run_records(trusted_comments, project=project, trusted=trusted)
+    if with_interview:
+        records += interview_records(pr, project=project, trusted=trusted)
     row: dict[str, str] = {
         "number": str(pr.number),
         "title": _plain_text(pr.title),
@@ -313,7 +331,7 @@ def _run_columns(records: list[Marker]) -> dict[str, str]:
         rework = _is_rework(record)
         if role:
             turns[role] += int(fields.get("turns", 0))
-        duration_s += int(fields.get("duration_s", 0))
+        duration_s += _team_seconds(record)
         version = str(fields.get("harness", ""))
         if version and version not in versions:
             versions.append(version)
@@ -353,6 +371,11 @@ def _run_columns(records: list[Marker]) -> dict[str, str]:
         }
     )
     return columns
+
+
+def _team_seconds(record: Marker) -> int:
+    """How long the team ran. An interview's time is mostly the owner typing, so it counts as 0."""
+    return 0 if is_terminal_interview(record) else int(record.fields.get("duration_s", 0))
 
 
 def _ran_by(records: list[Marker]) -> str:

@@ -150,6 +150,16 @@ def test_missing_or_unreadable_numbers_read_as_unknown(
     assert outcome.code == 0
 
 
+@pytest.mark.spec042_AC4
+def test_another_kind_of_report_is_ignored(example_repo: Path) -> None:
+    def session(env: dict[str, str]) -> None:
+        send(env, b'{"resourceLogs": []}', path="/v1/logs")
+        GOOD(env)
+
+    _, team, _ = _interview(example_repo, session)
+    assert _numbers(team.posted[0][1]) == (100, 7, 200, 50, "0.5000")
+
+
 @pytest.mark.spec042_AC5
 def test_a_counter_that_cannot_start_never_stops_the_interview(
     example_repo: Path, monkeypatch: pytest.MonkeyPatch
@@ -292,9 +302,7 @@ def test_a_record_that_points_to_another_issue_counts_as_neither(
 
 
 @pytest.mark.spec042_AC8
-def test_two_merged_prs_closing_one_issue_count_it_once(
-    example_repo: Path, tmp_path: Path
-) -> None:
+def test_two_merged_prs_closing_one_issue_count_it_once(example_repo: Path, tmp_path: Path) -> None:
     records = _records(example_repo, GOOD)
     first, second = _rows(tmp_path, _pr(8, records), _pr(7, records))
     assert (first["number"], first["tokens_po"]) == ("7", "357")
