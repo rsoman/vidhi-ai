@@ -367,7 +367,10 @@ def record_command(github: FakeGitHub, claude: FakeClaude, prompt: str) -> None:
     fields = _records(github)[-1].fields
     ((command, _),) = claude.calls
     # The exact words, with their boundaries: the prompt holds a space.
-    assert shlex.split(unquote(str(fields["command"]))) == command
+    # The record keeps the settings file's name without the folders on this computer.
+    expected = list(command)
+    expected[expected.index("--settings") + 1] = "team_settings.json"
+    assert shlex.split(unquote(str(fields["command"]))) == expected
     assert unquote(str(fields["prompt"])) == prompt
 
 

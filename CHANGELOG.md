@@ -27,6 +27,12 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
   Upgrade: nothing to change.
 
+- **A run record no longer names folders on your computer.** The command it shows keeps only the
+  last part of each file or folder. Before, it showed full paths, which can hold your user name.
+
+  Upgrade: nothing to change. Records already posted keep their paths; delete any you do not want
+  seen.
+
 - **A comment revises the plan** (spec 043). With the pipeline on, write `/revise-plan` with your
   questions below it. The engineer answers, revises the plan and stops again.
 

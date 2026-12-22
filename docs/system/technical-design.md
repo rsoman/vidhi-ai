@@ -383,7 +383,7 @@ environment (default branch only); the checks run only in a project that has the
 - Eval data (spec 002 AC43, AC44): `harness-step` runs Claude with `--output-format stream-json
   --verbose`, so its output is every message of the run, one JSON object per line; the last
   `result` message gives the outcome and tokens. The record adds `provider`, `models` (the
-  `modelUsage` keys, sorted), `command` (the exact words, `shlex.join`) and `prompt`, `started`
+  `modelUsage` keys, sorted), `command` (the exact words, `shlex.join`, except that the value of `--settings` and `--plugin-dir` keeps only its last part, so no folder that can name a person is posted) and `prompt`, `started`
   and `ended` (UTC, to the second) and `transcript`. `models`, `command`, `prompt` and
   `transcript` are percent-encoded, so a model name from Claude's output cannot add a field such
   as `freeze=` or end the comment early.

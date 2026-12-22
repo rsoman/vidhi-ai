@@ -6,7 +6,7 @@ import shlex
 from dataclasses import dataclass
 from datetime import datetime
 from importlib.metadata import version
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any, cast
 from urllib.parse import quote
 
@@ -22,6 +22,9 @@ TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 # Project files that also change how a step runs. The agents and skills are the plugin's own and are
 # covered by the vidhi version.
 HASHED = (".claude/settings.json", ".harness/project.toml")
+# Command options followed by a place on the computer that ran the step. Its folders can name the
+# person, so a record keeps only the last part.
+PATH_OPTIONS = ("--settings", "--plugin-dir")
 # A run record comment as format_record writes it: one summary line (optional, for records written
 # by hand in tests or older versions), then the marker, nothing else.
 WHOLE_RECORD = re.compile(r"(?:Run record: [^\n]*\n)?<!-- harness-run v1 [^<>]* -->")
@@ -108,7 +111,7 @@ class RunDetails:
             f"provider={self.provider}",
             f"models={quote(','.join(sorted(self.models)), safe='') or 'none'}",
             *self._model_fields(),
-            f"command={quote(shlex.join(self.command), safe='')}",
+            f"command={quote(shlex.join(_without_folders(self.command)), safe='')}",
             f"prompt={quote(self.prompt, safe='')}",
             f"started={self.started}",
             f"ended={self.ended}",
@@ -143,6 +146,16 @@ class RunDetails:
                 "can download a public repository's run files."
             )
         return text
+
+
+def _without_folders(command: tuple[str, ...]) -> list[str]:
+    """The command with each file or folder cut down to its own name."""
+    words = list(command)
+    for index in range(1, len(words)):
+        if words[index - 1] in PATH_OPTIONS:
+            # This reads both "\\" and "/", whichever computer wrote the path.
+            words[index] = PureWindowsPath(words[index]).name
+    return words
 
 
 # Exempt from the argument limit: one argument per field of the run record, each named at
