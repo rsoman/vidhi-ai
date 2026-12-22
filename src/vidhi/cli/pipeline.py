@@ -21,7 +21,13 @@ from typing import Any, cast
 from vidhi.adapters.github_pipeline import PipelineClient
 from vidhi.cli.claude_run import claude_run_from_environment
 from vidhi.cli.output import fail, finish
-from vidhi.config.env import approvers, environment, generic_dir, set_default, trusted_accounts
+from vidhi.config.env import (
+    approvers,
+    environment,
+    generic_dir,
+    take_workflow_approvers,
+    trusted_accounts,
+)
 from vidhi.core.context import PrContext
 from vidhi.core.github import GitHubError, PipelineGitHub
 from vidhi.core.ledger import LedgerError
@@ -56,7 +62,7 @@ def _context() -> PrContext[PipelineGitHub]:
 def _app_context() -> PrContext[PipelineClient]:
     """_context with the concrete client, for the interview, which also reads one comment by id."""
     project = load_project(Path.cwd())
-    set_default(project.owner_variable, environment().get("HARNESS_OWNER", ""))
+    take_workflow_approvers(project)
     return PrContext(project, _client("GH_TOKEN"), approvers(project), trusted_accounts(project))
 
 
