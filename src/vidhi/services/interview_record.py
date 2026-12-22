@@ -1,5 +1,5 @@
-"""The run record of an interview in the terminal, posted afterwards on the issues it opened. The
-cost is marked unknown.
+"""The run record of an interview in the terminal, posted afterwards on the issues it opened. One
+issue holds what the interview used; the others point to it, so it is counted once.
 """
 
 from collections.abc import Callable
@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Protocol
 
 from vidhi.core.github import GitHubError, Issue
+from vidhi.core.interview_usage import InterviewUsage
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import Project
 from vidhi.core.run_record import (
@@ -45,7 +46,7 @@ ClientFor = Callable[[Project, str], InterviewGitHub]
 @dataclass(frozen=True)
 class InterviewRun:
     """What the record says about one interview: the project and step, the command and prompt, the
-    start and end times (UTC) and whether Claude Code ended well."""
+    start and end times (UTC), whether Claude Code ended well and what it used."""
 
     project: Project
     step: str
@@ -55,6 +56,7 @@ class InterviewRun:
     ended: str
     ended_well: bool
     generic_dir: Path | None
+    usage: InterviewUsage
 
 
 def post_interview_records(
@@ -71,21 +73,24 @@ def post_interview_records(
     if not issues:
         outcome.say("No issue was created, so no run record was posted.")
         return
-    record = _record(run, ran_by)
-    for issue in issues:
+    # The lowest issue holds the numbers. If its record cannot be posted, the next one does.
+    holder = 0
+    for issue in sorted(issues, key=lambda issue: issue.number):
         try:
-            team.create_comment(issue.number, record)
+            team.create_comment(issue.number, _record(run, ran_by, usage_on=holder))
         except GitHubError as error:
             outcome.warn(f"The run record was not posted on issue {issue.number}: {error}")
+            continue
+        holder = holder or issue.number
 
 
-def _record(run: InterviewRun, ran_by: str) -> str:
-    """The run record text: tokens and cost unknown, the time from start to end."""
+def _record(run: InterviewRun, ran_by: str, *, usage_on: int) -> str:
+    """The run record text. usage_on names the issue that already holds the numbers, or 0."""
     project, step = run.project, run.step
     model = project.model_for(step)
     details = RunDetails(
         provider="unknown",
-        models=(),
+        models=run.usage.models,
         command=run.command,
         prompt=run.prompt,
         started=run.started,
@@ -103,8 +108,24 @@ def _record(run: InterviewRun, ran_by: str) -> str:
         harness=harness_hash(project, step=step, generic_dir=run.generic_dir),
         rules=step_rules_hash(project, role=role, generic_dir=run.generic_dir),
         head="",
-        usage=Usage(0, seconds_between(run.started, run.ended), 0, 0, 0, 0, 0.0, counted=False),
+        usage=_usage(run, usage_on),
         outcome="ok" if run.ended_well else "error",
         details=details,
         ran_by=ran_by,
+    )
+
+
+def _usage(run: InterviewRun, usage_on: int) -> Usage:
+    """The time and, when this record holds them, the tokens and cost. Turns are not counted."""
+    used = run.usage
+    return Usage(
+        turns=None,
+        duration_s=seconds_between(run.started, run.ended),
+        input=used.input,
+        output=used.output,
+        cache_read=used.cache_read,
+        cache_write=used.cache_write,
+        est_usd=used.est_usd,
+        counted=not used.problem,
+        usage_on=usage_on,
     )

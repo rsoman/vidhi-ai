@@ -1,6 +1,6 @@
 # 042: Count the issue interview's tokens and cost
 
-- **Status:** draft
+- **Status:** built (issue #143)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #143)
 - **Technical plan:** `docs/plans/042-count-the-interviews-tokens-and-cost.md` (written by the

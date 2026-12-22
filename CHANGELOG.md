@@ -16,6 +16,12 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
   Upgrade: a feature that has an approved spec but no tests yet needs `harness-step plan <pr>` and
   an approval before `harness-step tests <pr>`.
 
+- **The issue interview in the terminal counts its tokens and cost** (spec 042, issue #143). The
+  numbers are Claude Code's own telemetry, received on your computer only, and the weekly metrics
+  add them to the PR that closes the issue.
+
+  Upgrade: nothing to change.
+
 - **A comment revises the plan** (spec 043). With the pipeline on, write `/revise-plan` with your
   questions below it. The engineer answers, revises the plan and stops again.
 
