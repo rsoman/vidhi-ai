@@ -31,6 +31,9 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | MET-14 | A failed run says why and leaves the last good files as they were. | [spec 010 AC8](../../specs/010-weekly-metrics-on-github.md#acceptance-criteria) | built |
 | MET-15 | The run uses no Claude model and only one secret, a write key that only runs on the default branch can use; it runs the harness version the project pins. | [spec 010 AC10, AC11](../../specs/010-weekly-metrics-on-github.md#acceptance-criteria) | built |
 | MET-16 | A run record's time is the whole run from start to end, and its turns count every turn, including turns after background work such as helpers finished. | [spec 032 AC7](../../specs/032-refused-report-stays-readable.md#acceptance-criteria) | built |
+| MET-17 | Every team run record names who ran the step: the owner's GitHub sign-in on their computer, the person who started the workflow on GitHub, or `automatic` when no person did. | [spec 034 AC1 to AC3](../../specs/034-every-run-records-who-ran-it.md#acceptance-criteria) | built |
+| MET-18 | The issue interview in the owner's terminal leaves a run record on each issue it created, with the cost shown as unknown, not 0; with no issue created nothing is posted and the terminal says so; a record that cannot be posted never changes the interview's result. | [spec 034 AC5 to AC8](../../specs/034-every-run-records-who-ran-it.md#acceptance-criteria) | built |
+| MET-19 | The weekly file shows who ran each step of a PR and how many runs have no known tokens or cost; a record from before this shows "unknown". The record holds only the GitHub login. | [spec 034 AC4, AC9, AC10](../../specs/034-every-run-records-who-ran-it.md#acceptance-criteria) | built |
 
 ## History
 

@@ -51,12 +51,14 @@ class RunPlace:
 
     ran_on is "local" (the owner's computer, the default) or "github"; run_url links the
     Actions run. keep_transcript is False for a run on GitHub in a public repository: no
-    transcript is written, and the record says why (NOT_KEPT_PUBLIC).
+    transcript is written, and the record says why (NOT_KEPT_PUBLIC). ran_by is the login of who
+    started the run, "automatic" when no person did and "unknown" when it cannot be read.
     """
 
     ran_on: str = "local"
     run_url: str = ""
     keep_transcript: bool = True
+    ran_by: str = "unknown"
 
 
 LOCAL = RunPlace()
@@ -143,11 +145,11 @@ def run_step(
             step, model=model.name, plugin_dir=plugin_dir, env=env
         )
         if problem:
-            _post_record_without_plugin(context, pr, step, round_number)
+            _post_record_without_plugin(context, pr, step, round_number, place.ran_by)
             return _stop(outcome, 1, problem)
-        started = _utc_now()
+        started = utc_now()
         output = claude(command, env)
-        ended = _utc_now()
+        ended = utc_now()
     known = tuple(env[name] for name in ("GH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN") if name in env)
     outcome.last_message = shown_last_words(last_words(output), known=known)
     # The file name says which run it is; no ":" in the time, which Windows does not allow.
@@ -192,6 +194,7 @@ def run_step(
         outcome="error" if checked and checked.code else outcome_of(result),
         freeze=freeze,
         details=details,
+        ran_by=place.ran_by,
     )
     github.create_comment(pr, record)
     if outcome_of(result) == "ok":
@@ -210,7 +213,7 @@ def _with_checks(outcome: Outcome, checked: Outcome | None) -> Outcome:
 
 
 def _post_record_without_plugin(
-    context: PrContext[GitHub], pr: int, step: str, round_number: int
+    context: PrContext[GitHub], pr: int, step: str, round_number: int, ran_by: str
 ) -> None:
     """Leave a failed run record saying the step stopped because the plugin did not load."""
     record = format_record(
@@ -222,6 +225,7 @@ def _post_record_without_plugin(
         head="",
         usage=Usage(0, 0, 0, 0, 0, 0, 0.0),
         outcome="error",
+        ran_by=ran_by,
     )
     summary, marker = record.split("\n", 1)
     note = "The harness's plugin did not load, so the team did not run."
@@ -283,6 +287,6 @@ def _keep_transcript(place: RunPlace, name: str, output: str, known: tuple[str, 
     return pointer
 
 
-def _utc_now() -> str:
+def utc_now() -> str:
     """The time now in UTC, to the second, as 2026-12-07T13:20:00Z."""
     return datetime.now(UTC).strftime(TIME_FORMAT)

@@ -46,6 +46,9 @@ class Usage:
     cache_read: int
     cache_write: int
     est_usd: float
+    # False for a run that cannot report tokens (the interview in a terminal): the record then says
+    # "usage=unknown" and leaves the counts out, so no one reads them as 0.
+    counted: bool = True
 
     @staticmethod
     def from_result(result: dict[str, Any]) -> "Usage":
@@ -183,12 +186,14 @@ def format_record(  # noqa: PLR0913
     freeze: str | None = None,
     rules: str = "none",
     details: RunDetails | None = None,
+    ran_by: str = "unknown",
 ) -> str:
     """The run record comment: a one-line summary for people, then the machine-readable marker.
 
     freeze is added only by a clean test review; the CI test guard reads it as the freeze point.
     details adds the provider, models, command, prompt, times and transcript pointer; harness-step
-    always passes them, and records written before them still read.
+    always passes them, and records written before them still read. ran_by is the login of who ran
+    the step (encoded, so it stays one field).
     """
     parts = [
         f"project={project.id}",
@@ -199,13 +204,8 @@ def format_record(  # noqa: PLR0913
         f"vidhi={vidhi_version()}",
         f"rules={rules}",
         f"head={head or 'none'}",
-        f"turns={usage.turns}",
-        f"duration_s={usage.duration_s}",
-        f"in={usage.input}",
-        f"out={usage.output}",
-        f"cache_read={usage.cache_read}",
-        f"cache_write={usage.cache_write}",
-        f"est_usd={usage.est_usd:.4f}",
+        f"ran_by={quote(ran_by, safe='') or 'unknown'}",
+        *_usage_fields(usage),
         f"outcome={outcome}",
     ]
     if details is not None:
@@ -216,6 +216,22 @@ def format_record(  # noqa: PLR0913
     if details is not None:
         summary += details.summary()
     return f"{summary}\n<!-- harness-run v1 {' '.join(parts)} -->"
+
+
+def _usage_fields(usage: Usage) -> list[str]:
+    """The marker fields for what a run cost, or only its time and "usage=unknown" when the run
+    cannot report tokens."""
+    if not usage.counted:
+        return [f"duration_s={usage.duration_s}", "usage=unknown"]
+    return [
+        f"turns={usage.turns}",
+        f"duration_s={usage.duration_s}",
+        f"in={usage.input}",
+        f"out={usage.output}",
+        f"cache_read={usage.cache_read}",
+        f"cache_write={usage.cache_write}",
+        f"est_usd={usage.est_usd:.4f}",
+    ]
 
 
 def read_run_records(

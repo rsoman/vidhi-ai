@@ -1,6 +1,6 @@
 # 034: Every run records who ran it and what it cost
 
-- **Status:** draft
+- **Status:** approved (built, plan 034)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #133)
 - **Technical plan:** `docs/plans/034-every-run-records-who-ran-it.md` (written by the engineer

@@ -8,6 +8,7 @@ is checked as text in test_review_workflow.py.
 
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
@@ -672,7 +673,8 @@ def test_the_place_comes_from_the_workflows_environment() -> None:
             "VIDHI_REPO_PRIVATE": "true",
         }
     )
-    assert place == ON_GITHUB_PRIVATE
+    # No person started this run (no actor in the environment), so it says "automatic".
+    assert place == replace(ON_GITHUB_PRIVATE, ran_by="automatic")
     assert place_from_env({"VIDHI_REPO_PRIVATE": "false"}).keep_transcript is False
     # Anything but an explicit "true" is treated as public: a transcript is never kept by mistake.
     assert place_from_env({}).keep_transcript is False

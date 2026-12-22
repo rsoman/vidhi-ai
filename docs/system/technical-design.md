@@ -237,7 +237,14 @@ come from the last, which covers the whole run, turns are added up over every pa
 duration is the run's start to end time, `seconds_between`),
 an estimated cost used only as a common unit, the provider, models, command, prompt and times,
 and a pointer to the run's masked transcript, which is never posted in a comment. A review run on
-GitHub also says so, with a link to the run (spec 004 AC17). Interactive sessions leave none.
+GitHub also says so, with a link to the run (spec 004 AC17). It also names who ran the step
+(`ran_by`, spec 034): the owner's GitHub sign-in on their computer (`vidhi.services.run_by`), the
+person who started the workflow on GitHub (`GITHUB_TRIGGERING_ACTOR`, else `GITHUB_ACTOR`), or
+`automatic` for a schedule or a bot. The login is percent-encoded in the marker. A record from before
+this has no `ran_by`, and the weekly file shows `unknown`. The weekly file also has `ran_by` (each
+`step:login` once) and `runs_usage_unknown`. The interview in the terminal posts its record
+afterwards, on each issue it created (`vidhi.services.interview_record`), with `usage=unknown` and
+no token or cost fields, so the sums leave it out instead of counting 0.
 
 `harness-metrics` reads every PR through the GitHub API and writes `.harness/metrics/prs.csv` in
 the project, one row per PR: lead time, review and QA results, findings judged valid or invalid,
@@ -321,8 +328,12 @@ environment (default branch only); the checks run only in a project that has the
   problem stops it with exit code 2 before Claude Code starts. Then it opens Claude Code in the
   owner's terminal through `vidhi.adapters.claude_interactive` (`claude "/vidhi:issue <line>"
   --model <model>`, no `-p`, output not captured) in the same `team_env` as the product owner.
-  The plugin's hooks apply as in every step. No gates and no run record: there is no issue or PR
-  to post on, and an interactive session reports no usage. Claude Code keeps its own session
+  The plugin's hooks apply as in every step. No gates. When Claude Code ends, the issues the team
+  (a `[bot]` author) opened since the start get a run record, posted with the team's token; who ran
+  comes from the owner's own sign-in. An interactive session reports no usage, so the record says
+  `usage=unknown`. With no such issue nothing is posted and the terminal says so; a failed post is
+  a warning and never changes the exit code. Issues are found by opening time on this computer's
+  clock, so a badly wrong clock can miss them. Claude Code keeps its own session
   transcript in the owner's Claude folder; the harness keeps none for this step.
 - Eval data (spec 002 AC43, AC44): `harness-step` runs Claude with `--output-format stream-json
   --verbose`, so its output is every message of the run, one JSON object per line; the last
