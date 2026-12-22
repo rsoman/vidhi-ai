@@ -29,6 +29,8 @@ SCHEMAS: dict[str, dict[str, type]] = {
     "architecture-raised": {"finding": str, "issue": int},
     # The product owner's draft in an interview on GitHub: its presence is all that counts.
     "interview-draft": {},
+    # How many questions the issue step or the spec step asked about an issue.
+    "questions": {"step": str, "count": int},
 }
 # Fields that may be missing (records written before they existed), but must be whole numbers
 # when present.

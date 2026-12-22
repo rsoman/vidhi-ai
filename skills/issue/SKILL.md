@@ -64,6 +64,12 @@ slash, once the draft is shown. Each event starts one run of this step as
 10. Create it only after the owner says yes (`gh api repos/<repository>/issues -f title=... -f
    body=...`). On no or changes, revise and show it again. Report the issue link. If the owner
    leaves the session before saying yes, no issue is created: never create one on your own.
+11. Count the questions. After the first issue is created, comment on it a hidden line with how
+   many questions you asked the owner in the whole interview, every one counted once, with those
+   asked again or left unanswered, and 0 when you asked none:
+   `<!-- harness-questions v1 project=<id> step=issue count=<n> -->`, the project id from
+   `.harness/project.toml`. When the line was split into several issues, the interview's questions
+   are counted once, on the first issue created; leave the line off the others.
 
 
 ## Comment mode (`--comments`)
@@ -90,5 +96,7 @@ is in this session to answer. Step 1 applies as written. Then:
     role from writing any approver command).
 - With `--create`: create the issue from your latest draft exactly as shown, in the form's layout
   (step 10's `gh api` call), then comment the new issue's link on the interview issue and close
-  it (`gh api -X PATCH repos/<repository>/issues/<issue> -f state=closed`). Never create an issue
-  without `--create`, and never write the create command yourself.
+  it (`gh api -X PATCH repos/<repository>/issues/<issue> -f state=closed`). Then, as step 11,
+  comment the hidden questions line on the new issue (the first one only, when you create several),
+  with the number of questions you asked in your comments on the interview issue. Never create an
+  issue without `--create`, and never write the create command yourself.

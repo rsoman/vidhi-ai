@@ -525,6 +525,13 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   changes only those two fields, in any status. The weekly metrics have a column per step,
   `findings_root_<step>`, without dismissed findings (`vidhi.services.metrics_roots`); the export
   writes both fields as part of the finding.
+- Question counts (spec 039, plan 039): the issue step and the spec step comment a hidden
+  `<!-- harness-questions v1 project=<id> step=issue|spec count=<n> -->` on the issue
+  (`vidhi.core.question_counts`). The metrics source reads the comments of the issue a PR closes
+  (`Closes #n` in its description); the weekly file sums each step's lines into `questions_issue`
+  and `questions_spec` (`vidhi.services.metrics_questions`), only from trusted accounts and only
+  for a count of zero or more. No line is an empty column, never 0. The export has a `questions`
+  line per PR, issue and step.
 - Rulings on disputes by comment (spec 006, plan 006): see "Rulings on disputes by comment" below.
 - AC coverage check (spec 007, plan 007): `harness-ac-coverage`. After a clean `tests` step,
   `harness-step` runs it before the red check and posts its result on the PR; a gap fails the step

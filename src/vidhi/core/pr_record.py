@@ -26,6 +26,10 @@ class PrRecord:
     commit_dates: tuple[str, ...]  # oldest first
     first_commit_checks: tuple[str | None, ...]  # conclusions; None while a check still runs
     spec_text: str | None
+    # The issue the PR says it closes, and that issue's comments (the questions asked before
+    # building are counted there).
+    issue_number: int | None = None
+    issue_comments: tuple[Comment, ...] = ()
 
 
 class MetricsSource(Protocol):

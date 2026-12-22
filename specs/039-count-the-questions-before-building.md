@@ -1,6 +1,6 @@
 # 039: The metrics count the questions asked before building
 
-- **Status:** approved (owner); not built yet (issue #135)
+- **Status:** approved (owner); built (issue #135)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #135)
 - **Technical plan:** `docs/plans/039-count-the-questions-before-building.md` (written by the
