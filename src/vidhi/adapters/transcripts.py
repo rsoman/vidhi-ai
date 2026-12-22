@@ -1,9 +1,5 @@
-"""Keeping each team run's transcript, and naming the provider it ran on.
-
-Why: evals and model comparisons need the whole run, not only its result, and a run record must
-say which provider and models produced it. The transcript stays on the machine that ran the step
-and is never posted on GitHub, because a PR comment is readable by everyone with access to the
-PR and keeps its edit history.
+"""Saves each team run's full log on the machine that ran it, and names the service it ran on. The
+log is never posted on GitHub.
 """
 
 import logging
@@ -34,16 +30,7 @@ MISSING = "missing"
 
 
 def provider_of(models: tuple[str, ...]) -> str:
-    """The provider the run used, read from the model ids in its result: anthropic, bedrock,
-    vertex or unknown.
-
-    Why from the model ids: the provider can be chosen in several places (the environment,
-    Claude Code's settings files, a gateway URL), and the harness cannot see them all, but every
-    provider names its models in its own way, and the result message lists the ids the run used.
-    How: classify each id by BEDROCK_MODEL, VERTEX_MODEL and ANTHROPIC_MODEL; if every id gives
-    the same provider, that is the answer; no ids, an id of no known shape, or a mix give
-    "unknown".
-    """
+    """The service the run used, worked out from the model names, or "unknown"."""
     found = {_provider_of_model(model) for model in models}
     return found.pop() if len(found) == 1 else "unknown"
 
@@ -60,20 +47,8 @@ def _provider_of_model(model: str) -> str:
 
 
 def save_transcript(folder: Path, name: str, text: str, *, known: tuple[str, ...] = ()) -> str:
-    """Save a run's transcript with secrets masked, and return the run record's pointer to it.
-
-    The pointer is "local:<name>", the file's name inside folder, or MISSING when the file could
-    not be written. A failed save must not lose the run record, so the error is logged as a
-    warning (shown on stderr) instead of raised.
-
-    How:
-    1. refuse a name that is not a plain file name ("a/b", "..", ""), so a file can never land
-       outside folder;
-    2. mask the whole text (secret-looking values, plus the run's own tokens by value);
-    3. create the folder, if new, readable only by its owner (0700) and the file likewise
-       (0600), because a transcript holds everything the run saw; on Windows these modes are
-       mostly ignored and the user profile's own permissions apply;
-    4. write the file as UTF-8. Any error from the file system means MISSING.
+    """Save a run's log with secrets masked, readable only by its owner. A failed save is reported,
+    not raised.
     """
     if not name or name in (".", "..") or Path(name).name != name or "\\" in name or "\0" in name:
         log.warning("Refused transcript name %r: not a plain file name.", name)

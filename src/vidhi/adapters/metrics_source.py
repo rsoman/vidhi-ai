@@ -1,9 +1,4 @@
-"""Reads what harness-metrics needs from GitHub.
-
-Per PR: the PR itself (for additions and deletions), its comments, its commits, the check runs on
-the first commit CI ran on, its spec and the comments of the issue it closes. About six requests
-per PR, all reads.
-"""
+"""Reads from GitHub what the metrics need."""
 
 import re
 from datetime import date
@@ -27,10 +22,8 @@ class GitHubMetricsSource:
         self._base = f"/repos/{client.repository}"
 
     def metric_prs(self) -> list[PrRecord]:
-        """Every PR (state=all) as a PrRecord, about five reads per PR.
-
-        Older PRs are dropped from the list before their reads, which saves the hourly quota. The
-        first ten characters of GitHub's time are the date, so they compare as text.
+        """Every PR as the metrics see it. Older PRs are skipped before reading more, to save GitHub
+        calls.
         """
         listed = self._client.pages(f"{self._base}/pulls", {"state": "all"})
         first = self._since.isoformat() if self._since else ""

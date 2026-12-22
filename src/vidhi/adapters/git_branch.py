@@ -1,9 +1,4 @@
-"""Keeps files on a branch of their own, without touching the working tree or the checked-out
-branch.
-
-Why git plumbing and not a checkout: the run's checkout stays on the default branch, and the
-branch holds only the files given, with no history shared with the code.
-"""
+"""Keeps files on a branch of their own, without touching the checked-out files."""
 
 import subprocess
 from pathlib import Path
@@ -28,19 +23,8 @@ class PublishError(Exception):
 
 
 def publish_files(repo: Path, branch: str, files: dict[str, Path], message: str) -> bool:
-    """Commit files (name on the branch to file on disk) to branch on origin and push it.
-
-    Returns False, with no commit, when the branch already holds exactly these files. Refuses the
-    default branch and any branch holding other files: the commit holds only these files, so on
-    such a branch it would remove everything else.
-
-    How:
-    1. ask origin which branch is its default and whether this one exists, and if so fetch its
-       head to build on and look at what it holds;
-    2. store each file as a git object and make a tree holding only them;
-    3. if the head already has that tree, stop;
-    4. commit the tree on top of the head (or with no parent, for a new branch) and push that
-       commit. The push is never forced, so a branch that moved meanwhile is refused, not lost.
+    """Save the files to a branch and push it. False when nothing changed; the default branch and
+    branches with other files are refused.
     """
     ref = f"refs/heads/{branch}"
     try:
@@ -59,6 +43,7 @@ def publish_files(repo: Path, branch: str, files: dict[str, Path], message: str)
             return False
         parents = ("-p", parent) if parent else ()
         commit = run_git(repo, *IDENTITY, "commit-tree", tree, *parents, "-m", message).strip()
+        # Never forced, so a branch that moved in the meantime is refused, not overwritten.
         run_git(repo, "push", "--quiet", "origin", f"{commit}:{ref}")
     except subprocess.CalledProcessError as error:
         raise PublishError(str(error.stderr).strip()) from None
@@ -74,20 +59,13 @@ def _default_ref(repo: Path) -> str:
 
 
 def _exists(repo: Path, ref: str) -> bool:
-    """Whether origin has exactly this branch.
-
-    ls-remote also lists branches whose names only end in ref, so each name is compared whole.
-    """
+    """Whether the remote has a branch with exactly this name."""
     listed = run_git(repo, "ls-remote", "origin", ref).splitlines()
     return any(line.split("\t")[-1] == ref for line in listed)
 
 
 def _tree(repo: Path, files: dict[str, Path]) -> str:
-    """The id of a git tree holding these files, each stored byte for byte.
-
-    --no-filters keeps git from changing line endings. mktree reads the list from standard input,
-    given as bytes so that Windows cannot add a carriage return to a file name.
-    """
+    """Make git's listing of these files, storing each one unchanged."""
     entries = ""
     for name, path in sorted(files.items()):
         blob = run_git(repo, "hash-object", "-w", "--no-filters", str(path.resolve())).strip()

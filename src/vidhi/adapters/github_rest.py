@@ -1,7 +1,5 @@
-"""Small GitHub REST client: only what the harness needs.
-
-Every list is read page by page (100 per page) until a short page, because GitHub's `--paginate`
-style helpers can stop early. Errors are turned into one GitHubError with a plain message.
+"""A small GitHub client with only what the harness needs. Lists are read page by page, so nothing
+is cut off.
 """
 
 from datetime import UTC, datetime
@@ -22,22 +20,12 @@ READY_MUTATION = (
 
 
 class GitHubClient:
-    """The real GitHub client: REST calls with one token, for one repository.
-
-    Why REST through httpx and not the gh CLI: the same code runs on the owner's machine and in
-    Actions, with a token the harness chose (the agent App's), and tests can swap in a mock
-    transport so they never reach the network.
-    """
+    """The real GitHub client, for one repository and one token."""
 
     def __init__(
         self, *, token: str, repository: str, transport: httpx.BaseTransport | None = None
     ) -> None:
-        """Set up one HTTP client for repository ("owner/name").
-
-        The token goes only into the Authorization header. transport is for tests
-        (httpx.MockTransport); real use leaves it None. The 30 s timeout keeps a hung connection
-        from stalling a step.
-        """
+        """Set up the connection for repository "owner/name". transport is used by tests."""
         self._repo = repository
         # Kept only to mask it, should it ever appear in a comment body.
         self._token = token
@@ -69,11 +57,7 @@ class GitHubClient:
         return response.json()
 
     def get_text(self, path: str, params: dict[str, str] | None = None) -> str | None:
-        """A file's raw text through the contents API, or None if it does not exist.
-
-        How: the raw media type makes GitHub send the file itself instead of base64 in JSON; 404
-        means no such file at that ref, which is an answer, not an error.
-        """
+        """The text of a file at a commit or branch, or None if there is none."""
         response = self._call(
             "GET", path, params=params, headers={"Accept": "application/vnd.github.raw+json"}
         )
@@ -123,27 +107,18 @@ class GitHubClient:
         self._send("POST", f"/repos/{self._repo}/issues/{pr}/labels", {"labels": labels})
 
     def remove_label(self, pr: int, label: str) -> None:
-        """Take one label off the PR (for example ai:disputed once no dispute is open).
-
-        GitHub answers 404 when the PR does not carry the label; that is the state the caller
-        wants, so it is not an error. The name goes into the path percent-encoded.
-        """
+        """Remove a label from the PR. A label that is not there is fine."""
         path = f"/repos/{self._repo}/issues/{pr}/labels/{quote(label, safe=':')}"
         response = self._call("DELETE", path)
         if response.status_code != 404:
             _raise_for(response)
 
     def mark_ready(self, pr: int) -> None:
-        """Mark a draft PR ready for review.
-
-        Why GraphQL: the REST API cannot change a PR's draft state; the GraphQL mutation
-        markPullRequestReadyForReview can, with the same token.
-
-        How: read the PR's node id over REST, send the mutation, and raise GitHubError when the
-        answer carries GraphQL errors, which come back with status 200.
-        """
+        """Mark a draft PR ready for review."""
         node = self._send("GET", f"/repos/{self._repo}/pulls/{pr}", None).get("node_id")
         payload = {"query": READY_MUTATION, "variables": {"id": node}}
+        # GitHub can only change a draft through this second interface (GraphQL), and it reports
+        # errors inside a successful answer.
         answer = self._send("POST", "/graphql", payload)
         errors = cast(list[dict[str, Any]], answer.get("errors") or [])
         if errors:
@@ -160,11 +135,7 @@ class GitHubClient:
         return self.get_text(f"/repos/{self._repo}/contents/{path}", {"ref": ref})
 
     def label_events(self, pr: int) -> list[LabelEvent]:
-        """Every label change on the PR, oldest first, from the issue events list.
-
-        How: read every event page by page, keep "labeled" and "unlabeled" ones, and take the
-        label's name and the actor's login from each (a deleted account gives "").
-        """
+        """Every label added to or removed from the PR, oldest first."""
         events: list[LabelEvent] = []
         for item in self._pages(f"/repos/{self._repo}/issues/{pr}/events"):
             action = str(item.get("event", ""))
@@ -183,12 +154,8 @@ class GitHubClient:
         _raise_for(response)
 
     def create_status(self, sha: str, *, state: str, context: str, description: str) -> None:
-        """Set the commit status `context` on sha to state (success, failure, pending, error).
-
-        Why a status and not a failing job: a later run, started by the walkthrough comment, can
-        turn the same status green, while a red job on the push would stay red. GitHub refuses a
-        description over 140 characters, so it is cut there.
-        """
+        """Set a status such as success or failure on a commit."""
+        # GitHub refuses a description longer than 140 characters.
         payload = {"state": state, "context": context, "description": description[:140]}
         self._send("POST", f"/repos/{self._repo}/statuses/{sha}", payload)
 
@@ -214,21 +181,13 @@ class GitHubClient:
         )
 
     def viewer_login(self) -> str:
-        """The login of the person the token belongs to.
-
-        Why: some ledger moves are the owner's alone, and the one thing an agent cannot fake is
-        the token it holds. An App installation token is refused by GET /user, which raises
-        GitHubError here, so it never passes as the owner.
+        """The login of the token's owner. An App token is refused, so it can never pass as the
+        owner.
         """
         return str(self._send("GET", "/user", None).get("login", ""))
 
     def _pages(self, path: str, params: dict[str, str] | None = None) -> list[dict[str, Any]]:
-        """Read a list endpoint page by page.
-
-        Why by hand: helpers that follow GitHub's paging can stop after the first page, silently.
-        How: ask for 100 items per page, with any params the caller gives (such as state=all), and
-        keep going until a page comes back shorter than that.
-        """
+        """Read a list from GitHub page by page."""
         items: list[dict[str, Any]] = []
         page = 1
         while True:
@@ -251,10 +210,7 @@ class GitHubClient:
         return cast(dict[str, Any], body) if isinstance(body, dict) else {}
 
     def _call(self, method: str, path: str, **options: Any) -> httpx.Response:
-        """One HTTP request; a network failure becomes a GitHubError, so callers handle one type.
-
-        The message names the path only: the token travels in a header and never in it.
-        """
+        """One request. A network failure becomes a GitHubError that never holds the token."""
         try:
             return self._http.request(method, path, **options)
         except httpx.HTTPError as error:
@@ -269,11 +225,7 @@ def _login(item: dict[str, Any]) -> str:
 
 
 def _raise_for(response: httpx.Response) -> None:
-    """Raise GitHubError with a plain message if GitHub refused the request; return otherwise.
-
-    How: 401 means a bad token; 429, or 403 with no requests left, is the rate limit, reported with
-    the time it resets; any other 4xx or 5xx names the status and the path (never the token).
-    """
+    """Raise a plain error if GitHub refused the request."""
     if response.status_code < 400:
         return
     if response.status_code == 401:

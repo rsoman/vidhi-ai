@@ -1,9 +1,4 @@
-"""Builds the real outside-world clients from the environment, for the command-line entry points.
-
-Why: this is the one place that knows which concrete client goes with which job. Services take
-a client through a protocol, so tests hand them a fake, and nothing below this layer needs to
-know where a token comes from.
-"""
+"""Builds the real clients, such as GitHub, from the environment."""
 
 import os
 from collections.abc import Callable
@@ -22,12 +17,7 @@ class MissingTokenError(Exception):
 
 
 def client_for(project: Project) -> GitHubClient:
-    """A GitHub client for the project's repository; raises MissingTokenError if no token is set.
-
-    Why two names: the owner runs the commands with GITHUB_TOKEN, while inside a team run the
-    agent App's token is GH_TOKEN (see minimal_env) and harness-ledger must work there too.
-    GITHUB_TOKEN wins when both are set, as before.
-    """
+    """A GitHub client for the project's repository, or MissingTokenError if no token is set."""
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
     if not token:
         raise MissingTokenError(
@@ -37,9 +27,7 @@ def client_for(project: Project) -> GitHubClient:
 
 
 def local_app_slug(repository: str) -> Callable[[], str]:
-    """The agent App check on the owner's machine: sign in as the App with the local key
-    (VIDHI_AGENT_KEY_FILE, VIDHI_AGENT_APP_ID) and ask GitHub for its installation on the
-    repository. Any failure, including no key set, makes the check "not checked"."""
+    """A check that gives the agent App's name on the owner's computer, or says why it cannot."""
 
     def check() -> str:
         """The slug of the App installed on the repository, or AppCheckError."""
@@ -61,16 +49,7 @@ def with_agent_token(
     transport: httpx.BaseTransport | None = None,
     now: float | None = None,
 ) -> dict[str, str]:
-    """source with the agent App's token added, when the owner's machine can mint one.
-
-    Why: on the owner's machine nothing else gives the team run its own GitHub identity; without it
-    a local run could not post or push at all.
-
-    How: mint_agent_token returns VIDHI_AGENT_TOKEN and the App's slug, or None (Actions already
-    set the token, or no key file is set). The token is added; the slug only when the owner set
-    none, since an explicit VIDHI_AGENT_SLUG is the owner's choice. minimal_env then passes the
-    token on as GH_TOKEN and leaves the key's variables out. transport and now are for tests.
-    """
+    """source with the agent App's token added, when the owner's computer can create one."""
     minted = mint_agent_token(source, project.repository, transport=transport, now=now)
     if minted is None:
         return source
