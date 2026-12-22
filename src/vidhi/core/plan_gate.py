@@ -72,3 +72,8 @@ def pin_text(
         f"Plan approved: {base}{plan.id}, approved in {base}{approval.id}.{links}\n"
         f"<!-- harness-plan-pin v1 project={project.id} plan={plan.id} approval={approval.id} -->"
     )
+
+
+def revision_requests(comments: list[Comment]) -> list[Comment]:
+    """The revision requests that are waiting."""
+    raise NotImplementedError
