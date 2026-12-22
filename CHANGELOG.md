@@ -43,7 +43,9 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
   label on an issue starts the same step by comments (no command approval, none of the project's
   secrets). A bug can now be tied to a page criterion as well as to a spec AC
   (`harness-page-criteria find <id> --base <branch>`), so bugs in code that was built before the
-  project had specs go through the bug step. `harness-init` names the step when it finds code.
+  project had specs go through the bug step. After review and QA of such a bug fix, a new
+  product-owner step, `page-status`, marks the page criterion `built`. `harness-init` names the step
+  when it finds code.
 
   Upgrade: nothing to change. The pipeline file already receives the label and comment events.
 

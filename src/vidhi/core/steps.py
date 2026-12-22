@@ -23,6 +23,7 @@ STEP_ROLES = {
     "onboard": "product-owner",
     "spec-review": "qa",
     "spec-answer": "product-owner",
+    "page-status": "product-owner",
 }
 
 
