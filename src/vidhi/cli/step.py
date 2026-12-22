@@ -65,6 +65,7 @@ def _line_step(step: str, words: list[str]) -> None:
     short = words[:1] == ["--short"]
     line = " ".join(words[1:] if short else words)
     terminal = sys.stdin.isatty() and sys.stdout.isatty()
+    plugin = environment().get("VIDHI_PLUGIN_DIR", "")
     outcome = run_interactive_step(
         step,
         line,
@@ -74,6 +75,7 @@ def _line_step(step: str, words: list[str]) -> None:
             interactive=terminal,
             folder=Path.cwd(),
             environ=environment(),
+            plugin_dir=Path(plugin) if plugin else None,
             client=lambda project, token: IssueClient(token=token, repository=project.repository),
             generic_dir=generic_dir(),
         ),

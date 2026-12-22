@@ -22,6 +22,11 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
   Upgrade: nothing to change.
 
+- **The terminal interview and onboarding load the plugin from `VIDHI_PLUGIN_DIR`**, as every
+  other step does. Before, they ignored it, so they could not start in a vidhi-ai checkout.
+
+  Upgrade: nothing to change.
+
 - **A comment revises the plan** (spec 043). With the pipeline on, write `/revise-plan` with your
   questions below it. The engineer answers, revises the plan and stops again.
 
