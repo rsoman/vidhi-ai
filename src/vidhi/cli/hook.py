@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, TextIO, cast
 
 from vidhi.adapters import launcher
-from vidhi.config.env import generic_dir
+from vidhi.config.env import generic_dir, in_terminal_interview
 from vidhi.core.guard import decide
 from vidhi.core.project import ProjectConfigError, load_project
 from vidhi.core.rules import RulesError, resolve_rule
@@ -29,7 +29,9 @@ APPROVE = json.dumps(
 )
 
 
-def run_hook(stdin: TextIO, stderr: TextIO, *, role: str | None, project_dir: Path) -> int:
+def run_hook(
+    stdin: TextIO, stderr: TextIO, *, role: str | None, project_dir: Path, interview: bool = False
+) -> int:
     """Check one tool call and return the exit code. Anything that goes wrong blocks. The streams
     are passed in for tests.
     """
@@ -49,7 +51,13 @@ def run_hook(stdin: TextIO, stderr: TextIO, *, role: str | None, project_dir: Pa
     except ProjectConfigError as error:
         stderr.write(f"Harness guard blocked the call: {error}\n")
         return BLOCK
-    decision = decide(role, tool_name, tool_input, project)  # pyright: ignore[reportUnknownArgumentType]
+    decision = decide(
+        role,
+        tool_name,
+        tool_input,  # pyright: ignore[reportUnknownArgumentType]
+        project,
+        interview=interview,
+    )
     if decision.allowed:
         return ALLOW
     stderr.write(f"Harness guard ({role}): {decision.reason}\n")
@@ -75,6 +83,7 @@ def run_event(  # noqa: PLR0913
     project_dir: Path,
     rules_dir: Path | None,
     ensure_launcher: Callable[[], str | None] = lambda: None,
+    interview: bool = False,
 ) -> int:
     """Handle one hook event: a tool call, a typed command or the start of a session."""
     raw = stdin.read()
@@ -101,7 +110,9 @@ def run_event(  # noqa: PLR0913
         return _session_start(
             stdout, stderr, role=role, project_dir=project_dir, rules_dir=rules_dir
         )
-    code = run_hook(io.StringIO(raw), stderr, role=role, project_dir=project_dir)
+    code = run_hook(
+        io.StringIO(raw), stderr, role=role, project_dir=project_dir, interview=interview
+    )
     if code == ALLOW and role is not None:
         # A team run has nobody to approve calls, so the guard approves what it allows.
         stdout.write(APPROVE + "\n")
@@ -181,6 +192,7 @@ def main() -> None:
             project_dir=project_dir,
             rules_dir=generic_dir(),
             ensure_launcher=_installed_launcher,
+            interview=in_terminal_interview(),
         )
     except Exception as error:  # fail closed on anything unexpected
         sys.stderr.write(f"Harness guard failed ({error}); blocked.\n")
