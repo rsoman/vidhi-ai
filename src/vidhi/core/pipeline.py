@@ -174,13 +174,31 @@ def _build(state: PrState, fresh: bool) -> Move | None:
     if code:
         return code
     for step in ("review", "qa"):
-        if not state.ran_here(step):
+        if not _checked(state, step):
             if step == "review" and state.rounds_spent(step, extra=1):
                 return _stuck("Review round cap reached.")
             return Move(step)
     if state.with_status("open"):
         return _triage(state, fresh)
+    if state.bug and not state.ok_runs("page-status"):
+        return Move("page-status")
     return None
+
+
+def _checked(state: PrState, step: str) -> bool:
+    """Whether review or QA has looked at the PR as it is now.
+
+    That is a run on the current commit. A bug PR also counts a run on the commit the page-status
+    step started from, while no code step ran since: that step changes only a product page, so
+    its commit needs no second review.
+    """
+    if state.ran_here(step):
+        return True
+    pages = state.last_index("page-status")
+    if pages < 0 or state.last_index("fix", "implement") > pages:
+        return False
+    started_from = state.records[pages].fields.get("head")
+    return any(r.fields.get("head") == started_from for r in state.ok_runs(step))
 
 
 def _finish(state: PrState, fresh: bool) -> Move:

@@ -16,7 +16,7 @@ Spec 002 AC15, AC16.
 3. Run every suite the project has, and its accessibility and screenshot checks where it has them.
 4. Probe: about 10 per new endpoint or screen (round 2: only where code changed), as throwaway
    scripts in the system temp folder.
-5. Post one report: sign-off table (every AC: pass or fail, evidence), findings `Q1`, `Q2`... with
+5. Post one report: sign-off table (every AC: pass or fail, evidence; for a bug PR tied to a page criterion, that criterion), findings `Q1`, `Q2`... with
    exact repro and confidence, ending with `<!-- harness-qa v1 project=<id> blocking=<n>
    nonblocking=<m> -->`.
 6. Hand findings to `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger add <pr>`. Leave the tree

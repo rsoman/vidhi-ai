@@ -8,6 +8,20 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **Describe a project that already has code** (specs 036, 040, 041, issue #96). The new step
+  `harness-step onboard [area]` checks what one area of the code really does against the specs and
+  product pages: the engineer reads and runs the code (only the commands you agree to), the product
+  owner reads what is written, and you settle each gap in an interview. The result is one PR of
+  product pages whose rows are page criteria marked existing behaviour. On GitHub, the `onboarding`
+  label on an issue starts the same step by comments (no command approval, none of the project's
+  secrets). A bug can now be tied to a page criterion as well as to a spec AC
+  (`harness-page-criteria find <id> --base <branch>`), so bugs in code that was built before the
+  project had specs go through the bug step. After review and QA of such a bug fix, a new
+  product-owner step, `page-status`, marks the page criterion `built`. `harness-init` names the step
+  when it finds code.
+
+  Upgrade: nothing to change. The pipeline file already receives the label and comment events.
+
 - **Breaking: the project names its own required checks** (spec 035, issue #105). The harness does
   not run the project's full test suite, so a project could merge a PR that breaks its tests. The
   settings now have `required_checks` under `[project]`, and `harness-doctor --github` fails while

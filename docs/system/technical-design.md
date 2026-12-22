@@ -42,6 +42,7 @@ passes a gate.
 | Step | Role | Reads | Writes |
 |---|---|---|---|
 | `/vidhi:issue` (interactive) | product-owner | the owner's answers, open issues, specs, product pages, ADRs, design records | a GitHub issue with the interview's decisions, after the owner's OK |
+| `/vidhi:onboard` (interactive, or by comments on GitHub) | product-owner, with the engineer and product-owner helpers | one area of the code, specs, product pages, the owner's answers | product pages only, as page criteria marked existing behaviour, one PR with the gap report (specs 036, 040, 041) |
 | `/vidhi:spec` | product-owner | the issue and its comments, specs, product pages, design records, ADRs | cross-spec questions on the issue, or a spec with numbered ACs, product pages, draft PR with a cross-spec check section |
 | `/vidhi:design` (screens only) | designer | approved ACs, the project's design system (`[design] system`), the existing screens the spec touches, design canvas | artboards in the canvas, the approved version in the spec |
 | `/vidhi:tests` | engineer | approved spec, system pages | plan (contract), Gherkin scenarios tagged `@spec-NNN` and `@ACn`, failing tests |
@@ -51,8 +52,9 @@ passes a gate.
 | `/vidhi:qa` | qa | ACs, test suites, running app when there is one | acceptance sign-off table, findings `Q1`... |
 | `/vidhi:triage` | engineer | open findings | accept, accept-and-defer, or reject with evidence, per finding |
 | `/vidhi:fix` | engineer | accepted and upheld findings | fixes, system pages if they change |
-| `/vidhi:bug` | lead-engineer | bug issue, specs, code | triage comment |
+| `/vidhi:bug` | lead-engineer | bug issue, specs, product pages of the default branch, code | triage comment naming the spec AC or page criterion (`harness-page-criteria find`) |
 | `/vidhi:bug-repro` | engineer | bug issue, triage comment, spec | failing test on branch `bug-<issue>`, draft PR that closes the issue (refused before a finished triage) |
+| `/vidhi:page-status` | product-owner | bug PR, triage comment, the product page row | after review and QA of a bug PR, the row the bug broke goes from `not yet working` to `built` (one commit that changes only the status; spec 041 AC10) |
 | `/vidhi:walkthrough` | engineer | final diff, spec, plan | walkthrough PR comment, a copy in the owner's local learning folder |
 
 **Requirement interview and cross-spec check (spec 005, plan 005).** Both live only in the
@@ -849,6 +851,14 @@ only while the variable `VIDHI_PIPELINE` is `on`.
   exactly one comment per run and, on `--create`, creates the issue, links it and closes the
   interview issue. The job checks out the default branch and vidhi, and its App token has
   `contents: read` and `issues: write`.
+- **onboarding** (`vidhi.services.onboarding`, spec 040): on an issue with the `onboarding` label
+  (not a PR), the label event and every comment not by a bot run `harness-pipeline onboard --issue
+  N --comment ID` (0 for the label), while the pipeline is on. Runs on one issue take turns
+  (`vidhi-onboarding-<repo>-<issue>`, `queue: max`). `vidhi.core.onboarding.next_onboarding_move`
+  decides on plain data: nothing on a closed or unlabelled issue or a label last put on by a
+  non-approver; the label, or an approver's own comment, starts one run; any other comment starts
+  nothing. A run is `run_step("onboard", N)` with `--comments`, so the run record lands on the
+  issue. The job's secrets are the agent App's key and the Claude token, nothing else.
 - Open test findings go to triage unless triage already ran after the latest run of a step that
   reports findings (`FINDING_STEPS` in `vidhi.core.steps`: `review-tests`, `bug-check`, `review`,
   `qa`); then the pipeline stops with "Findings are still open after triage" (spec 023).

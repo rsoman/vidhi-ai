@@ -11,7 +11,9 @@ Spec 002 AC14, AC16.
    `harness-step`, which sets the role and the guard. Then read
    `${CLAUDE_PLUGIN_ROOT}/agents/lead-engineer.md` and act as the lead-engineer.
 2. Get the diff and the PR (`gh api repos/<repository>/pulls/<pr>` and its `.diff`). Find the spec
-   the PR names; a code PR with no approved spec is a blocking finding.
+   the PR names; a code PR with no approved spec is a blocking finding, except a bug PR tied to a
+   page criterion on the default branch: judge it against that criterion's wording and raise no
+   finding for naming no spec.
 3. Follow the review rule you loaded. The AC-to-scenario check was done in `vidhi:review-tests`;
    here check the code, the plan, the ADRs, the `docs/system/` and `docs/product/` pages for drift,
    and that the test guard passed.

@@ -369,6 +369,37 @@ Close the interview issue or take the label off to stop; nothing is created. Onl
 label and comments start anything. Each comment costs one Claude run that reads the whole issue,
 so the terminal is the cheaper way when you are at your computer.
 
+## Describe a project that already has code
+
+A project built by hand has no specs and no product pages, so the spec step has nothing to check a
+new requirement against. The onboard step checks what the code really does against what is written,
+one area at a time, and ends with product pages the owner has approved. `harness-init` names it when
+it finds code, and never runs it.
+
+In your terminal, from the project folder, `harness-step onboard [area]` (through the shell
+function, `vidhi harness-step onboard [area]`). With no area, the engineer proposes areas from the
+code and you pick one. Then:
+
+1. The engineer shows the commands it wants to run, and runs only the ones you agree to. Running
+   code can change real data or call real services, so refuse any that could.
+2. The engineer reports each behaviour as seen by running or only read, and the product owner
+   reports what the specs and product pages say, apart from each other.
+3. The product owner takes you through the gaps, one at a time, each with a recommended answer. For
+   each you say the code is right, that it is a bug, or leave it open. A bug is written as not yet
+   working, with a bug issue created on your yes; a gap left open is written nowhere.
+4. The product pages arrive as one PR, with the gap report. It changes no code.
+
+Each behaviour becomes a page criterion with an id such as `LES-3`, marked existing behaviour. A bug
+in that behaviour goes through the bug step by that id, with no spec needed.
+
+Away from your computer, put the `onboarding` label on an issue whose title or body names the area,
+with the pipeline switched on. The gap report is commented on the issue, and each answer you comment
+starts one run that records it and asks the next question. The runner is thrown away after each run,
+so there is no command approval, and the run holds none of the project's secrets. The GitHub run
+cannot run behaviour that needs a database, an outside service or a secret: it reports that
+behaviour as only read, naming what was missing. In a public repository the gap report is public.
+Close the issue or take the label off to stop; no PR is opened.
+
 ## Reviews on GitHub
 
 Once the setup PR is merged, every PR in the project gets the independent review on GitHub
@@ -458,7 +489,7 @@ review-tests = "opus"
 ```
 
 - A key is a step name: `issue`, `spec`, `design`, `tests`, `review-tests`, `implement`, `review`,
-  `qa`, `triage`, `fix`, `bug`, `bug-repro`, `bug-check` or `walkthrough`. A value is any model name Claude Code
+  `qa`, `triage`, `fix`, `bug`, `bug-repro`, `bug-check`, `page-status` or `walkthrough`. A value is any model name Claude Code
   accepts, such as `sonnet`, `opus`, `haiku` or a full model id.
 - The step runs on that model wherever it runs, on your computer or in the review on GitHub, and
   so does every subagent it starts.
