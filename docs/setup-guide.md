@@ -511,7 +511,7 @@ review-tests = "opus"
 ```
 
 - A key is a step name: `issue`, `spec`, `design`, `tests`, `review-tests`, `implement`, `review`,
-  `qa`, `triage`, `fix`, `bug`, `bug-repro`, `bug-check` or `walkthrough`. A value is any model name Claude Code
+  `qa`, `triage`, `fix`, `bug`, `bug-repro`, `bug-check`, `page-status` or `walkthrough`. A value is any model name Claude Code
   accepts, such as `sonnet`, `opus`, `haiku` or a full model id.
 - The step runs on that model wherever it runs, on your computer or in the review on GitHub, and
   so does every subagent it starts.
