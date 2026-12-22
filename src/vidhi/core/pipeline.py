@@ -81,7 +81,7 @@ def _stuck(what: str) -> Move:
 
 
 def _spec_review(state: PrState) -> Move | None:
-    """QA's review of a spec PR and the product owner's answers, before the approval counts."""
+    """QA reviews a spec PR on each new commit; the product owner answers the open findings."""
     if state.spec_pr and not state.ran_here(SPEC_REVIEW):
         if state.rounds_spent(SPEC_REVIEW, extra=1):
             return _stuck("The spec review round cap was reached.")
@@ -99,16 +99,12 @@ def _approvals(state: PrState, _fresh: bool) -> Move | None:
         return review
     blocking = open_blocking_findings(state.findings)
     if blocking:
-        disputed = [i for i in blocking if i in state.with_status("disputed")]
+        ids = ", ".join(blocking)
+        disputed = state.with_status("disputed")
+        what = "Rule on the disputed ones with `/uphold <id>` or `/dismiss <id>`."
         return _gate(
-            f"An approval does not count while blocking spec findings are open "
-            f"({', '.join(blocking)}). "
-            + (
-                f"Rule on the disputed ones ({', '.join(disputed)}) with `/uphold <id>` or "
-                "`/dismiss <id>`."
-                if disputed
-                else "The product owner has to answer them first (the spec-answer step)."
-            )
+            f"An approval does not count while blocking spec findings are open ({ids}). "
+            + (what if disputed else "The product owner has to answer them first (spec-answer).")
         )
     if not state.bug and not state.spec_approved:
         return _gate(f"Approve the acceptance criteria: comment `{APPROVE_SPEC.word}`.")
@@ -197,13 +193,27 @@ def _build(state: PrState, fresh: bool) -> Move | None:
     if code:
         return code
     for step in ("review", "qa"):
-        if not state.ran_here(step):
+        if not _checked(state, step):
             if step == "review" and state.rounds_spent(step, extra=1):
                 return _stuck("Review round cap reached.")
             return Move(step)
     if state.with_status("open"):
         return _triage(state, fresh)
+    if state.bug and not state.ok_runs("page-status"):
+        return Move("page-status")
     return None
+
+
+def _checked(state: PrState, step: str) -> bool:
+    """Whether review or QA has looked at the PR as it is now."""
+    # A bug PR's last commit may only change a product page, which needs no second review.
+    if state.ran_here(step):
+        return True
+    pages = state.last_index("page-status")
+    if pages < 0 or state.last_index("fix", "implement") > pages:
+        return False
+    started_from = state.records[pages].fields.get("head")
+    return any(r.fields.get("head") == started_from for r in state.ok_runs(step))
 
 
 def _finish(state: PrState, fresh: bool) -> Move:
