@@ -176,6 +176,9 @@ def pytest_configure(config: pytest.Config) -> None:
         config.addinivalue_line(
             "markers", f"spec034_AC{number}: spec 034 acceptance criterion {number}"
         )
+        config.addinivalue_line(
+            "markers", f"spec035_AC{number}: spec 035 acceptance criterion {number}"
+        )
 
 
 @pytest.fixture(autouse=True)

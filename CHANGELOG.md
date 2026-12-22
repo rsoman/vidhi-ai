@@ -4,6 +4,20 @@ One version covers the plugin, the reusable workflows and the CLI (ADR 0001 sect
 a minor bump is a breaking change. Each section says what changed and what a project must do to
 upgrade; `release.yml` publishes it as the GitHub release notes.
 
+## 0.3.0 (not released yet)
+
+### What changed
+
+- **Breaking: the project names its own required checks** (spec 035, issue #105). The harness does
+  not run the project's full test suite, so a project could merge a PR that breaks its tests. The
+  settings now have `required_checks` under `[project]`, and `harness-doctor --github` fails while
+  it is empty or while a listed check is not required on the default branch. `harness-init` asks
+  for the names (`--checks`) and requires them together with the harness's own.
+
+  Upgrade: add `required_checks = ["<the check that runs your tests>"]` under `[project]` in
+  `.harness/project.toml`, require that check in the default branch's ruleset (run `harness-init`
+  again, or see step 6 of `docs/setup-guide.md`), then run `harness-doctor --github`.
+
 ## 0.2.0
 
 The first version whose GitHub workflows (review, pipeline, interview, metrics, architecture

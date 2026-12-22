@@ -140,7 +140,8 @@ Without the `vidhi` command from step 1, the same is
 It then:
 
 1. reads the repository name from the GitHub remote (it asks when there is none);
-2. suggests the stack, the test folders, the protected areas and the approvers from what the
+2. suggests the stack, the test folders, the protected areas, the approvers and the project's own
+   required checks (the checks that ran on the default branch's latest commit) from what the
    repository holds, as defaults you accept with Enter. In a new, empty repository there is
    nothing to suggest, so it asks without defaults; `none` answers "nothing";
 3. lists every file it will add. A file the project already has is never overwritten: it adds the
@@ -149,7 +150,8 @@ It then:
 4. writes only after you say yes, then runs the health check.
 
 To run it without questions (for example to repeat a setup), give every answer as a flag:
-`harness-init --help` lists them, and `--no-input` stops before writing if one is missing.
+`harness-init --help` lists them (`--checks` names the project's own checks), and `--no-input`
+stops before writing if one is missing.
 
 **It worked when:** it ends with `Wrote N files.` and the health check line
 `vidhi X.Y.Z everywhere`. `git status` shows the new files, for example `.harness/project.toml`.
@@ -161,6 +163,11 @@ settings decide what the team may write and what it must never touch.
 
 Open `.harness/project.toml` and check:
 
+- `[project] required_checks`: the names of the project's own checks that must pass before merge,
+  such as `["CI / test"]`. The harness does not run the project's full test suite (the test guard
+  and the step checks cover the new tests only), so the project needs its own check that does, and
+  this list names it. `harness-doctor --github` fails while the list is empty, or while GitHub
+  does not require a listed check on the default branch.
 - `[paths] forbidden`: folders no team member may change, added to the harness's own list.
 - `[paths] tests`: where the tests live; the test guard freezes them after the test gate. The
   team writes the tests for each criterion as Gherkin scenarios in `.feature` files under these
@@ -230,9 +237,11 @@ By hand:
    approval and **Require status checks to pass** with the two checks above. GitHub suggests a
    check's name only after it has run once; type it in if the list is empty.
 
-Add your project's own CI checks (the jobs that run its test suite) to the same ruleset's required
-checks. The harness does not require them for you yet (issue #105), and the test guard does not run
-your tests.
+Also add your project's own checks (the jobs that run its test suite) to the same ruleset's
+required checks, and name them in `required_checks` in `.harness/project.toml` (step 5). The
+harness does not run the project's full test suite, and the test guard does not run your tests.
+`harness-init` requires the checks you name, together with the harness's own, and
+`harness-doctor --github` fails until GitHub requires each of them.
 
 Rulesets on a private repository need a paid GitHub plan, and limiting an environment to one
 branch may need one too.

@@ -33,6 +33,7 @@ def project(tmp_path: Path) -> Path:
     settings = tmp_path / ".harness" / "project.toml"
     text = settings.read_text("utf-8")
     text = text.replace('"<short-project-id>"', '"shop"').replace('"<owner>/<repo>"', '"acme/shop"')
+    text = text.replace("required_checks = []", 'required_checks = ["CI / test"]')
     settings.write_text(text, encoding="utf-8")
     return tmp_path
 
@@ -46,7 +47,7 @@ def _good_gh() -> FakeGh:
             "VIDHI_AGENT_APP_ID": "123456",
         },
         secrets=["CLAUDE_CODE_OAUTH_TOKEN", "VIDHI_AGENT_KEY", "SOMETHING_ELSE"],
-        rulesets={7: good_ruleset(REQUIRED_CHECKS), 8: good_metrics_ruleset()},
+        rulesets={7: good_ruleset((*REQUIRED_CHECKS, "CI / test")), 8: good_metrics_ruleset()},
         environments={"vidhi-metrics": good_environment()},
     )
 
@@ -73,6 +74,7 @@ def test_everything_in_place_passes(project: Path) -> None:
         "secrets",
         "default branch protection",
         "required checks",
+        "project checks",
         "agent App",
     }
 
@@ -184,6 +186,7 @@ def test_github_out_of_reach_leaves_every_check_not_checked(project: Path) -> No
         "secrets": "not checked",
         "default branch protection": "not checked",
         "required checks": "not checked",
+        "project checks": "not checked",
     }
 
 

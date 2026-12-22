@@ -9,6 +9,10 @@ vidhi_version = "0.2.0"
 # The repository variable that holds the approvers' GitHub logins, comma-separated.
 owner_variable = "HARNESS_OWNER"
 model = "sonnet"
+# The project's own checks that must pass before merge, by the name GitHub shows, for example
+# ["CI / test"]. The harness does not run the project's full test suite, so name the check that
+# does. harness-doctor --github fails until each one is required on the default branch.
+required_checks = []
 
 [paths]
 # Added to the harness's own floor (.harness/, .claude/, .github/, CLAUDE.md, .env*).

@@ -726,18 +726,24 @@ stdin), so the command never holds a token. A refusal's text is passed through
 `secretscan.mask`. Changes, in order, each shown with today's value and asked: the approvers'
 variable (compared as a set of logins), `VIDHI_AGENT_SLUG`, and the ruleset `vidhi: default branch`
 (target `~DEFAULT_BRANCH`, PR with 1 approval, required checks `harness/walkthrough` and
-`test-guard / test-guard`, bypass `RepositoryRole` 5 only), created or updated by name. Then the metrics branch's
+`test-guard / test-guard`, then the project's own checks from `[project] required_checks`, then any
+check the existing ruleset already asks for; bypass `RepositoryRole` 5 only), created or updated by
+name. The setup command asks for those names (`--checks`; default: the check runs on the default
+branch's latest commit, read by `found_check_names`) and reads them back from the settings file
+before the GitHub part, so a settings file kept as it was is the one that counts. Then the metrics branch's
 ruleset and environment (`vidhi.services.metrics_settings`); an existing environment keeps its wait
 timer and reviewers. A setting
 already in place is not asked. The protection counts as in place when the branch's active rules
-(`GET rules/branches/<b>`), from rulesets that only the admin may bypass, include the PR rule and
-both checks. Classic branch protection is not read.
+(`GET rules/branches/<b>`), from rulesets that only the admin may bypass, include the PR rule, both
+harness checks and every project check. Classic branch protection is not read.
 
 **harness-doctor --github.** After the file checks: each variable (missing, empty, a bot among the
 approvers, a malformed slug, an App ID that is not a number), secrets by name (`GET actions/secrets`;
 the review's `CLAUDE_CODE_OAUTH_TOKEN` and `VIDHI_AGENT_KEY` must be there; the optional
 `VIDHI_AUTO_REVIEW` is not checked),
-the protection and the required checks from the same reading, and the agent App, which signs in as
+the protection and the required checks from the same reading, the project's own checks ("project
+checks": missing when the list is empty or holds only the harness's checks, which needs no GitHub
+read, or when a listed check is not required, all named in one line), and the agent App, which signs in as
 the App with the owner's local key (`apptoken.installed_app_slug`: installation lookup and
 `GET /app`, no token minted) and compares the slug with the variable. In a project with the metrics caller
 it also checks that branch's rules (including that deploy keys may bypass every rule that would refuse the push), the environment
