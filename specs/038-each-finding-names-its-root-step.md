@@ -1,6 +1,6 @@
 # 038: Each finding names the step that caused it
 
-- **Status:** draft
+- **Status:** approved (owner); not built yet (issue #134)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #134)
 - **Technical plan:** `docs/plans/038-each-finding-names-its-root-step.md` (written by the engineer

@@ -1,6 +1,6 @@
 # 037: QA reviews each spec before the owner approves it
 
-- **Status:** draft
+- **Status:** approved (owner); not built yet (issue #97)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #97)
 - **Technical plan:** `docs/plans/037-qa-reviews-each-spec.md` (written by the engineer after the

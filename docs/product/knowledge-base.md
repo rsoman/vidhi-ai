@@ -24,6 +24,7 @@ Any stakeholder of the project: the owner, contributors, and people who never re
 | KB-7 | The owner settles each gap as right, a bug or open; a bug is written as not yet working with a linked issue, and an open gap is stated nowhere. | [spec 036 AC6 to AC9](../../specs/036-describe-an-existing-project.md#acceptance-criteria) | planned |
 | KB-8 | The result is one PR of product pages; a later run asks only about new or open gaps, and the setup command names the step when it finds code. | [spec 036 AC10 to AC12](../../specs/036-describe-an-existing-project.md#acceptance-criteria) | planned |
 | KB-9 | The same step runs from GitHub: an approver's label starts it, gaps are settled in comments, and the code runs without command approval and without the project's secrets. | [spec 040 AC1 to AC12](../../specs/040-describe-an-existing-project-on-github.md#acceptance-criteria) | planned |
+| KB-10 | Onboarding writes each existing behaviour as a page criterion, and a later spec that changes one names it. | [spec 041 AC1, AC11](../../specs/041-a-bug-can-break-a-product-page-criterion.md#acceptance-criteria) | planned |
 
 ## History
 

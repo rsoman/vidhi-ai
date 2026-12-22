@@ -1,6 +1,6 @@
 # 040: An existing project is described from GitHub
 
-- **Status:** draft
+- **Status:** approved (owner); not built yet (issue #96)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #96)
 - **Technical plan:** `docs/plans/040-describe-an-existing-project-on-github.md` (written by the
