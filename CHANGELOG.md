@@ -8,6 +8,12 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **A renamed approvers variable works on GitHub** (issue #73). The workflows send the approvers
+  as `HARNESS_OWNER`. The metrics, export, test guard, criteria coverage and walkthrough commands
+  now copy them under the project's `owner_variable`, as review and pipeline already did.
+
+  Upgrade: nothing to change.
+
 - **The metrics count the questions asked before building** (spec 039, issue #135). The issue step
   and the spec step each leave a hidden line on the issue with how many questions they asked, all
   rounds of one step added together. The weekly metrics file gets `questions_issue` and
