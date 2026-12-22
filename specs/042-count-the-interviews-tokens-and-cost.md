@@ -80,5 +80,5 @@ metrics show where all the team's tokens go.
 ## Decisions
 
 - Spec 002 AC31; spec 034 AC5 to AC10.
-- How the numbers are read: the owner's choice on 2026-12-22 is pending in the project thread
-  (recommended: Claude Code's telemetry, received on the owner's computer only).
+- Owner, 2026-12-22: the numbers come from Claude Code's telemetry, received on the owner's
+  computer only, not from its session files (changes what issue #143 named).
