@@ -160,6 +160,7 @@ def damaged(interview: Interview, damage: str) -> None:
     """The account is lost or spoiled after the requests made so far."""
 
     def spoil(env: dict[str, str]) -> None:
+        """Damage the account file in the way the scenario names."""
         path = _account(env)
         match damage:
             case "deleted":
@@ -189,6 +190,7 @@ def cannot_be_written(interview: Interview) -> None:
     """A folder takes the account's place before the issue is created."""
 
     def block(env: dict[str, str]) -> None:
+        """Put a folder where the account file was, so nothing can be written."""
         path = _account(env)
         path.unlink()
         path.mkdir()
@@ -201,6 +203,7 @@ def refused_before_sending(interview: Interview, problem: str, tmp_path: Path) -
     """The session asks for an issue the command must refuse before sending it."""
 
     def ask(env: dict[str, str]) -> None:
+        """Run the create command with the problem the scenario names."""
         folder, title, settings = interview.folder, "Save a lesson", dict(env)
         match problem:
             case "an empty title":
@@ -252,10 +255,12 @@ def runs(interview: Interview, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(owner, "viewer_login", refuse)
 
     def claude(_command: list[str], env: dict[str, str]) -> int:
+        """Stand in for Claude Code: do the scenario's actions and end."""
         interview.session(env)
         return interview.code
 
     def client(_project: Project, token: str) -> Any:
+        """Give the owner's GitHub for the owner's token, else the team's."""
         return owner if token == OWNER_ENV["GITHUB_TOKEN"] else interview.team
 
     interview.outcome = run_interactive_step(
