@@ -1,8 +1,5 @@
-"""Check that a team run would load the vidhi plugin, before the team does any work.
-
-The plugin holds the team's rules and the guard that checks every action. Without it, Claude Code
-still runs, but with no rules and no guard. So we start Claude Code once with `/usage`, a built-in
-command that costs nothing and does no work, and read which plugins it loaded.
+"""Checks that a team run would load the vidhi plugin, because without it there are no rules and no
+guard. The check costs nothing.
 """
 
 from pathlib import Path

@@ -1,10 +1,4 @@
-"""Starting an architecture review: who may, the report issue, the run, and what is kept.
-
-The review is one team step, `architecture-review`, run by the lead engineer on an issue that is
-the report itself. This module creates that issue, runs the step through `run_step` (so the run
-record, the model, the turn cap and the guard are the same as for every other step), and then
-decides whether what Claude left behind may be shown as the report.
-"""
+"""Starts an architecture review: the report issue, the run and what is kept."""
 
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -61,19 +55,8 @@ def start_review(
     repo: Path,
     on_created: Callable[[int], None] = lambda _number: None,
 ) -> Outcome:
-    """Run an architecture review of the checkout in repo, started by `actor`.
-
-    How:
-    1. only an approver may start one; anyone else is refused before anything is created;
-    2. count the source files and find the last complete report (its finding ids are what the
-       new report must account for);
-    3. open the report issue ("running"), then run the step on it (run_step posts the run record
-       there: cost, time, model);
-    4. judge what is left (_judge); on success the draft becomes the issue body, otherwise the body
-       says the review did not finish and why, and the issue is closed;
-    5. the draft comment is removed either way, so no partial report stays visible.
-
-    on_created is told the report issue's number as soon as it exists.
+    """Run an architecture review. Only an approver may start one, and no half-written report is
+    left visible.
     """
     outcome = Outcome()
     github, project = context.github, context.project
@@ -143,10 +126,7 @@ def start_review(
 
 
 def wrong_branch(ref: str, default: str) -> str | None:
-    """Why a review may not start from this branch, or None when it may.
-
-    Why: a workflow run by hand can run from any branch, including one a person with write access
-    just edited. Only the default branch holds reviewed workflow code, so only it may use the
+    """Why a review may not start from this branch, or None. Only the default branch may use the
     agent's key.
     """
     if not default or ref != default:
@@ -158,12 +138,7 @@ def wrong_branch(ref: str, default: str) -> str | None:
 
 
 def last_complete_report(context: PrContext[ArchitectureGitHub]) -> Issue | None:
-    """The newest report that finished, written by a trusted account, or None for the first review.
-
-    Why trusted only: the review label can be added by anyone who can triage, so a report counts
-    only when an account the project trusts wrote its body. A review that did not finish is not
-    "the last review", so the next one starts from the one before it.
-    """
+    """The newest finished report written by a trusted account, or None."""
     for issue in context.github.labeled_issues(ARCHITECTURE_REVIEW_LABEL, "all"):
         if issue.author not in context.trusted or ARCHITECTURE_REVIEW_LABEL not in issue.labels:
             continue
@@ -174,11 +149,8 @@ def last_complete_report(context: PrContext[ArchitectureGitHub]) -> Issue | None
 
 
 def post_draft(context: PrContext[ArchitectureGitHub], issue: int, text: str) -> Outcome:
-    """Post the reviewer's draft report as a comment on a running report issue.
-
-    Why a command and not `gh issue comment`: the tool guard refuses backticks and some words in a
-    shell command, which a Markdown report is full of. The draft is posted by the harness as the
-    agent, and only on a report issue that a trusted account opened and that is still running.
+    """Post the reviewer's draft on a running report issue. The guard blocks the reviewer from
+    posting long text itself.
     """
     outcome = Outcome()
     found = context.github.issue(issue)
@@ -195,10 +167,7 @@ def post_draft(context: PrContext[ArchitectureGitHub], issue: int, text: str) ->
 
 
 def fail_unfinished(context: PrContext[ArchitectureGitHub], issue: int, reason: str) -> Outcome:
-    """Mark a report issue as not finished, for the job that cleans up after a run that died.
-
-    A report that is already complete is left alone: the run may have died after finishing.
-    """
+    """Mark a report as not finished when its run died."""
     outcome = Outcome()
     found = context.github.issue(issue)
     marks = read_markers(found.body, kind=REVIEW_KIND, project=context.project.id)
@@ -245,10 +214,7 @@ def _run(
 
 
 def _tree_problem(repo: Path, head: str, state: str) -> str:
-    """Why the review broke its read-only promise, or "": a changed file or a new commit.
-
-    Why check: the guard stops a role's tool calls, but only this check proves nothing changed.
-    """
+    """Why the review changed something it should only read, or ""."""
     if working_state(repo) != state:
         return "it changed files in the checkout, which a review must never do."
     if commit_id(repo, "HEAD") != head:

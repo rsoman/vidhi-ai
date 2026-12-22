@@ -1,10 +1,5 @@
-"""The independent review on GitHub: which events start one, what it needs, and the review run
-itself with its clean-up. The command is vidhi.cli.review (`harness-review`).
-
-Why in tested code and not workflow script: the rules (which events count, who may ask, what a
-review that did not finish leaves behind) are tested here like the rest of the harness, and the
-caller and the workflow hold no review logic. Claude itself runs only inside run_step, exactly as
-`harness-step review N` runs it on the owner's computer.
+"""The review on GitHub: which events start one, what it needs, the run and the
+clean-up after it.
 """
 
 import re
@@ -57,9 +52,8 @@ CLAUDE_REFUSED = re.compile(
 # Labels harness-ledger itself sets and clears under its own rules, with the same App token as the
 # review. They are the harness's changes, not the reviewer's, so they are never put back.
 HARNESS_LABELS = frozenset({DISPUTED_LABEL, STUCK_LABEL})
-# The settings folders a review takes from the default branch, never from the PR (owner decision
-# 2026-12-15, PR 43): the PR's own copies could loosen its review or add a Claude Code hook that
-# runs with the review's tokens.
+# The settings folders a review takes from the default branch, never from the PR: the PR's own
+# copies could loosen its review or add a Claude Code hook that runs with the review's tokens.
 BASE_SETTINGS = (".harness", ".claude")
 # The time limit of one review, in minutes, when the workflow sets none.
 DEFAULT_MINUTES = 45
@@ -67,10 +61,8 @@ DEFAULT_MINUTES = 45
 
 @dataclass(frozen=True)
 class Decision:
-    """What one event does: "review", "fork-note" or "skip", and why, for the run's log.
-
-    owner_fix is True when the skip is a setting the owner must correct (an unusable switch
-    value), so the run shows red instead of passing quietly.
+    """What an event does: review, note a fork or skip, and why. owner_fix marks a setting the owner
+    must correct.
     """
 
     action: str
@@ -87,24 +79,7 @@ def decide(  # noqa: PLR0913
     auto_review: str,
     files: Sequence[str] = (),
 ) -> Decision:
-    """Whether this event starts a review of pr, which changes these files.
-
-    Why: the caller's triggers are broad (every label, every opened PR), so the rules that pick
-    the events that count live here, where they are tested.
-
-    How:
-    1. a review asked for by hand (workflow_dispatch) always counts, even with automatic review off;
-    2. a pull request event counts only for opened, ready_for_review, or the re-review label; the
-       label counts only when a person added it, never a bot such as the agent App; automatic review
-       switched off stops all of these, and a value that is neither on nor off stops them too,
-       saying what to set, so a typo cannot spend the subscription;
-    3. any other event counts for nothing;
-    4. a PR the pipeline works on is not reviewed on its own, since the pipeline reviews it;
-    5. then the PR itself: closed or merged, or a draft for an automatic start, starts nothing,
-       except a spec PR, which QA reviews while it is still a draft; a head branch outside this
-       repository (a fork, or a deleted fork) gets the fork note instead of a review.
-    Nothing here looks at who wrote the PR, so a person's PR is reviewed like the team's.
-    """
+    """Whether this event starts a review of the PR. A review asked for by hand always counts."""
     by_hand = event_name == "workflow_dispatch"
     if not by_hand:
         if event_name not in PR_EVENTS:
@@ -152,12 +127,7 @@ def _automatic_refusal(event: Mapping[str, Any], switch: str) -> str | None:
 
 
 def missing_settings(environ: Mapping[str, str]) -> list[str]:
-    """Each secret or setting the review needs that is missing or unusable, named by kind and name
-    only, never by value.
-
-    How: every name in NEEDED must be set to something other than spaces; the App ID must also be
-    digits, since create-github-app-token would fail later with a less clear message.
-    """
+    """Each missing or unusable setting, by name and never by value."""
     missing: list[str] = []
     for kind, name in NEEDED:
         value = environ.get(name, "").strip()
@@ -169,11 +139,7 @@ def missing_settings(environ: Mapping[str, str]) -> list[str]:
 
 
 def post_fork_note(github: ReviewGitHub, pr: int, *, trusted: frozenset[str]) -> bool:
-    """Leave the fork note on pr once; True when it was posted now.
-
-    Why once: each later event on the PR would add the same note again. Only a note from a
-    trusted account counts as already posted, so someone else posting the marker cannot stop it.
-    """
+    """Leave the note about forks once. True if it was posted now."""
     marker = NOTE_MARKER.format(kind="fork")
     if any(c.author in trusted and marker in c.body for c in github.comments(pr)):
         return False
@@ -190,12 +156,7 @@ def post_fork_note(github: ReviewGitHub, pr: int, *, trusted: frozenset[str]) ->
 
 
 class TimedClaude:
-    """The Claude runner run_step calls, with a time limit and a memory of the last run.
-
-    Why: run_step only needs the output, but the review on GitHub must also know whether the run was
-    stopped at its time limit and what Claude said when it failed. runner is run_claude_process in
-    real use and a stand-in in tests.
-    """
+    """Runs Claude with a time limit and remembers what the last run printed."""
 
     def __init__(
         self,
@@ -222,32 +183,8 @@ def review_on_github(
     agent_login: str,
     problems: list[str],
 ) -> Outcome:
-    """Run one review of pr on GitHub and clean up after it; the outcome carries the exit code.
-
-    context holds the project, its GitHub client and who counts; run says how Claude starts, with a
-    runner that remembers its last run (TimedClaude). problems are harness-doctor's findings for the
-    checked-out project: any of them refuses the review. agent_login is the agent App's bot login,
-    whose label changes are put back.
-
-    How:
-    1. refuse, with a note and no Claude work, when the PR is no longer open or the project's
-       harness versions disagree;
-    2. apply the owner's waiting `block`, `/uphold` and `/dismiss` commands (apply_owner_commands),
-       before anything is remembered, so the ledger saved in step 4 already holds those decisions
-       and putting it back after an unfinished run cannot undo them while their replies stay; a
-       ledger that cannot be read or saved stops here, before Claude, with nothing applied;
-    3. take the re-review label off, so the owner can add it again;
-    4. remember the ledger comment and how many label changes the PR has had;
-    5. run the review step through run_step (QA's spec review for a spec PR, the lead engineer's
-       review for any other), exactly as harness-step does, with the plugin folder,
-       the place (for the run record and transcript) and the limit, but without applying owner
-       commands again: one posted since step 2 waits for the next step, so it is never applied by
-       a run whose ledger changes may be put back;
-    6. if the run did not finish (time limit, turn cap, Claude refused, no result), put the ledger
-       back as it was in step 4, so it records no findings from this run, and say why: a note on
-       the PR for the time limit and turn cap, a named message for a refused token;
-    7. a GitHub refusal of the team's token is named as such;
-    8. always, put back label changes the agent made during the run.
+    """Run one review of a PR and clean up after it. An unfinished run does not change the findings
+    list.
     """
     outcome = Outcome()
     github, project = context.github, context.project
@@ -312,14 +249,7 @@ class _Unfinished:
 
 
 def _unfinished(output: ClaudeOutput | None) -> _Unfinished | None:
-    """Why the review did not finish, or None if it finished (or never ran, when run_step
-    refused before Claude and said why itself).
-
-    How: a run stopped at the time limit, or one whose result says the turn cap was reached, gets a
-    note naming that and how to ask again. Error text or an error result that matches CLAUDE_REFUSED
-    is a refused subscription token. Any other run without a clean result is an error, named in the
-    log.
-    """
+    """Why the review did not finish, or None."""
     if output is None:
         return None
     again = f"Add the `{RE_REVIEW}` label to ask for the review again."
@@ -381,12 +311,7 @@ def _ledger_comment(github: ReviewGitHub, project: Project, pr: int) -> tuple[in
 def _restore_ledger(
     github: ReviewGitHub, project: Project, pr: int, before: tuple[int, str] | None
 ) -> None:
-    """Put the ledger back as it was before the run.
-
-    How: a ledger that existed is set back to its old text if it changed; a ledger the run
-    created is deleted. Nothing else the run posted is touched: its summary and inline comments
-    stay visible, but the findings record, which the gates and metrics read, is unchanged.
-    """
+    """Put the findings list back as it was before the run."""
     now = _ledger_comment(github, project, pr)
     if before is not None:
         if now is None or now[1] != before[1]:
@@ -398,16 +323,8 @@ def _restore_ledger(
 def _put_back_labels(
     github: ReviewGitHub, pr: int, seen: int, agent_login: str, outcome: Outcome
 ) -> None:
-    """Undo each label change the agent made after the first `seen` events.
-
-    Why after the fact: GitHub gives a token that may comment the right to change labels too, so
-    the review cannot be stopped from changing them; it can only have its changes undone. Changes
-    by anyone else during the run, such as the owner adding a label, stay, and so do the labels
-    harness-ledger manages itself (HARNESS_LABELS).
-
-    How: newest first, a label the agent added is taken off and one it took off is added back.
-    A failure here is added to the outcome as a warning, not raised, so it never hides the
-    review's own result.
+    """Undo the label changes the agent made, because a token that can comment can also change
+    labels.
     """
     try:
         changes = [
@@ -432,30 +349,14 @@ def _undo(github: ReviewGitHub, pr: int, event: LabelEvent) -> None:
 
 
 def use_default_branch_settings(repo: Path, ref: str) -> None:
-    """Replace the checkout's settings folders with the default branch's (BASE_SETTINGS).
-
-    Why: the review runs in the PR's checkout, and Claude Code and the harness read their rules,
-    caps and hooks from these folders. A person with write access could otherwise weaken their own
-    PR's review or add a hook that runs with the tokens (owner decision 2026-12-15).
-
-    How, for each folder:
-    1. delete the PR's copy, tracked or not, so nothing of it is left;
-    2. if ref has the folder (`git cat-file -e ref:folder`), check it out from ref; a folder the
-       default branch lacks stays absent.
-    ref is a commit-ish the checkout knows, such as origin/main. A git failure raises
-    CalledProcessError, which stops the review before Claude.
-    """
+    """Use the default branch's rules and settings, so a PR cannot weaken its own review."""
     for folder in BASE_SETTINGS:
         replace_folder_from(repo, ref, folder)
 
 
 def place_from_env(environ: Mapping[str, str]) -> RunPlace:
-    """Where this run is, from the workflow's environment.
-
-    The link is built from GITHUB_SERVER_URL, GITHUB_REPOSITORY and GITHUB_RUN_ID, which Actions
-    sets in every job. The transcript is kept only when VIDHI_REPO_PRIVATE is exactly "true"
-    (the workflow passes github.event.repository.private); anything else counts as public, so a
-    transcript is never kept by mistake. Who ran is the person who started the workflow.
+    """Where this run is, from the workflow's settings. The log is kept only for a private
+    repository.
     """
     server = environ.get("GITHUB_SERVER_URL", "https://github.com")
     repository, run_id = environ.get("GITHUB_REPOSITORY", ""), environ.get("GITHUB_RUN_ID", "")

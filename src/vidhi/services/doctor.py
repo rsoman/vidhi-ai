@@ -1,15 +1,5 @@
-"""The checks behind `harness-doctor` (the command is vidhi.cli.doctor): a project uses one vidhi
-version everywhere and its rules resolve.
-
-Why: a project names its vidhi version in three places, the plugin pin in .claude/settings.json,
-every reusable workflow it calls, and vidhi_version in .harness/project.toml. If they drift, the
-agents, the workflows and the CLI run different harness versions without anyone noticing. The
-project's CI runs this check (test-guard.yml), so drift fails before merge and each place is named
-with the version found there.
-
-With --github it also checks the project's GitHub settings through the owner's gh: variables,
-secrets by name, the default branch's ruleset, the required checks and the agent App
-(vidhi.services.github_settings).
+"""The checks behind harness-doctor: the project uses one vidhi version everywhere and its rules can
+be found.
 """
 
 import json
@@ -40,19 +30,7 @@ PIPELINE_CALLER = WORKFLOWS / "vidhi-pipeline.yml"
 
 
 def check_project(root: Path, *, generic_dir: Path | None, running_version: str) -> list[str]:
-    """Every problem found in the project at root, as sentences; an empty list means it passes.
-
-    How:
-    1. load the settings; if they are invalid, report that alone, since nothing else can be checked
-       against them;
-    2. vidhi_version must be set; without it the other places have nothing to agree with;
-    3. this doctor must be that version, or it might judge by another version's rules;
-    4. the plugin pin (not asked of vidhi-ai itself) and every vidhi workflow must name
-       v<vidhi_version>, and the pipeline caller must be there (not asked of vidhi-ai either);
-    5. every role's rules, and the always-on rules, must resolve (replaced and extended at once is
-       named).
-    All problems are listed together, so one run shows everything to fix.
-    """
+    """Every problem in the project, as sentences. An empty list means it passes."""
     settings = SETTINGS_FILE.as_posix()
     try:
         project = load_project(root)
@@ -79,9 +57,7 @@ def check_project(root: Path, *, generic_dir: Path | None, running_version: str)
 
 
 def _plugin_pin(root: Path, version: str) -> list[str]:
-    """The plugin pin in .claude/settings.json: the vidhi marketplace from this repository at ref
-    v<version>. A missing or unreadable pin is a problem too, since the plugin then follows
-    whatever the marketplace serves."""
+    """Check that the Claude Code settings pin the vidhi plugin to the project's version."""
     path = root / CLAUDE_SETTINGS
     missing = (
         f"{CLAUDE_SETTINGS.as_posix()} does not add the {MARKETPLACE} marketplace from "
@@ -116,9 +92,7 @@ def _pipeline_caller(root: Path) -> list[str]:
 
 
 def _workflow_refs(root: Path, version: str) -> list[str]:
-    """Each workflow file that calls a vidhi workflow at another ref than v<version>, with the
-    ref it names. Files are read as text, line by line, because there is no YAML library (new
-    tech) and the `uses:` line is all that matters."""
+    """The workflow files that call vidhi at another version."""
     problems: list[str] = []
     folder = root / WORKFLOWS
     files = sorted([*folder.glob("*.yml"), *folder.glob("*.yaml")]) if folder.is_dir() else []
@@ -170,11 +144,8 @@ def diagnose(
     github: Gh | None = None,
     app_slug: Callable[[], str] | None = None,
 ) -> Outcome:
-    """Each problem as an error line and code 1, or a one-line summary and code 0.
-
-    With github (a Gh), the GitHub checks follow, even when the files have problems, so one run
-    shows everything: ok lines as normal lines, every other state as error lines, and any state
-    but ok makes the code 1 (a check that could not run never passes).
+    """Turn the problems into printed lines and an exit code. With github, check the GitHub settings
+    too.
     """
     outcome = Outcome()
     problems = check_project(root, generic_dir=generic_dir, running_version=running_version)

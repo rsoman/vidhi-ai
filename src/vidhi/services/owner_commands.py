@@ -1,13 +1,5 @@
-"""The finding ledger's commands: what agents and the owner may change, and the checks on each.
-
-`upheld` and `dismissed` are the owner's decisions: refused when the run has a role.
-
-`add` runs every finding through the evidence check and stops the loop (label ai:stuck) when a
-finding repeats a resolved one. `move` to resolved on a bug runs the regression check first.
-`commands` applies the owner's `block R3`, `/uphold R3` and `/dismiss R3` comments that have no
-answer yet; harness-step runs it before every PR step too. `ready` marks the PR ready, and with
---label adds ai:ready-to-merge, only while no dispute is open. The command line is
-vidhi.cli.ledger.
+"""The commands that change the findings list, with the checks on each. Only an approver may uphold
+or dismiss.
 """
 
 import json
@@ -43,10 +35,7 @@ OWNER_MOVES = frozenset({"upheld", "dismissed"})
 
 
 def load_ledger(github: GitHub, project: Project, pr: int) -> Ledger:
-    """This project's ledger on the PR, or an empty one if no ledger comment exists yet.
-
-    The first comment that is this project's ledger wins; a broken one raises LedgerError.
-    """
+    """This project's findings list on the PR, or an empty one."""
     for _, body in github.list_comments(pr):
         ledger = Ledger.from_comment(body, project=project.id)
         if ledger is not None:
@@ -61,17 +50,7 @@ def add_findings(
     findings_json: str,
     changed: dict[str, list[tuple[int, int]]],
 ) -> Outcome:
-    """Add a reviewer's or QA's findings to the ledger: code 0 if saved, 1 if refused or stopped.
-
-    Why one command: agents never edit the ledger comment, so every finding passes the same checks.
-
-    How, for each finding in the JSON list:
-    1. validate it (Finding.from_dict);
-    2. take its round from the trusted run records, never from the agent's own claim;
-    3. if it repeats a resolved finding, label the PR ai:stuck, say so, and stop;
-    4. run the evidence check (admit), which may post it as non-blocking with the reason.
-    All findings are saved together at the end, so a refusal leaves the ledger unchanged.
-    """
+    """Add a reviewer's or QA's findings. All are saved together, so a refusal changes nothing."""
     github, project = context.github, context.project
     try:
         items: Any = json.loads(findings_json)
@@ -120,14 +99,7 @@ def move_finding(
     repo: Path | None = None,
     role: str | None = None,
 ) -> Outcome:
-    """Move one finding to a new status; code 0 if saved, 1 if refused.
-
-    How: upheld and dismissed need an approver (only the owner decides disputes, and any of the
-    project's approvers counts as the owner; see _require_owner); a bug is resolved only after
-    check_regression proves the fix with its test; then Ledger.move applies the allowed status
-    moves, the result is saved and the ai:disputed label follows it (sync_disputed_label). role is
-    the run's team role, None in the owner's own session.
-    """
+    """Move one finding to a new status, with the checks that status needs."""
     github, project = context.github, context.project
     ledger = load_ledger(github, project, pr)
     checked = False
@@ -155,28 +127,7 @@ def move_finding(
 
 
 def apply_owner_commands(context: PrContext[GitHub], *, pr: int) -> Outcome:
-    """Act on the owner's commands not answered yet: `block R3` and the rulings `/uphold R3`,
-    `/dismiss R3`. Code 0 done, 1 when nothing could be applied.
-
-    Why answered once: every harness-step runs this, so a command must not be applied or replied to
-    twice. The harness's reply carries a marker naming the command's comment id, and only replies
-    from trusted accounts count, so nobody can silence a command by forging an answer. Why all at
-    once: the rulings waiting when a step runs are applied together, before its gates, so one fix
-    round covers them all.
-
-    How:
-    1. read the comments and the ledger; a failure stops here with a message, nothing applied,
-       except GitHub refusing the token (401 or 403), which is raised for the caller to name;
-    2. collect the ids already answered: harness-command markers in trusted comments;
-    3. find, for each finding id, the newest waiting ruling from an approver (_latest_rulings), so
-       an older one is replaced instead of applied;
-    4. for each unanswered command, oldest first, build its reply and apply it to the ledger in
-       memory: `block <id>` through _block_reply, a ruling through _ruling_reply;
-    5. save the ledger once, if anything changed; a save GitHub refuses stops here with a message
-       and posts nothing, so every command stays unanswered and the next run tries again;
-    6. post the replies, then bring the ai:disputed label in line with the ledger
-       (sync_disputed_label).
-    """
+    """Act on the owner's commands that have no answer yet, so that none is applied twice."""
     github, project = context.github, context.project
     approvers, trusted = context.approvers, context.trusted
     try:
@@ -243,15 +194,7 @@ def _answer(
 
 
 def _latest_rulings(comments: list[Comment], approvers: frozenset[str]) -> dict[str, int]:
-    """For each finding id, the comment id of the newest waiting ruling an approver wrote.
-
-    Why: when the owner changes their mind before the next step runs, the latest ruling wins and the
-    older ones are only answered. Rulings from anyone else never win, so they cannot replace an
-    approver's.
-
-    How: walk the comments oldest first; each approver ruling overwrites the entry of every id it
-    names, so the last one seen stays.
-    """
+    """For each finding, the newest ruling an approver wrote, so a changed mind wins."""
     latest: dict[str, int] = {}
     for comment in comments:
         ruling = parse_ruling(comment.body)
@@ -264,12 +207,8 @@ def _latest_rulings(comments: list[Comment], approvers: frozenset[str]) -> dict[
 def _block_reply(
     ledger: Ledger, comment: Comment, finding_id: str, approvers: frozenset[str]
 ) -> tuple[Ledger, str]:
-    """The ledger after one `block <id>` comment, and the reply to it.
-
-    From anyone but an approver writing themselves (the agent App, or Claude under an approver's
-    login, vidhi.core.owner) it changes nothing and says which of the two it was. From an approver,
-    Ledger.make_blocking either makes the finding blocking or refuses (a closed finding, an
-    unknown id) with the reason, which the reply repeats.
+    """Apply one block command and write the reply. Only an approver's own comment
+    changes anything.
     """
     if not is_approver_comment(comment, approvers):
         return ledger, (
@@ -293,19 +232,7 @@ def _ruling_reply(
     approvers: frozenset[str],
     latest: dict[str, int],
 ) -> tuple[Ledger, str]:
-    """The ledger after one `/uphold` or `/dismiss` comment, and the reply to it.
-
-    How:
-    1. from anyone but an approver writing themselves: nothing changes, and the reply says why and
-       that only an approver can rule;
-    2. no id named: the reply shows how to write one;
-    3. otherwise one line per id, each on its own:
-       - a newer waiting ruling names the same id: "replaced", naming that comment;
-       - an id the PR does not have: the open disputed ids;
-       - Ledger.rule refuses a finding that is not disputed with its status and the pointer to a new
-         issue;
-       - otherwise the change, old status and new, and the reason goes in the note.
-    """
+    """Apply one /uphold or /dismiss comment and write the reply, one line per finding."""
     command = "/uphold" if ruling.status == "upheld" else "/dismiss"
     if not is_approver_comment(comment, approvers):
         return ledger, (
@@ -343,14 +270,7 @@ def _ruling_reply(
 
 
 def sync_disputed_label(github: GitHub, pr: int, ledger: Ledger, outcome: Outcome) -> None:
-    """Make the ai:disputed label match the ledger: on while a finding is disputed, off when none
-    is.
-
-    Why best effort: the label only shows the state; the ledger is the record, and the ready check
-    and the fix gate read the ledger. A label change GitHub refuses is added to the outcome as a
-    warning, without changing its code, and made again at the next run; it never undoes a saved
-    ruling.
-    """
+    """Keep the disputed label matching the list. A refused label change is only a warning."""
     try:
         labels = github.pull_request(pr).labels
         if ledger.disputed_ids() and DISPUTED_LABEL not in labels:
@@ -362,17 +282,7 @@ def sync_disputed_label(github: GitHub, pr: int, ledger: Ledger, outcome: Outcom
 
 
 def mark_ready(github: GitHub, project: Project, *, pr: int, label: bool) -> Outcome:
-    """`harness-ledger ready <pr> [--label]`: mark the PR ready, unless a dispute is open. Code 0
-    marked ready, 1 refused or failed.
-
-    Why in code: an open dispute must stop the PR from being marked ready whoever asks, so the
-    harness checks the ledger itself instead of trusting an instruction to the team. The guard
-    stops every role from marking ready any other way (vidhi.core.guard, best effort).
-
-    How: read the ledger; with a disputed finding, print the ids and what the owner can do, and
-    change nothing. Otherwise mark a draft ready for review, add ai:ready-to-merge when label is
-    asked for (the owner's /vidhi:run), and bring the ai:disputed label in line.
-    """
+    """Mark the PR ready, unless a finding is still disputed."""
     try:
         ledger = load_ledger(github, project, pr)
         disputed = ledger.disputed_ids()
@@ -402,14 +312,7 @@ def _refused(message: str) -> Outcome:
 def _require_owner(
     github: GitHub, status: str, *, role: str | None, approvers: frozenset[str]
 ) -> None:
-    """Refuse an owner-only move unless an approver makes it with their own sign-in.
-
-    Why two checks: a team run has a role, so it is refused at once; and since an agent can try to
-    drop its role, the move also needs the token to belong to the owner. A team run is not given
-    the owner's token and is kept from stored sign-ins (vidhi.adapters.claude_cli.minimal_env,
-    guarded best effort by vidhi.core.guard), so the second check stops a run that lost its role,
-    unless it also reached the owner's sign-in by a way the guard missed.
-    """
+    """Refuse an owner-only move from a team run or a token that is not an approver's."""
     if role:
         raise LedgerError(f"Only the owner can move a finding to {status}, not {role}")
     try:
@@ -422,13 +325,7 @@ def _require_owner(
 
 
 def changed_since(repo: Path, base: str | None) -> dict[str, list[tuple[int, int]]]:
-    """Line ranges changed in each file since base (the head of the previous review), as the round 2
-    "untouched code" rule needs them.
-
-    How: vidhi.adapters.git resolves base first (an unknown commit or an option-looking value raises
-    ValueError) and reads the diff in a fixed format; each hunk that adds lines becomes one
-    (first, last) range in its file. No base means the first review: nothing to compare.
-    """
+    """The lines changed in each file since the previous review."""
     if not base:
         return {}
     changed: dict[str, list[tuple[int, int]]] = {}

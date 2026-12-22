@@ -196,7 +196,7 @@ def _runners(value: object) -> tuple[Runner, ...]:
         table = cast(dict[str, Any], item)
         command = _texts(table, "command")
         if not command:
-            # Without a command the regression check would have nothing to run (review B4).
+            # Without a command the regression check would have nothing to run.
             raise ProjectConfigError("Each [[runners]] entry needs a non-empty command list.")
         junit = _texts(table, "junit")
         if junit and not any("{junit}" in part for part in junit):

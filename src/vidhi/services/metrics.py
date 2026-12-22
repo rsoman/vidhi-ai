@@ -1,16 +1,5 @@
-"""harness-metrics: the weekly metrics file.
-
-    GITHUB_TOKEN=$(gh auth token) HARNESS_OWNER=<login> VIDHI_AGENT_SLUG=<slug> harness-metrics
-
-Reads every PR of the project's repository and writes `.harness/metrics/prs.csv`, one row per PR,
-sorted by number. The old file is replaced only when the whole run succeeds. Afterwards it lists
-finding kinds (the rule cited) seen on 3 or more PRs, for the monthly ratchet.
-
-Only markers of this project count, and only from the trusted accounts: the owner, the project's
-agent App ("<VIDHI_AGENT_SLUG>[bot]") and GitHub Actions (vidhi.config.env.trusted_accounts).
-Findings are judged from the ledger: valid if the engineer accepted or the owner upheld them,
-invalid if the owner dismissed them, otherwise by an owner comment starting `valid R3` or `invalid
-R3`.
+"""harness-metrics: writes one row per PR to .harness/metrics/prs.csv, using only trusted comments
+of this project.
 """
 
 import csv
@@ -91,12 +80,8 @@ def run_metrics(
     trusted: frozenset[str],
     out: Path,
 ) -> Outcome:
-    """Write the metrics file and list recurring finding kinds. Code 0 on success, 1 on failure.
-
-    Why all or nothing: a half-written file would look like real numbers. How: read every PR and
-    escaped defect, build all rows in memory, and only then replace the file; any GitHub, data or
-    ledger error on the way leaves the old file and says why. trusted is the set of logins whose
-    markers count (the owner, the project's agent App, GitHub Actions).
+    """Write the metrics file and list findings that keep coming back. The old file is kept if
+    anything fails.
     """
     try:
         prs = sorted(source.metric_prs(), key=lambda pr: pr.number)
@@ -132,12 +117,7 @@ def build_row(
     trusted: frozenset[str],
     escaped: dict[int, int],
 ) -> dict[str, str]:
-    """One CSV row for one PR, every column of COLUMNS present (empty when unknown).
-
-    How: keep only comments from trusted accounts, read this project's review, QA, test review and
-    run markers from them, then fill the PR facts, the finding counts from the ledger and the
-    owner's judgements, and the per-role and per-step run columns.
-    """
+    """One row for one PR, with every column, empty when unknown."""
     trusted_comments = [c for c in pr.comments if c.author in trusted]
     reviews = _markers(trusted_comments, "review", project)
     qa = _markers(trusted_comments, "qa", project)
@@ -272,12 +252,7 @@ def _ac_count(spec: str | None) -> str:
 def _finding_counts(
     pr: PrRecord, comments: list[Comment], *, project: str, approvers: frozenset[str]
 ) -> dict[str, str]:
-    """Review and QA findings counted by how they were judged and answered.
-
-    How: a finding the engineer accepted or deferred, or the owner upheld, is valid; one the owner
-    dismissed is invalid; any other is judged by the owner's latest "valid R3"/"invalid R3"
-    comment, or stays unjudged. Disputes and the owner's decisions on them are counted too.
-    """
+    """Count review and QA findings as valid, invalid or not yet judged."""
     findings = [f for f in _ledger(comments, project).findings if f.id[0] in "RQ"]
     judged = _owner_judgements(pr.comments, approvers)
     names = ("valid", "invalid", "unjudged", "accepted", "rejected", "upheld", "dismissed")
@@ -310,9 +285,7 @@ def _finding_counts(
 
 
 def _owner_judgements(comments: tuple[Comment, ...], approvers: frozenset[str]) -> dict[str, str]:
-    """The approvers' latest `valid R3` or `invalid R3` per finding; nobody else's counts. With
-    several approvers the latest verdict of any of them wins. A verdict Claude posted under an
-    approver's login (its footer) does not count (vidhi.core.owner)."""
+    """The latest valid or invalid each approver gave a finding."""
     judged: dict[str, str] = {}
     for comment in comments:
         match = JUDGEMENT.match(comment.body)
@@ -322,11 +295,8 @@ def _owner_judgements(comments: tuple[Comment, ...], approvers: frozenset[str]) 
 
 
 def _run_columns(records: list[Marker]) -> dict[str, str]:
-    """The columns built from run records: runs, turns per role, time, tokens per role and per
-    step, rework, cache share, cost and the harness versions seen.
-
-    How: one pass over the records. Token sums stay None (an empty column) until a record that
-    has token fields is seen, so older records without them do not read as zero.
+    """The columns built from run records. Token columns stay empty when no record has them, not
+    zero.
     """
     turns = dict.fromkeys(ROLE_COLUMNS.values(), 0)
     tokens: dict[str, int] = {}

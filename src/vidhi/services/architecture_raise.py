@@ -1,7 +1,4 @@
-"""Turning findings of an architecture report into issues, one step: `/raise A2 A5`.
-
-Findings the owner does not pick stay in the report and are checked again at the next review.
-"""
+"""Turns chosen findings of an architecture report into issues, with /raise A2 A5."""
 
 from vidhi.core.architecture_report import parse_report
 from vidhi.core.architecture_review import RAISED_KIND, REVIEW_KIND, parse_raise, quote_finding
@@ -14,16 +11,7 @@ from vidhi.core.owner import is_approver_comment
 
 
 def raise_findings(context: PrContext[ArchitectureGitHub], issue: int, comment: Comment) -> Outcome:
-    """Make one issue for each finding the approver's comment names, and answer on the report.
-
-    How:
-    1. the comment must be an approver's own `/raise` first line, on a report issue that a trusted
-       account wrote and that finished; anything else does nothing and says nothing on GitHub;
-    2. for each id: not in the report is named in the answer; already raised is pointed to its
-       issue (found from the markers of earlier answers); otherwise the issue is created from the
-       finding, quoted safely (quote_finding), with a link back to the report;
-    3. one answer lists what happened and carries a marker per issue made.
-    """
+    """Open an issue for each finding an approver names, and answer on the report."""
     outcome = Outcome()
     ids = parse_raise(comment.body)
     if ids is None or not is_approver_comment(comment, context.approvers):
@@ -61,9 +49,8 @@ def raise_findings(context: PrContext[ArchitectureGitHub], issue: int, comment: 
 
 
 def _is_finished_report(context: PrContext[ArchitectureGitHub], report: Issue) -> bool:
-    """Whether the issue is a report a trusted account wrote and the review completed.
-
-    The label is no proof (anyone who can triage adds it); who wrote the body is.
+    """Whether the issue is a finished report written by a trusted account. The label alone proves
+    nothing.
     """
     marks = read_markers(report.body, kind=REVIEW_KIND, project=context.project.id)
     return (

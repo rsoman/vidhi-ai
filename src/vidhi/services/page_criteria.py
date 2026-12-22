@@ -18,11 +18,7 @@ PAGES_FOLDER = "docs/product/"
 
 
 def pages_at(repo: Path, base: str) -> list[tuple[str, str]]:
-    """(path, text) of every Markdown page under docs/product/ as the base commit has it.
-
-    How: `git ls-tree` lists the paths at the base; `git show` reads each one. The base is
-    resolved first, so a value that looks like an option is refused.
-    """
+    """Each product page as the base commit has it."""
     revision = commit_id(repo, base)
     names = run_git(repo, "ls-tree", "-r", "--name-only", "-z", revision, PAGES_FOLDER)
     paths = sorted(p for p in names.split("\0") if p.endswith(".md"))

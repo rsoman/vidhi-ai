@@ -1,11 +1,4 @@
-"""The issue interview on GitHub: the work behind `harness-pipeline interview` (the command is
-vidhi.cli.pipeline, run by the interview job of step.yml).
-
-One run answers one event on an interview issue: the label being put on, or a comment. It reads
-the issue afresh, asks vidhi.core.interview what the event starts, and acts: nothing, a short
-reply, or one product-owner run through the step runner, which leaves its run record on the issue
-like every team step.
-"""
+"""The issue interview on GitHub: one run answers one label or comment."""
 
 from collections.abc import Callable
 from dataclasses import replace
@@ -29,18 +22,7 @@ def run_interview(
     run: ClaudeRun[Any],
     step_runner: StepRunner = run_step,
 ) -> Outcome:
-    """Act on one event on interview issue `issue`; comment_id names the comment, None the label.
-
-    How:
-    1. read the issue, its comments, its label changes and, for a comment event, the comment
-       itself by its id, so who wrote it comes from GitHub and not from the workflow;
-    2. decide the move (next_interview_move), counting draft markers only from the team (the
-       trusted accounts that are not approvers);
-    3. nothing: say so and stop. Too early: reply that the draft comes first, with the command
-       marker that names the comment, and stop without a run;
-    4. ask or create: run the issue step on the issue as the product owner, telling the skill it
-       runs by comments (`--comments`), and `--short` or `--create` when they apply.
-    """
+    """Act on one event on an interview issue. comment_id names the comment, or None for a label."""
     github, project = context.github, context.project
     found = github.issue(issue)
     comments = github.comments(issue)

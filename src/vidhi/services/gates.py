@@ -1,13 +1,5 @@
-"""The gates a step must pass before Claude runs: what each step waits for, and why.
-
-Why apart from run_step: the gates are the rules the owner cares most about (who may approve, what
-blocks the next step), so they sit in one short module that reads as a list of rules, and the step
-runner only asks whether a refusal came back.
-
-How it is laid out: each gate is a small function that gets the same `GateInput` and returns the
-reason the step must wait, or None. `GATES` lists, per step, the gates in the order they are
-checked; the first refusal wins. Adding a gate means writing one function and adding it to the
-list, without touching the others.
+"""What each step waits for before Claude runs. GATES lists each step's checks in order, and the
+first that fails wins.
 """
 
 from collections.abc import Callable
@@ -32,11 +24,7 @@ from vidhi.services.plan import plan_review_needed
 
 @dataclass(frozen=True)
 class GateInput:
-    """What every gate may look at: the step, its PR and the comments already on it.
-
-    context holds the project, its GitHub client and the approvers. round_number is this run's
-    round of the step (1 for the first); only the fix round cap reads it.
-    """
+    """What every check may look at: the step, its PR and its comments."""
 
     step: str
     context: PrContext[GitHub]
@@ -49,16 +37,7 @@ Gate = Callable[[GateInput], str | None]
 
 
 def _spec_approved(gate: GateInput) -> str | None:
-    """The design, plan and tests steps wait for an approver's own /approve-spec.
-
-    How: with no approver named, refuse and name the variable to set. While QA's spec review has a
-    blocking finding that is not closed, refuse and name it: no approval counts yet. Otherwise look
-    for comments
-    whose first line is exactly /approve-spec; one an approver wrote themselves passes (their
-    login and no Claude footer, vidhi.core.owner). Every other approval, the agent App's or one
-    Claude posted under an approver's login, is listed in the refusal as ignored with the reason,
-    so the owner sees why it did not count.
-    """
+    """Wait for an approver's own /approve-spec, and say why other approvals did not count."""
     if not gate.context.approvers:
         return (
             "No approver is named, so no gate can pass. Set "
@@ -84,10 +63,7 @@ def _spec_approved(gate: GateInput) -> str | None:
 
 
 def _screens(gate: GateInput) -> ScreensCheck:
-    """Whether the PR changes screens now, from its labels and their history on GitHub.
-
-    Why read it each time: a label added or taken off takes effect at the next run.
-    """
+    """Whether the PR changes screens, read fresh from its labels."""
     github = gate.context.github
     return screens_check(
         github.pull_request(gate.pr).labels, github.label_events(gate.pr), gate.context.approvers
@@ -95,13 +71,7 @@ def _screens(gate: GateInput) -> ScreensCheck:
 
 
 def _changes_screens(gate: GateInput) -> str | None:
-    """The design step waits for the spec to say it changes screens: the `screens` label, applied
-    by an approver (vidhi.core.screens).
-
-    Why read it now: the label is looked at each time the step starts, so a label added or taken
-    off after the ACs were approved takes effect at the next run. A label that did not count is
-    named in the refusal, with who applied it, so the owner sees why.
-    """
+    """The design step waits for an approver's screens label."""
     check = _screens(gate)
     if check.overridden:
         return f"PR {gate.pr}: {check.overridden}"
@@ -115,13 +85,7 @@ def _changes_screens(gate: GateInput) -> str | None:
 
 
 def _design_approved(gate: GateInput) -> str | None:
-    """On a spec that changes screens, the tests step waits for an approved design.
-
-    How: if someone who is not an approver changed an approver's `screens` label, refuse. A spec
-    without a label an approver applied passes at once. Otherwise the latest design must exist and
-    be approved (vidhi.core.design_gate); approvals that did not count are named in the refusal
-    with the reason.
-    """
+    """On a spec that changes screens, the tests step waits for an approved design."""
     screens = _screens(gate)
     if screens.overridden:
         return f"PR {gate.pr}: {screens.overridden}"
@@ -201,11 +165,7 @@ def _no_open_blocking_tests(gate: GateInput) -> str | None:
 
 
 def _no_open_disputes(gate: GateInput) -> str | None:
-    """The fix step waits while any finding is disputed.
-
-    Why: the owner can rule in as many comments as they like and pay for one fix round. The
-    waiting rulings were applied just before the gates run (run_step), so this sees them.
-    """
+    """The fix step waits while any finding is disputed."""
     disputed = load_ledger(gate.context.github, gate.context.project, gate.pr).disputed_ids()
     if not disputed:
         return None
@@ -217,13 +177,7 @@ def _no_open_disputes(gate: GateInput) -> str | None:
 
 
 def _within_fix_round_cap(gate: GateInput) -> str | None:
-    """A fix round past the cap waits for an approver's /fix; one /fix allows one more round.
-
-    How: count the comments that are exactly /fix and that an approver wrote themselves (the
-    approvers never include a bot login, so only a person's own /fix counts). When the rounds
-    past the cap outnumber them, label the PR stuck, say on it what the owner can do, and refuse.
-    This gate writes to the PR, so it runs last, after every gate that only reads.
-    """
+    """A fix round past the limit waits for an approver's /fix, and the PR is marked stuck."""
     if gate.round_number <= MAX_FIX_ROUNDS:
         return None
     owner_fixes = sum(
@@ -255,12 +209,7 @@ GATES: dict[str, tuple[Gate, ...]] = {
 
 
 def gate_refusal(gate: GateInput) -> str | None:
-    """Why the step may not start yet, or None if it may.
-
-    Why here: harness-step checks before Claude runs, so no agent can skip a gate, and the same
-    check holds on the owner's machine and in Actions. How: run the step's gates from GATES in
-    order and return the first refusal.
-    """
+    """Why the step may not start yet, or None."""
     for check in GATES.get(gate.step, ()):
         refusal = check(gate)
         if refusal:
@@ -269,11 +218,7 @@ def gate_refusal(gate: GateInput) -> str | None:
 
 
 def open_blocking_tests(github: GitHub, project: Project, pr: int) -> list[str]:
-    """The ids of the ledger's open blocking test findings (T...), in ledger order.
-
-    Why: any of them blocks the freeze point and the implement gate, which names them. Only this
-    project's ledger comment counts; no ledger means none.
-    """
+    """The ids of the open test findings that block."""
     for _, body in github.list_comments(pr):
         ledger = Ledger.from_comment(body, project=project.id)
         if ledger is not None:

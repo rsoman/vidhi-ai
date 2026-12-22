@@ -17,11 +17,7 @@ from vidhi.services.plan import check_plan, pin_approved_plan, reply_to_empty_pl
 
 
 def pass_gates(gate: GateInput) -> str | None:
-    """Check the step's gates, with what is posted around them.
-
-    Early approvals are answered first, so the answer arrives even when the step is refused. A
-    tests step that passed records the design and the plan that were approved.
-    """
+    """Check the step's gates, and post the replies and records that go with them."""
     if gate.step in DESIGN_APPROVAL_STEPS:
         reply_to_empty_approvals(gate.context, pr=gate.pr, comments=gate.comments)
     if gate.step in PLAN_APPROVAL_STEPS:

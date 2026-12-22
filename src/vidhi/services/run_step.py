@@ -1,11 +1,4 @@
-"""One team step with its role, and its run record: the work behind `harness-step <step> <pr>`
-(the command is vidhi.cli.step).
-
-Runs `claude -p "/vidhi:<step> <pr>" --output-format json` with HARNESS_ROLE set for the step's
-role, the step's model (its own, or the project's) and the step's turn cap, in a minimal
-environment (see minimal_env), then posts one run record built from Claude's result message. If
-there is no result message, nothing is posted and the command fails.
-"""
+"""Runs one team step as its role and posts a record of the run."""
 
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -46,13 +39,7 @@ NOT_KEPT_PUBLIC = "not-kept:public-repository"
 
 @dataclass(frozen=True)
 class RunPlace:
-    """Where a step runs, for its run record and its transcript.
-
-    ran_on is "local" (the owner's computer, the default) or "github"; run_url links the
-    Actions run. keep_transcript is False for a run on GitHub in a public repository: no
-    transcript is written, and the record says why (NOT_KEPT_PUBLIC). ran_by is the login of who
-    started the run, "automatic" when no person did and "unknown" when it cannot be read.
-    """
+    """Where a step runs, for its record and log."""
 
     ran_on: str = "local"
     run_url: str = ""
@@ -65,16 +52,7 @@ LOCAL = RunPlace()
 
 @dataclass(frozen=True)
 class ClaudeRun[C: Claude]:
-    """How Claude is started for a step, and where.
-
-    claude runs the command line and returns Claude's output (C: the review passes one that also
-    remembers its last run). generic_dir is the harness's generic rules folder. repo is the
-    checkout the step runs in; with it, a tests step is followed by the red check. plugin_dir
-    loads the vidhi plugin from a folder (`--plugin-dir`), as on a GitHub runner where nothing is
-    installed; None loads the installed plugin. place says where the run is, for the run record
-    and the transcript. arguments are added to the step's prompt after the number (the interview
-    on GitHub tells the issue step that it runs by comments).
-    """
+    """How and where Claude is started for a step."""
 
     claude: C
     generic_dir: Path | None = None
@@ -87,28 +65,7 @@ class ClaudeRun[C: Claude]:
 def run_step(
     step: str, pr: int, context: PrContext[GitHub], run: ClaudeRun[Claude], *, commands: bool = True
 ) -> Outcome:
-    """Run one step with its role and post its run record; the outcome carries the exit code.
-
-    context holds the project, its GitHub client, the approvers (none means no gate passes) and
-    the trusted accounts; run says how Claude starts (ClaudeRun). commands=False means the
-    caller applied the owner's commands itself (the review on GitHub, which may undo this run's
-    ledger changes), so one posted since then waits for the next step.
-
-    How:
-    1. find the step's role, and its round from the trusted run records already on the PR;
-    2. on a PR, apply the owner's waiting `block R3`, `/uphold` and `/dismiss` commands
-       (apply_owner_commands) unless the caller did, then check the gates (gate_refusal), the fix
-       round cap among them: a step that may not start yet prints why and stops before Claude runs;
-    3. stop if the vidhi plugin would not load; otherwise run `claude -p "/vidhi:<step> <pr>"`
-       in a minimal environment with HARNESS_ROLE set, the step's model and its cap;
-    4. a clean test review with no open blocking test findings records the head as the freeze point;
-    5. after a clean tests or plan step, check in repo what it produced (check_after); a gap
-       fails the step;
-    6. post the run record, with the model and where it came from, as an error when those checks
-       failed. No result message from Claude means nothing is posted and the run fails; a model
-       Claude refused fails the step with a message naming the step, the model and its setting.
-       A run that did not finish also shows what the team said last.
-    """
+    """Check the gates, run Claude for one step and post the run record."""
     project, github = context.project, context.github
     claude, plugin_dir, place = run.claude, run.plugin_dir, run.place
     outcome = Outcome()
@@ -240,11 +197,7 @@ def _stop(outcome: Outcome, code: int, message: str) -> Outcome:
 
 
 def _explain_refused_model(outcome: Outcome, result: dict[str, Any], model: StepModel) -> None:
-    """Add an error line naming the step, the model and its setting, when Claude refused the model.
-
-    Why: Claude's own message names only the model; the owner also needs to know which line of
-    the settings to change, and whether it was the step's own model or the project's.
-    """
+    """Say which setting chose the model when Claude refused it."""
     if model_refused(result):
         outcome.warn(
             f"Step '{model.step}' did not start: Claude refused the model '{model.name}' (from "
@@ -254,16 +207,7 @@ def _explain_refused_model(outcome: Outcome, result: dict[str, Any], model: Step
 
 
 def _keep_transcript(place: RunPlace, name: str, output: str, known: tuple[str, ...]) -> str:
-    """Save the run's masked transcript where the place allows, and return the record's pointer.
-
-    Why here, before the result is read: a run that crashed still leaves its transcript.
-
-    How:
-    1. a place that keeps no transcript (a public repository on GitHub) writes nothing and returns
-       NOT_KEPT_PUBLIC, so the record says so;
-    2. otherwise save it (save_transcript masks it); on GitHub the workflow uploads the folder with
-       the run, so the pointer says "artifact:<file>" instead of "local:<file>".
-    """
+    """Save the run's log, if this place may keep it, and return where it is."""
     if not place.keep_transcript:
         return NOT_KEPT_PUBLIC
     pointer = save_transcript(transcripts_folder(), name, output, known=known)

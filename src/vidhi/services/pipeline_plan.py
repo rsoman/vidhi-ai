@@ -1,8 +1,4 @@
-"""What a pipeline feature should do next, read from GitHub.
-
-It finds the feature's PR, gathers what is already on it (approvals, design, run records,
-findings, walkthroughs) and asks vidhi.core.pipeline for the next move.
-"""
+"""Works out from GitHub what a feature should do next."""
 
 from dataclasses import dataclass
 
@@ -41,11 +37,7 @@ class Plan:
 
 
 def plan_feature(context: PrContext[PipelineGitHub], issue: Issue, *, fresh: bool) -> Plan:
-    """The next move for a feature.
-
-    With no PR yet the step runs on the issue: bug or spec. A PR gets the pipeline's label, and
-    one that changes the harness's own settings is not run.
-    """
+    """The next move for a feature. A PR that changes the harness's settings is not run."""
     github = context.github
     # A fork's PR is never the feature's, whatever its description says.
     linked = [p for p in github.pulls_closing(issue.number) if p.head_repo == p.base_repo]
@@ -87,11 +79,7 @@ def _first_move(context: PrContext[PipelineGitHub], issue: Issue, fresh: bool) -
 def _bug_move(
     context: PrContext[PipelineGitHub], issue: Issue, done: set[str], fresh: bool
 ) -> Move:
-    """Triage a bug, then write its reproduction.
-
-    A bug no criterion covers stops after triage; a restart triages it again, because the owner
-    may have added the criterion since.
-    """
+    """Triage a bug, then write a test that shows it."""
     if "bug" not in done:
         return Move("bug")
     if NEEDS_SPEC_LABEL in issue.labels:

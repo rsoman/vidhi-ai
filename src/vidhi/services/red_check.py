@@ -1,15 +1,5 @@
-"""Mechanical red check, ported from Vaikhari's harness.
-
-After `/tests`, every test file the PR changed is run once, with a JUnit XML report. Each new test
-must fail for the right reason before the lead engineer reviews it:
-- good red: an assertion failure (a wrong status such as 501 shows up as one) or NotImplementedError
-  from a stub;
-- bad red: an error outside the test body (import, collection, fixture), any other exception, a
-  skip, or a test that already passes.
-In a test file the PR only extends, tests that existed at the base commit are not judged (they are
-listed by running the file once in a temporary checkout of base). The commands come from the
-project's [[runners]] (the owner's settings), never from an agent, and run in the same minimal
-environment as a team run, because the tests were written by an agent.
+"""After the tests step, runs each new test to check it fails for the right reason: a failed
+assertion or a missing piece of code, not a broken setup.
 """
 
 import re
@@ -45,20 +35,8 @@ class RedResult:
 def red_check(
     repo: Path, project: Project, *, base: str, env: Mapping[str, str] | None = None
 ) -> RedResult:
-    """Run the PR's changed test files and judge how each new test fails.
-
-    env is the whole environment the test commands get; None builds a team run's minimal
-    environment from this process's own (vidhi.adapters.claude_cli.minimal_env), so the owner's
-    tokens never reach code an agent wrote.
-
-    How:
-    1. list the test files added or changed since base (changed_test_files); none is a failure,
-       because a /tests step that wrote no test has nothing to review;
-    2. for each file, find the runner whose prefix it starts with; a file with no runner, or a
-       runner without junit arguments, is a problem (the check cannot read its results);
-    3. for a changed file, collect the names of the tests it had at base, which are not judged;
-    4. run the file with a JUnit report; no report means it broke before any test ran;
-    5. classify every other test in the report and collect the bad reds.
+    """Run the PR's changed test files and judge each new test. They run without the owner's tokens,
+    because an agent wrote them.
     """
     if env is None:
         with tempfile.TemporaryDirectory(prefix="vidhi-gh-") as gh_config:
@@ -90,12 +68,7 @@ def _team_env(gh_config: Path) -> dict[str, str]:
 
 
 def changed_test_files(repo: Path, base: str) -> list[tuple[str, str]]:
-    """(path, "A" or "M") for test files added or changed since base, sorted; deleted ones left out.
-
-    How: `git diff --name-status --diff-filter=AM -z base..HEAD` writes each status and path as
-    its own NUL-terminated field, never quoted (without -z an accented name comes back quoted
-    and escaped, and would be missed). Only names TEST_FILE accepts are kept.
-    """
+    """The test files added or changed since base."""
     out = run_git(repo, "diff", "--name-status", "--diff-filter=AM", "-z", f"{base}..HEAD")
     fields = out.split("\0")[:-1]  # the output ends with a NUL, which leaves one empty field
     pairs = [(path, status) for status, path in zip(fields[::2], fields[1::2], strict=True)]
@@ -103,12 +76,7 @@ def changed_test_files(repo: Path, base: str) -> list[tuple[str, str]]:
 
 
 def _tests_at(repo: Path, runner: Runner, path: str, base: str, env: Mapping[str, str]) -> set[str]:
-    """Names of the tests in this file at base, from one run in a temporary checkout of base.
-
-    How: `git worktree add --detach` checks base out into a temporary folder without touching the
-    working tree; the file is run there; the worktree is removed even if the run fails. A run
-    that writes no report (the file did not run at base) gives no names.
-    """
+    """The tests the file already had at base, found by running it in a temporary copy."""
     with tempfile.TemporaryDirectory() as folder:
         checkout = Path(folder) / "base"
         run_git(repo, "worktree", "add", "--detach", "-q", str(checkout), base)
@@ -123,13 +91,7 @@ def _tests_at(repo: Path, runner: Runner, path: str, base: str, env: Mapping[str
 
 
 def _report(checkout: Path, runner: Runner, path: str, env: Mapping[str, str]) -> str | None:
-    """Run one test file with a JUnit report and return the report, or None if none was written.
-
-    How: the runner's command runs in its cwd with {path} replaced by the file's path relative to
-    that cwd, then the junit arguments with {junit} replaced by a report path in a temporary
-    folder. Arguments go as a list (no shell), so paths with spaces are safe. The command's own
-    exit code is ignored: failing tests are expected; the report says how they failed.
-    """
+    """Run one test file and return its report, or None. A failing test is expected here."""
     cwd = checkout / runner.cwd
     relative = (checkout / path).relative_to(cwd).as_posix()
     with tempfile.TemporaryDirectory() as folder:
@@ -158,13 +120,7 @@ def _test_id(case: ElementTree.Element) -> str:
 
 
 def _bad_reason(case: ElementTree.Element) -> str | None:
-    """Why this test is a bad red, or None if it failed for the right reason.
-
-    How, in order: an <error> element is a failure outside the test body (setup, fixture,
-    import); a <skipped> element is a skip; no <failure> means the test passed; a failure whose
-    type or message names AssertionError or NotImplementedError, or whose message reads like an
-    assertion ("assert ...", "expected ..."), is good; any other failure is the wrong reason.
-    """
+    """Why a test failed for the wrong reason, or None."""
     error = case.find("error")
     if error is not None:
         return f"error outside the test body ({_summary(error)})"

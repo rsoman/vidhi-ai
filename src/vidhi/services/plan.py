@@ -78,11 +78,7 @@ def pin_approved_plan(context: PrContext[GitHub], *, pr: int, comments: list[Com
 
 
 def check_plan(github: GitHub, pr: int, repo: Path, *, before: str) -> Outcome:
-    """Check what the plan step left behind: only plans changed, and every criterion has a test.
-
-    before is the checkout's commit when the step started. Problems are posted on the PR and fail
-    the step, so the plan cannot be approved.
-    """
+    """Check the plan step changed only plans and planned a test for every criterion."""
     changed = run_git(repo, "diff", "--name-only", "-z", before).split("\0")
     problems = [
         f"The plan step may only change plans, but it changed {path}."

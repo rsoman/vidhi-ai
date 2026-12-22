@@ -1,11 +1,4 @@
-"""Describing an existing project on GitHub: the work behind `harness-pipeline onboard` (the
-command is vidhi.cli.pipeline, run by the onboarding job of step.yml).
-
-One run answers one event on an onboarding issue: the label being put on, or a comment. It reads
-the issue afresh, asks vidhi.core.onboarding what the event starts, and either stops or runs the
-onboard step through the step runner, which leaves its run record on the issue like every team
-step.
-"""
+"""Describing an existing project on GitHub: one run answers one label or comment."""
 
 from dataclasses import replace
 from typing import Any
@@ -26,15 +19,8 @@ def run_onboarding(
     run: ClaudeRun[Any],
     step_runner: StepRunner = run_step,
 ) -> Outcome:
-    """Act on one event on onboarding issue `issue`; comment_id names the comment, None the label.
-
-    How:
-    1. read the issue, its label changes and, for a comment event, the comment itself by its id,
-       so who wrote it comes from GitHub and not from the workflow;
-    2. decide the move (next_onboarding_move);
-    3. nothing: say so and stop;
-    4. run: run the onboard step on the issue as the product owner, telling the skill it runs by
-       comments (`--comments`).
+    """Act on one event on an onboarding issue. comment_id names the comment, or
+    None for a label.
     """
     github = context.github
     comment = github.comment(comment_id) if comment_id else None

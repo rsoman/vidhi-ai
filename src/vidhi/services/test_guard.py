@@ -1,13 +1,5 @@
-"""CI test guard.
-
-After the freeze point (the commit the test review passed), a frozen test file may not be changed
-or deleted unless the owner allowed it. New test files are fine, and so are new lines appended at
-the end of a frozen file (new tests), as long as the frozen content above them is untouched.
-An AI PR with implementation commits but no freeze point fails: its tests were never reviewed.
-
-An approver's allow comment does not change the PR's commit, so it would not start the guard on
-its own; rerun_for_comment, run by the pipeline workflow on that comment, asks GitHub to run the
-guard again on the PR's latest commit.
+"""CI test guard: after the test review, a test may not be changed or deleted unless the owner
+allows it. New tests may be added at the end.
 """
 
 from dataclasses import dataclass
@@ -42,13 +34,7 @@ class GuardResult:
 def check_tests(
     repo: Path, project: Project, *, freeze: str | None, head: str, allowed: bool
 ) -> GuardResult:
-    """Fail if a test file frozen at the freeze point was changed or deleted.
-
-    Why: once the lead engineer has reviewed the tests against the ACs, an engineer agent must not
-    make code pass by bending the tests. How: no freeze point with implementation present fails (the
-    tests were never reviewed); the owner's /allow-test-change passes; otherwise each test file
-    changed since the freeze must be new, or have new lines only at its end.
-    """
+    """Fail if a reviewed test file was changed or deleted."""
     if freeze is None:
         return GuardResult(False, "Implementation commits but no freeze point: tests not reviewed.")
     if allowed:
@@ -72,11 +58,8 @@ def check_tests(
 
 
 def _changes(repo: Path, freeze: str, head: str) -> list[tuple[str, str]]:
-    """(status, path) per file changed since the freeze point. Renames count as delete + add.
-
-    How: -z makes git write each status and each path as its own NUL-terminated field, never
-    quoted, so a path with a quote, a tab or a newline comes back exactly as it is. The fields
-    then pair up as status, path, status, path.
+    """The status and path of each file changed since the test review. A rename counts as a delete
+    and an add.
     """
     out = run_git(repo, "diff", "--name-status", "--no-renames", "-z", freeze, head)
     fields = out.split("\0")[:-1]  # the output ends with a NUL, which leaves one empty field
@@ -84,11 +67,7 @@ def _changes(repo: Path, freeze: str, head: str) -> list[tuple[str, str]]:
 
 
 def _only_appended(repo: Path, freeze: str, head: str, path: str) -> bool:
-    """True if the frozen content is an exact prefix of the new file: only new lines at the end.
-
-    Lines inserted anywhere else, even without deleting any (a skip marker, an early return),
-    change a frozen test and fail the guard.
-    """
+    """Whether the old content is unchanged and lines were only added at the end."""
     before = run_git(repo, "show", f"{freeze}:{path}")
     after = run_git(repo, "show", f"{head}:{path}")
     # A frozen file without a final newline would let text be added to its last line.
@@ -97,19 +76,7 @@ def _only_appended(repo: Path, freeze: str, head: str, path: str) -> bool:
 
 
 def check_pr(repo: Path, context: PrContext[GitHub], *, pr: int, base: str) -> GuardResult:
-    """Guard an AI-built PR in CI: freeze point from trusted run records, permission from an
-    approver (vidhi.config.env.approvers; any of them).
-
-    Why: CI cannot trust a freeze point or an /allow comment that anyone could post, so both are
-    read from the PR's comments and kept only from trusted authors.
-
-    How:
-    1. a PR without the owner:ai label is not guarded (the owner's own work);
-    2. a change to a protected path fails unless the owner commented /allow-protected-change;
-    3. the latest freeze point comes from run records posted by trusted accounts;
-    4. with no freeze point, a PR that has only scenario or red commits passes (nothing built yet);
-       otherwise check_tests runs, with the owner's /allow-test-change as the permission.
-    """
+    """Guard an AI-built PR in CI, believing only trusted records and the owner's own permission."""
     github, project, approvers = context.github, context.project, context.approvers
     pull = github.pull_request(pr)
     if AI_BUILT_LABEL not in pull.labels:
@@ -140,14 +107,7 @@ def check_pr(repo: Path, context: PrContext[GitHub], *, pr: int, base: str) -> G
 
 
 def _owner_said(comments: list[Comment], approvers: frozenset[str], command: str) -> bool:
-    """Whether an approver posted this command, as the first word of a comment.
-
-    Why: /allow-test-change and /allow-protected-change lift a guard, so only the owner's own
-    comment may do it. How: keep comments an approver wrote themselves (vidhi.core.owner: one of the
-    approvers' logins and no Claude footer) whose first word is exactly the command. No approvers
-    (the variable is unset) match nobody, not even an author with no login, and
-    "/allow-test-changes" is not "/allow-test-change".
-    """
+    """Whether an approver wrote this command as the first word of a comment."""
     return any(
         is_approver_comment(c, approvers) and c.body.split(maxsplit=1)[:1] == [command]
         for c in comments
@@ -155,23 +115,14 @@ def _owner_said(comments: list[Comment], approvers: frozenset[str], command: str
 
 
 def _protected_changes(repo: Path, project: Project, base: str, head: str) -> list[str]:
-    """The files the PR changes (base to head) that fall under the project's forbidden paths.
-
-    How: both commits are resolved first (so neither can be read as an option); three dots compare
-    from where the PR left base, so newer commits on base are not counted as its own; -z gives
-    each path unquoted and NUL-terminated, so a quote, tab or newline in a name cannot hide it.
-    """
+    """The changed files that no role may change."""
     span = f"{commit_id(repo, base)}...{commit_id(repo, head)}"
     out = run_git(repo, "diff", "--name-only", "--no-renames", "-z", span)
     return [path for path in out.split("\0") if path and matches(path, project.forbidden)]
 
 
 def _implementation_commits(repo: Path, base: str, head: str) -> bool:
-    """True if any commit other than a merge, a `Scenarios:` or a `Red:` commit is on the PR.
-
-    Why: before the test review only scenarios and failing tests exist, so there is nothing a
-    frozen test could be protecting yet.
-    """
+    """Whether the PR has any commit beyond scenarios and failing tests."""
     subjects = run_git(repo, "log", "--no-merges", "--format=%s", f"{base}..{head}").splitlines()
     return any(not s.startswith(("Scenarios:", "Red:")) for s in subjects)
 
@@ -187,20 +138,8 @@ def rerun_for_comment(  # noqa: PLR0913
     comment_id: int,
     action: str,
 ) -> Outcome:
-    """Run the test guard again on the PR's latest commit after an approver's allow comment.
-
-    Why: the guard reads the allow comments only when it runs, and a comment does not start it,
-    so without this the check stays red until the next push.
-
-    How:
-    1. only a new comment counts: an edited one never lifts a guard (as for rulings);
-    2. the PR must exist and be open (an issue's number is a 404 from GitHub);
-    3. the comment's first word must be one of the two allow commands, written by an approver
-       themselves (an approver's login and no Claude footer, as the guard itself reads them);
-    4. the newest test guard run on the PR's head commit is re-run, as a new attempt of the same
-       run, so its check lands on that commit and reads the new comment;
-    5. with no such run, a run still going, or a refusal from GitHub, one PR comment says so and
-       what to do. Nothing here fails the job: the PR comment is the answer.
+    """Run the test guard again after an approver's allow comment, because a comment does not start
+    it.
     """
     outcome = Outcome()
     if action != "created":
