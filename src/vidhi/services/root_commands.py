@@ -23,12 +23,7 @@ def root_reply(
     approvers: frozenset[str],
     latest: dict[str, int],
 ) -> tuple[Ledger, str]:
-    """The ledger after one `/root` comment, and the reply to it.
-
-    Anyone but an approver writing themselves changes nothing. A newer `/root` on the same
-    finding replaces this one. A wrong id or step changes nothing and the reply lists the right
-    ones.
-    """
+    """Apply one /root comment and write the reply. Only an approver's own comment counts."""
     written = "`" + " ".join(part for part in ("/root", root.finding_id, root.step) if part) + "`"
     if not is_approver_comment(comment, approvers):
         return ledger, (

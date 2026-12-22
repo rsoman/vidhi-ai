@@ -1,8 +1,5 @@
-"""The GitHub settings the weekly metrics run needs, offered by the setup command and checked by
-the health check: a ruleset so that only the run (with its deploy key) and the admin can write the
-metrics branch, and an environment, open to the default branch only, that holds the key.
-
-The key itself is never made, read or printed here: the owner adds it by hand.
+"""The GitHub settings the weekly metrics run needs, so that only the run and the admin can write
+its branch. The key itself is never touched.
 """
 
 from typing import Any, cast
@@ -74,11 +71,7 @@ def metrics_checks(gh: Gh, project: Project) -> list[Check]:
 
 
 def _ruleset_change(gh: Gh, repository: str) -> Change:
-    """Create the branch's ruleset, or update the one by that name when it falls short.
-
-    When the rules could not be read, the change only reports why: replacing the ruleset then
-    could drop rules the owner added.
-    """
+    """Create or update the rules of the branch. If they could not be read, only say why."""
     check = _protection_check(gh, repository)
     existing = ruleset_id(gh, repository, RULESET_NAME)
     method, path = (
@@ -99,15 +92,7 @@ def _ruleset_change(gh: Gh, repository: str) -> Change:
 
 
 def _environment_change(gh: Gh, repository: str) -> Change:
-    """Make the environment usable by the default branch only.
-
-    How:
-    1. read the environment, the default branch and the allowed branches; if any read fails,
-       offer a change that only reports why, so nothing is altered on a guess;
-    2. set the environment to take a list of allowed branches, sending back its wait timer and
-       reviewers so they stay;
-    3. remove every entry that is not the default branch and add the default branch if missing.
-    """
+    """Let only the default branch use the environment. If anything cannot be read, only say why."""
     title = f"environment {ENVIRONMENT}"
     base = f"repos/{repository}/environments/{ENVIRONMENT}"
     try:
@@ -167,13 +152,7 @@ def _kept(environment: dict[str, Any]) -> dict[str, Any]:
 
 
 def _protection_check(gh: Gh, repository: str) -> Check:
-    """Whether the branch's rules are all there, only deploy keys and admins bypass them, and
-    deploy keys can, so the run is able to push.
-
-    How: read the active rules on the branch (GitHub lists them even before the branch exists),
-    then each ruleset's bypass list; count only the rules of rulesets nobody wider bypasses, and
-    note any ruleset that stops pushes without letting deploy keys past.
-    """
+    """Check the branch rules exist and that only deploy keys and admins can skip them."""
     name = "metrics branch protection"
     rules = gh.api("GET", f"repos/{repository}/rules/branches/{BRANCH}")
     if not rules.ok:
@@ -235,10 +214,7 @@ def _environment_check(gh: Gh, repository: str) -> Check:
 def _branch_problem(
     environment: dict[str, Any], policies: list[dict[str, Any]], branch: str
 ) -> str:
-    """What is wrong with who may use the environment, or "" when only the default branch may.
-
-    A tag with the same name does not count: it would get the key, and the branch would not.
-    """
+    """What is wrong with who may use the environment, or ""."""
     policy = cast(dict[str, Any], environment.get("deployment_branch_policy") or {})
     if not policy.get("custom_branch_policies"):
         return "any branch may use it"

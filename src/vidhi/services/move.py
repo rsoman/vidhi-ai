@@ -57,10 +57,8 @@ def released_versions(gh: Gh) -> dict[str, str]:
 
 
 def read_version_files(root: Path) -> VersionFiles:
-    """Every place in the project that names the version.
-
-    Stops at the first file that cannot be read, understood or written, so that a project is
-    never left half moved.
+    """Every place that names the version. It stops at the first file that cannot be handled, so
+    nothing is half moved.
     """
     originals: dict[str, bytes] = {}
     places: list[Place] = []
@@ -120,10 +118,7 @@ def _repository(settings_text: str) -> str:
 
 
 def write_version(root: Path, files: VersionFiles, version: str) -> list[str]:
-    """Write version into every place; return the files changed.
-
-    If one file cannot be written, the files already written are put back.
-    """
+    """Write the version into every place. If one file fails, the others are put back."""
     changed: dict[str, bytes] = {}
     for name, data in files.originals.items():
         places = [place for place in files.places if place.file == name]
@@ -157,10 +152,7 @@ def _restore(root: Path, files: VersionFiles, written: list[str]) -> list[str]:
 def health_check(
     root: Path, version: str, *, running: str, rules_dir: Path | None
 ) -> tuple[int, str]:
-    """Run the health check of version on the project; return its exit code and what it says.
-
-    Another version than the one running is checked by that version's own health check.
-    """
+    """Run the health check of the new version on the project."""
     if version != running:
         source = f"git+https://github.com/{HARNESS_REPOSITORY}@v{version}"
         return run_captured(["uvx", "--from", source, "harness-doctor"], cwd=root)

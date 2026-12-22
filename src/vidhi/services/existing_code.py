@@ -13,10 +13,6 @@ CODE_ENDINGS = (
 
 
 def has_existing_code(root: Path) -> bool:
-    """Whether git lists a file with a code ending in root, tracked or new but not ignored.
-
-    How: `git ls-files --cached --others --exclude-standard` lists those files; one match is
-    enough.
-    """
+    """Whether the repository holds any code file, tracked or new."""
     listed = run_git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
     return any(path.endswith(CODE_ENDINGS) for path in listed.split("\0"))

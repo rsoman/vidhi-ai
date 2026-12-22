@@ -11,10 +11,7 @@ from vidhi.services.red_check import red_check
 
 
 def check_new_tests(github: GitHub, project: Project, pr: int, repo: Path) -> Outcome:
-    """Check that every criterion has a test, then that the new tests fail for the right reason.
-
-    Results go on the PR. A missing test stops here, before any time is spent running tests.
-    """
+    """Check every criterion has a test and the new tests fail for the right reason."""
     coverage = check_pr_files(repo, project, base=github.pull_request(pr).base_sha, head="HEAD")
     github.create_comment(pr, coverage.message)
     if not coverage.passed:

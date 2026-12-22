@@ -1,8 +1,5 @@
-"""One pipeline run: take a feature, run its next step, then carry on or stop.
-
-`claim` decides everything that needs no Claude work; `run_claimed` runs the one step through
-run_step, exactly as `harness-step` does by hand. The caller lets only one of these happen at a
-time, which is what makes "one feature at a time" hold.
+"""One pipeline run: take a feature, run its next step, then carry on or stop. Only one runs at a
+time.
 """
 
 import re
@@ -45,10 +42,7 @@ Dispatch = Callable[[int, int], None]
 
 @dataclass
 class Claim:
-    """What a run took on. feature is 0 when there is nothing to run.
-
-    pr is None while the feature has no PR yet; ref is the branch to check out.
-    """
+    """What a run took on. feature is 0 when there is nothing to run."""
 
     outcome: Outcome = field(default_factory=Outcome)
     feature: int = 0
@@ -68,15 +62,7 @@ def claim(  # noqa: PLR0913
     enabled: bool = True,
     on_taken: Callable[[int], None] = lambda _feature: None,
 ) -> Claim:
-    """Take the feature this run works on and its step, or release what cannot go on.
-
-    How:
-    1. with the pipeline off or halted, nothing runs and no feature stays marked running;
-    2. a run that continues a feature takes it only if it is still the running one; a run that
-       starts the next feature does nothing while another is running;
-    3. tell on_taken as soon as the slot is taken, so the clean-up knows what to free;
-    4. work out the next move; a stop is reported and the slot freed for the next feature.
-    """
+    """Take the feature to work on and its step, or release what cannot continue."""
     github = context.github
     running = github.labeled_issues(RUNNING_LABEL)
     if not enabled or github.labeled_issues(HALTED_LABEL):
@@ -153,13 +139,7 @@ def _pick(context: PrContext[PipelineGitHub], running: list[Issue], feature: int
 def run_claimed(
     context: PrContext[PipelineGitHub], run: ClaudeRun[Claude], taken: Claim, *, dispatch: Dispatch
 ) -> Outcome:
-    """Run the claimed step, then dispatch the next run or stop.
-
-    How:
-    1. a refused token or reached limit halts the whole pipeline and starts nothing;
-    2. any other failure stops this feature and lets the next one start;
-    3. after a clean step, stop if the team asked for the owner, else plan again.
-    """
+    """Run the step, then start the next run or stop."""
     github, number = context.github, taken.feature
     target = taken.pr or number
     outcome = run_step(taken.step, target, context, run)
@@ -223,10 +203,7 @@ def _stop(
     move: Move,
     dispatch: Dispatch,
 ) -> None:
-    """Stop a feature: one comment saying what the owner needs to do, then free the slot.
-
-    A finished PR is left as it is; any other stop marks the issue as needing the owner.
-    """
+    """Stop a feature, say what the owner needs to do and free the slot."""
     github = context.github
     github.create_comment(pr or number, move.message)
     if not move.ready:

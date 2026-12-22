@@ -1,8 +1,5 @@
-"""The weekly run: the metrics file and the export from one read of GitHub, then optionally kept on
-a branch of their own and summarised for the run page.
-
-The two files are made by the same services as `harness-metrics` and `harness-export`; this module
-only reads once for both, and publishes when both succeeded.
+"""The weekly run: makes the metrics file and export from one read of GitHub, then saves and
+summarises them.
 """
 
 from dataclasses import dataclass
@@ -18,11 +15,7 @@ from vidhi.services.metrics_publish import FILES, append_summary, publish
 
 
 class ReadOnce:
-    """A metrics source that asks the real one for the PRs only the first time.
-
-    Why: each PR costs several requests and a workflow's token has an hourly limit; it also makes
-    both files describe the same moment.
-    """
+    """Reads the PRs only once, to save GitHub calls and so both files show the same moment."""
 
     def __init__(self, source: MetricsSource) -> None:
         """Wrap source; nothing is read yet."""
@@ -58,10 +51,8 @@ def run_weekly(
     trusted: frozenset[str],
     delivery: Delivery,
 ) -> Outcome:
-    """Write both files, publish them to the branch delivery names, and append the summary.
-
-    How: stop at the first failure, so a branch never gets one new file beside an old one. The
-    summary is written whatever happens, because it is where the owner sees why a run failed.
+    """Write both files, save them to the branch and add the summary. It stops at
+    the first failure.
     """
     once = ReadOnce(source)
     folder = project.root / ".harness" / "metrics"

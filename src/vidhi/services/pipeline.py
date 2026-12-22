@@ -1,8 +1,4 @@
-"""Taking work into the pipeline: who may start it, and the queue of waiting features.
-
-A feature is known by its issue. Its place in the queue is the harness's comment that queued it
-(comment ids only grow, so they give the order), and labels on the issue show its state.
-"""
+"""Takes work into the pipeline: who may start it, and the line of waiting features."""
 
 from dataclasses import dataclass
 
@@ -38,9 +34,8 @@ class Accepted:
 
 
 def accept(context: PrContext[PipelineGitHub], trigger: Trigger) -> Accepted:
-    """Act on one event: queue the feature it starts or continues, or answer and do nothing.
-
-    No Claude work happens here.
+    """Act on one event: queue the feature, or answer and do nothing. No Claude
+    work happens here.
     """
     if trigger.kind == "ready":
         return _accept_ready(context, trigger)
@@ -66,15 +61,7 @@ def _accept_ready(context: PrContext[PipelineGitHub], trigger: Trigger) -> Accep
 
 
 def _accept_gate(context: PrContext[PipelineGitHub], trigger: Trigger) -> Accepted:
-    """A gate comment on a PR: queue its feature again, if the pipeline started that feature.
-
-    How:
-    1. find the issue the PR closes; a PR from a fork, a closed PR or an issue the pipeline never
-       started is ignored;
-    2. a ruling is applied (and answered, whoever wrote it) at once; while any dispute is left
-       open nothing starts, so all upheld findings are fixed in one round;
-    3. only an approver's own comment queues, and it takes the stuck label off.
-    """
+    """An approver's comment on a PR queues its feature again, if the pipeline started it."""
     github, pr = context.github, trigger.number
     state = github.pull_request(pr)
     number = github.issue_closed_by(pr)
@@ -136,11 +123,7 @@ def _enqueue(context: PrContext[PipelineGitHub], issue: Issue) -> Accepted:
 
 
 def queue(context: PrContext[PipelineGitHub]) -> list[Issue]:
-    """The waiting features, the one queued first at the front. Closed issues are not listed.
-
-    A label alone queues nothing, because more people and the team can add one: the harness must
-    have queued the issue, and an approver must have labelled it ready at some time.
-    """
+    """The waiting features, oldest first. A label alone queues nothing."""
     waiting = [
         (at, issue)
         for issue in context.github.labeled_issues(QUEUED_LABEL)

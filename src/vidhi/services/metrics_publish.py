@@ -1,7 +1,5 @@
-"""Keeps the two metrics files on their branch and writes the run's summary.
-
-Why a module of its own: on GitHub this is the only part that runs where the write key is, so it
-and everything it imports use the standard library alone. Nothing has to be installed there.
+"""Saves the two metrics files to their branch. It uses only Python's own library, because it runs
+where the write key is.
 """
 
 from pathlib import Path

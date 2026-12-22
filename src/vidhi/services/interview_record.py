@@ -1,8 +1,5 @@
-"""The run record of the issue interview in the owner's terminal.
-
-The interview has no PR or issue until it ends, and an interactive session reports no tokens. So
-the record is posted afterwards, on each issue the team opened during the interview, with the cost
-marked as unknown.
+"""The run record of an interview in the terminal, posted afterwards on the issues it opened. The
+cost is marked unknown.
 """
 
 from collections.abc import Callable
@@ -63,12 +60,7 @@ class InterviewRun:
 def post_interview_records(
     run: InterviewRun, *, client: ClientFor, owner_token: str, team_token: str, outcome: Outcome
 ) -> None:
-    """Post the run record on every issue the team opened since the interview started.
-
-    Who ran comes from the owner's own sign-in; the record is posted with the team's token. With no
-    issue, nothing is posted and the outcome says so. A failure is only a warning: it never changes
-    the interview's result.
-    """
+    """Post the run record on each issue opened by the interview. A failure is only a warning."""
     try:
         ran_by = ran_by_from_sign_in(client(run.project, owner_token)) if owner_token else "unknown"
         team = client(run.project, team_token)

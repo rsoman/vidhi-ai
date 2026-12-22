@@ -1,8 +1,5 @@
-"""The GitHub settings a harness version needs, and the checks and changes on them, made through
-the owner's gh (vidhi.adapters.github_cli).
-
-What a version needs is listed here once, and the setup guide lists the same names; vidhi-ai's
-tests fail when a workflow reads a variable or secret that is in neither.
+"""The GitHub settings this version needs, checked and changed through the owner's gh. Tests fail if
+a workflow reads one that is missing from this list or the setup guide.
 """
 
 import re
@@ -56,10 +53,7 @@ SLUG = re.compile(r"[a-z0-9][a-z0-9-]*")
 
 @dataclass(frozen=True)
 class Change:
-    """One setting the command can apply: its value today and the new one, and the call that
-    makes it, plus any further calls in then. done means it already has the new value and is not
-    asked about. blocked holds why it cannot be made, when what it depends on could not be
-    read."""
+    """One setting to change: today's value, the new one and the calls that make it."""
 
     name: str
     today: str
@@ -137,19 +131,7 @@ def planned_changes(  # noqa: PLR0913
     agent_slug: str,
     project_checks: tuple[str, ...],
 ) -> list[Change]:
-    """The three settings setup offers to make, each with its value today, in the order they are
-    asked.
-
-    How:
-    1. read the repository first; if that fails, nothing else can be read, so raise
-       GitHubUnreachable with gh's reason;
-    2. each variable: read it (404 means not set) and compare; the approvers as a set, so order
-       and spaces do not count;
-    3. the protection: read the effective state (protection_state) and, when it falls short,
-       plan to create the harness's ruleset, or update it when one by that name exists;
-    4. the ruleset asks for the harness's checks, the project's own and every check the existing
-       ruleset already asks for.
-    """
+    """The settings setup offers to change, each with today's value."""
     repo = gh.api("GET", f"repos/{repository}")
     if not repo.ok:
         raise GitHubUnreachable(reason(repo))
@@ -264,12 +246,8 @@ def apply(gh: Gh, change: Change) -> str | None:
 
 @dataclass(frozen=True)
 class Protection:
-    """The default branch's protection as rulesets give it.
-
-    readable is False when a read was refused; then reason says why. pull_request means some
-    counted ruleset asks for a PR with at least one approval; checks are the required checks of
-    counted rulesets; others_bypass means a ruleset that would otherwise count lets someone
-    besides the admin bypass it. A ruleset counts only when nobody but the admin may bypass it.
+    """What the rules protect on the default branch. A rule counts only when nobody but the admin
+    can skip it.
     """
 
     readable: bool
@@ -308,16 +286,7 @@ class Protection:
 
 
 def protection_state(gh: Gh, repository: str, branch: str) -> Protection:
-    """Read the rules on branch and the rulesets they come from.
-
-    How:
-    1. GET rules/branches/<branch> lists every active rule on the branch with its ruleset id;
-    2. GET each ruleset for its bypass list; GitHub shows it only to someone who can edit the
-       ruleset, so a missing list or a refused read makes the state unreadable;
-    3. keep the rules of rulesets that only the admin may bypass, and read the PR rule and the
-       required checks from them.
-    Classic branch protection is not read.
-    """
+    """Read the branch rules that apply. Older branch protection settings are not read."""
     rules = gh.api("GET", f"repos/{repository}/rules/branches/{branch}")
     if not rules.ok:
         return Protection(False, reason(rules))
@@ -374,12 +343,7 @@ class Check:
 
 
 def github_checks(gh: Gh, project: Project, *, app_slug: Callable[[], str]) -> list[Check]:
-    """Every GitHub check for the project's repository, in a fixed order.
-
-    app_slug returns the slug of the App installed under the owner's local key, or raises
-    AppCheckError when it cannot tell. A check that cannot read what it needs is "not checked",
-    which never counts as passing.
-    """
+    """Every GitHub check for the repository. A check that cannot run never counts as passing."""
     repository = project.repository
     repo = gh.api("GET", f"repos/{repository}")
     slug_value = ""
@@ -429,10 +393,7 @@ def _variable_check(gh: Gh, repository: str, name: str) -> tuple[Check, str]:
 
 
 def _secrets_check(gh: Gh, repository: str) -> Check:
-    """Secrets by name only: those this version needs must exist; the rest are listed by name.
-
-    GET actions/secrets returns names and dates, never values, and nothing else is called.
-    """
+    """Check by name that the needed secrets exist. Values are never read."""
     result = gh.api("GET", f"repos/{repository}/actions/secrets")
     if not result.ok:
         return Check("secrets", "not checked", reason(result))
@@ -475,9 +436,7 @@ def _protection_checks(state: Protection) -> list[Check]:
 
 
 def _project_checks_check(state: Protection, listed: tuple[str, ...]) -> Check:
-    """The project's own checks: at least one is named, and each is required on the default
-    branch. The empty list needs no GitHub read, so it is reported even when the rules cannot be
-    read."""
+    """Check that the project names its own checks and that the branch requires them."""
     own = own_checks(listed)
     if not own:
         return Check(

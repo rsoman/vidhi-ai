@@ -1,8 +1,4 @@
-"""Finds the specs to check (one file, or the ones a PR adds or changes) and runs the spec check.
-
-Reads git and the working tree only; it changes nothing. The rules (what a problem is) are in
-vidhi.core.spec_check.
-"""
+"""Finds the specs to check and runs the spec check. It changes nothing."""
 
 import subprocess
 from pathlib import Path
@@ -32,16 +28,7 @@ def check_spec_file(repo: Path, spec: str) -> SpecCheckResult:
 
 
 def check_pr_specs(repo: Path, base: str) -> SpecCheckResult:
-    """Check every spec the PR adds or changes since base, the way CI runs it.
-
-    How:
-    1. list the spec files `git diff base...HEAD` shows as added or modified (the template and
-       deleted files are not specs to check);
-    2. a spec the PR adds is checked in full;
-    3. a spec that exists at base is checked against its base version, and only problems it did
-       not already have there count, so a PR that marks an older spec built does not fail for
-       what the spec always had.
-    """
+    """Check each spec the PR adds or changes. An older spec is only checked for new problems."""
     lines: list[str] = []
     warnings: list[str] = []
     specs = changed_specs(repo, base)
@@ -60,10 +47,7 @@ def check_pr_specs(repo: Path, base: str) -> SpecCheckResult:
 
 
 def changed_specs(repo: Path, base: str) -> list[str]:
-    """The spec files the PR adds or modifies, from where it left base, in name order.
-
-    The base is resolved to a commit first, so a value that looks like an option is refused.
-    """
+    """The spec files the PR adds or changes."""
     span = f"{commit_id(repo, base)}...HEAD"
     names = run_git(repo, "diff", "--name-only", "--diff-filter=AM", "--no-renames", "-z", span)
     return sorted(name for name in names.split("\0") if SPEC_FILE.match(name))

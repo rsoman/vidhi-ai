@@ -1,16 +1,5 @@
-"""harness-export: run records and findings as JSON Lines, for evals.
-
-    GITHUB_TOKEN=$(gh auth token) HARNESS_OWNER=<login> VIDHI_AGENT_SLUG=<slug> harness-export
-
-Writes `.harness/metrics/export.jsonl`: one line per run record and one per finding, PR by PR,
-with the owner's judgements on each finding. Why a file of its own: evals and dashboards can read
-it without GitHub, a token or this package. It only reads from GitHub, through the same source as
-the metrics (vidhi.adapters.metrics_source). The old file is replaced only when the whole run
-succeeds.
-
-What counts is what the metrics trust: this project's records, from the owner, the agent App or
-GitHub Actions, run records only as whole comments. A record that looks like this project's but
-cannot be read, and a ledger that cannot be read, are skipped and counted, never guessed.
+"""harness-export: writes run records and findings to a file, one JSON line each, so they can be
+judged later without GitHub. Only trusted comments count.
 """
 
 import json
@@ -48,12 +37,7 @@ def run_export(
     trusted: frozenset[str],
     out: Path,
 ) -> Outcome:
-    """Write the export file and say how many lines and skipped records there were. Code 0 on
-    success, 1 when GitHub fails (the old file is then left as it was).
-
-    How: read every PR first, build every line in memory, then write the file beside its place
-    and swap it in, so a crash never leaves half a file.
-    """
+    """Write the export file and report the counts. The old file is kept if anything fails."""
     try:
         prs = sorted(source.metric_prs(), key=lambda pr: pr.number)
     except GitHubError as error:
@@ -84,11 +68,7 @@ def pr_export(
     trusted: frozenset[str],
     outcome: Outcome,
 ) -> tuple[list[dict[str, object]], int]:
-    """The lines for one PR (its runs, then its findings) and how many records were skipped.
-
-    A PR with no records and no ledger gives no lines. A ledger that cannot be read is skipped
-    with a warning added to the run's outcome.
-    """
+    """The lines for one PR, and how many records could not be read."""
     comments = [c for c in pr.comments if c.author in trusted]
     lines: list[dict[str, object]] = []
     for comment in comments:
@@ -164,15 +144,8 @@ def _finding_line(
 def judgements(
     finding: Finding, comments: tuple[Comment, ...], approvers: frozenset[str]
 ) -> list[str]:
-    """The owner's judgements on a finding: "upheld" or "dismissed" from the ledger, then the
-    owner's latest "valid" or "invalid", then "made blocking" (not for a resolved or dismissed
-    finding).
-
-    Why only the owner's: these are the labels an eval learns from, and anyone with access can
-    comment on a PR. How: walk the finding's statuses for the owner's dispute decisions; walk the
-    comments in order, keeping only those an approver wrote themselves (any approver counts as the
-    owner; Claude's footer disqualifies, vidhi.core.owner), so a later verdict replaces an earlier
-    one.
+    """What the owner said about a finding, such as upheld, dismissed or valid. Only approvers' own
+    words count.
     """
     found = [status for status in (*finding.history, finding.status) if status in OWNER_STATUSES]
     verdict = ""
@@ -191,12 +164,7 @@ def judgements(
 
 
 def _malformed_record(comment: Comment, *, project: str) -> bool:
-    """Whether a trusted comment is shaped like one of this project's run records but cannot be
-    read as one (a missing field, a word where a number belongs).
-
-    Only a comment that is nothing but a record counts, so text that merely quotes a marker (a
-    ledger reply, a discussion) is never reported as malformed.
-    """
+    """Whether a comment is one of this project's run records but cannot be read."""
     body = comment.body.strip()
     if not WHOLE_RECORD.fullmatch(body) or f"project={project} " not in body:
         return False
