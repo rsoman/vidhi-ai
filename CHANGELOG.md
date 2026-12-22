@@ -8,6 +8,15 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **The metrics count the questions asked before building** (spec 039, issue #135). The issue step
+  and the spec step each leave a hidden line on the issue with how many questions they asked, all
+  rounds of one step added together. The weekly metrics file gets `questions_issue` and
+  `questions_spec` next to the fix rounds, empty when no count was recorded, and the export has one
+  `questions` line per issue and step. A requirement split into several issues counts the
+  interview's questions once, on the first issue.
+
+  Upgrade: nothing to change. Issues from before this show an empty count.
+
 - **Each finding names the step that caused it** (spec 038, issue #134). The reviewer, test
   reviewer, bug check and QA now name the root step of every finding: spec, design, plan, tests,
   code or unknown. You correct one with `/root R3 plan` on the PR (approvers only, like `/uphold`).

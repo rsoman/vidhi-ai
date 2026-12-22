@@ -27,6 +27,7 @@ from vidhi.core.outcome import Outcome
 from vidhi.core.owner import is_approver_comment
 from vidhi.core.pr_record import MetricsSource, PrRecord
 from vidhi.core.project import Project
+from vidhi.core.question_counts import question_counts
 from vidhi.core.run_record import WHOLE_RECORD, read_run_records
 
 # Run record fields that harness-step percent-encodes (vidhi.core.run_record.RunDetails); the export
@@ -93,6 +94,7 @@ def pr_export(
     for comment in comments:
         for record in read_run_records([comment], project=project, trusted=trusted):
             lines.append(_run_line(record, comment, pr=pr.number, project=project))
+    lines += _question_lines(pr, project=project, trusted=trusted)
     skipped = sum(1 for c in comments if _malformed_record(c, project=project))
     try:
         ledger = _ledger(comments, project)
@@ -106,6 +108,24 @@ def pr_export(
             )
         )
     return lines, skipped
+
+
+def _question_lines(
+    pr: PrRecord, *, project: str, trusted: frozenset[str]
+) -> list[dict[str, object]]:
+    """One line per step that has a question count on the issue the PR closes."""
+    counts = question_counts(pr.issue_comments, project=project, trusted=trusted)
+    return [
+        {
+            "kind": "questions",
+            "project": project,
+            "pr": pr.number,
+            "issue": pr.issue_number,
+            "step": step,
+            "count": count,
+        }
+        for step, count in counts.items()
+    ]
 
 
 def _run_line(record: Marker, comment: Comment, *, pr: int, project: str) -> dict[str, object]:

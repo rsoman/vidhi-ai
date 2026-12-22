@@ -1,7 +1,8 @@
 """Reads what harness-metrics needs from GitHub.
 
 Per PR: the PR itself (for additions and deletions), its comments, its commits, the check runs on
-the first commit CI ran on, and its spec. About five requests per PR, all reads.
+the first commit CI ran on, its spec and the comments of the issue it closes. About six requests
+per PR, all reads.
 """
 
 import re
@@ -10,6 +11,7 @@ from typing import Any, cast
 
 from vidhi.adapters.github_rest import GitHubClient
 from vidhi.core.pr_record import PrRecord
+from vidhi.core.question_counts import issue_named
 
 SPEC_PATH = re.compile(r"specs/\d{3}-[\w-]+\.md")
 
@@ -48,6 +50,7 @@ class GitHubMetricsSource:
         detail = cast(dict[str, Any], self._client.get(f"{self._base}/pulls/{number}"))
         commits = self._client.pages(f"{self._base}/pulls/{number}/commits")
         merged_at = item.get("merged_at")
+        issue = issue_named(str(item.get("body") or ""))
         labels = cast(list[dict[str, Any]], item.get("labels") or [])
         return PrRecord(
             number=number,
@@ -62,6 +65,8 @@ class GitHubMetricsSource:
             commit_dates=tuple(_commit_date(commit) for commit in commits),
             first_commit_checks=self._first_checks(commits),
             spec_text=self._spec(number, item),
+            issue_number=issue,
+            issue_comments=tuple(self._client.comments(issue)) if issue else (),
         )
 
     def _first_checks(self, commits: list[dict[str, Any]]) -> tuple[str | None, ...]:
