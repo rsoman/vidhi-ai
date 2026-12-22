@@ -1,10 +1,4 @@
-"""Reading git diffs the same way everywhere: the loop stops, the changed lines of a review round
-and the secret scan all need "which lines did this change add or remove, in which file".
-
-Why one module: each of them once parsed `git diff` by hand and each got it wrong in its own way
-(file names with spaces or accents, a line that starts with "++", the person's git settings,
-a commit id that git read as an option). Fixing it once here fixes it for all.
-"""
+"""Runs git and reads its diffs, the same way everywhere."""
 
 import re
 import shutil
@@ -41,9 +35,8 @@ ESCAPES = {"t": "\t", "n": "\n", '"': '"', "\\": "\\", "a": "\a", "b": "\b", "f"
 
 @dataclass(frozen=True)
 class DiffLine:
-    """One added or removed line: its file, whether it was added, its number and its text.
-
-    number counts in the new file for an added line, and in the old file for a removed one.
+    """One added or removed line, with its file and line number. A removed line
+    uses its old number.
     """
 
     file: str
@@ -63,18 +56,8 @@ class Hunk:
 
 
 def run_git(repo: Path, *args: str) -> str:
-    """Run one git command in repo and return what it printed, as text.
-
-    Why one function: every part of the harness that asks git something goes through here, so the
-    safety rules live in one place. The arguments are a list and no shell runs, so a file name can
-    never be read as a command. check=True turns a git failure into CalledProcessError instead of
-    an empty answer that would look like "nothing changed"; a missing git raises OSError.
-
-    How: git's bytes are decoded here as UTF-8, never with the computer's own code page, which
-    garbles accented file names on Windows. A byte that is not valid UTF-8 (a file saved in
-    another encoding) is kept as a stand-in character ("surrogateescape"), so nothing is lost:
-    two different files never read as equal, and encoding the text the same way gives back
-    git's exact bytes. Line endings are left as they are for the same reason.
+    """Run one git command and return its output. A git failure raises, so it never looks like
+    "nothing changed".
     """
     command = ["git", "-C", str(repo), *args]
     result = subprocess.run(  # noqa: S603 (fixed git arguments, no shell)
@@ -82,6 +65,8 @@ def run_git(repo: Path, *args: str) -> str:
         check=False,
         capture_output=True,
     )
+    # Read as UTF-8, not the Windows default. Bytes that are not valid are kept, so no two files
+    # read as equal.
     output = result.stdout.decode("utf-8", errors="surrogateescape")
     if result.returncode != 0:
         # Raised by hand so that callers get the error message as text, not bytes.
@@ -91,10 +76,8 @@ def run_git(repo: Path, *args: str) -> str:
 
 
 def commit_id(repo: Path, revision: str) -> str:
-    """The full id of the commit revision names, or ValueError if it names none.
-
-    Why: commit ids come from agents and PR comments. --end-of-options makes git read the value as
-    a revision, never as an option such as --output, and ^{commit} refuses anything else.
+    """The full id of a commit, or ValueError. The name may come from an agent, so it is never read
+    as a git option.
     """
     result = subprocess.run(  # noqa: S603 (fixed git arguments, no shell)
         [  # noqa: S607
@@ -104,6 +87,7 @@ def commit_id(repo: Path, revision: str) -> str:
             "rev-parse",
             "--verify",
             "-q",
+            # Stops git from reading the name as an option.
             "--end-of-options",
             f"{revision}^{{commit}}",
         ],
@@ -118,14 +102,8 @@ def commit_id(repo: Path, revision: str) -> str:
 
 
 def diff_text(repo: Path, base: str, head: str, *, from_merge_base: bool = False) -> str:
-    """The diff from base to head in the fixed format, after resolving both commits.
-
-    from_merge_base compares head with the point where it left base (`base...head`), so commits
-    added to base later do not show up as changes. A PR wants that; one commit against its parent
-    does not need it.
-
-    Bytes are decoded as UTF-8 with replacement, so a file in another encoding is still read line
-    by line instead of stopping the whole diff.
+    """The changes from base to head. from_merge_base leaves out changes made on base since head
+    branched off.
     """
     old, new = commit_id(repo, base), commit_id(repo, head)
     span = [f"{old}...{new}"] if from_merge_base else [old, new]
@@ -138,15 +116,7 @@ def diff_text(repo: Path, base: str, head: str, *, from_merge_base: bool = False
 
 
 def lines(diff: str) -> Iterator[DiffLine]:
-    """Every added and removed line of a diff in the fixed format, with its file and number.
-
-    How: a file section starts at "diff --git"; until its first "@@" only header lines follow,
-    and the "--- a/<old>" and "+++ b/<new>" lines among them name the file (the new name, or the
-    old one for a deleted file). Inside a hunk, every line that starts with "+" or "-" is content,
-    even one that reads "+++", because headers only come before the first hunk. A context line
-    (" ") is not reported but still moves both counters, in case a git version adds one despite
-    the fixed format.
-    """
+    """Every added and removed line in a diff, with its file and number."""
     current = ""
     in_header = False
     old_number = new_number = 0
@@ -178,13 +148,7 @@ def lines(diff: str) -> Iterator[DiffLine]:
 
 
 def hunks(diff: str) -> Iterator[Hunk]:
-    """Every hunk of a diff in the fixed format, as the line range it covers in the new file.
-
-    Why: the round 2 "untouched code" rule compares a finding's lines with the ranges the fixes
-    changed. How: the "+++ b/<new>" header names the file (none for a deleted file, whose hunks are
-    skipped); each "@@ ... +start[,count] @@" line gives the range, with a missing count meaning one
-    line. The fixed format has no context, so the range is exactly the changed lines.
-    """
+    """The line ranges changed in each file of a diff."""
     current = ""
     in_header = False
     for line in diff.split("\n"):
@@ -201,10 +165,7 @@ def hunks(diff: str) -> Iterator[Hunk]:
 
 
 def _name(value: str, prefix: str) -> str:
-    """The file name from a "---" or "+++" header value, or "" for /dev/null.
-
-    Git may quote the name ("b/a\\tb.py") and may end the line with a tab; both are undone here.
-    """
+    """The file name from a diff header line, or "" for a missing file."""
     value = value.rstrip("\t")
     if value == "/dev/null":
         return ""
@@ -214,12 +175,7 @@ def _name(value: str, prefix: str) -> str:
 
 
 def _unquote(text: str) -> str:
-    """Undo git's C-style quoting of a file name.
-
-    How: a backslash starts an escape; three octal digits are one byte (git writes non-ASCII
-    bytes that way when core.quotePath is on), the other letters are the usual C escapes. The
-    bytes are then decoded as UTF-8.
-    """
+    """Turn a quoted file name from git back into the real name."""
     out = bytearray()
     index = 0
     while index < len(text):
@@ -240,12 +196,8 @@ def _unquote(text: str) -> str:
 
 
 def replace_folder_from(repo: Path, ref: str, folder: str) -> None:
-    """Replace the checkout's folder with ref's copy of it; a folder ref lacks stays absent.
-
-    How:
-    1. delete the checkout's copy, tracked or not, so nothing of it is left;
-    2. if ref has the folder (`git cat-file -e ref:folder`), check it out from ref.
-    A git failure raises CalledProcessError.
+    """Replace a folder in the checkout with ref's copy. If ref has no such folder, it stays
+    deleted.
     """
     target = repo / folder
     if target.is_dir() and not target.is_symlink():
@@ -266,18 +218,12 @@ def replace_folder_from(repo: Path, ref: str, folder: str) -> None:
 
 
 def tracked_files(repo: Path) -> list[str]:
-    """Every file git tracks in repo, as paths with forward slashes, in git's order.
-
-    How: `ls-files -z` separates names with a NUL byte, so a name with a space or a newline in it
-    is not split, and git does not quote it.
-    """
+    """Every file git tracks in the repository."""
     return [name for name in run_git(repo, "ls-files", "-z").split("\0") if name]
 
 
 def working_state(repo: Path) -> str:
-    """What `git status --porcelain` says: one line per changed, deleted or new (not ignored) file.
-
-    Compared before and after a run, an unchanged text proves the run touched no file, even in a
-    checkout that was not clean to begin with.
+    """Git's list of changed and new files. If it is the same before and after a run, the run
+    touched nothing.
     """
     return run_git(repo, "status", "--porcelain")

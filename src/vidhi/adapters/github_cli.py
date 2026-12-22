@@ -1,10 +1,4 @@
-"""The owner's `gh` command line as an adapter: one REST call at a time, with gh's own sign-in.
-
-Why gh: the owner's gh keeps its own sign-in, so neither harness-init nor harness-doctor ever
-holds a token. Every call goes through the Gh protocol, which GhCli implements with `gh api` and
-the tests implement in memory. What the harness wants from GitHub, and the checks on it, are in
-vidhi.services.github_settings.
-"""
+"""Calls GitHub through the owner's gh command, so the harness never holds the owner's token."""
 
 import json
 import re
@@ -42,22 +36,14 @@ class Gh(Protocol):
 
 
 class GhCli:
-    """Gh through the `gh` command line, with the owner's own sign-in.
-
-    The token never passes through here: gh reads it from its own store. The body goes on stdin
-    (`--input -`), so no value appears in a process list.
-    """
+    """Sends GitHub calls through gh, using the owner's sign-in."""
 
     def api(self, method: str, path: str, body: dict[str, Any] | None = None) -> GhResult:
-        """Run `gh api` and turn its exit code and output into a GhResult.
-
-        How: exec form (no shell), so Windows finds gh.exe on PATH without a shell's help. Text
-        goes both ways as UTF-8, with bytes that are not valid UTF-8 shown as a replacement mark.
-        A missing gh is reported like any refusal, so the caller names it and moves on.
-        """
+        """Run one gh call and return its result. A missing gh counts as a refusal."""
         command = ["gh", "api", "-X", method, "-H", "Accept: application/vnd.github+json", path]
         payload = None
         if body is not None:
+            # The body is passed as input, so no value shows in the list of running programs.
             command += ["--input", "-"]
             payload = json.dumps(body)
         try:

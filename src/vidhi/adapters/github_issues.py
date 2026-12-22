@@ -1,8 +1,4 @@
-"""Reading and writing issues on GitHub, for the pipeline and the architecture review alike.
-
-A class of its own, so the everyday client stays small and the two callers share one way to read an
-issue instead of each keeping its own.
-"""
+"""Reads and writes GitHub issues for the pipeline and the architecture review."""
 
 from typing import Any, cast
 
@@ -19,10 +15,7 @@ class IssueClient(GitHubClient):
         return _issue(self.get(f"/repos/{self.repository}/issues/{number}"))
 
     def labeled_issues(self, label: str, state: str = "open") -> list[Issue]:
-        """The issues carrying the label, newest first. State is "open", "closed" or "all".
-
-        GitHub lists PRs as issues too; they are left out here so no caller has to.
-        """
+        """The issues with this label, newest first, without pull requests."""
         items = self.pages(
             f"/repos/{self.repository}/issues",
             {"state": state, "labels": label, "sort": "created"},
@@ -31,11 +24,7 @@ class IssueClient(GitHubClient):
         return sorted(found, key=lambda issue: issue.number, reverse=True)
 
     def issues_opened_since(self, since: str) -> list[Issue]:
-        """The issues (not PRs) opened at or after since (UTC, such as 2026-12-21T16:00:00Z),
-        newest first.
-
-        GitHub's own filter is about the last update, so the opening time is checked here.
-        """
+        """The issues opened since the given time, newest first."""
         items = self.pages(
             f"/repos/{self.repository}/issues",
             {"state": "all", "since": since, "sort": "created"},

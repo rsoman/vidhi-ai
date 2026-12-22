@@ -1,8 +1,4 @@
-"""The GitHub reads the pipeline needs beyond the harness's client, starting its next run, and
-running the test guard again after an approver's allow comment.
-
-A class of its own, so the everyday client stays small.
-"""
+"""The extra GitHub calls the pipeline needs, such as starting its next run."""
 
 import re
 from typing import Any, cast
@@ -52,12 +48,7 @@ class PipelineClient(IssueClient):
         )
 
     def latest_run(self, workflow: str, head_sha: str) -> WorkflowRun | None:
-        """The newest run of the workflow file for this commit, or None.
-
-        How: GitHub lists a workflow's runs newest first, filtered by head commit, so the first
-        one is the latest. A 404 means the project has no such workflow file, which leaves
-        nothing to re-run either, so it is None too.
-        """
+        """The newest run of a workflow for a commit, or None."""
         path = f"/repos/{self.repository}/actions/workflows/{workflow}/runs"
         try:
             data = cast(dict[str, Any], self.get(path, {"head_sha": head_sha, "per_page": "1"}))

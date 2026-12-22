@@ -1,20 +1,4 @@
-"""The hook launcher: vidhi installed once per version into the plugin's data folder (the owner
-chose this on 2026-12-14).
-
-Why: the guard hook runs before every tool call. Started through `uvx`, a cached call still takes
-about 0.67 s on Windows (owner's measurement, 2026-12-07). A console script in a venv starts at
-Python's own speed. The SessionStart hook still starts through `uvx` (once per session) and calls
-ensure_launcher; the PreToolUse and UserPromptExpansion hooks call the launcher directly.
-
-Why one path for every OS: an exec-form hook names one executable and Claude Code starts it with
-no shell, so hooks.json cannot pick a path per OS. The launcher is always
-`<data>/venv-X.Y.Z/Scripts/harness-hook.exe`. On Windows that is where the installer puts the real
-entry point; on Linux and macOS a symbolic link there points at `bin/harness-hook`. A file name
-ending in `.exe` is just a name on those systems.
-
-Why per version: Claude Code keeps the plugin's data folder across plugin updates, so a new
-version must not run the old version's code.
-"""
+"""Installs vidhi once per version, so the guard starts fast before every tool call."""
 
 import os
 import shutil
@@ -53,20 +37,8 @@ def ensure_launcher(  # noqa: PLR0913
     windows: bool,
     wait: float = 300,
 ) -> Path:
-    """Make sure this version's launcher is installed, and return its path.
-
-    Why the lock: two sessions can start at once (an owner's session and a harness-step run), and
-    two installs into one folder would corrupt it.
-
-    How:
-    1. finished already (the done mark exists): return at once, running nothing;
-    2. take the lock (a file created only if absent). If another session holds it, wait for that
-       install to finish, up to `wait` seconds; a lock older than ten minutes is from a killed
-       session and is taken over;
-    3. remove any half-finished venv, then `uv venv` and `uv pip install <plugin root>` into it;
-    4. on Linux and macOS, link Scripts/harness-hook.exe to bin/harness-hook;
-    5. write the done mark, release the lock. On failure, remove the venv so the next session
-       tries again, and raise with the failing command and its output.
+    """Install this version's launcher if needed, and return its path. A lock stops two sessions
+    from installing at once.
     """
     venv = _venv(data_dir, version)
     if (venv / DONE_MARK).is_file():
@@ -96,12 +68,7 @@ def _venv(data_dir: Path, version: str) -> Path:
 
 
 def _take_lock(lock: Path, venv: Path, wait: float) -> bool:
-    """Create the lock file; True once this session holds it, False if it waited in vain.
-
-    How: os.open with O_CREAT | O_EXCL creates the file only if it is absent, in one step, so two
-    sessions cannot both succeed. While another session holds it: stop early if its install
-    finishes (the done mark appears), take over a stale lock, else poll until `wait` runs out.
-    """
+    """Create the lock file. True once this session holds it, False if it gave up waiting."""
     deadline = time.monotonic() + wait
     while True:
         try:
@@ -129,11 +96,7 @@ def _is_stale(lock: Path) -> bool:
 
 
 def _install(plugin_root: Path, venv: Path, *, run: Runner, windows: bool) -> None:
-    """Create the venv, install vidhi from the plugin folder, link the launcher, mark it done.
-
-    The venv is built in its final place, not built elsewhere and moved: a venv's scripts name its
-    Python by absolute path, so a moved venv would not run.
-    """
+    """Install vidhi where it will run, because a moved install does not work."""
     shutil.rmtree(venv, ignore_errors=True)
     _run_step(run, ["uv", "venv", "--quiet", str(venv)], "uv venv")
     python = venv / ("Scripts/python.exe" if windows else "bin/python")
@@ -160,11 +123,7 @@ def _run_step(run: Runner, command: list[str], name: str) -> None:
 
 
 def run_command(command: Sequence[str]) -> tuple[int, str]:
-    """The real runner: run the command and return its exit code and combined output.
-
-    The output is read as UTF-8, with bytes that are not valid UTF-8 shown as a replacement mark.
-    A missing uv shows as exit 127 with a message saying to install it, rather than a traceback.
-    """
+    """Run a command and return its exit code and output. A missing uv gives a message."""
     try:
         # UTF-8 on every platform, so a message from uv keeps its characters on Windows too.
         result = subprocess.run(  # noqa: S603 (a fixed uv command, no shell)

@@ -1,8 +1,4 @@
-"""Runs the owner's own commands, such as the project's test runner, as child processes.
-
-Why an adapter: services decide which command to run and what its result means; starting a
-process is talking to the operating system, which only adapters do.
-"""
+"""Runs the owner's own commands, such as the project's test runner."""
 
 import subprocess
 from collections.abc import Mapping
@@ -10,13 +6,7 @@ from pathlib import Path
 
 
 def run_command(command: list[str], *, cwd: Path, env: Mapping[str, str] | None = None) -> int:
-    """Run the command in cwd without a shell, with its output captured and thrown away; return
-    its exit code.
-
-    The arguments go as a list, so paths with spaces are safe. env None means this process's own
-    environment. The output is read as UTF-8 with bad bytes replaced: it is thrown away, but
-    reading it with the Windows code page could crash on what a test prints, failing the step.
-    """
+    """Run a command, throw away its output and return its exit code."""
     result = subprocess.run(  # noqa: S603 (the owner's command from the settings, no shell)
         command,
         cwd=cwd,
@@ -31,10 +21,7 @@ def run_command(command: list[str], *, cwd: Path, env: Mapping[str, str] | None 
 
 
 def run_captured(command: list[str], *, cwd: Path) -> tuple[int, str]:
-    """Run the command in cwd without a shell; return its exit code and everything it printed.
-
-    A command that is not installed gives code 1 and says so.
-    """
+    """Run a command and return its exit code and everything it printed."""
     try:
         result = subprocess.run(  # noqa: S603 (a fixed command, values only as arguments)
             command,

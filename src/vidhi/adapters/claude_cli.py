@@ -1,9 +1,4 @@
-"""Running Claude Code (`claude -p`) for a team step: its command line, its environment, its output.
-
-Why one module: this is the only place the harness starts Claude Code. The step runner and the
-review on GitHub both call it, and the red check reuses its locked-down environment so code an
-agent wrote never sees the owner's tokens.
-"""
+"""Runs Claude Code for a team step. This is the only place the harness starts it."""
 
 import json
 import logging
@@ -97,25 +92,13 @@ MODEL_REFUSED = re.compile(
 
 
 def step_model_env(model: str) -> dict[str, str]:
-    """The environment variables that put every subagent of a step on the step's model.
-
-    Why: a step can start subagents, and Claude Code would otherwise let a subagent's definition,
-    or Claude itself, pick another model for them. With CLAUDE_CODE_SUBAGENT_MODEL_FORCE on,
-    Claude Code ignores both and uses CLAUDE_CODE_SUBAGENT_MODEL for every subagent (Claude Code
-    2.1.257 or later).
-    """
+    """Settings that put every helper a step starts on the step's model."""
     return {"CLAUDE_CODE_SUBAGENT_MODEL": model, "CLAUDE_CODE_SUBAGENT_MODEL_FORCE": "1"}
 
 
 def model_refused(result: dict[str, Any]) -> bool:
-    """Whether the run ended because Claude Code refused the model it was given.
-
-    Why it can only be read afterwards: Claude Code does not check --model at start; the run
-    starts and its first request fails, so the run ends with an error result.
-
-    How: the result must be an error, no model may have done any work (modelUsage empty), and its
-    text must match one of the refusal messages (MODEL_REFUSED). All three, so an ordinary error,
-    such as a missing sign-in, is never blamed on the model.
+    """Whether the run failed because Claude Code would not use the model. An ordinary error is not
+    blamed on the model.
     """
     if not result.get("is_error") or result.get("modelUsage"):
         return False
@@ -123,12 +106,8 @@ def model_refused(result: dict[str, Any]) -> bool:
 
 
 def result_message(stdout: str) -> dict[str, Any] | None:
-    """Claude Code's result message from its output, or None if there is none.
-
-    How: the output is one JSON message per line (stream-json). Lines that are not JSON objects
-    are skipped. A run that waits for background work, such as helpers, has one result per part;
-    the last one wins, with the turns of every part added up. A single JSON document, as the json
-    output format prints, is one line and reads the same way.
+    """Claude Code's final result from its output, or None. Turns are added up when a run has
+    several parts.
     """
     found: dict[str, Any] | None = None
     turns = 0
@@ -153,29 +132,8 @@ def minimal_env(
     keep: tuple[str, ...] = (),
     home: Path | None = None,
 ) -> dict[str, str]:
-    """The whole environment a team run gets, built from source (normally os.environ).
-
-    Why: an agent can print its environment, so anything in it could leak, and a stored sign-in on
-    the machine would let it act as the owner. The run gets the basics, the agent App's short-lived
-    token as GH_TOKEN, the Claude token, its role, and the two names that say whom to trust (the
-    agent App's slug and the owner's login). Never the owner's GITHUB_TOKEN, the agent App's key
-    (VIDHI_AGENT_KEY, VIDHI_AGENT_KEY_FILE) or any other variable of the owner's. Commands inside
-    the run that try to undo this are blocked best effort by vidhi.core.guard (SIGN_IN_CHANGE); this
-    is a strong default on a person's machine, not a sandbox.
-
-    How:
-    1. copy only the BASICS that exist;
-    2. pass VIDHI_AGENT_TOKEN on as GH_TOKEN (the name the gh CLI reads), and nothing else as it;
-    3. copy CLAUDE_CODE_OAUTH_TOKEN if present;
-    4. point the GitHub CLI at gh_config, an empty folder, and switch off git's credential helpers
-       through GIT_CONFIG_COUNT (an empty credential.helper resets the list), so neither gh's stored
-       sign-in nor a credential helper is used;
-    5. copy the agent App's slug and the names in keep (the variable that holds the owner's login),
-       so harness-ledger inside the run knows whose comments to trust; a keep name that is not an
-       owner name (KEEPABLE) raises ValueError instead of being copied;
-    6. set HARNESS_ROLE from the step, overwriting any value left in the person's environment;
-    7. with home (harness-step always gives one, port 6), the run gets that empty folder as HOME and
-       USERPROFILE, so git cannot use the owner's SSH keys or .netrc (_own_home).
+    """The whole environment a team run gets, built from a short allowed list so the owner's tokens
+    and sign-ins stay out. It is not a sandbox.
     """
     env = {name: source[name] for name in BASICS if name in source}
     if AGENT_TOKEN_VARIABLE in source:
@@ -183,6 +141,7 @@ def minimal_env(
     if "CLAUDE_CODE_OAUTH_TOKEN" in source:
         env["CLAUDE_CODE_OAUTH_TOKEN"] = source["CLAUDE_CODE_OAUTH_TOKEN"]
     env["GH_CONFIG_DIR"] = str(gh_config)
+    # An empty value switches off any saved git sign-in.
     env["GIT_CONFIG_COUNT"] = "1"
     env["GIT_CONFIG_KEY_0"] = "credential.helper"
     env["GIT_CONFIG_VALUE_0"] = ""
@@ -199,22 +158,7 @@ def minimal_env(
 
 
 def _own_home(env: dict[str, str], source: dict[str, str], home: Path) -> None:
-    """Give the run its own empty home folder, and name what it still needs from the owner's.
-
-    Why: the owner's home holds SSH keys, .netrc and other sign-ins that git and other tools would
-    use silently (the known limit carried from port 4).
-
-    How, changing env in place:
-    1. HOME and USERPROFILE (Windows) become home;
-    2. CLAUDE_CONFIG_DIR stays the owner's Claude Code folder (as set, else ~/.claude under the
-       owner's HOME, or USERPROFILE on Windows), where the vidhi plugin and its settings are; the
-       Claude token is passed anyway, so this opens nothing new;
-    3. git's identity comes from the agent App's slug (<slug>[bot]), since there is no global
-       git config any more; without a slug git asks the repository's own config;
-    4. git settings through GIT_CONFIG_COUNT, after the reset of stored helpers (index 0): one
-       credential helper that reads $GH_TOKEN when asked (TOKEN_HELPER), and SSH addresses of
-       github.com rewritten to HTTPS, because the run has no SSH keys.
-    """
+    """Give the run an empty home folder, so it cannot use the owner's saved sign-ins."""
     owner_home = source.get("HOME") or source.get("USERPROFILE") or ""
     env["HOME"] = str(home)
     env["USERPROFILE"] = str(home)
@@ -244,19 +188,8 @@ def _own_home(env: dict[str, str], source: dict[str, str], home: Path) -> None:
 def run_claude_process(
     command: list[str], env: dict[str, str], *, timeout_s: float | None = None
 ) -> ClaudeOutput:
-    """Run the Claude Code command with exactly env (see minimal_env) and return what it left.
-
-    timeout_s stops the process after that many seconds (the review on GitHub); None waits for it to
-    end. Its error text is printed with the run's own tokens masked, and is also returned, so a
-    caller can tell why it failed.
-
-    How:
-    1. run it without a shell, reading both outputs as UTF-8, not the Windows code page;
-    2. a missing `claude` program gives empty output and a message, so harness-step reports
-       "no result message" instead of a traceback;
-    3. past timeout_s, subprocess kills the process; whatever it printed so far is kept (Python
-       gives it as bytes or text depending on the platform, so both are read);
-    4. log the masked error text as a warning (shown on stderr), and return the three parts.
+    """Run Claude Code with exactly env and return what it printed. Secrets are masked in its error
+    text, and a missing program gives a message.
     """
     timed_out = False
     try:

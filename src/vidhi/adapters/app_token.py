@@ -1,14 +1,5 @@
-"""The agent App's installation token, minted on the owner's machine.
-
-A team run posts and pushes as the project's agent GitHub App, never as the owner. In Actions the
-workflow mints the token with actions/create-github-app-token and sets VIDHI_AGENT_TOKEN. On the
-owner's machine harness-step mints it here from:
-- VIDHI_AGENT_KEY_FILE: the path of the App's private key (.pem), kept outside any repository;
-- VIDHI_AGENT_APP_ID: the App's numeric ID.
-The key is read only in this module, never logged, never put in an error message, and never passed
-to the run (vidhi.adapters.claude_cli.minimal_env leaves both variables out). PyJWT[crypto] signs
-the JWT: the standard library cannot sign RS256 (owner's OK 2026-12-07, style section in
-docs/system).
+"""Signs in as the project's agent GitHub App, so a team run never posts as the owner. The App's
+private key is read only here and never logged.
 """
 
 import time
@@ -35,11 +26,7 @@ class AppTokenError(Exception):
 
 
 def app_jwt(app_id: str, key_pem: str, *, now: float | None = None) -> str:
-    """A JWT that signs in as the App itself (not an installation), signed RS256 with its key.
-
-    How: the claims are iss (the App ID), iat (60 s back) and exp (9 minutes ahead), as GitHub's
-    "Generating a JSON Web Token for a GitHub App" asks; PyJWT signs them with the private key.
-    """
+    """A short-lived sign-in for the App itself, signed with its private key."""
     issued = int(time.time() if now is None else now)
     claims = {"iss": app_id, "iat": issued - CLOCK_DRIFT_S, "exp": issued + LIFE_S}
     return jwt.encode(claims, key_pem, algorithm="RS256")
@@ -52,19 +39,8 @@ def mint_agent_token(
     transport: httpx.BaseTransport | None = None,
     now: float | None = None,
 ) -> dict[str, str] | None:
-    """The variables a team run needs from the App, or None when there is nothing to mint.
-
-    Returns {"VIDHI_AGENT_TOKEN": <installation token>, "VIDHI_AGENT_SLUG": <App slug>}. None when
-    the workflow already set VIDHI_AGENT_TOKEN (Actions) or no key file is set (the run then has no
-    GitHub token, as before). transport and now are for tests.
-
-    How:
-    1. read the key file; a missing App ID, a missing file or a key PyJWT cannot use raises
-       AppTokenError naming the variable, never the key;
-    2. sign a JWT (app_jwt) and, with it as the Bearer token, ask GitHub for the project's
-       installation (GET /repos/{repository}/installation) and the App's slug (GET /app);
-    3. POST /app/installations/{id}/access_tokens for a token limited to this repository, so a
-       run cannot reach the App's other installations; GitHub makes it last one hour.
+    """The token and App name a team run needs, or None when there is nothing to create. The token
+    works for this repository only.
     """
     if environ.get(TOKEN_VARIABLE) or not environ.get(KEY_FILE_VARIABLE):
         return None
@@ -90,13 +66,7 @@ def installed_app_slug(
     transport: httpx.BaseTransport | None = None,
     now: float | None = None,
 ) -> str | None:
-    """The slug of the agent App, when it is installed on repository; None when no key is set.
-
-    Used by `harness-doctor --github`: only the App itself can ask GitHub whether it is installed on
-    a repository, so the check signs in as the App with the owner's local key, exactly as
-    mint_agent_token does, and mints no installation token. A missing installation raises
-    AppTokenError naming the repository.
-    """
+    """The App's name if it is installed on the repository, or None when no key is set."""
     if not environ.get(KEY_FILE_VARIABLE):
         return None
     token = _app_jwt_from(environ, now)
@@ -148,11 +118,7 @@ def _call(
     repository: str,
     payload: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """One App API call; a refusal or network failure becomes AppTokenError with a plain message.
-
-    A 404 on the installation lookup means the App is not installed on the repository (or the
-    App ID belongs to another App), which is the setup mistake worth naming.
-    """
+    """One call to GitHub as the App. A refusal or network failure gives a plain error."""
     try:
         response = client.request(method, path, json=payload)
     except httpx.HTTPError as error:
