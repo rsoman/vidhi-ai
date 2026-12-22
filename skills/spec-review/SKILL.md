@@ -40,4 +40,4 @@ engineer's review on a PR that only changes specs and product pages.
    it is resolved.
 8. End the summary with `<!-- harness-spec-review v1 project=<id> blocking=<n> nonblocking=<m>
    -->`, and hand the findings to `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger add <pr>`.
-   Each finding has `"step": "spec-review"`. Leave the tree clean (`git status` shows nothing).
+   Each finding has `"step": "spec-review"`. Give each finding a `root_step`: the step where the mistake behind it was made (`spec`, `design`, `plan`, `tests` or `code`, and `unknown` when you cannot tell). Leave the tree clean (`git status` shows nothing).

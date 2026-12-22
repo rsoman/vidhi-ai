@@ -14,6 +14,7 @@ from typing import Any, Literal, Protocol, cast
 
 from vidhi.core.commands import BLOCK, DISMISS, FINDING_ID, UPHOLD
 from vidhi.core.markers import read_ledger
+from vidhi.core.root_steps import BY_APPROVER, BY_REVIEWER, ROOT_STEPS, clean_root_step
 
 Status = Literal["open", "accepted", "deferred", "disputed", "upheld", "dismissed", "resolved"]
 
@@ -116,6 +117,10 @@ class Finding:
     # Earlier statuses, oldest first, so the metrics can tell an upheld-then-resolved finding from
     # one resolved without a dispute.
     history: tuple[str, ...] = ()
+    # The step where the mistake behind the finding was made, and who named it (reviewer or
+    # approver). A finding saved before these existed reads as unknown, named by the reviewer.
+    root_step: str = "unknown"
+    root_set_by: str = BY_REVIEWER
 
     @staticmethod
     def from_dict(data: dict[str, Any]) -> "Finding":
@@ -135,6 +140,8 @@ class Finding:
         # JSON has lists, not tuples: turn a history list into the tuple the field holds.
         if isinstance(data.get("history"), list):
             data = {**data, "history": tuple(cast(list[Any], data["history"]))}
+        if "root_step" in data:
+            data = {**data, "root_step": clean_root_step(data["root_step"])}
         finding = Finding(**data)
         _check_types(finding)
         return finding
@@ -159,6 +166,8 @@ FIELD_TYPES: dict[str, tuple[type, ...]] = {
     "reply": (str,),
     "note": (str,),
     "history": (tuple,),
+    "root_step": (str,),
+    "root_set_by": (str,),
 }
 
 
@@ -206,6 +215,8 @@ def _check_types(finding: Finding) -> None:
     if any(not isinstance(item, str) for item in history):
         raise LedgerError(f"{finding.id}: history must list statuses as text")
     _check_path(finding)
+    if finding.root_step not in ROOT_STEPS or finding.root_set_by not in (BY_REVIEWER, BY_APPROVER):
+        raise LedgerError(f"{finding.id}: root step or who set it is not one of the allowed values")
     if finding.round < 1:
         raise LedgerError(f"{finding.id}: round must be a whole number from 1")
     _check_lines(finding)
@@ -344,6 +355,17 @@ class Ledger:
         # The note keeps the harness's earlier remarks, such as a downgrade or "made blocking".
         ruled = replace(moved, note=f"{finding.note} {remark}".strip())
         return Ledger(tuple(ruled if item.id == finding_id else item for item in self.findings))
+
+    def set_root(self, finding_id: str, step: str, *, by: str) -> "Ledger":
+        """A new ledger in which the finding has this root step, named by `by`.
+
+        Nothing else about the finding changes, and its status does not matter.
+        """
+        finding = self.get(finding_id)
+        if step not in ROOT_STEPS:
+            raise LedgerError(f"{step} is not a root step. Steps: {', '.join(ROOT_STEPS)}")
+        changed = replace(finding, root_step=step, root_set_by=by)
+        return Ledger(tuple(changed if item.id == finding_id else item for item in self.findings))
 
     def disputed_ids(self) -> list[str]:
         """The ids of the findings still waiting on the owner's ruling, in ledger order.

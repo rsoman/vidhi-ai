@@ -33,8 +33,10 @@ from vidhi.core.markers import read_markers
 from vidhi.core.outcome import Outcome
 from vidhi.core.owner import is_approver_comment, not_approver_reason
 from vidhi.core.project import Project
+from vidhi.core.root_steps import BY_REVIEWER, parse_root
 from vidhi.core.run_record import read_run_records
 from vidhi.services.fix_loop import check_regression, matches_resolved
+from vidhi.services.root_commands import latest_roots, root_reply
 
 # Moves only the owner may make: deciding a dispute. Agents run with HARNESS_ROLE.
 OWNER_MOVES = frozenset({"upheld", "dismissed"})
@@ -91,7 +93,7 @@ def add_findings(
                 )
                 return Outcome(code=1)
             admitted = admit(finding, round_number=round_number, changed=changed)
-            ledger = ledger.add(replace(admitted, round=round_number))
+            ledger = ledger.add(replace(admitted, round=round_number, root_set_by=BY_REVIEWER))
     except (json.JSONDecodeError, LedgerError, TypeError) as error:
         return _refused(f"Ledger unchanged: {error}")
     save_ledger(github, pr=pr, ledger=ledger, project=project.id)
@@ -196,17 +198,14 @@ def apply_owner_commands(context: PrContext[GitHub], *, pr: int) -> Outcome:
     }
     waiting = [comment for comment in comments if comment.id not in answered]
     latest = _latest_rulings(waiting, approvers)
+    latest_root = latest_roots(waiting, approvers)
     before = ledger
     replies: list[str] = []
     for comment in waiting:
-        block = BLOCK_COMMAND.match(comment.body)
-        ruling = parse_ruling(comment.body)
-        if block is not None:
-            ledger, text = _block_reply(ledger, comment, block.group(1), approvers)
-        elif ruling is not None:
-            ledger, text = _ruling_reply(ledger, comment, ruling, approvers, latest)
-        else:
+        answer = _answer(ledger, comment, approvers, latest, latest_root)
+        if answer is None:
             continue
+        ledger, text = answer
         marker = f"<!-- harness-command v1 project={project.id} comment={comment.id} -->"
         replies.append(f"{text}\n{marker}")
     if ledger != before:
@@ -221,6 +220,26 @@ def apply_owner_commands(context: PrContext[GitHub], *, pr: int) -> Outcome:
     outcome = Outcome()
     sync_disputed_label(github, pr, ledger, outcome)
     return outcome
+
+
+def _answer(
+    ledger: Ledger,
+    comment: Comment,
+    approvers: frozenset[str],
+    latest: dict[str, int],
+    latest_root: dict[str, int],
+) -> tuple[Ledger, str] | None:
+    """The ledger and the reply for a comment that holds a command, or None for any other."""
+    block = BLOCK_COMMAND.match(comment.body)
+    if block is not None:
+        return _block_reply(ledger, comment, block.group(1), approvers)
+    ruling = parse_ruling(comment.body)
+    if ruling is not None:
+        return _ruling_reply(ledger, comment, ruling, approvers, latest)
+    root = parse_root(comment.body)
+    if root is not None:
+        return root_reply(ledger, comment, root, approvers, latest_root)
+    return None
 
 
 def _latest_rulings(comments: list[Comment], approvers: frozenset[str]) -> dict[str, int]:

@@ -30,6 +30,7 @@ from vidhi.core.owner import is_approver_comment
 from vidhi.core.pr_record import MetricsSource, PrRecord
 from vidhi.core.project import Project
 from vidhi.core.run_record import read_run_records
+from vidhi.services.metrics_roots import ROOT_COLUMNS, root_counts
 
 COLUMNS: tuple[str, ...] = (
     "number", "title", "state", "owner", "created_at", "merged_at", "lead_time_hours",
@@ -44,7 +45,7 @@ COLUMNS: tuple[str, ...] = (
     "tokens_spec", "tokens_tests", "tokens_review_tests", "tokens_implement", "tokens_review",
     "tokens_qa_step", "tokens_triage", "tokens_fix", "tokens_bug",
     "ac_count", "harness_versions", "cache_read_share", "est_usd_total", "est_usd_rework",
-    "tokens_rework", "runs_usage_unknown", "ran_by",
+    "tokens_rework", "runs_usage_unknown", "ran_by", *ROOT_COLUMNS,
 )  # fmt: skip
 ROLE_COLUMNS = {
     "product-owner": "po",
@@ -165,6 +166,7 @@ def build_row(
         "ac_count": _ac_count(pr.spec_text),
     }
     row.update(_finding_counts(pr, trusted_comments, project=project, approvers=approvers))
+    row.update(root_counts(_ledger(trusted_comments, project)))
     row.update(_run_columns(records))
     return {column: row.get(column, "") for column in COLUMNS}
 

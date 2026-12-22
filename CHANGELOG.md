@@ -8,6 +8,14 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **Each finding names the step that caused it** (spec 038, issue #134). The reviewer, test
+  reviewer, bug check and QA now name the root step of every finding: spec, design, plan, tests,
+  code or unknown. You correct one with `/root R3 plan` on the PR (approvers only, like `/uphold`).
+  The weekly metrics file gets six columns, `findings_root_spec` to `findings_root_unknown`, that
+  leave out dismissed findings, and the export says who set each step.
+
+  Upgrade: nothing to change. Findings saved before this read as unknown.
+
 - **QA reviews each spec before you approve it** (spec 037, issue #97). A PR that only changes
   specs and product pages now gets QA's spec review on its own, even as a draft, in place of the
   lead engineer's review. QA checks the spec against every other spec and product page, its size
