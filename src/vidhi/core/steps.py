@@ -21,6 +21,7 @@ STEP_ROLES = {
     "walkthrough": "engineer",
     "architecture-review": "lead-engineer",
     "onboard": "product-owner",
+    "page-status": "product-owner",
 }
 
 
