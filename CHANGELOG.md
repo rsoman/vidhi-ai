@@ -16,6 +16,11 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
   Upgrade: a feature that has an approved spec but no tests yet needs `harness-step plan <pr>` and
   an approval before `harness-step tests <pr>`.
 
+- **A comment revises the plan** (spec 043). With the pipeline on, write `/revise-plan` with your
+  questions below it. The engineer answers, revises the plan and stops again.
+
+  Upgrade: nothing to change.
+
 - **One command moves a project to another version** (spec 013, issue #40). `harness-move` shows
   every place that names the version and what the release notes ask, writes them all on your yes
   and runs the health check. It also goes back to an older version

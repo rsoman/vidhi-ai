@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from vidhi.core.commands import REVISE_PLAN, is_command
 from vidhi.core.constants import (
     HALTED_LABEL,
     NEEDS_HUMAN_LABEL,
@@ -18,6 +19,7 @@ from vidhi.core.outcome import Outcome
 from vidhi.core.owner import is_approver_comment
 from vidhi.core.pipeline import READY, Trigger
 from vidhi.services.owner_commands import apply_owner_commands, load_ledger
+from vidhi.services.plan import reply_to_refused_revisions
 
 # Marks the harness's "queued" comment; {project} is the project's id.
 QUEUED_MARKER = "<!-- harness-pipeline v1 project={project} state=queued -->"
@@ -70,6 +72,10 @@ def _accept_gate(context: PrContext[PipelineGitHub], trigger: Trigger) -> Accept
     if issue.state != "open" or PIPELINE_LABEL not in issue.labels:
         outcome.say(f"PR {pr} is not the pipeline's.")
         return Accepted(outcome)
+    if is_command(trigger.comment.body, REVISE_PLAN.word):
+        revisions = reply_to_refused_revisions(context, pr=pr, comments=github.comments(pr))
+        if trigger.comment.id not in {comment.id for comment in revisions.waiting}:
+            return Accepted(outcome)
     ruling = parse_ruling(trigger.comment.body)
     if ruling is not None:
         applied = apply_owner_commands(context, pr=pr)

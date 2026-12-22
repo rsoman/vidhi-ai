@@ -449,7 +449,7 @@ anyone signed in to GitHub could download it.
 
 With the variable `VIDHI_PIPELINE` set to `on`, you work from GitHub: label an issue `ready` and
 the team writes the spec and stops for you. After each of your gate comments (`/approve-spec`,
-`/approve-design`, `/approve-plan`, `/uphold`, `/dismiss`, `/fix`) it carries on to the next gate. It is off until
+`/approve-design`, `/approve-plan`, `/revise-plan`, `/uphold`, `/dismiss`, `/fix`) it carries on to the next gate. It is off until
 you set the variable; see one feature through by hand first. It runs on your Claude subscription.
 
 - Your agent App needs Contents, Issues and Pull requests read and write (step 2).
@@ -561,8 +561,9 @@ approved.
 ## Approving the plan
 
 Before any test is written, run `harness-step plan <pr>` (the pipeline does it for you). The
-engineer writes the plan in `docs/plans/` and stops. Ask questions as comments on the PR and run
-the step again to have them answered. When you are happy, comment `/approve-plan`. A plan revised
+engineer writes the plan in `docs/plans/` and stops. To ask a question or request a change, write a
+comment with `/revise-plan` on the first line and your questions below: the pipeline runs the step
+again and answers. Without the pipeline, comment your questions and run the step again. When you are happy, comment `/approve-plan`. A plan revised
 afterwards needs a new approval. A spec that says `**Plan review:** not needed` still gets a plan,
 but the tests start without your approval.
 

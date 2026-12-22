@@ -34,6 +34,7 @@ class PrState:
     plan_approved: bool = False
     # False when the spec says the owner need not approve the plan.
     plan_review: bool = True
+    revision_waiting: bool = False
 
     def ok_runs(self, step: str) -> list[Marker]:
         """The runs of a step that finished, oldest first; a failed run counts as not done."""
@@ -159,7 +160,7 @@ def _producing(state: PrState, step: str, fresh: bool) -> Move | None:
 
 def _plan_first(state: PrState) -> Move | None:
     """Before the tests, the plan is written and, unless the spec says not, approved."""
-    if not state.plan_posted:
+    if not state.plan_posted or state.revision_waiting:
         return Move("plan")
     if state.plan_review and not state.plan_approved:
         return _gate(f"Read the plan, then approve it: comment `{APPROVE_PLAN.word}`.")

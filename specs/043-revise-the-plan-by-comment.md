@@ -1,6 +1,6 @@
 # 043: A comment on the plan starts its revision
 
-- **Status:** draft
+- **Status:** approved (owner); built
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0
 - **Technical plan:** `docs/plans/043-revise-the-plan-by-comment.md` (written by the engineer after the ACs are approved)
