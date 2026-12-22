@@ -15,11 +15,13 @@ from pathlib import Path
 import pytest
 
 from tests.conftest import write_settings
+from vidhi.adapters.claude_cli import Claude
 from vidhi.adapters.claude_interactive import claude_interactive_command, run_claude_interactive
 from vidhi.cli import step
 from vidhi.core.base_list import team_settings
 from vidhi.core.outcome import Outcome
 from vidhi.services.interactive_step import InteractiveRun, run_interactive_step
+from vidhi.services.run_step import ClaudeRun
 
 ROOT = Path(__file__).resolve().parents[1]
 ISSUE_SKILL = ROOT / "skills" / "issue" / "SKILL.md"
@@ -275,6 +277,29 @@ def test_the_interview_loads_the_plugin_from_the_folder_the_owner_names(
     with pytest.raises(SystemExit):
         step.main()
     assert seen == [Path(folder) if folder else None]
+
+
+@pytest.mark.spec025_AC10
+def test_a_step_run_by_number_loads_the_plugin_from_the_folder_the_owner_names(
+    example_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[Path | None] = []
+
+    def fake(_name: str, _pr: int, _context: object, run: ClaudeRun[Claude]) -> Outcome:
+        """Remember the plugin folder and end like a clean run."""
+        seen.append(run.plugin_dir)
+        return Outcome()
+
+    write_settings(example_repo)
+    monkeypatch.chdir(example_repo)
+    monkeypatch.setenv("GITHUB_TOKEN", "owner-token")
+    monkeypatch.setenv("VIDHI_PLUGIN_DIR", "checkout")
+    monkeypatch.setattr(step, "run_step", fake)
+    monkeypatch.setattr(step, "ran_by_from_sign_in", lambda _github: "the-owner")
+    monkeypatch.setattr("sys.argv", ["harness-step", "spec", "164"])
+    with pytest.raises(SystemExit):
+        step.main()
+    assert seen == [Path("checkout")]
 
 
 @pytest.mark.spec025_AC10

@@ -13,7 +13,7 @@ from vidhi.adapters.claude_cli import run_claude
 from vidhi.adapters.claude_interactive import run_claude_interactive
 from vidhi.adapters.github_issues import IssueClient
 from vidhi.cli.output import fail, finish
-from vidhi.config.env import approvers, environment, generic_dir, trusted_accounts
+from vidhi.config.env import approvers, environment, generic_dir, plugin_folder, trusted_accounts
 from vidhi.config.wiring import MissingTokenError, client_for
 from vidhi.core.context import PrContext
 from vidhi.core.github import GitHubError
@@ -52,6 +52,7 @@ def main() -> None:
                 run_claude,
                 generic_dir=rules_dir,
                 repo=Path.cwd(),
+                plugin_dir=plugin_folder(),
                 place=RunPlace(ran_by=ran_by_from_sign_in(github)),
             ),
         )
@@ -65,7 +66,6 @@ def _line_step(step: str, words: list[str]) -> None:
     short = words[:1] == ["--short"]
     line = " ".join(words[1:] if short else words)
     terminal = sys.stdin.isatty() and sys.stdout.isatty()
-    plugin = environment().get("VIDHI_PLUGIN_DIR", "")
     outcome = run_interactive_step(
         step,
         line,
@@ -75,7 +75,7 @@ def _line_step(step: str, words: list[str]) -> None:
             interactive=terminal,
             folder=Path.cwd(),
             environ=environment(),
-            plugin_dir=Path(plugin) if plugin else None,
+            plugin_dir=plugin_folder(),
             client=lambda project, token: IssueClient(token=token, repository=project.repository),
             generic_dir=generic_dir(),
         ),

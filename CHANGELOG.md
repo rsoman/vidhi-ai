@@ -22,8 +22,8 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
   Upgrade: nothing to change.
 
-- **The terminal interview and onboarding load the plugin from `VIDHI_PLUGIN_DIR`**, as every
-  other step does. Before, they ignored it, so they could not start in a vidhi-ai checkout.
+- **Every step run on your computer loads the plugin from `VIDHI_PLUGIN_DIR`** when it is set.
+  Before, only some did, so steps could not start in a vidhi-ai checkout.
 
   Upgrade: nothing to change.
 

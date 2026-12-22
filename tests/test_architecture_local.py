@@ -82,6 +82,14 @@ def test_a_local_run_is_recorded_as_local_and_loads_the_installed_plugin(
     assert run.plugin_dir is None
 
 
+def test_a_local_run_loads_the_plugin_from_the_folder_the_owner_names(
+    example_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.setenv("VIDHI_PLUGIN_DIR", "checkout")
+    assert claude_run_from_environment(example_repo).plugin_dir == Path("checkout")
+
+
 def test_a_run_on_github_is_recorded_as_github(
     example_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -70,6 +70,13 @@ def run_role() -> str | None:
     return os.environ.get("HARNESS_ROLE") or None
 
 
+def plugin_folder() -> Path | None:
+    """The folder to load the plugin from, when VIDHI_PLUGIN_DIR names one. Without it, the
+    installed plugin is used."""
+    folder = os.environ.get("VIDHI_PLUGIN_DIR", "")
+    return Path(folder) if folder else None
+
+
 def environment() -> Mapping[str, str]:
     """The whole process environment, for code that passes it on (a child process's environment,
     or a check of several variables at once). Everything else asks for one named value above."""
