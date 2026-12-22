@@ -27,6 +27,15 @@ AC8).
 AC4, AC9, AC10, AC11). The `bug` skill's triage comment names the id (and the spec AC when the
 Source cites one); with neither, it labels the issue `ai:needs-spec` as before.
 
+## Marking the page built (AC10)
+
+The engineer cannot write `docs/product/` and QA writes nothing, so a new product-owner step,
+`page-status` (`skills/page-status`), runs once on a bug PR after review and QA are clean
+(`core/pipeline._build`, before the walkthrough). It flips only the row's status from `not yet
+working` to `built`, or changes nothing when the bug names a spec AC only. Its commit moves the
+head, so review and QA count a run on the commit the step started from, while no `implement` or
+`fix` run came after it; a later code change brings both back.
+
 ## Checks that need no change
 
 - AC8: the coverage check waits until the tests step has run (`check_pr`), and a bug PR has none, so
