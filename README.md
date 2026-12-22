@@ -23,8 +23,9 @@ flowchart TD
   issue --> spec["Spec and ACs<br/>product-owner"]
   spec --> g1{{"GATE 1: /approve-spec"}}
   g1 -->|screens change| design["Design<br/>designer"] --> g1b{{"GATE 1b: /approve-design"}}
-  g1 -->|no screen change| tests
-  g1b --> tests["Failing tests<br/>engineer"]
+  g1 -->|no screen change| plan
+  g1b --> plan["Plan<br/>engineer"] --> g1c{{"GATE 1c: /approve-plan"}}
+  g1c --> tests["Failing tests<br/>engineer"]
   tests --> rt["Review tests<br/>lead-engineer"] --> impl["Implement<br/>engineer"]
   impl --> rq["Review and QA<br/>lead-engineer, qa"] --> tri["Triage, fix<br/>engineer"]
   tri -->|"fix, at most 2 rounds"| rq

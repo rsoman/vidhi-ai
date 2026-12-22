@@ -10,7 +10,8 @@ Spec 002 AC23.
    engineer --step`. If it fails, stop and report its message: this step runs only inside
    `harness-step`, which sets the role and the guard. Then read
    `${CLAUDE_PLUGIN_ROOT}/agents/engineer.md` and act as the engineer.
-2. Read the final diff, the spec and the plan.
+2. Read the final diff, the spec and the plan. Link the approved plan from the newest
+   `Plan approved` comment; with none (no review was needed), link the plan file.
 3. Write one coherent walkthrough from `${CLAUDE_PLUGIN_ROOT}/templates/walkthrough.md`: what the PR
    gives the owner, the flow, then file by file (what it does for the user and which AC, then how
    the code does it), tests, and asks for the owner.

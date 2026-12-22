@@ -19,6 +19,7 @@ Feature: Steps wait for the approvers' gates
   @AC8
   Scenario: Tests start once an approver approved the ACs
     Given "the-owner" commented "/approve-spec"
+    And the plan is approved
     When the owner runs "harness-step tests 7"
     Then Claude ran "/vidhi:tests 7" with role "engineer"
 
@@ -48,6 +49,7 @@ Feature: Steps wait for the approvers' gates
   Scenario: Any of several approvers can approve the ACs
     Given the approvers are "the-owner, second-owner"
     And "second-owner" commented "/approve-spec"
+    And the plan is approved
     When the owner runs "harness-step tests 7"
     Then Claude ran "/vidhi:tests 7" with role "engineer"
 

@@ -1,6 +1,6 @@
 # 012: The owner reviews the implementation plan before tests are written
 
-- **Status:** approved (owner); not built yet (issue #38)
+- **Status:** approved (owner); built (issue #38)
 - **Owner:** Claude-generated
 - **Phase:** v0.2.0 (milestone 1 on GitHub: everything before Vaikhari moves onto the harness)
 - **Technical plan:** `docs/plans/012-plan-review-before-tests.md` (written after the ACs are approved)

@@ -19,7 +19,9 @@ flowchart TD
   screens -->|no| tests["/tests"]
   screens -->|yes| design["/design"]
   design -->|"owner comments, /design revises"| design
-  design -->|"GATE 1b: /approve-design"| tests
+  design -->|"GATE 1b: /approve-design"| plan["/plan"]
+  plan -->|"owner asks, /plan revises"| plan
+  plan -->|"GATE 1c: /approve-plan"| tests
   tests --> rt["/review-tests"] --> tri1["/triage"]
   tri1 -->|"fix tests, max 2 rounds"| rt
   tri1 --> impl["/implement"] --> rev["/review"] --> qa["/qa"] --> tri2["/triage"]
@@ -45,7 +47,8 @@ passes a gate.
 | `/vidhi:onboard` (interactive, or by comments on GitHub) | product-owner, with the engineer and product-owner helpers | one area of the code, specs, product pages, the owner's answers | product pages only, as page criteria marked existing behaviour, one PR with the gap report (specs 036, 040, 041) |
 | `/vidhi:spec` | product-owner | the issue and its comments, specs, product pages, design records, ADRs | cross-spec questions on the issue, or a spec with numbered ACs, product pages, draft PR with a cross-spec check section |
 | `/vidhi:design` (screens only) | designer | approved ACs, the project's design system (`[design] system`), the existing screens the spec touches, design canvas | artboards in the canvas, the approved version in the spec |
-| `/vidhi:tests` | engineer | approved spec, system pages | plan (contract), Gherkin scenarios tagged `@spec-NNN` and `@ACn`, failing tests |
+| `/vidhi:plan` | engineer | approved spec (and design), the code, the owner's comments | `docs/plans/NNN-name.md`, a summary comment; no tests or code |
+| `/vidhi:tests` | engineer | approved spec and plan, system pages | Gherkin scenarios tagged `@spec-NNN` and `@ACn`, failing tests |
 | `/vidhi:review-tests` | lead-engineer | ACs, plan, scenarios, red output | AC coverage table, findings `T1`... |
 | `/vidhi:implement` | engineer | spec, plan, frozen tests | code, unit tests, system pages |
 | `/vidhi:review` | lead-engineer | diff, spec, plan, product and system pages, CI | findings `R1`..., including page drift |
@@ -110,6 +113,7 @@ the team still writes the scenarios and tests. A project with none has no hand-w
 |---|---|
 | 1. ACs approved | `/approve-spec` on the spec PR |
 | 1b. Design approved (screens only) | `/approve-design` on the spec PR |
+| 1c. Plan approved (unless the spec says not needed) | `/approve-plan` on the PR |
 | Disputes | `/uphold <id>` or `/dismiss <id>` |
 | Walkthrough | none: CI fails unless a walkthrough names the PR's current head |
 | 2. Merge | the owner merges |
@@ -120,6 +124,25 @@ Claude runs (built, port PR 6; see "Gates, red check, walkthrough, App token and
 Disputes are decided by an approver's `/uphold <id>` or `/dismiss <id>` comment (built, spec 006;
 see "Rulings on disputes by comment"), or with `harness-ledger move <pr> <id> upheld|dismissed`
 under an approver's sign-in.
+
+### The plan step and its gate (spec 012, plan 012)
+
+`harness-step plan` waits for `/approve-spec` and, on a screen change, the approved design. After a
+clean run `harness-step` checks the checkout (`vidhi.services.plan.check_plan`): nothing outside
+`docs/plans/` changed, and the `## Tests` section of each spec's plan names every criterion not
+marked as untestable. A problem is posted on the PR and the run record says error.
+
+`harness-step tests` then needs a finished plan run and, unless every spec the PR changes says
+`- **Plan review:** not needed`, an approver's `/approve-plan` with a higher comment id than the
+latest plan run of any outcome (`vidhi.core.plan_gate`, sharing `vidhi.core.step_approval` with the
+design gate). The specs are read at the PR's head through GitHub. For the `plan` and `tests` steps,
+an approval written before any plan gets one reply. When the tests gate passes it posts
+`Plan approved: ...` with a `harness-plan-pin` marker, once for each approval. The review compares
+the code with that plan.
+
+The pipeline runs `plan` before `tests` and stops for the approval. A question the owner comments
+on the plan does not start a run: run `harness-step plan <pr>` again to have it answered. Not run
+on a real project yet.
 
 ### The design step's gates (spec 009, plan 009)
 
@@ -500,7 +523,7 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   wins. The round cap runs last because it is the one gate that writes (the stuck label and a
   comment).
 - Approver commands: `vidhi.core.commands` lists every command once (`/approve-spec`,
-  `/approve-design`, `/fix`, `/uphold`, `/dismiss`, `/root`, `/allow-test-change`,
+  `/approve-design`, `/approve-plan`, `/fix`, `/uphold`, `/dismiss`, `/root`, `/allow-test-change`,
   `/allow-protected-change`, `block`, `valid`, `invalid`) with what it does. The gates, the ledger,
   the test guard and the export take the spelling from it, and the tool guard's pattern is built
   from it, so a command added there is blocked for every role. Each reader keeps its own matching
@@ -676,7 +699,7 @@ without Claude Code's footer ("Generated by" or "Generated with" `[Claude Code]`
 approver's own session Claude posts under that login. Used by the spec gate, `/fix` rounds, the
 test guard's permissions, `block R3`, metrics and the export; a refusal says whether a comment
 was "posted by Claude" or "not an approver". The guard's `OWNER_COMMAND` blocks any role command
-that contains `/approve-spec`, `/approve-design`, `/uphold`, `/dismiss`, `/fix`, `/allow-...`,
+that contains `/approve-spec`, `/approve-design`, `/approve-plan`, `/uphold`, `/dismiss`, `/fix`, `/allow-...`,
 `valid R3`, `invalid R3` or `block R3` (T and Q ids too). Known gap: a role can write such text
 into a file with the Write tool and post the file; with team runs posting as the agent App, such a
 comment still never counts.

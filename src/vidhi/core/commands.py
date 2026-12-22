@@ -37,6 +37,11 @@ APPROVE_DESIGN = OwnerCommand(
     False,
     "Passes the design gate, so tests may start on a spec that changes screens (the gates).",
 )
+APPROVE_PLAN = OwnerCommand(
+    "/approve-plan",
+    False,
+    "Passes the plan gate, so tests may start (the gates).",
+)
 FIX = OwnerCommand(
     "/fix", False, "Allows one more fix round after the loop hit its round cap (the gates)."
 )
@@ -79,6 +84,7 @@ INVALID = OwnerCommand(
 OWNER_COMMANDS: tuple[OwnerCommand, ...] = (
     APPROVE_SPEC,
     APPROVE_DESIGN,
+    APPROVE_PLAN,
     FIX,
     UPHOLD,
     DISMISS,

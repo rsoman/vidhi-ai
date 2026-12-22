@@ -10,7 +10,8 @@ Spec 002 AC12, AC13. `harness-step` has already checked that no blocking `T` fin
    engineer --step`. If it fails, stop and report its message: this step runs only inside
    `harness-step`, which sets the role and the guard. Then read
    `${CLAUDE_PLUGIN_ROOT}/agents/engineer.md` and act as the engineer.
-2. Read the spec, the plan and the frozen tests. Run the failing tests.
+2. Read the spec, the approved plan and the frozen tests. Run the failing tests. When the plan
+   must change, update the plan in this PR and say why in the PR body (spec 012 AC14).
 3. Make one pass with the smallest change; add unit tests for internal logic as you go (new tests
    are fine; frozen ones may not change); refactor while green. Repeat.
 4. Commit per AC or small group: `Implement AC4-AC6: <what>`.

@@ -5,7 +5,7 @@ gate is passed, so the reply says why nothing happened. And once a design is app
 and QA need to know which version, so the pin records it on the PR.
 """
 
-from vidhi.core.commands import APPROVE_DESIGN, is_command
+from vidhi.core.commands import APPROVE_DESIGN, OwnerCommand, is_command
 from vidhi.core.context import PrContext
 from vidhi.core.design_gate import design_state, first_design, pin_text, screens_comment
 from vidhi.core.github import Comment, GitHub
@@ -29,19 +29,7 @@ def reply_to_empty_approvals(
        one is the gate's business (covered, or replaced by a revised design).
     """
     project = context.project.id
-    answered = {
-        int(marker.fields["comment"])
-        for comment in comments
-        if comment.author in context.trusted
-        for marker in read_markers(comment.body, kind="command", project=project)
-    }
-    waiting = [
-        c
-        for c in comments
-        if c.id not in answered
-        and is_command(c.body, APPROVE_DESIGN.word)
-        and is_approver_comment(c, context.approvers)
-    ]
+    waiting = unanswered_approvals(context, comments=comments, command=APPROVE_DESIGN)
     if not waiting:
         return
     screens = screens_check(
@@ -62,6 +50,25 @@ def reply_to_empty_approvals(
             f"`{APPROVE_DESIGN.word}` from {comment.author} counts for nothing: {why}.\n"
             f"<!-- harness-command v1 project={project} comment={comment.id} -->",
         )
+
+
+def unanswered_approvals(
+    context: PrContext[GitHub], *, comments: list[Comment], command: OwnerCommand
+) -> list[Comment]:
+    """The approvers' own comments with this command that the harness has not answered yet."""
+    answered = {
+        int(marker.fields["comment"])
+        for comment in comments
+        if comment.author in context.trusted
+        for marker in read_markers(comment.body, kind="command", project=context.project.id)
+    }
+    return [
+        c
+        for c in comments
+        if c.id not in answered
+        and is_command(c.body, command.word)
+        and is_approver_comment(c, context.approvers)
+    ]
 
 
 def pin_approved_design(context: PrContext[GitHub], *, pr: int, comments: list[Comment]) -> None:

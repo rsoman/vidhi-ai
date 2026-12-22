@@ -32,11 +32,10 @@ from vidhi.core.run_record import (
     seconds_between,
     step_rules_hash,
 )
-from vidhi.core.steps import DESIGN_APPROVAL_STEPS, FREEZE_STEPS, ISSUE_STEPS, STEP_ROLES
+from vidhi.core.steps import FREEZE_STEPS, ISSUE_STEPS, STEP_ROLES
 from vidhi.services import plugin_check
-from vidhi.services.design_comments import pin_approved_design, reply_to_empty_approvals
-from vidhi.services.gates import GateInput, gate_refusal, open_blocking_tests
-from vidhi.services.new_tests import check_new_tests
+from vidhi.services.around_step import check_after, commit_before, pass_gates
+from vidhi.services.gates import GateInput, open_blocking_tests
 from vidhi.services.owner_commands import apply_owner_commands
 from vidhi.services.team_env import team_env
 
@@ -103,8 +102,8 @@ def run_step(
     3. stop if the vidhi plugin would not load; otherwise run `claude -p "/vidhi:<step> <pr>"`
        in a minimal environment with HARNESS_ROLE set, the step's model and its cap;
     4. a clean test review with no open blocking test findings records the head as the freeze point;
-    5. after a clean tests step, check in repo that every criterion has a tagged scenario, then run
-       the red check (check_new_tests); a gap or a bad red fails the step;
+    5. after a clean tests or plan step, check in repo what it produced (check_after); a gap
+       fails the step;
     6. post the run record, with the model and where it came from, as an error when those checks
        failed. No result message from Claude means nothing is posted and the run fails; a model
        Claude refused fails the step with a message naming the step, the model and its setting.
@@ -128,7 +127,7 @@ def run_step(
         if applied.code:
             outcome.code = 1
             return outcome
-    refusal = _pass_gates(GateInput(step, context, pr, comments, round_number))
+    refusal = pass_gates(GateInput(step, context, pr, comments, round_number))
     if refusal:
         return _stop(outcome, 1, refusal)
 
@@ -147,6 +146,7 @@ def run_step(
         if problem:
             _post_record_without_plugin(context, pr, step, round_number, place.ran_by)
             return _stop(outcome, 1, problem)
+        before = commit_before(step, run.repo)
         started = utc_now()
         output = claude(command, env)
         ended = utc_now()
@@ -179,8 +179,8 @@ def run_step(
         # Any open blocking test finding keeps the tests unfrozen.
         freeze = None if open_blocking_tests(github, project, pr) else head
     checked = None
-    if step == "tests" and outcome_of(result) == "ok" and run.repo is not None:
-        checked = check_new_tests(github, project, pr, run.repo)
+    if outcome_of(result) == "ok":
+        checked = check_after(step, context, pr, run.repo, before)
     record = format_record(
         project,
         role=role,
@@ -190,7 +190,7 @@ def run_step(
         rules=step_rules_hash(project, role=role, generic_dir=run.generic_dir),
         head=head,
         usage=replace(Usage.from_result(result), duration_s=seconds_between(started, ended)),
-        # Tests that fail the mechanical checks are not written yet, so the run is not ok.
+        # Work that fails its checks is not done yet, so the run is not ok.
         outcome="error" if checked and checked.code else outcome_of(result),
         freeze=freeze,
         details=details,
@@ -230,21 +230,6 @@ def _post_record_without_plugin(
     summary, marker = record.split("\n", 1)
     note = "The harness's plugin did not load, so the team did not run."
     context.github.create_comment(pr, f"{summary} {note}\n{marker}")
-
-
-def _pass_gates(gate: GateInput) -> str | None:
-    """Check the step's gates, with what the design gate posts around them.
-
-    How: for the design and tests steps, first answer an /approve-design that counted for nothing,
-    so the answer arrives even when the step is refused. Then check the gates. A tests step that
-    passed them pins the design that was approved.
-    """
-    if gate.step in DESIGN_APPROVAL_STEPS:
-        reply_to_empty_approvals(gate.context, pr=gate.pr, comments=gate.comments)
-    refusal = gate_refusal(gate)
-    if refusal is None and gate.step == "tests":
-        pin_approved_design(gate.context, pr=gate.pr, comments=gate.comments)
-    return refusal
 
 
 def _stop(outcome: Outcome, code: int, message: str) -> Outcome:

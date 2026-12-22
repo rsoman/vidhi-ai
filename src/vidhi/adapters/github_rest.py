@@ -155,6 +155,10 @@ class GitHubClient:
         items = self._pages(f"/repos/{self._repo}/pulls/{pr}/files")
         return [str(item["filename"]) for item in items]
 
+    def file_text(self, path: str, ref: str) -> str | None:
+        """A file's text at one commit, or None when it is not there."""
+        return self.get_text(f"/repos/{self._repo}/contents/{path}", {"ref": ref})
+
     def label_events(self, pr: int) -> list[LabelEvent]:
         """Every label change on the PR, oldest first, from the issue events list.
 

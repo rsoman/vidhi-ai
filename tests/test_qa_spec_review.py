@@ -300,7 +300,9 @@ def test_closed_non_blocking_and_other_steps_findings_do_not_stop_the_approval()
         _finding("R1", step="review"),
     )
     assert open_blocking_findings(findings) == []
-    state = _state(spec_approved=True, spec_pr=False, findings=findings)
+    state = _state(
+        spec_approved=True, spec_pr=False, findings=findings, plan_posted=True, plan_approved=True
+    )
     assert next_move(state).step == "tests"
 
 

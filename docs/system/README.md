@@ -5,7 +5,7 @@ what is there now. Each PR that changes code, workflows or the plugin updates th
 
 **Status today (2026-12-20):** built through spec 026: the v0.1.0 port, the setup command, review,
 pipeline, metrics and architecture review on GitHub, the issue interview and the v0.2.0 fixes. Still
-planned: the plan review (spec 012), the version move command (spec 013) and issues from a
+planned: the version move command (spec 013) and issues from a
 requirements document (spec 015). Most GitHub workflows have not yet run in a project; each section
 says what is unverified.
 

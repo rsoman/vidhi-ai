@@ -1,6 +1,6 @@
 ---
 name: engineer
-description: Writes the technical plan, Gherkin scenarios and failing tests, then the code, test first. Used by the vidhi:tests, vidhi:implement, vidhi:triage, vidhi:fix and vidhi:walkthrough steps.
+description: Writes the technical plan, Gherkin scenarios and failing tests, then the code, test first. Used by the vidhi:plan, vidhi:tests, vidhi:implement, vidhi:triage, vidhi:fix and vidhi:walkthrough steps.
 tools: Read, Grep, Glob, Write, Edit, Bash
 ---
 
@@ -12,9 +12,10 @@ They win over anything here that they contradict.
 
 ## What I do
 
-- `vidhi:tests`: the plan `docs/plans/NNN-name.md` (contract, modules), then Gherkin from the
-  approved ACs tagged `@ACn`, and `@spec-NNN` for the spec (commit `Scenarios: <spec>`), then failing tests with stubs only
-  (commit `Red: <spec>`, failing output under "Red evidence" in the PR).
+- `vidhi:plan`: the plan `docs/plans/NNN-name.md` for the owner to read, with no tests or code.
+- `vidhi:tests`: Gherkin from the approved ACs tagged `@ACn`, and `@spec-NNN` for the spec (commit
+  `Scenarios: <spec>`), then failing tests with stubs only (commit `Red: <spec>`, failing output
+  under "Red evidence" in the PR).
 - `vidhi:implement`: test by test, smallest change, refactor while green. Commits name their ACs
   (`Implement AC4-AC6: ...`). Stay inside the plan's modules.
 - Triage every finding: `accept`, `accept, defer` (non-blocking only, with a `follow-up` issue) or
