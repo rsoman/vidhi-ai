@@ -70,6 +70,7 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | SPEC-51 | An approver labels an issue for the interview, and the product owner asks one question per comment on that issue, each after an approver's answer, until it posts the decisions and the draft. | [spec 026 AC1 to AC3](../../specs/026-issue-interview-on-github.md#acceptance-criteria) | built |
 | SPEC-52 | Only an approver's create command after the draft creates the issue, links it and closes the interview issue; closing or unlabelling stops it; the short marker asks for the short Q&A. | [spec 026 AC4 to AC7](../../specs/026-issue-interview-on-github.md#acceptance-criteria) | built |
 | SPEC-53 | Runs on one interview issue take turns; nothing runs while the pipeline is off; each run is a team step with a run record; the label, command and marker are documented. | [spec 026 AC8 to AC11](../../specs/026-issue-interview-on-github.md#acceptance-criteria) | built |
+| SPEC-54 | The spec check warns, without failing, about more than 12 criteria and about vague words with no number. | [spec 037 AC12](../../specs/037-qa-reviews-each-spec.md#acceptance-criteria) | planned |
 
 ## History
 

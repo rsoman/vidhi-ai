@@ -10,6 +10,7 @@ The project owner, who approves at the gates and merges; later, other approvers 
 
 - **Improve the team.** Weekly, the owner runs one command and gets a metrics file: how each PR went, what it cost in tokens, and how much was rework. ([spec 002 journey 9](../../specs/002-harness-v1.md#journeys))
 - **Weekly on GitHub.** The metrics run updates the project's metrics file every week without the owner running anything, keeps earlier weeks readable, and never replaces a good file with a failed run. ([spec 010 journeys](../../specs/010-weekly-metrics-on-github.md#journeys))
+- **See where mistakes start.** Each finding names the step that caused it, which the owner can correct, and each requirement shows how many questions were asked before building. ([spec 038 journeys](../../specs/038-each-finding-names-its-root-step.md#journeys))
 
 ## Current criteria
 
@@ -34,6 +35,11 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | MET-17 | Every team run record names who ran the step: the owner's GitHub sign-in on their computer, the person who started the workflow on GitHub, or `automatic` when no person did. | [spec 034 AC1 to AC3](../../specs/034-every-run-records-who-ran-it.md#acceptance-criteria) | built |
 | MET-18 | The issue interview in the owner's terminal leaves a run record on each issue it created, with the cost shown as unknown, not 0; with no issue created nothing is posted and the terminal says so; a record that cannot be posted never changes the interview's result. | [spec 034 AC5 to AC8](../../specs/034-every-run-records-who-ran-it.md#acceptance-criteria) | built |
 | MET-19 | The weekly file shows who ran each step of a PR and how many runs have no known tokens or cost; a record from before this shows "unknown". The record holds only the GitHub login. | [spec 034 AC4, AC9, AC10](../../specs/034-every-run-records-who-ran-it.md#acceptance-criteria) | built |
+| MET-20 | Every finding names its root step (spec, design, plan, tests, code or unknown), named by whoever raised it; older findings read as unknown. | [spec 038 AC1, AC2, AC7](../../specs/038-each-finding-names-its-root-step.md#acceptance-criteria) | planned |
+| MET-21 | An approver corrects a root step with `/root <id> <step>`; anyone else's command, or a wrong one, changes nothing and gets a reply. | [spec 038 AC3 to AC6](../../specs/038-each-finding-names-its-root-step.md#acceptance-criteria) | planned |
+| MET-22 | The weekly metrics count findings per root step, leaving out dismissed ones, and the export says who set each. | [spec 038 AC8, AC9](../../specs/038-each-finding-names-its-root-step.md#acceptance-criteria) | planned |
+| MET-23 | The issue and spec steps record how many questions each asked about an issue, as one round per step; not recorded is unknown, never 0. | [spec 039 AC1 to AC6](../../specs/039-count-the-questions-before-building.md#acceptance-criteria) | planned |
+| MET-24 | The weekly metrics and the export show the question counts next to the fix rounds. | [spec 039 AC7, AC8](../../specs/039-count-the-questions-before-building.md#acceptance-criteria) | planned |
 
 ## History
 
