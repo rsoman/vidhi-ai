@@ -7,10 +7,12 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
 
+import httpx
 import pytest
 
 from tests.conftest import write_settings
 from tests.fakes import BOT, FakeGitHub
+from vidhi.adapters.github_issues import IssueClient
 from vidhi.cli.issue import run_issue
 from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, GitHubError, Issue
@@ -165,6 +167,7 @@ class FakeInterviewGitHub:
         self.viewer, self.numbers, self.fail = viewer, list(numbers), fail
         self.created: list[tuple[str, str, list[str], int | None]] = []
         self.posted: list[tuple[int, str]] = []
+        self.tokens: list[str] = []
 
     def viewer_login(self) -> str:
         """The login the token signs in as."""
@@ -209,14 +212,21 @@ def create_through_command(
     github: FakeInterviewGitHub,
     *,
     title: str = "Save a lesson",
+    extra: tuple[str, ...] = (),
 ) -> Outcome:
     """Create one issue the way a real interview does: through the harness's own command."""
+
+    def client(_project: Project, token: str) -> FakeInterviewGitHub:
+        """Note whose token the command used."""
+        github.tokens.append(token)
+        return github
+
     return run_issue(
-        ["create", "--title", title, "--label", "feature"],
+        ["create", "--title", title, "--label", "feature", *extra],
         stdin=io.StringIO("Learners can save a lesson."),
         environ=env,
         folder=folder,
-        client=lambda _project, _token: github,
+        client=client,
     )
 
 
@@ -311,6 +321,27 @@ def test_a_failed_interview_that_created_an_issue_still_leaves_a_record(example_
     outcome, _ = _interview(example_repo, FakeInterviewGitHub(viewer="the-owner"), team, code=3)
     assert outcome.code == 1
     assert "outcome=error" in team.posted[0][1]
+
+
+@pytest.mark.spec044_AC2
+@pytest.mark.parametrize(
+    ("milestone", "sent"), [(2, {"milestone": 2}), (None, {})], ids=["with", "without"]
+)
+def test_github_is_sent_the_milestone_only_when_there_is_one(
+    milestone: int | None, sent: dict[str, int]
+) -> None:
+    bodies: list[dict[str, Any]] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        """Keep what was sent and give the new issue a number."""
+        bodies.append(json.loads(request.content))
+        return httpx.Response(201, json={"number": 41})
+
+    client = IssueClient(
+        token="t", repository="acme/example", transport=httpx.MockTransport(answer)
+    )
+    assert client.create_issue("Save a lesson", "Body.", ["feature"], milestone) == 41
+    assert bodies == [{"title": "Save a lesson", "body": "Body.", "labels": ["feature"], **sent}]
 
 
 # Helpers

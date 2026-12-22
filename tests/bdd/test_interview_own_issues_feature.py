@@ -71,6 +71,7 @@ class Interview:
     code: int = 0
     commands: list[Outcome] = field(default_factory=list[Outcome])
     account_at_start: str = ""
+    sign_in_fails: bool = False
     outcome: Outcome = field(default_factory=Outcome)
 
     def printed(self) -> list[str]:
@@ -81,9 +82,9 @@ class Interview:
         """The record posted on each issue."""
         return dict(self.team.posted)
 
-    def create(self, env: dict[str, str]) -> None:
+    def create(self, env: dict[str, str], extra: tuple[str, ...] = ()) -> None:
         """Ask the command for one issue and keep what it said."""
-        self.commands.append(create_through_command(env, self.folder, self.team))
+        self.commands.append(create_through_command(env, self.folder, self.team, extra=extra))
 
     def session(self, env: dict[str, str]) -> None:
         """What the stand-in Claude Code does during the interview."""
@@ -115,6 +116,24 @@ def creates(interview: Interview, numbers: str) -> None:
     for number in _numbers_in(numbers):
         interview.team.answers.append(number)
         interview.actions.append(interview.create)
+
+
+@given(
+    parsers.parse(
+        'GitHub will give the interview the issues "{number:d}" with two labels and a milestone'
+    )
+)
+def creates_with_everything(interview: Interview, number: int) -> None:
+    """The session creates an issue with a second label and a milestone."""
+    interview.team.answers.append(number)
+    extra = ("--label", "cli", "--milestone", "2")
+    interview.actions.append(lambda env: interview.create(env, extra))
+
+
+@given("the owner's sign-in cannot be read")
+def sign_in_fails(interview: Interview) -> None:
+    """GitHub will not say who the owner is."""
+    interview.sign_in_fails = True
 
 
 @given(parsers.parse('another run opens the issues "{numbers}" during the interview'))
@@ -149,7 +168,14 @@ def damaged(interview: Interview, damage: str) -> None:
                 path.write_text("", encoding="utf-8")
             case "garbled":
                 path.write_text("not an account\n", encoding="utf-8")
-            case "garbled but keeps the unanswered request":
+            case "left without its opening line":
+                lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+                path.write_text("".join(lines[1:]), encoding="utf-8")
+            case "given an issue that was never asked for":
+                line = {"event": "created", "ask": "never-asked", "number": 99}
+                with path.open("a", encoding="utf-8") as account:
+                    account.write(json.dumps(line) + "\n")
+            case "garbled but keeps the unanswered request" | "given a line that cannot be read":
                 with path.open("a", encoding="utf-8") as account:
                     account.write("not an account\n")
             case _:
@@ -213,10 +239,17 @@ def refuses_record(interview: Interview, number: int) -> None:
 
 
 @when("the interview runs")
-def runs(interview: Interview) -> None:
+def runs(interview: Interview, monkeypatch: pytest.MonkeyPatch) -> None:
     """Run the issue step with the stand-in session and fake GitHub."""
     owner = BusyGitHub()
     owner.viewer = "the-owner"
+    if interview.sign_in_fails:
+
+        def refuse() -> str:
+            """Answer the way GitHub does when the sign-in cannot be read."""
+            raise GitHubError("GitHub answered 401 for user", status=401)
+
+        monkeypatch.setattr(owner, "viewer_login", refuse)
 
     def claude(_command: list[str], env: dict[str, str]) -> int:
         interview.session(env)
@@ -279,7 +312,27 @@ def weekly_empty(interview: Interview, tmp_path: Path) -> None:
     assert row["ai_runs"] == "0"
 
 
+@then(parsers.parse('the record on the issue {number:d} says who ran is "{who}"'))
+def ran_by(interview: Interview, number: int, who: str) -> None:
+    """This record names who ran the interview."""
+    assert _fields(interview.records()[number])["ran_by"] == who
+
+
 # The command
+
+
+@then("GitHub got the title, the body, both labels and the milestone")
+def got_everything(interview: Interview) -> None:
+    """Nothing given to the command was lost or changed."""
+    [(title, body, labels, milestone)] = interview.team.created
+    assert (title, body.strip()) == ("Save a lesson", "Learners can save a lesson.")
+    assert (labels, milestone) == (["feature", "cli"], 2)
+
+
+@then("the command used the team's token")
+def team_token(interview: Interview) -> None:
+    """The issue was opened as the team, never as the owner."""
+    assert interview.team.tokens == [OWNER_ENV["VIDHI_AGENT_TOKEN"]]
 
 
 @then("Claude Code was given an opened account of the interview")
@@ -359,6 +412,18 @@ def one_unknown(interview: Interview) -> None:
     assert len([line for line in interview.printed() if "unknown" in line]) == 1
 
 
+@then(parsers.parse('that line does not give the reason "{reason}"'))
+def does_not_give(line: str, reason: str) -> None:
+    """The reason is left out of that line."""
+    assert reason not in line
+
+
+@then("no line says run records were posted")
+def no_closing_line(interview: Interview) -> None:
+    """Nothing claims a record that is not there."""
+    assert not [line for line in interview.printed() if "Run records posted" in line]
+
+
 @then(parsers.parse('the terminal says "{words}"'))
 def says(interview: Interview, words: str) -> None:
     """These words were printed."""
@@ -419,6 +484,12 @@ def calls(call: Call, tool: str, command: str, monkeypatch: pytest.MonkeyPatch) 
 def refused(call: Call) -> None:
     """The call was blocked."""
     assert call.code == 2
+
+
+@then("the guard allows the call")
+def allowed(call: Call) -> None:
+    """The call was let through."""
+    assert call.code == 0
 
 
 @then("commenting, searching, listing and the harness command are still allowed")
