@@ -1,6 +1,6 @@
 # 036: An existing project's behaviour is checked against what is written
 
-- **Status:** draft
+- **Status:** approved (owner); not built yet (issue #96)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #96)
 - **Technical plan:** `docs/plans/036-describe-an-existing-project.md` (written by the engineer

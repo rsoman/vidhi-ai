@@ -8,7 +8,7 @@ in the same PR and the old wording moves to the page's History.
 **Status today (2026-12-20):** mostly built, per criterion below. Every criterion is `planned` until the PR
 that delivers it merges; then it becomes `built`. v0.1.0 was released on 14 Dec 2026 (spec 001).
 Still planned: the plan review before tests (spec 012), the command that moves a project to another
-version (spec 013), issues from a requirements document (spec 015), specs 035 to 040 (required project
+version (spec 013), issues from a requirements document (spec 015), specs 035 to 041 (required project
 checks, describing an existing project, QA's spec review, root step per finding, question counts), the
 design check of built screens (DES-3), and parts of the knowledge base (KB-2 to KB-4). `built` means built and tested in this
 repository; most of the GitHub side has not yet run in a project.
@@ -33,6 +33,7 @@ These words mean one thing each, in every spec, page and decision record of the 
 | **gap report** | The list of differences between what a project's code does and what its specs and product pages say. | A review's findings. |
 | **root step** | The step where the mistake behind a finding was made: spec, design, plan, tests, code or unknown. | The step that found it. |
 | **question round** | Every question one step asked about one issue, counted together. | One comment or one question. |
+| **page criterion** | A numbered criterion on a product page, such as `BUG-1`. | A spec's AC, which records a change. |
 
 ## Capabilities
 
