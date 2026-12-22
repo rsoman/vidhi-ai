@@ -1,14 +1,5 @@
-"""Every command an approver can give on a PR or issue, in one table.
-
-Why one table: a command is read in several places (the gates, the ledger, the test guard, the
-metrics) and must be blocked for every team role in the tool guard, because in an approver's own
-session Claude posts under the approver's login. When each place kept its own spelling, a new
-command could be read by the gates and still be postable by a role. The guard's pattern is built
-from this table, so adding a command here blocks it for the team too.
-
-What the table does not do: each place still reads its command its own way (whole first line,
-first word, or command then finding ids), because those rules are part of today's behaviour. The
-table names the command and where it is acted on, so a reader finds all of them in one place.
+"""Every command an approver can give on a PR or issue. The tool guard builds its block list from
+this table, so a new command is blocked for the team too.
 """
 
 import re
@@ -17,12 +8,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class OwnerCommand:
-    """One approver command: how it is written, whether finding ids follow, and what it does.
-
-    word is the command as the approver types it ("/approve-spec", "block"); takes_ids says
-    whether finding ids such as R3 follow it; meaning says in plain words what it does and which
-    part of the harness acts on it.
-    """
+    """One approver command: how it is typed, whether finding ids follow it, and what it does."""
 
     word: str
     takes_ids: bool
@@ -109,24 +95,14 @@ FINDING_ID = r"[RTQ]\d+"
 
 
 def is_command(body: str, command: str) -> bool:
-    """Whether the comment's first line is exactly this command, spaces around it aside.
-
-    Why the whole first line: "I will /approve-spec tomorrow" must not pass a gate, and a command
-    followed by a note on later lines still counts.
-    """
+    """Whether the first line of the comment is exactly this command."""
     lines = body.strip().splitlines()
     return bool(lines) and lines[0].strip() == command
 
 
 def owner_command_pattern() -> re.Pattern[str]:
-    """The pattern that finds any approver command anywhere in a text, for the tool guard.
-
-    How:
-    1. slash commands: the slash must not follow a letter, digit, slash, dot or dash, so paths
-       such as src/fix are not commands; any /allow-... is caught too, so a permission added later
-       is blocked before it is listed here;
-    2. word commands (block, valid, invalid) count only when a finding id follows, so "unblock"
-       or "a valid point" are not commands.
+    """The pattern the tool guard uses to find an approver command anywhere in a text. A file path
+    such as src/fix or a phrase such as "a valid point" is not one.
     """
     slash = "|".join(re.escape(c.word[1:]) for c in OWNER_COMMANDS if c.word.startswith("/"))
     words = "|".join(re.escape(c.word) for c in OWNER_COMMANDS if not c.word.startswith("/"))

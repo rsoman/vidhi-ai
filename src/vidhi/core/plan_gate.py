@@ -1,8 +1,4 @@
-"""The rules of the plan gate: is the latest plan approved, does the spec ask for approval, and
-does the plan have a test for every criterion.
-
-This module only reads text and comments it is given.
-"""
+"""The rules for approving a plan before any tests are written."""
 
 import re
 from dataclasses import dataclass
@@ -40,18 +36,15 @@ def plan_state(
 
 
 def review_needed(specs: list[str | None]) -> bool:
-    """Whether the owner must approve the plan, from the text of each spec on the PR.
-
-    Only skipped when there is a spec and every one says "not needed". A spec that cannot be read
-    (None) or says nothing needs the approval, so that in doubt the owner sees the plan.
+    """Whether the owner must approve the plan. It is skipped only when every spec says "not
+    needed".
     """
     return not specs or not all(text and SKIPS_REVIEW.search(text) for text in specs)
 
 
 def acs_without_test(spec_text: str, plan_text: str) -> list[int]:
-    """The numbers of the spec's criteria that the plan's test list does not name.
-
-    A criterion marked as not testable by a scenario needs no planned test.
+    """The criteria that the plan's test list does not name, leaving out those marked as not
+    testable.
     """
     found = TEST_LIST.search(plan_text)
     listed = found.group(1) if found else ""
@@ -65,10 +58,7 @@ def acs_without_test(spec_text: str, plan_text: str) -> list[int]:
 def pin_text(
     project: Project, *, pr: int, plan: Comment, approval: Comment, files: list[str]
 ) -> str:
-    """The pin comment: links to the approved plan, its files and the approval, and a marker.
-
-    files are the links to the plan files.
-    """
+    """The comment that keeps a link to the approved plan and its approval."""
     base = f"https://github.com/{project.repository}/pull/{pr}#issuecomment-"
     links = "".join(f" {link}" for link in files)
     return (

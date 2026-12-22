@@ -1,9 +1,4 @@
-"""The questions a step asked before building, counted per issue.
-
-The issue step and the spec step each leave a hidden line on the issue with how many questions they
-asked: `<!-- harness-questions v1 project=<id> step=issue|spec count=<n> -->`. All the lines of
-one step on one issue add up to one round. A step with no line has no known count.
-"""
+"""Counts the questions asked before building, from hidden lines left on the issue."""
 
 import re
 from collections.abc import Iterable
@@ -27,11 +22,8 @@ def issue_named(description: str) -> int | None:
 def question_counts(
     comments: Iterable[Comment], *, project: str, trusted: frozenset[str]
 ) -> dict[str, int]:
-    """The questions each step asked, from the issue's comments.
-
-    Only steps with a count are in the answer, so a missing step stays unknown. Only this
-    project's lines from trusted accounts count, and a count that is not a whole number of zero or
-    more is skipped.
+    """The number of questions each step asked. A step with no line is left out, because its count
+    is unknown.
     """
     totals: dict[str, int] = {}
     for comment in comments:

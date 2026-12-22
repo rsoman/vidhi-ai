@@ -1,19 +1,4 @@
-"""Decides whether a role may make a tool call.
-
-Rules, in order:
-1. No role (the owner's own session): everything is allowed.
-2. Tools that only read are always allowed.
-3. An unknown role may not write at all.
-4. File writes must stay inside the role's areas, never in a forbidden or owner-only path. Outside
-   the repository only the system temp folder is allowed (QA's scratch scripts).
-5. Shell commands are checked, best effort, for writes into forbidden paths. CI's test guard and the
-   owner's review are the backstop.
-6. No role approves or merges a pull request, or pushes to the default branch. The branch ruleset is
-   the backstop.
-7. No role reads, prints or copies a secret file: the read tools and every shell command are
-   checked, read-only commands included. This check runs before rule 2, so reading tools are not
-   always allowed for a role.
-"""
+"""Decides whether a role may make a tool call. The owner's own session is never limited."""
 
 import os
 import re
@@ -197,12 +182,7 @@ SECRET_REASON = "No role may read a secret file: {hit}"  # noqa: S105 (a message
 
 @dataclass(frozen=True)
 class Decision:
-    """The guard's answer to one tool call.
-
-    reason is shown to the agent when the call is blocked, so it must say which rule stopped it and
-    what was named; an agent that knows why it was stopped can choose another way instead of
-    retrying.
-    """
+    """The answer to one tool call. reason tells the agent which rule stopped it."""
 
     allowed: bool
     reason: str = ""
@@ -214,11 +194,7 @@ ALLOW = Decision(allowed=True)
 def decide(
     role: str | None, tool_name: str, tool_input: dict[str, Any], project: Project
 ) -> Decision:
-    """Allow or block one tool call for a role. The single entry point the hook calls.
-
-    A person's own session (no role) is never limited. In a team run, the role's rules decide, and
-    the base list is refused on top; when both refuse, both reasons are given.
-    """
+    """Allow or block one tool call for a role."""
     if role is None:
         return ALLOW
     decision = _decide_by_rules(role, tool_name, tool_input, project)
@@ -233,11 +209,8 @@ def decide(
 def _decide_by_rules(
     role: str, tool_name: str, tool_input: dict[str, Any], project: Project
 ) -> Decision:
-    """The role's rules for one tool call.
-
-    Secrets come first, because that check must also stop tools that only read. Then file writes
-    and shell commands get their own checks. Any other tool, such as Read on an ordinary file, is
-    allowed: it cannot change the repository.
+    """Apply the role's rules to one tool call. Secret files are checked first, so that even reading
+    them is blocked.
     """
     hit = _secret_tool_input(tool_name, tool_input, project)
     if hit:
@@ -279,17 +252,7 @@ def _base_list_refusal(tool_name: str, tool_input: dict[str, Any], project: Proj
 
 
 def _check_write(role: str, target: Path, project: Project) -> Decision:
-    """Allow a file write only inside the role's own areas.
-
-    How, in order, each step naming what stopped the write:
-    1. an unknown role writes nothing (fail closed on a typo in the settings);
-    2. outside the repository, only the system temp folder (QA's throwaway probe scripts);
-    3. never the floor or the project's forbidden list, whatever the role's areas say;
-    4. never the owner-only areas;
-    5. otherwise only the role's own areas from [roles.<role>] write.
-
-    Paths are resolved first (`..`, symlinks): `backend/../.harness/x` is seen as `.harness/x`.
-    """
+    """Allow a file write only in the role's own folders, or in the system temp folder."""
     if role not in project.role_writes:
         return Decision(False, f"Unknown role '{role}': writes are blocked.")
     relative = _relative(target, project.root)
@@ -309,30 +272,11 @@ def _check_write(role: str, target: Path, project: Project) -> Decision:
     return ALLOW
 
 
-# Exempt from the complexity limit: one rule after another, in the order the docstring lists
-# them, so a reader can check the guard against its rules top to bottom; split across
-# functions it would hide the order.
+# Allowed to be long: one rule after another, so a reader can check them top to bottom. Splitting
+# it up would hide the order.
 def _check_command(role: str, command: str, project: Project) -> Decision:  # noqa: C901, PLR0912
-    """Best-effort shell check; when in doubt it blocks.
-
-    Heredoc text is set aside first and never read as commands; a heredoc with no end line is
-    blocked. Each segment (split on ;, &&, ||, |, & and newlines) is checked from the folder the
-    earlier `cd`s lead to:
-    - a shell or interpreter fed by a pipe or a heredoc, with no script named, is blocked;
-    - interpreters with inline code (python -c, bash -c, node -e...) are blocked if the code names a
-      protected path at all;
-    - command substitution, $(...) or backticks, is always blocked;
-    - read-only commands (cat, grep, ls...) and the harness's own commands may name protected paths,
-      but may not redirect output into them;
-    - any other command is blocked if any of its words points into a protected path;
-    - no command may contain an owner command such as /approve-spec or block R3 (OWNER_COMMAND);
-    - no command may set, unset or clear HARNESS_ROLE (ROLE_CHANGE), so an agent cannot leave its
-      role, nor change the variables or git setting that keep the person's stored GitHub sign-in out
-      of the run (SIGN_IN_CHANGE).
-    Both are best effort, like the rest of this check: a command can still be written in a way these
-    patterns miss (for example through a script file the agent wrote). The owner-only ledger moves
-    also check that the token in use belongs to the owner (vidhi.services.owner_commands), which
-    catches a run that reached the owner's sign-in anyway, but only for those moves.
+    """Check a shell command and block it when in doubt. This is best effort: a script the agent
+    wrote can still get past.
     """
     if role not in project.role_writes:
         return Decision(False, f"Unknown role '{role}': commands are blocked.")
@@ -364,6 +308,7 @@ def _check_command(role: str, command: str, project: Project) -> Decision:  # no
         if words[0] == "cd" and len(words) > 1:
             cwd = (cwd / words[1]).resolve()
             continue
+        # Owner-only commands first, then secret files, then protected paths.
         gate = _segment_gate(words, fed)
         if gate:
             return Decision(False, gate)
@@ -380,17 +325,13 @@ def _check_command(role: str, command: str, project: Project) -> Decision:  # no
 
 
 def _segments(text: str) -> list[tuple[str, bool]]:
-    """Split a command line into its segments, each with whether a pipe feeds it.
-
-    How: the separators are kept in the split, so every second item is one. A segment is piped when
-    the separator before it is `|`. Bash's `|&` splits into `|`, an empty segment and `&`, so an
-    empty segment passes the pipe on to the next one.
-    """
+    """Split a command line into its parts, and say for each whether output is piped into it."""
     segments: list[tuple[str, bool]] = []
     piped = False
     last = ""
     for index, part in enumerate(SEPARATOR.split(text)):
         if index % 2:
+            # The |& form splits into | and an empty part, so the pipe carries over.
             piped = part == "|" or (piped and not last.strip())
         else:
             segments.append((part, piped))
@@ -399,15 +340,7 @@ def _segments(text: str) -> list[tuple[str, bool]]:
 
 
 def _segment_gate(words: list[str], piped: bool) -> str | None:
-    """Why one segment is blocked by the owner-only rules or as unreadable code; None if neither.
-
-    Two forms hand a shell or interpreter text the guard never sees, so both are blocked:
-    - a pipe feeds it and it has no inline code and no script named, so it runs the piped text as
-      code (`echo 'gh auth token' | bash`); a script by name (`cat data | python3 count.py`) is
-      fine;
-    - xargs starts it, so its code or script names come from xargs' input
-      (`xargs -I{} sh -c '{}'`).
-    """
+    """Why one part of a command is blocked: owner only, or code the guard cannot see."""
     program = _unwrap(words)
     family = interpreter(program[0]) if program else None
     if family is not None and piped and reads_stdin(family, program):
@@ -420,12 +353,7 @@ def _segment_gate(words: list[str], piped: bool) -> str | None:
 
 
 def _interpreter_start(words: list[str]) -> int | None:
-    """Where a shell or interpreter starts in the words, or None when none runs.
-
-    Any word counts, not only the first, so a launcher in front (`uv run python3.12 -c`, `timeout
-    5 bash -c`) does not hide it. A command that only reads or prints (cat, grep, ls, echo) never
-    runs its arguments, so a word such as `py` or `cmd` there is just a word.
-    """
+    """Where a shell or a program such as python starts in the words, or None."""
     if not words or Path(words[0]).name in READ_ONLY | NAME_ONLY | SEARCHERS:
         return None
     return next((index for index, word in enumerate(words) if interpreter(word)), None)
@@ -437,16 +365,7 @@ def _runs_interpreter(words: list[str]) -> bool:
 
 
 def _interpreter_gate(words: list[str]) -> str | None:
-    """Why the inline code of a shell or interpreter is blocked, or None.
-
-    How:
-    1. find the shell or interpreter in the words and the code it is given, in any form the
-       shell_forms module knows (`-lc`, `python3.12 -Ic`, `pwsh -Command`, `cmd /c`);
-    2. a form whose code is not text (an encoded command) is blocked as unreadable;
-    3. no inline code (a script by name) leaves the decision to the other checks;
-    4. the words after the program are searched as text for a merge, an approval or the token;
-    5. a shell's code is a list of commands, so each one is checked like a command of its own.
-    """
+    """Why the code typed into a shell or a program such as python is blocked, or None."""
     start = _interpreter_start(words)
     if start is None:
         return None
@@ -463,13 +382,7 @@ def _interpreter_gate(words: list[str]) -> str | None:
 
 
 def _owner_gate(words: list[str]) -> str | None:
-    """Why the words approve, merge, touch the token or run unreadable code; None when not.
-
-    Wrappers (env, command, VAR=x) are skipped and global flags (gh -R, git -C) are dropped
-    wherever they stand. Inline code (bash -lc, python3.12 -c, pwsh -Command) is checked as text
-    first; a gh or git command after it is still checked, so a word that happens to name an
-    interpreter (`gh pr merge 1 --subject sh`) hides nothing.
-    """
+    """Why the words merge, approve, use the token or run unreadable code, or None."""
     words = _unwrap(words)
     if not words:
         return None
@@ -501,14 +414,7 @@ def _shell_gate(script: str) -> str | None:
 
 
 def _gh_gate(rest: list[str]) -> str | None:
-    """Why a gh command (global flags already removed) is owner-only, or None.
-
-    `gh auth` is blocked whole because `gh auth token` prints the owner's token, which would let an
-    agent act as the owner. Merges and approvals are blocked through both the porcelain (`pr merge`,
-    `pr review --approve`) and the raw API (`api .../pulls/N/merge`, `event=APPROVE`, GraphQL).
-    Marking a PR ready (`pr ready` without --undo, its GraphQL mutation, the ai:ready-to-merge
-    label) is sent to `harness-ledger ready`, which checks for open disputes.
-    """
+    """Why a GitHub command (gh) is for the owner only, or None."""
     if rest[:1] == ["auth"]:
         return "gh auth is the owner's: it can show or change the token. No role may run it."
     if rest[:2] == ["pr", "merge"]:
@@ -531,11 +437,7 @@ def _gh_gate(rest: list[str]) -> str | None:
 
 
 def _adds_pipeline_label(rest: list[str]) -> bool:
-    """Whether a gh command (global flags removed) puts one of the pipeline's labels on.
-
-    Only the values of label flags and of `gh api` label fields count, matched whole, because
-    "ready" is an ordinary word. Best effort, like the rest of the guard.
-    """
+    """Whether a gh command adds a label that starts or steers the pipeline."""
     values: list[str] = []
     for index, word in enumerate(rest):
         if word in ("--add-label", "--label", "-l"):
@@ -548,12 +450,7 @@ def _adds_pipeline_label(rest: list[str]) -> bool:
 
 
 def _adds_ready_label(rest: list[str]) -> bool:
-    """Whether a gh command (global flags removed) puts the ai:ready-to-merge label on.
-
-    How: a command that never names the label does not. Taking it off is fine: `--remove-label`
-    right before the name, or a `gh api` call with the DELETE method. Any other command that names
-    it counts as adding it, which errs on the side of blocking, like the rest of the guard.
-    """
+    """Whether a gh command adds the ready-to-merge label."""
     named = [index for index, word in enumerate(rest) if READY_TO_MERGE_LABEL in word]
     if not named:
         return False
@@ -625,9 +522,7 @@ def _secret_tool_input(tool_name: str, tool_input: dict[str, Any], project: Proj
 
 
 def _secret_word(words: list[str], segment: str, cwd: Path, project: Project) -> str | None:
-    """A shell word naming a secret file: `.env`, `<.env`, `@.env`, `--file=.env`, `~/.ssh/x`,
-    `.env*`. When a shell or interpreter runs (`uv run python3.12 -c`, `node -p`), the code is
-    searched as text instead."""
+    """The secret file a word of a command names, or None."""
     if _runs_interpreter(words):
         return _secret_text(segment, project)
     words = _unwrap(words)
@@ -671,11 +566,7 @@ def _file_arguments(words: list[str]) -> list[str]:
 
 
 def _secret_text(text: str, project: Project) -> str | None:
-    """The first secret name found in a piece of code or a heredoc, or None.
-
-    Used where words cannot be trusted to be paths (inline code, heredoc bodies), so the text is
-    searched with SECRET_TEXT and for the project's own secret paths.
-    """
+    """The first secret file name found in a piece of code, or None."""
     found = SECRET_TEXT.search(text)
     if found:
         return found.group(0).strip("'\" /")
@@ -683,12 +574,8 @@ def _secret_text(text: str, project: Project) -> str | None:
 
 
 def _is_secret(text: str, cwd: Path, project: Project) -> bool:
-    """Whether a path names a secret file.
-
-    How: backslashes become slashes and `~` is expanded, so Windows paths and `~/.ssh/id_rsa` are
-    seen; relative paths are taken from the folder earlier `cd`s led to. Names and folders are
-    compared in lower case because Windows and macOS file systems ignore case, so `.ENV` opens
-    `.env`. Env templates such as `.env.example` hold no values and stay readable.
+    """Whether a path names a secret file. Upper and lower case count as the same, and env example
+    files are allowed.
     """
     text = text.replace("\\", "/")
     path = Path(os.path.expanduser(text))
@@ -711,9 +598,7 @@ def _is_secret(text: str, cwd: Path, project: Project) -> bool:
 
 
 def _glob_picks_secret(pattern: str) -> bool:
-    """Whether a glob aimed at secrets, such as `.env*` or `*.pem`, would pick a sample secret
-    name. A pattern picks a dotfile only if it starts with a dot itself, as in the shell. A broad
-    glob (`*`, `*.*`) is not aimed at secrets and is left to the known gap."""
+    """Whether a search pattern aimed at secrets, such as *.pem, would find one."""
     lowered = pattern.replace("\\", "/").lower()
     if any(folder.rstrip("/") in lowered for folder in SECRET_FOLDERS):
         return True
@@ -727,25 +612,13 @@ def _glob_picks_secret(pattern: str) -> bool:
 
 
 def _targets_default_branch(refspec: str) -> bool:
-    """Whether a push refspec lands on main or master.
-
-    `HEAD:main`, `+main` (force) and `refs/heads/main` all count: the target is the part after the
-    last colon, with the force marker and the refs/heads/ prefix removed.
-    """
+    """Whether a git push would write to main or master."""
     target = refspec.rsplit(":", 1)[-1].removeprefix("+").removeprefix("refs/heads/")
     return target in DEFAULT_BRANCHES
 
 
 def _protected_word(words: list[str], segment: str, cwd: Path, project: Project) -> str | None:
-    """The first word or redirect that could write a protected path, or None.
-
-    How: redirect targets (`> file`) are always checked; the harness's own commands may name
-    protected paths because they validate their input; code given to an interpreter is searched as
-    text, since its words are not paths; read-only commands may name protected paths; any other
-    command is blocked if any word resolves into one. That last rule catches rm, cp, mv, sed -i, tee
-    and friends without keeping a list of writing commands, at the cost of some false positives (by
-    design: block when in doubt).
-    """
+    """The first word of a command that could write to a protected path, or None."""
     for target in REDIRECT.findall(segment):
         if _is_protected(target.strip("'\""), cwd, project):
             return target
@@ -770,18 +643,12 @@ def _protected_names(project: Project) -> list[str]:
 
 
 def _mentions(script: str, name: str) -> bool:
-    """Whether code mentions a protected name as a whole word.
-
-    The lookarounds stop partial matches: `harness` does not match `harness_check.py` or
-    `.harnessrc`.
-    """
+    """Whether code mentions a protected name as a whole word."""
     return re.search(rf"(?<![\w.-]){re.escape(name)}(?![\w-])", script) is not None
 
 
 def _is_harness_command(words: list[str]) -> bool:
-    """`uv run harness-ledger ...`, `uvx --from <plugin> harness-rules ...` or `harness-x ...`:
-    agents call these and they check their own input. The harness command must be the program
-    that runs, not any word: `uv run rm -rf .harness harness-x` is not one."""
+    """Whether the program being run is one of the harness's own commands."""
     program = _program_after(words, {"uv": ("run",), "uvx": ()})
     return program is not None and program.startswith("harness-")
 
@@ -810,10 +677,8 @@ def _program_after(words: list[str], launchers: dict[str, tuple[str, ...]]) -> s
 
 
 def _relative(target: Path, root: Path) -> str | None:
-    """The repository-relative POSIX path of target, or None if it is outside the repository.
-
-    resolve() follows `..` and symlinks first, so a path cannot escape a check by a detour.
-    relative_to() raises ValueError for a path outside root; that is the expected "no" answer here.
+    """The path inside the repository, or None if it points outside. Links and .. are followed
+    first.
     """
     resolved = (root / target).resolve() if not target.is_absolute() else target.resolve()
     try:

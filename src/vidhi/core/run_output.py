@@ -1,8 +1,4 @@
-"""Reading what Claude Code printed during a team run.
-
-Claude Code prints one JSON message per line. The first line says which plugins were loaded. The
-last text is what the team said before it stopped.
-"""
+"""Reads what Claude Code printed during a team run."""
 
 import json
 from typing import Any, cast

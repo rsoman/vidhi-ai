@@ -1,8 +1,4 @@
-"""Spec PRs: which PRs only change specs, and which spec-review findings still block.
-
-A spec PR is reviewed by QA instead of the lead engineer, and its approval waits for QA's blocking
-findings. This module only reads the file names and findings it is given.
-"""
+"""Which PRs change only specs, and which spec review findings still block."""
 
 from collections.abc import Iterable, Sequence
 

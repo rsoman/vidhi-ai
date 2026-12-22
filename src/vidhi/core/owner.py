@@ -1,11 +1,5 @@
-"""Owner commands: the human gates only an approver may pass.
-
-Why a second check after the login: team runs post as the project's agent App, so their comments
-never carry an approver's login. But when Claude works in an approver's own session, it posts with
-that person's sign-in, and the login alone cannot tell the person from Claude. Claude Code signs
-every comment it writes with its footer, so a signed comment is never the approver's own. This is
-best effort (a footer can be deleted by hand); the guard also stops a role from posting an owner
-command at all (vidhi.core.guard.OWNER_COMMAND). Ported from vaikhari-ai PR 65.
+"""Tells whether an approver wrote a comment themselves. Claude posts under the same login in the
+approver's own session, so its footer is checked too.
 """
 
 import re
@@ -19,11 +13,7 @@ CLAUDE_FOOTER = re.compile(r"Generated (?:by|with) \[Claude Code\]")
 
 
 def is_approver_comment(comment: Comment, approvers: frozenset[str]) -> bool:
-    """Whether an approver wrote this comment themselves: their login, and no Claude footer.
-
-    An empty author never counts, even if the approvers somehow held an empty name, because a
-    deleted GitHub account shows as an author with no login.
-    """
+    """Whether the login is an approver's and the comment has no Claude footer."""
     if not comment.author or comment.author not in approvers:
         return False
     return CLAUDE_FOOTER.search(comment.body) is None

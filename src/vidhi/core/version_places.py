@@ -1,8 +1,4 @@
-"""The places in a project that name the harness version, found and changed in their text.
-
-Only the version itself is replaced, so spacing, comments and line endings stay as written.
-Plain functions on strings: no files.
-"""
+"""Finds and changes the harness version in a project's files, leaving the rest as it was."""
 
 import json
 import re
@@ -31,11 +27,7 @@ class PlaceError(ValueError):
 
 @dataclass(frozen=True)
 class Place:
-    """One spot in a file that names the version.
-
-    found is the text there today, and start and end say where it sits. prefix is what comes
-    before the number in this kind of place ("v" or nothing).
-    """
+    """One spot in a file that names the version, and where it starts and ends."""
 
     file: str
     start: int

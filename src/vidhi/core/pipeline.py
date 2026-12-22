@@ -1,12 +1,4 @@
-"""What the pipeline does next.
-
-Why pure functions: the rules about what runs and where it stops decide how much of the owner's
-subscription is spent, so they are kept free of GitHub and tested on plain data.
-
-The next step is never stored. It is worked out each time from what is already on the PR (run
-records, the findings ledger, gate comments, walkthrough markers), so a step run by hand counts
-the same as one the pipeline ran.
-"""
+"""Works out the pipeline's next step from what is already on the PR."""
 
 from dataclasses import dataclass, field
 
@@ -25,12 +17,7 @@ ANSWERABLE = ("open", "accepted", "upheld")
 
 @dataclass(frozen=True)
 class PrState:
-    """Where one PR stands, as far as choosing the next step needs to know.
-
-    records are the trusted run records, oldest first. walkthrough_heads are the commits that have
-    a walkthrough. fixes is how many times an approver commented /fix, each allowing one more round.
-    spec_pr is True while the PR changes nothing but specs and product pages.
-    """
+    """What is known about one PR when choosing the next step."""
 
     spec_approved: bool
     head: str
@@ -77,10 +64,7 @@ class PrState:
 
 @dataclass(frozen=True)
 class Move:
-    """What comes next: a step to run, or a stop with what the owner needs to do.
-
-    ready is True when the PR is finished and only the owner's merge is left.
-    """
+    """What comes next: a step to run, or a stop that says what the owner needs to do."""
 
     step: str | None
     message: str = ""
@@ -156,11 +140,7 @@ def _answer_findings(state: PrState, fresh: bool) -> Move | None:
 
 
 def _triage(state: PrState, fresh: bool) -> Move:
-    """Triage, unless the latest findings were already triaged and are still open.
-
-    The findings count as answered when triage ran after the latest run of any step that reports
-    findings (test review, bug check, review or QA).
-    """
+    """Run triage, unless the latest findings were already triaged."""
     answered = state.last_index("triage") > state.last_index(*FINDING_STEPS)
     if answered and not fresh:
         return _gate("Findings are still open after triage. See the findings on the PR.")
@@ -168,11 +148,7 @@ def _triage(state: PrState, fresh: bool) -> Move:
 
 
 def _producing(state: PrState, step: str, fresh: bool) -> Move | None:
-    """Run a step that pushes commits (tests, implement) once.
-
-    A finished run on the current commit pushed nothing (a test dispute, or nothing to do), so it
-    is not repeated on its own; a restart by the owner (fresh) tries it once more.
-    """
+    """Run a step that writes commits once. It is not repeated unless the owner restarts it."""
     if not state.ok_runs(step):
         return Move(step)
     if state.ran_here(step):
@@ -230,12 +206,8 @@ def _build(state: PrState, fresh: bool) -> Move | None:
 
 
 def _checked(state: PrState, step: str) -> bool:
-    """Whether review or QA has looked at the PR as it is now.
-
-    That is a run on the current commit. A bug PR also counts a run on the commit the page-status
-    step started from, while no code step ran since: that step changes only a product page, so
-    its commit needs no second review.
-    """
+    """Whether review or QA has looked at the PR as it is now."""
+    # A bug PR's last commit may only change a product page, which needs no second review.
     if state.ran_here(step):
         return True
     pages = state.last_index("page-status")
@@ -259,10 +231,8 @@ STAGES = (_approvals, _answer_findings, _freeze_tests, _build)
 
 
 def next_move(state: PrState, fresh: bool = False) -> Move:
-    """The next step for a PR, or the stop it is waiting at.
-
-    fresh is True for the first step after the owner started or restarted the feature, which may
-    repeat a step that achieved nothing last time.
+    """The next step for a PR, or why it is waiting. fresh allows repeating a step after the owner
+    restarts.
     """
     for stage in STAGES:
         move = stage(state, fresh)

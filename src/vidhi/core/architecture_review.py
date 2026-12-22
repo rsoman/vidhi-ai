@@ -1,9 +1,5 @@
-"""The architecture review's other rules: which source files count, the markers and texts the review
-leaves on GitHub, and the `/raise` command.
-
-Why pure functions: a review costs a whole run of Claude, so the rules around it are kept free of
-GitHub and Claude and tested on plain data. The report's own format and its checks are in
-vidhi.core.architecture_report.
+"""The other rules of the architecture review: which files count, the texts left on GitHub and the
+/raise command.
 """
 
 import re
@@ -33,9 +29,8 @@ FINDING_ID = re.compile(r"A\d+")
 
 
 def source_files(tracked: list[str], secrets: tuple[str, ...] = ()) -> list[str]:
-    """The tracked files the review must read: code suffixes only, never a secret file.
-
-    Why leave out secrets: no role may read them, so a count that included them could never be met.
+    """The tracked code files the review must read. Secret files are left out, because no role may
+    read them.
     """
     return [
         path
@@ -103,21 +98,14 @@ ZWSP = "\u200b"
 
 
 def defuse_report(text: str) -> str:
-    """A report's text made safe to publish: no mention that notifies, no image, no harness marker.
-
-    Why: the report is written by an agent that read code, which may hold text meant to steer it.
-    Issue links (`#40`) stay, since a report points at its earlier report; everything else that
-    could notify, load a picture from elsewhere or forge a marker is broken with a zero-width space.
+    """Make a report safe to publish, so it cannot notify anyone, load a picture or fake a harness
+    note. An agent wrote it from code that may try to steer it.
     """
     text = text.replace("<!--", f"<!{ZWSP}--").replace("![", f"!{ZWSP}[")
     return re.sub(r"@(?=\w)", f"@{ZWSP}", text)
 
 
 def quote_finding(text: str) -> str:
-    """A finding's text made safe to repeat in a new issue.
-
-    Why: besides what defuse_report breaks, a quoted finding must not link issues (`#12`) or spell
-    an approver command; a zero-width space breaks each without changing how it reads.
-    """
+    """Make a finding safe to copy into an issue, so it links no issue and gives no command."""
     text = re.sub(r"#(?=\d)", f"#{ZWSP}", defuse_report(text))
     return owner_command_pattern().sub(lambda m: m.group(0)[0] + ZWSP + m.group(0)[1:], text)

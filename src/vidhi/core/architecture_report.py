@@ -1,9 +1,5 @@
-"""The architecture report's format and the checks on it.
-
-A report is Markdown in sections (`## Verdict`, `## Coverage`, ...). The findings are
-`### A1: title` blocks of `- Key: value` lines. The harness does not judge whether a finding is
-right (the owner does); it checks that the report is complete, consistent and honest about what it
-did not read. Pure text in, problems out: no GitHub and no Claude.
+"""The layout of the architecture report and the checks that it is complete and says what was not
+read.
 """
 
 import re
@@ -46,10 +42,8 @@ class Report:
 
 @dataclass(frozen=True)
 class Expect:
-    """What the harness knows before it reads a report.
-
-    total and files are the source files it counted; has_page says whether the project has an
-    architecture page; previous are the finding ids of the last complete report, "" when none.
+    """What the harness knows before it reads a report: how many source files there are, whether
+    there is an architecture page, and the finding ids of the last complete report.
     """
 
     total: int
@@ -59,13 +53,7 @@ class Expect:
 
 
 def parse_report(text: str) -> Report:
-    """Cut a report into sections and findings.
-
-    How: walk the lines; a `## ` line opens a section, a `### A<n>: ` line inside "Findings" opens
-    a finding (the same line elsewhere, say in a draft page, is plain text), and every other line
-    belongs to the one open now. Text before the first heading is
-    ignored (the harness's marker lives there).
-    """
+    """Cut a report into its sections and findings. Text before the first heading is ignored."""
     sections: dict[str, list[str]] = {}
     blocks: list[tuple[str, str, list[str]]] = []
     current: list[str] | None = None
@@ -100,10 +88,8 @@ def _finding(finding_id: str, title: str, lines: list[str]) -> FindingBlock:
 
 
 def drop_unevidenced(text: str) -> tuple[str, list[str]]:
-    """The report without the findings that give no evidence, and the ids dropped.
-
-    Why drop and not fail: one weak finding must not throw away a paid run. Ids are not renumbered,
-    so a later review can still point at "A3".
+    """Remove findings that give no evidence, so one weak finding does not waste the whole run. The
+    other ids keep their numbers.
     """
     dropped = [f.id for f in parse_report(text).findings if not f.fields.get("Evidence")]
     kept = text
@@ -114,10 +100,7 @@ def drop_unevidenced(text: str) -> tuple[str, list[str]]:
 
 
 def check_report(report: Report, expect: Expect) -> list[str]:
-    """Everything wrong with the report, as plain sentences; an empty list means it is complete.
-
-    How: one small check per part of the report, each adding its own problems.
-    """
+    """Everything wrong with the report, in plain sentences. An empty list means it is complete."""
     problems = [
         *_verdict(report),
         *_coverage(report, expect),
@@ -151,10 +134,7 @@ def verdict_note(report: Report) -> str:
 
 
 def _coverage(report: Report, expect: Expect) -> list[str]:
-    """The read count must match the harness's file count and the files the report names.
-
-    Why: the report may never claim more of the codebase was read than it was.
-    """
+    """Check that the report does not claim to have read more files than it names or than exist."""
     text = report.sections.get("Coverage", "")
     found = READ_LINE.search(text)
     if not found:

@@ -1,12 +1,4 @@
-"""Run records.
-
-One marker per step run, posted by harness-step (or the workflow), never by an agent:
-<!-- harness-run v1 project=<id> role=<role> step=<step> round=<n> harness=<hash>
-     vidhi=<version> rules=<rules hash> head=<sha>
-     turns=<n> duration_s=<n> in=<n> out=<n> cache_read=<n> cache_write=<n> est_usd=<x>
-     outcome=ok|stuck|error [freeze=<sha>] -->
-Tokens come from the result message's modelUsage, which also counts subagents.
-"""
+"""The record of one step run, posted as a comment by the harness and never by an agent."""
 
 import hashlib
 import re
@@ -52,11 +44,7 @@ class Usage:
 
     @staticmethod
     def from_result(result: dict[str, Any]) -> "Usage":
-        """Read the usage from Claude Code's JSON result message.
-
-        How: tokens are summed over every model in modelUsage, which also counts subagents and the
-        small model Claude Code uses on the side; missing fields count as 0.
-        """
+        """Read the token counts and cost from Claude Code's final message, for all models used."""
         totals = {
             "inputTokens": 0,
             "outputTokens": 0,
@@ -79,11 +67,7 @@ class Usage:
 
 
 def outcome_of(result: dict[str, Any]) -> str:
-    """ok, stuck (the turn cap was reached) or error, from the result message.
-
-    A result that says is_error is an error even when its subtype is "success": Claude Code
-    reports a failed request (a refused model, a missing sign-in) that way.
-    """
+    """Whether the run ended well, got stuck at the turn limit, or failed."""
     subtype = result.get("subtype")
     if result.get("is_error") is True and subtype == "success":
         return "error"
@@ -96,20 +80,7 @@ def outcome_of(result: dict[str, Any]) -> str:
 
 @dataclass(frozen=True)
 class RunDetails:
-    """What a run ran with and when, for comparing runs across models and providers, and where its
-    transcript is.
-
-    models, command and prompt are percent-encoded in the marker: command and prompt hold spaces,
-    and models come from Claude's output, so a crafted model name must not be able to add a field
-    (such as freeze=) or end the comment early. command keeps its word boundaries (shlex.join), so
-    the exact words can be read back with shlex.split. transcript is encoded too (keeping ":"),
-    since its file name holds the project id. The other values are made by the harness from plain
-    characters and are written as they are. started and ended are UTC times such as
-    2026-12-07T13:20:00Z. transcript is the pointer save_transcript returned ("local:<file>" or
-    "missing"), or for a run on GitHub "artifact:<file>" or "not-kept:public-repository". ran_on and
-    run_url say where it ran: a run on GitHub adds ran_on=github and run=<link to the Actions run>;
-    a run on the owner's computer adds neither, so its record is as before.
-    """
+    """What a run ran with, when and where, so runs can be compared later."""
 
     provider: str
     models: tuple[str, ...]
@@ -188,13 +159,7 @@ def format_record(  # noqa: PLR0913
     details: RunDetails | None = None,
     ran_by: str = "unknown",
 ) -> str:
-    """The run record comment: a one-line summary for people, then the machine-readable marker.
-
-    freeze is added only by a clean test review; the CI test guard reads it as the freeze point.
-    details adds the provider, models, command, prompt, times and transcript pointer; harness-step
-    always passes them, and records written before them still read. ran_by is the login of who ran
-    the step (encoded, so it stays one field).
-    """
+    """The run record comment: a summary line for people and a hidden line for the harness."""
     parts = [
         f"project={project.id}",
         f"role={role}",
@@ -237,13 +202,8 @@ def _usage_fields(usage: Usage) -> list[str]:
 def read_run_records(
     comments: list[Comment], *, project: str, trusted: frozenset[str]
 ) -> list[Marker]:
-    """Run records in comment order, only from trusted accounts (the owner, the agent App, Actions)
-    and only as whole comments of their own.
-
-    Why whole comments: the ledger and other harness posts quote text that agents wrote, so a
-    marker inside a longer comment could be one an agent planted (for example a fake freeze point
-    in a finding's reply). A real run record is exactly what format_record writes: one summary
-    line, then the marker, nothing else.
+    """The run records on a PR. Only whole comments from trusted accounts count, so a record quoted
+    inside another comment is ignored.
     """
     records: list[Marker] = []
     for comment in comments:
@@ -267,16 +227,7 @@ def step_rules_hash(project: Project, *, role: str, generic_dir: Path | None) ->
 
 
 def harness_hash(project: Project, *, step: str, generic_dir: Path | None) -> str:
-    """Short hash of everything that decides how a step runs.
-
-    Why: metrics compare runs only under the same harness, so any change that could change an
-    agent's behaviour must change this value.
-
-    How: hash the vidhi version (which fixes the plugin's agents, skills and generic rules), the
-    resolved rules for the step's role (so a project's rule override counts), the project's own
-    settings files, and the model and turn cap of the step (the step's own model when the project
-    names one, else the project's).
-    """
+    """A short code that changes when anything that affects how a step runs changes."""
     digest = hashlib.sha256()
     digest.update(vidhi_version().encode())
     role = STEP_ROLES.get(step, "")

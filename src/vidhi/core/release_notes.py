@@ -16,10 +16,7 @@ def numbers(version: str) -> tuple[int, ...]:
 
 
 def between(released: list[str], found: list[str], target: str) -> list[str]:
-    """The released versions passed on the way from the versions found to target, oldest first.
-
-    Found values that are not versions, such as a branch name, are left out.
-    """
+    """The versions passed when moving from the found versions to the target, oldest first."""
     known = [numbers(version) for version in found if VERSION.fullmatch(version)]
     if not known:
         return []
@@ -28,10 +25,8 @@ def between(released: list[str], found: list[str], target: str) -> list[str]:
 
 
 def must_do(notes: str) -> str:
-    """The parts of one release's notes that ask something of a project.
-
-    These are each change marked as breaking, the Upgrade section and each "Upgrade:" paragraph.
-    Notes with none of these are returned whole, so that nothing is hidden.
+    """The parts of a release's notes that ask a project to do something. If there are none, all the
+    notes.
     """
     notes = notes.replace("\r\n", "\n").strip()
     parts: list[str] = []

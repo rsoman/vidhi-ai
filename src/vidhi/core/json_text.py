@@ -1,10 +1,4 @@
-"""Edits to JSON text that keep every byte the author wrote: find a member, insert a new one.
-
-Why not json.loads and json.dumps: re-serialising a settings file the owner wrote would change its
-spacing, order and line endings. These helpers scan the text just enough to find where an object
-opens and where its members are, then insert new text in the file's own indentation style.
-Plain functions on strings: no files, no I/O.
-"""
+"""Adds to a JSON file without changing anything the author already wrote."""
 
 import json
 from dataclasses import dataclass
@@ -23,10 +17,7 @@ def skip_space(text: str, i: int) -> int:
 
 
 def _skip_string(text: str, i: int) -> int:
-    """The index just after the JSON string that starts at i (text[i] is its opening quote).
-
-    A backslash always takes the next character with it, so an escaped quote does not end it.
-    """
+    """The position just after the quoted string that starts at i."""
     j = i + 1
     while j < len(text):
         if text[j] == "\\":
@@ -39,12 +30,7 @@ def _skip_string(text: str, i: int) -> int:
 
 
 def _skip_value(text: str, i: int) -> int:
-    """The index just after the JSON value that starts at i.
-
-    How: a string is skipped whole; an object or array by counting brackets, skipping strings
-    inside so a brace in a string does not count; anything else (number, true, false, null) runs
-    to the next comma, closing bracket or whitespace.
-    """
+    """The position just after the value that starts at i."""
     if text[i] == '"':
         return _skip_string(text, i)
     if text[i] in "{[":
@@ -79,10 +65,7 @@ class _Member:
 
 
 def _members(text: str, open_index: int) -> tuple[list[_Member], int]:
-    """The members of the object whose { is at open_index, and the index of its }.
-
-    The file was already parsed, so its shape is valid; this only finds where things are.
-    """
+    """The entries of the object that opens at open_index, and where it closes."""
     members: list[_Member] = []
     i = skip_space(text, open_index + 1)
     while text[i] != "}":
@@ -137,13 +120,7 @@ def _indent_unit(text: str) -> str:
 
 
 def insert_member(text: str, open_index: int, key: str, value: Any) -> str:
-    """text with `"key": value` added as the last member of the object whose { is at open_index.
-
-    How: the layout follows the object's own. A multi-line object (or an empty one in a
-    multi-line file) gets the member on a new line at its members' indent, in the file's line
-    ending, with the value indented to match; a one-line object gets `, "key": value` on the
-    same line. Nothing already in the text moves or changes.
-    """
+    """Add "key": value as the last entry of an object, following the file's own layout."""
     members, close = _members(text, open_index)
     newline = "\r\n" if "\r\n" in text else "\n"
     unit = _indent_unit(text)
