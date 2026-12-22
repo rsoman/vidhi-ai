@@ -1,7 +1,5 @@
-"""`python -m vidhi.cli.metrics_publish`: commits already written metrics files to their branch.
-
-The weekly workflow runs this in the one job that holds the write key, on the runner's own Python
-with nothing installed, after another job has read GitHub and written the files.
+"""python -m vidhi.cli.metrics_publish: saves already written metrics files to their branch. It
+needs nothing installed.
 """
 
 import argparse
@@ -15,11 +13,7 @@ from vidhi.services.metrics_publish import append_summary, publish
 
 
 def main() -> None:
-    """Publish .harness/metrics of the current folder. Exit 0 ok, 1 failed, 2 a bad option.
-
-    How: count the rows of the metrics file for the commit message, publish both files, and add
-    what happened to the summary file when one is given.
-    """
+    """Save the metrics files of this folder. Exit 0 ok, 1 failed, 2 a bad option."""
     parser = argparse.ArgumentParser(prog="metrics_publish", description="Publish the metrics.")
     parser.add_argument("--branch", required=True, help="the branch that holds the metrics")
     parser.add_argument("--summary", type=Path, metavar="FILE", help="append a summary to FILE")

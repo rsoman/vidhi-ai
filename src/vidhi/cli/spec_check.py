@@ -1,11 +1,9 @@
-"""`harness-spec-check`: fails when a spec has a format problem, before the owner approves it.
+"""harness-spec-check: fails when a spec has a layout problem.
 
-    harness-spec-check --spec specs/NNN-name.md    (by hand, and the product owner before the PR)
-    harness-spec-check --base SHA                  (CI: every spec the PR adds or changes)
+    harness-spec-check --spec specs/NNN-name.md   (one spec, by hand)
+    harness-spec-check --base SHA                 (CI: every spec the PR adds or changes)
 
-It reads the arguments, runs the check in vidhi.services.spec_check and prints the result. Exit
-codes: 0 passed (or no spec to check), 1 problems found, 2 the arguments, a file or git cannot be
-used.
+Exit codes: 0 passed, 1 problems found, 2 a file, git or the arguments cannot be used.
 """
 
 import argparse

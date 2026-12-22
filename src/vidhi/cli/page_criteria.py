@@ -1,11 +1,9 @@
-"""`harness-page-criteria`: tells whether a bug can be tied to a product page criterion.
+"""harness-page-criteria: tells whether a bug can be tied to a product page criterion.
 
     harness-page-criteria find <ID> --base <ref>        does the id count for a bug?
-    harness-page-criteria next-id <PREFIX> --base <ref> the first id of that prefix no page uses
+    harness-page-criteria next-id <PREFIX> --base <ref> the next free id
 
-The base is the default branch, so a criterion added by the bug's own PR is never seen. Exit codes:
-0 the answer is yes (or the id was printed), 1 the id does not count, 2 git or the base cannot be
-read.
+Exit codes: 0 yes or id printed, 1 the id does not count, 2 git or the base cannot be read.
 """
 
 import argparse

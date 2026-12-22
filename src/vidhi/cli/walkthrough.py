@@ -1,8 +1,4 @@
-"""`harness-walkthrough-check --pr <n>`: the walkthrough gate, run in CI by walkthrough.yml.
-
-It reads the arguments and the project settings, runs the check in
-vidhi.services.walkthrough and prints what it found.
-"""
+"""harness-walkthrough-check --pr <n>: the walkthrough check, run in CI."""
 
 import argparse
 import sys
@@ -17,12 +13,7 @@ from vidhi.services.walkthrough import check_walkthrough
 
 
 def main() -> None:
-    """Console entry point `harness-walkthrough-check --pr <n>`.
-
-    Exit 0 when the status was posted, whatever it says: the commit status is the gate, and a red
-    job on the push would stay red after the walkthrough comment turned the status green. Exit 1
-    when the settings, the approvers or GitHub fail, so a broken check is never silent.
-    """
+    """Run the check. A posted status exits 0 even when red, because the status is the gate."""
     parser = argparse.ArgumentParser(prog="harness-walkthrough-check")
     parser.add_argument("--pr", type=int, required=True)
     args = parser.parse_args()

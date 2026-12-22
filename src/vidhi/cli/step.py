@@ -1,13 +1,8 @@
-"""`harness-step <step> <pr>`: runs one team step with its role and posts its run record.
+"""harness-step: runs one team step and posts its run record.
 
-`harness-step issue [--short] "<rough line>"`: the issue step takes the owner's rough line instead
-of a number, and opens Claude Code in this terminal for the requirement interview.
-`harness-step onboard [area]`: the onboard step takes an area (or none) and opens Claude Code in
-this terminal to check an existing project's code against what is written.
-
-It checks the arguments, finds the rules, the project and the token, and hands the real Claude
-runner to vidhi.services.run_step (or vidhi.services.interactive_step for the interview), which
-does the work.
+harness-step <step> <pr>
+harness-step issue [--short] "<rough line>"   (opens Claude Code in this terminal)
+harness-step onboard [area]                   (opens Claude Code in this terminal)
 """
 
 import sys
@@ -66,12 +61,7 @@ def main() -> None:
 
 
 def _line_step(step: str, words: list[str]) -> None:
-    """Run a step that takes a rough line or an area in this terminal, then exit.
-
-    How: a first word `--short` asks for the short Q&A; the other words, joined by spaces, are the
-    line, so it works with or without quotes. Someone can answer only when both input and output
-    are a terminal. The service checks everything else and reports every problem at once.
-    """
+    """Run a step that takes a line or area of text in this terminal."""
     short = words[:1] == ["--short"]
     line = " ".join(words[1:] if short else words)
     terminal = sys.stdin.isatty() and sys.stdout.isatty()

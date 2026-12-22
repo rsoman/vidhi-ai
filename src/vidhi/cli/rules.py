@@ -1,7 +1,4 @@
-"""`harness-rules show <role> [--step]`: prints the rules a role works under, with their hash.
-
-The skills and agents call it to load their rules; the rule resolution itself is vidhi.core.rules.
-"""
+"""harness-rules show <role> [--step]: prints the rules a role works under."""
 
 import sys
 from pathlib import Path
@@ -27,18 +24,7 @@ def run_cli(  # noqa: PLR0913
     project_root: Path,
     role: str | None = None,
 ) -> int:
-    """The `harness-rules show <role> [--step]` command, with its streams and the run's role
-    (HARNESS_ROLE) passed in so tests can set them.
-
-    Why --step: every step skill's first command is `harness-rules show <its role> --step`. It loads
-    the agent's rules and, in the same call, refuses when the run's role is not that role, so a step
-    started without harness-step stops even if the plugin's hook did not fire. Without the flag the
-    owner can list any role's rules from their own session.
-
-    Exit codes: 2 for a usage error, 1 for the wrong role, a missing generic folder, an unknown
-    role, bad settings or a rule conflict, 0 with the rules and their hash. An unknown role is an
-    error, not an empty set, so a typo cannot quietly give an agent only the core rules.
-    """
+    """Run harness-rules. With --step it refuses a step started without its role."""
     if len(argv) not in (2, 3) or argv[0] != "show" or argv[2:] not in ([], [STEP_FLAG]):
         err.write(USAGE)
         return 2

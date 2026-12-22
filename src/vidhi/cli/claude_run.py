@@ -1,8 +1,4 @@
-"""How a command that runs a team step on GitHub starts Claude, from the workflow's environment.
-
-Shared by `harness-pipeline run` and `harness-architecture-review start`, which read the same
-settings the same way: the step's time limit, the plugin folder and where the run is.
-"""
+"""How a command that runs a team step on GitHub starts Claude."""
 
 from pathlib import Path
 
@@ -12,15 +8,7 @@ from vidhi.services.run_step import ClaudeRun
 
 
 def claude_run_from_environment(root: Path) -> ClaudeRun[TimedClaude]:
-    """The ClaudeRun for a step in the checkout at root.
-
-    On the owner's own computer (not GitHub Actions) the installed plugin is used and the run is
-    recorded as local.
-
-    How: the time limit is VIDHI_STEP_TIMEOUT_MIN minutes (default DEFAULT_MINUTES); the plugin is
-    loaded from VIDHI_PLUGIN_DIR when set (a runner has nothing installed); the place says the run
-    is on GitHub and whether its transcript may be kept.
-    """
+    """Claude's settings for a step: time limit, plugin folder and where it runs."""
     env = environment()
     if env.get("GITHUB_ACTIONS") != "true":
         # The owner's own computer: the installed plugin, and a record that says the run was local.

@@ -1,11 +1,6 @@
-"""`harness-move`: moves a project to another harness version.
+"""harness-move: moves a project to another harness version, after showing each change.
 
-Run from the project folder with the version wanted, without installing anything first:
-
-    uvx --from git+https://github.com/rsoman/vidhi-ai@vX.Y.Z harness-move
-
-It changes every place that names the version, together, after showing each change and what the
-release notes ask of the project. It writes only when the owner says yes.
+uvx --from git+https://github.com/rsoman/vidhi-ai@vX.Y.Z harness-move
 """
 
 import argparse

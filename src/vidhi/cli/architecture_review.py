@@ -1,16 +1,11 @@
-"""`harness-architecture-review start|draft|files|unfinished|raise`: the architecture review
-on GitHub, run by architecture.yml.
+"""harness-architecture-review: the architecture review, run by architecture.yml on GitHub.
 
-    settings     name each missing variable or secret; a run started by hand fails, a merge or
-                 comment event skips quietly
-    start        run the review of the checkout, started by an approver
-    draft N      post the reviewer's report (read from standard input) on report issue N
-    files        print the source files the review must read, one per line
-    unfinished N mark report issue N as not finished (the clean-up job of a run that died)
-    raise        turn the findings named in an approver's `/raise` comment into issues
-
-This module reads the workflow's environment and arguments and prints the results; the rules are in
-vidhi.services.architecture_review and architecture_raise.
+settings       name each missing variable or secret
+start          run the review, started by an approver
+draft N        post the report, read from standard input, on report issue N
+files          list the source files the review must read
+unfinished N   mark report issue N as not finished
+raise          turn the findings named by /raise into issues
 """
 
 import argparse
@@ -53,12 +48,8 @@ GUIDE = "docs/setup-guide.md (step 6, GitHub settings this version needs)"
 
 
 def _agent_identity(project: Project) -> None:
-    """On the owner's computer, give the agent App's token and slug to this process.
-
-    Why: the report must be written by the agent App, because the next review trusts only reports
-    the agent wrote. In Actions the workflow already set both; locally they are minted from the
-    owner's App key (the way harness-step does) and set as defaults, so run_step and the trusted
-    accounts see them. Nothing is minted when a token is already set or no key file is.
+    """On the owner's computer, sign in as the agent App, because only the App's reports are
+    trusted.
     """
     env = environment()
     if env.get("GH_TOKEN") or env.get("VIDHI_AGENT_TOKEN"):
@@ -70,10 +61,7 @@ def _agent_identity(project: Project) -> None:
 
 
 def _context() -> PrContext[ArchitectureGitHub]:
-    """The project in the current folder, its GitHub client as the agent App, and who counts.
-
-    Exits 2 when the token or the repository is not set.
-    """
+    """The project, its GitHub client as the agent App, and who counts."""
     env = environment()
     project = load_project(Path.cwd())
     _agent_identity(project)
@@ -131,16 +119,7 @@ def _cmd_start(_args: argparse.Namespace) -> Outcome:
 
 
 def _cmd_settings(_args: argparse.Namespace) -> Outcome:
-    """`settings`: name each missing variable or secret, or say all are set.
-
-    Why: one job checks this for every job of architecture.yml, so a missing value is named once,
-    here, and the App-token action never has to fail with its own message.
-
-    How: a review started by hand (workflow_dispatch) also needs Claude's token and fails with exit
-    code 1, because someone is waiting for it. Any other event (a merge, a comment) skips quietly
-    with exit code 0, so a project that has not set this up is not told off on every merged PR.
-    Either way `ready=true|false` is written for the jobs that wait for this one.
-    """
+    """Name each missing setting. A run started by hand fails; a merge or comment just skips."""
     environ = environment()
     by_hand = environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
     missing = missing_settings(environ, claude=by_hand)

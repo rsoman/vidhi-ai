@@ -1,13 +1,10 @@
-"""`harness-ledger`: the only way agents change the finding ledger, and the owner's ledger commands.
+"""harness-ledger: the only way agents change the findings list, and the owner's commands.
 
-    uv run harness-ledger show <pr>
-    uv run harness-ledger add <pr> < findings.json      (reviewer, QA)
-    uv run harness-ledger move <pr> <id> <status> [--reply TEXT] [--fix SHA --test PATH]
-    uv run harness-ledger commands <pr>                 (applies `block R3`, `/uphold`, `/dismiss`)
-    uv run harness-ledger ready <pr> [--label]          (refused while a dispute is open)
-
-It reads the arguments, the project settings and the token; the work itself is in
-vidhi.services.owner_commands.
+uv run harness-ledger show <pr>
+uv run harness-ledger add <pr> < findings.json      (reviewer, QA)
+uv run harness-ledger move <pr> <id> <status> [--reply TEXT] [--fix SHA --test PATH]
+uv run harness-ledger commands <pr>                 (applies block, /uphold, /dismiss)
+uv run harness-ledger ready <pr> [--label]          (refused while a dispute is open)
 """
 
 import argparse
@@ -36,12 +33,7 @@ from vidhi.services.owner_commands import (
 
 
 def main() -> None:
-    """Console entry point `harness-ledger show|add|move|commands|ready`, used by agents during a
-    step and by the owner.
-
-    For add, the changed lines are counted from the head of the latest review or QA run record,
-    so the round 2 untouched-code rule compares against what the fixes changed since then.
-    """
+    """Run harness-ledger, used by agents during a step and by the owner."""
     parser = argparse.ArgumentParser(prog="harness-ledger")
     commands = parser.add_subparsers(dest="command", required=True)
     show = commands.add_parser("show")

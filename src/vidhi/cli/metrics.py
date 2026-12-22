@@ -1,14 +1,9 @@
-"""`harness-metrics`: writes the weekly metrics file from the project's PRs on GitHub.
+"""harness-metrics: writes the weekly metrics file from the project's PRs.
 
     GITHUB_TOKEN=$(gh auth token) HARNESS_OWNER=<login> VIDHI_AGENT_SLUG=<slug> harness-metrics
 
-Options: --since reads only PRs opened from that day; --export also writes the export from the same
-reads; --publish commits both files to a branch of their own; --summary appends what happened to a
-file (the workflow's run page).
-
-command_setup is shared with harness-export (vidhi.cli.export): both need the same project,
-approvers, trusted accounts and GitHub source before they read anything. The work itself is in
-vidhi.services.metrics.
+--since reads only PRs opened from that day, --export also writes the export, --publish saves
+both to a branch and --summary adds what happened to a file.
 """
 
 import argparse
@@ -36,17 +31,8 @@ def command_setup(
     since: date | None = None,
     summary: Path | None = None,
 ) -> tuple[Project, frozenset[str], frozenset[str], GitHubMetricsSource]:
-    """What harness-metrics and harness-export both need before they read anything: the project,
-    the approvers' logins (vidhi.config.env.approvers), the trusted accounts and a GitHub source.
-
-    Exits with a clear message when any of them is missing or unusable: 1 for broken settings; 2
-    for a missing variable or token, no approver, an approver login that is a bot, or a slug
-    GitHub could not have issued.
-
-    Why: both commands judge findings by the owner's word (any approver's) and trust only the
-    approvers, the agent App and GitHub Actions, so both refuse to run without an approver or the
-    App's slug. since limits the source to PRs opened from that day. With summary, the reason for
-    stopping is also added to that file.
+    """What metrics and export need before reading anything. It exits with a clear message if
+    something is missing.
     """
 
     def stop(message: object, code: int) -> NoReturn:
@@ -90,11 +76,7 @@ def command_setup(
 
 
 def _options(arguments: list[str]) -> argparse.Namespace:
-    """The command's options. A bad one exits 2, before anything is read.
-
-    Publishing a period that has a start date is refused, because it would replace the kept full
-    history with a part of it.
-    """
+    """The command's options. Saving only part of the history is refused."""
     parser = argparse.ArgumentParser(prog="harness-metrics", description="Write the metrics.")
     parser.add_argument("--since", type=date.fromisoformat, help="YYYY-MM-DD: PRs opened since")
     parser.add_argument("--export", action="store_true", help="also write export.jsonl")
@@ -107,11 +89,7 @@ def _options(arguments: list[str]) -> argparse.Namespace:
 
 
 def main() -> None:
-    """Console entry point `harness-metrics`: writes `.harness/metrics/prs.csv`, and with options
-    the export too, published to a branch or summarised in a file.
-
-    Exit 0 ok, 1 failed, 2 setup missing or a bad option.
-    """
+    """Run harness-metrics. Exit 0 ok, 1 failed, 2 setup missing or a bad option."""
     options = _options(sys.argv[1:])
     project, owners, trusted, source = command_setup(
         "harness-metrics", since=options.since, summary=options.summary

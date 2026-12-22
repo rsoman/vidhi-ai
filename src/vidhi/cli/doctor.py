@@ -1,8 +1,5 @@
-"""`harness-doctor [--github]`: checks one vidhi version everywhere, the rules, and optionally the
-project's GitHub settings.
-
-It reads the arguments, builds the real gh runner and App check, runs vidhi.services.doctor and
-prints what it found.
+"""harness-doctor [--github]: checks that one vidhi version is used everywhere and the rules
+resolve, and optionally the GitHub settings.
 """
 
 import argparse
