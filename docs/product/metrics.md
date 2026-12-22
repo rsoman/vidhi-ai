@@ -40,6 +40,7 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | MET-22 | The weekly metrics count findings per root step, leaving out dismissed ones, and the export says who set each. | [spec 038 AC8, AC9](../../specs/038-each-finding-names-its-root-step.md#acceptance-criteria) | planned |
 | MET-23 | The issue and spec steps record how many questions each asked about an issue, as one round per step; not recorded is unknown, never 0. | [spec 039 AC1 to AC6](../../specs/039-count-the-questions-before-building.md#acceptance-criteria) | planned |
 | MET-24 | The weekly metrics and the export show the question counts next to the fix rounds. | [spec 039 AC7, AC8](../../specs/039-count-the-questions-before-building.md#acceptance-criteria) | planned |
+| MET-25 | The terminal interview's record holds its tokens and estimated cost, or says unknown, never 0, and the weekly file adds them to the PR that closes the issue. An interview with several issues is counted once. | [spec 042 AC1 to AC11](../../specs/042-count-the-interviews-tokens-and-cost.md#acceptance-criteria) | planned |
 
 ## History
 
