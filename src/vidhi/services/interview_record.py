@@ -1,4 +1,4 @@
-"""The run record of an interview in the terminal, posted afterwards on the issues it opened. One
+"""The run record of an interview in the terminal, posted afterwards on the issues it created. One
 issue holds what the interview used; the others point to it, so it is counted once.
 """
 
@@ -7,8 +7,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from vidhi.core.github import GitHubError, Issue
+from vidhi.core.github import GitHubError
 from vidhi.core.interview_usage import InterviewUsage
+from vidhi.core.issue_account import IssueAccount
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import Project
 from vidhi.core.run_record import (
@@ -30,10 +31,6 @@ class InterviewGitHub(Protocol):
         """The login the token signs in as."""
         ...
 
-    def issues_opened_since(self, since: str) -> list[Issue]:
-        """The issues opened at or after the time, newest first."""
-        ...
-
     def create_comment(self, pr: int, body: str) -> int:
         """Post a comment on an issue and return its id."""
         ...
@@ -46,7 +43,8 @@ ClientFor = Callable[[Project, str], InterviewGitHub]
 @dataclass(frozen=True)
 class InterviewRun:
     """What the record says about one interview: the project and step, the command and prompt, the
-    start and end times (UTC), whether Claude Code ended well and what it used."""
+    start and end times (UTC), whether Claude Code ended well, what it used and the issues it
+    created."""
 
     project: Project
     step: str
@@ -57,35 +55,94 @@ class InterviewRun:
     ended_well: bool
     generic_dir: Path | None
     usage: InterviewUsage
+    account: IssueAccount
 
 
 def post_interview_records(
     run: InterviewRun, *, client: ClientFor, owner_token: str, team_token: str, outcome: Outcome
 ) -> None:
-    """Post the run record on each issue opened by the interview. A failure is only a warning."""
-    try:
-        ran_by = ran_by_from_sign_in(client(run.project, owner_token)) if owner_token else "unknown"
-        team = client(run.project, team_token)
-        issues = [i for i in team.issues_opened_since(run.started) if i.author.endswith("[bot]")]
-    except GitHubError as error:
-        outcome.warn(f"No run record was posted for the interview: {error}")
+    """Post the run record on each issue the interview knows it created, and say where the records
+    went. A failure is only a warning.
+    """
+    if not run.account.known:
+        _explain_no_issue(run, outcome)
         return
-    if not issues:
+    if run.usage.problem:
+        outcome.warn(f"The interview's tokens and cost are unknown: {run.usage.problem}.")
+    ran_by = _who_ran(run, client, owner_token)
+    posted = _post(run, client(run.project, team_token), ran_by, outcome)
+    if run.account.unsure:
+        outcome.warn(
+            f"An issue the interview created may be without a run record: "
+            f"{'; '.join(run.account.unsure)}. Look for new issues on {_issue_list(run)}."
+        )
+    if posted:
+        outcome.say(_closing_line(run, posted))
+
+
+def _explain_no_issue(run: InterviewRun, outcome: Outcome) -> None:
+    """Say why nothing is posted: no issue was created, or the interview cannot tell which were."""
+    problem = run.usage.problem
+    if not run.account.unsure:
+        if problem:
+            outcome.warn(f"The interview's tokens and cost are unknown: {problem}.")
         outcome.say("No issue was created, so no run record was posted.")
         return
-    # The lowest issue holds the numbers. If its record cannot be posted, the next one does.
-    holder = 0
-    for issue in sorted(issues, key=lambda issue: issue.number):
+    reasons = [*run.account.unsure, *([problem] if problem else [])]
+    outcome.warn(
+        f"The interview could not tell which issues it created: {'; '.join(reasons)}. No run "
+        f"record was posted and tokens and cost are unknown. Look for new issues on "
+        f"{_issue_list(run)}."
+    )
+
+
+def _issue_list(run: InterviewRun) -> str:
+    """The web address of the project's issues."""
+    return f"https://github.com/{run.project.repository}/issues"
+
+
+def _who_ran(run: InterviewRun, client: ClientFor, owner_token: str) -> str:
+    """The owner's login, or unknown when it cannot be read."""
+    if not owner_token:
+        return "unknown"
+    try:
+        return ran_by_from_sign_in(client(run.project, owner_token))
+    except GitHubError:
+        return "unknown"
+
+
+def _post(run: InterviewRun, team: InterviewGitHub, ran_by: str, outcome: Outcome) -> list[int]:
+    """Post the records and return the issues that got one. Only the lowest holds the numbers."""
+    holder = run.account.known[0]
+    posted: list[int] = []
+    for number in run.account.known:
+        usage_on = 0 if number == holder else holder
         try:
-            team.create_comment(issue.number, _record(run, ran_by, usage_on=holder))
+            team.create_comment(number, _record(run, ran_by, usage_on=usage_on))
         except GitHubError as error:
-            outcome.warn(f"The run record was not posted on issue {issue.number}: {error}")
+            outcome.warn(
+                f"No run record on issue {number}: {str(error).rstrip('.')}. The interview will "
+                f"not post it again."
+            )
             continue
-        holder = holder or issue.number
+        posted.append(number)
+    return posted
+
+
+def _closing_line(run: InterviewRun, posted: list[int]) -> str:
+    """Which issues got a record and which one holds the tokens and cost."""
+    holder = run.account.known[0]
+    if holder not in posted:
+        held = "No issue holds the tokens and cost."
+    elif run.usage.problem:
+        held = f"Issue {holder} holds the tokens and cost: unknown."
+    else:
+        held = f"Issue {holder} holds the tokens and cost."
+    return f"Run records posted on issues {', '.join(map(str, posted))}. {held}"
 
 
 def _record(run: InterviewRun, ran_by: str, *, usage_on: int) -> str:
-    """The run record text. usage_on names the issue that already holds the numbers, or 0."""
+    """The run record text. usage_on names the issue that holds the numbers, or 0 for this one."""
     project, step = run.project, run.step
     model = project.model_for(step)
     details = RunDetails(
