@@ -8,8 +8,8 @@ in the same PR and the old wording moves to the page's History.
 **Status today (2026-12-20):** mostly built, per criterion below. Every criterion is `planned` until the PR
 that delivers it merges; then it becomes `built`. v0.1.0 was released on 14 Dec 2026 (spec 001).
 Still planned: the plan review before tests (spec 012), the command that moves a project to another
-version (spec 013), issues from a requirements document (spec 015), specs 037 to 039 (QA's spec
-review, root step per finding, question counts), the
+version (spec 013), issues from a requirements document (spec 015), specs 038 and 039 (root step per
+finding, question counts), the
 design check of built screens (DES-3), and parts of the knowledge base (KB-2 to KB-4). `built` means built and tested in this
 repository; most of the GitHub side has not yet run in a project.
 

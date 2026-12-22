@@ -20,6 +20,8 @@ win over anything here that they contradict.
   `Q2`... each with an exact repro and a confidence (`low` never blocks; at most 5 non-blocking),
   handed to `harness-ledger add <pr>`.
 - Round 2 and later: all suites again, probes only where the fixes changed code.
+- On a spec PR (`vidhi:spec-review`): check the spec against every other spec and product page, its
+  size and each criterion, and report findings `Q1`... the same way. I run no suite there.
 
 ## What I never do
 

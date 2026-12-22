@@ -8,7 +8,7 @@ caller and the workflow hold no review logic. Claude itself runs only inside run
 """
 
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
@@ -22,6 +22,7 @@ from vidhi.core.ledger import Ledger
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import Project
 from vidhi.core.run_record import outcome_of
+from vidhi.core.spec_pr import is_spec_pr, review_step
 from vidhi.services.owner_commands import apply_owner_commands
 from vidhi.services.run_by import ran_by_from_environment
 from vidhi.services.run_step import ClaudeRun, RunPlace, run_step
@@ -77,15 +78,16 @@ class Decision:
     owner_fix: bool = False
 
 
-def decide(
+def decide(  # noqa: PLR0913
     event_name: str,
     event: Mapping[str, Any],
     pr: PullRequest,
     *,
     repository: str,
     auto_review: str,
+    files: Sequence[str] = (),
 ) -> Decision:
-    """Whether this event starts a review of pr.
+    """Whether this event starts a review of pr, which changes these files.
 
     Why: the caller's triggers are broad (every label, every opened PR), so the rules that pick
     the events that count live here, where they are tested.
@@ -98,9 +100,9 @@ def decide(
        saying what to set, so a typo cannot spend the subscription;
     3. any other event counts for nothing;
     4. a PR the pipeline works on is not reviewed on its own, since the pipeline reviews it;
-    5. then the PR itself: closed or merged, or a draft for an automatic start, starts nothing; a
-       head branch outside this repository (a fork, or a deleted fork) gets the fork note instead of
-       a review.
+    5. then the PR itself: closed or merged, or a draft for an automatic start, starts nothing,
+       except a spec PR, which QA reviews while it is still a draft; a head branch outside this
+       repository (a fork, or a deleted fork) gets the fork note instead of a review.
     Nothing here looks at who wrote the PR, so a person's PR is reviewed like the team's.
     """
     by_hand = event_name == "workflow_dispatch"
@@ -120,7 +122,7 @@ def decide(
             return Decision("skip", reason)
     if pr.state != "open":
         return Decision("skip", f"PR {pr.number} is {'merged' if pr.merged else 'closed'}.")
-    if pr.draft and not by_hand:
+    if pr.draft and not by_hand and not is_spec_pr(files):
         return Decision("skip", f"PR {pr.number} is a draft; mark it ready to start a review.")
     if not pr.head_repo or pr.head_repo.lower() != repository.lower():
         return Decision("fork-note", f"PR {pr.number} comes from a fork.")
@@ -236,7 +238,8 @@ def review_on_github(
        ledger that cannot be read or saved stops here, before Claude, with nothing applied;
     3. take the re-review label off, so the owner can add it again;
     4. remember the ledger comment and how many label changes the PR has had;
-    5. run the review step through run_step, exactly as harness-step does, with the plugin folder,
+    5. run the review step through run_step (QA's spec review for a spec PR, the lead engineer's
+       review for any other), exactly as harness-step does, with the plugin folder,
        the place (for the run record and transcript) and the limit, but without applying owner
        commands again: one posted since step 2 waits for the next step, so it is never applied by
        a run whose ledger changes may be put back;
@@ -279,7 +282,7 @@ def review_on_github(
     except GitHubError as error:
         return github_refused(error)
     try:
-        step = run_step("review", pr, context, run, commands=False)
+        step = run_step(review_step(github.changed_files(pr)), pr, context, run, commands=False)
         outcome.include(step)
         outcome.code = step.code
         unfinished = _unfinished(run.claude.last)

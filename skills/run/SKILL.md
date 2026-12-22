@@ -16,8 +16,8 @@ in a terminal with `harness-step issue "<rough line>"` (through the setup guide'
 2. Closed or merged PR, or an issue labelled `ai:needs-human`: run nothing; say why.
 3. Issue with no PR: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-step spec <issue>`. A bug (labelled
    `bug`): `bug`, then `bug-repro`, which opens the PR; then `bug-check`.
-4. PR: pick the next step from the pipeline (`tests`, `review-tests`, `triage`, `implement`,
-   `review`, `qa`, `triage`, `fix`, `walkthrough`) and run it with `uvx --from
+4. PR: pick the next step from the pipeline (`spec-review` and `spec-answer` on a spec PR, then
+   `tests`, `review-tests`, `triage`, `implement`, `review`, `qa`, `triage`, `fix`, `walkthrough`) and run it with `uvx --from
    "${CLAUDE_PLUGIN_ROOT}" harness-step <step> <pr>`. Repeat until a gate.
 5. Gates stop the run: the spec approval (and the design approval for screens), disputes (the
    owner rules with `/uphold <id>` or `/dismiss <id>`; the next step applies them), `ai:stuck`

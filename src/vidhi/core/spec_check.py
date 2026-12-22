@@ -33,6 +33,10 @@ LOOKS_LIKE_CRITERION = re.compile(r"^(?:[-*]|\d+\.)?\s*\**\s*AC\s*\d+", re.IGNOR
 OPEN_WORDS = re.compile(r"decision needed|open question|to be decided", re.IGNORECASE)
 OPEN_CAPITALS = re.compile(r"\b(?:TBD|TODO)\b")
 EM_DASH = "\u2014"
+# A spec with more criteria than this is too big to review as one.
+MAX_CRITERIA = 12
+# Words that mean nothing without a number or exact text next to them.
+VAGUE_WORDS = re.compile(r"\b(fast|clear|easy|properly)\b", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -85,6 +89,42 @@ def find_problems(text: str) -> list[Problem]:
         *_em_dashes(lines),
     ]
     return sorted(problems, key=lambda problem: problem.line)
+
+
+def find_warnings(text: str) -> list[Problem]:
+    """What the check only warns about, in line order: too many criteria, and a vague word in a
+    criterion that has no number.
+
+    Why warnings: both need a person's judgement (a big spec may be right to stay whole), so they
+    never fail the check.
+    """
+    entries, _ = _criteria(text.splitlines())
+    warnings: list[Problem] = []
+    if len(entries) > MAX_CRITERIA:
+        warnings.append(
+            Problem(
+                entries[MAX_CRITERIA].line,
+                "size",
+                "size",
+                f"The spec has {len(entries)} criteria, more than {MAX_CRITERIA}.",
+                "Split it into smaller specs, or say in Decisions why it stays whole.",
+            )
+        )
+    for entry in entries:
+        # The source at the end, such as (issue #12), has numbers that say nothing about the words.
+        words = entry.text.rpartition("(")[0] or entry.text
+        vague = VAGUE_WORDS.search(words)
+        if vague and not any(char.isdigit() for char in words):
+            warnings.append(
+                Problem(
+                    entry.line,
+                    "vague",
+                    f"AC{entry.number}",
+                    f'AC{entry.number} uses "{vague.group(1).lower()}" with no number.',
+                    "Say how fast, how clear or how easy, with a number or the exact text.",
+                )
+            )
+    return sorted(warnings, key=lambda warning: warning.line)
 
 
 def new_problems(before: list[Problem], after: list[Problem]) -> list[Problem]:

@@ -8,6 +8,16 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **QA reviews each spec before you approve it** (spec 037, issue #97). A PR that only changes
+  specs and product pages now gets QA's spec review on its own, even as a draft, in place of the
+  lead engineer's review. QA checks the spec against every other spec and product page, its size
+  and each criterion, and reports findings you rule on as usual. The product owner answers each
+  finding (new step `spec-answer`) by changing the spec or rejecting it with evidence. A spec
+  approval does not count while a blocking finding is open. The spec check also warns, without
+  failing, about more than 12 criteria and about fast, clear, easy or properly with no number.
+
+  Upgrade: nothing to change. Not yet run on a real spec PR on GitHub.
+
 - **Describe a project that already has code** (specs 036, 040, 041, issue #96). The new step
   `harness-step onboard [area]` checks what one area of the code really does against the specs and
   product pages: the engineer reads and runs the code (only the commands you agree to), the product

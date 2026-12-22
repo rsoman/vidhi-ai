@@ -73,6 +73,9 @@ class Hub:
     def viewer_login(self) -> str:
         return BOT
 
+    def changed_files(self, pr: int) -> list[str]:
+        return []
+
     def label_events(self, pr: int) -> list[LabelEvent]:
         return list(self.events.get(pr, []))
 

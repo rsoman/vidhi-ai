@@ -132,6 +132,10 @@ class GitHub(Protocol):
         """Every label added to or taken off the PR, oldest first, with who did it."""
         ...
 
+    def changed_files(self, pr: int) -> list[str]:
+        """The paths the PR changes."""
+        ...
+
 
 class ReviewGitHub(GitHub, Protocol):
     """What the review on GitHub needs beyond GitHub: removing a comment (a ledger a review that did
@@ -163,10 +167,6 @@ class PipelineGitHub(IssueReader, Protocol):
 
     def issue_closed_by(self, pr: int) -> int | None:
         """The issue the PR's description says it closes, or None."""
-        ...
-
-    def changed_files(self, pr: int) -> list[str]:
-        """The paths the PR changes."""
         ...
 
 

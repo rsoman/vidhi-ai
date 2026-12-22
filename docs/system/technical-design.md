@@ -49,6 +49,8 @@ passes a gate.
 | `/vidhi:review-tests` | lead-engineer | ACs, plan, scenarios, red output | AC coverage table, findings `T1`... |
 | `/vidhi:implement` | engineer | spec, plan, frozen tests | code, unit tests, system pages |
 | `/vidhi:review` | lead-engineer | diff, spec, plan, product and system pages, CI | findings `R1`..., including page drift |
+| `/vidhi:spec-review` | qa | a spec PR (specs and product pages only), every other spec and product page, the glossary | findings `Q1`... with `step` spec-review; no file changes (spec 037) |
+| `/vidhi:spec-answer` | product-owner | the spec review's open findings | a changed spec, or a finding moved to disputed with evidence (spec 037) |
 | `/vidhi:qa` | qa | ACs, test suites, running app when there is one | acceptance sign-off table, findings `Q1`... |
 | `/vidhi:triage` | engineer | open findings | accept, accept-and-defer, or reject with evidence, per finding |
 | `/vidhi:fix` | engineer | accepted and upheld findings | fixes, system pages if they change |
@@ -804,6 +806,19 @@ In a public repository the caller runs only when an Actions policy allows it (AD
 Known limits: undoing a label is after the fact; the pattern for a refused Claude token is
 inferred from Claude Code's messages; the points ADR 0005 lists as unverified wait for the first
 run in a project.
+
+**QA's spec review (spec 037, plan 037).** `vidhi.core.spec_pr` says what a spec PR is (it adds or
+changes a `specs/NNN-*.md` and touches only `specs/` and `docs/product/`) and which spec review
+findings still block. `review_on_github` picks `spec-review` for such a PR and `review` for any
+other, and `decide` lets a spec PR start while it is still a draft; the off switch, the fork note
+and the closed-PR checks stay as they were. The gate on `review` refuses a spec PR, so the lead
+engineer's review does not run by hand either. In the pipeline `_spec_review` runs `spec-review`
+on each new commit, then `spec-answer` while findings are open, and `_approvals` names the blocking
+ones instead of asking for the approval; the `design` and `tests` gates refuse the same way. A
+finding of the spec review keeps `step` spec-review in the ledger, which is how both tell it from a
+code finding on the same PR later. Unfinished runs go through the same clean-up as any review. The
+spec check prints `find_warnings` after its verdict: more than 12 criteria, and fast, clear, easy
+or properly with no number in the criterion.
 
 ## Knowledge base
 
