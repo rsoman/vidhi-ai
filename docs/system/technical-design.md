@@ -497,7 +497,7 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   wins. The round cap runs last because it is the one gate that writes (the stuck label and a
   comment).
 - Approver commands: `vidhi.core.commands` lists every command once (`/approve-spec`,
-  `/approve-design`, `/fix`, `/uphold`, `/dismiss`, `/allow-test-change`,
+  `/approve-design`, `/fix`, `/uphold`, `/dismiss`, `/root`, `/allow-test-change`,
   `/allow-protected-change`, `block`, `valid`, `invalid`) with what it does. The gates, the ledger,
   the test guard and the export take the spelling from it, and the tool guard's pattern is built
   from it, so a command added there is blocked for every role. Each reader keeps its own matching
@@ -514,6 +514,17 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   `<!-- harness-command v1 project=<id> comment=<comment id> -->`, and a command with a trusted
   reply is never applied again; a reply from anyone else does not count. The ledger is saved
   before the replies are posted, so a failed save leaves every command unanswered.
+- Root step per finding (spec 038, plan 038): a finding has `root_step` (`spec`, `design`, `plan`,
+  `tests`, `code` or `unknown`) and `root_set_by` (`reviewer` or `approver`). The reviewer writes
+  `root_step` in the JSON given to `harness-ledger add`; a missing or unlisted value is saved as
+  `unknown`, and `add` always saves `reviewer` as who set it. A finding saved before this reads as
+  unknown. An approver's `/root <id> <step>` (`vidhi.core.root_steps.parse_root`) is applied by
+  `apply_owner_commands` like `block` and the rulings: answered once, the latest on a finding
+  wins, anyone but an approver writing themselves changes nothing, a wrong id or step changes
+  nothing and the reply lists the ids and steps (`vidhi.services.root_commands`). `Ledger.set_root`
+  changes only those two fields, in any status. The weekly metrics have a column per step,
+  `findings_root_<step>`, without dismissed findings (`vidhi.services.metrics_roots`); the export
+  writes both fields as part of the finding.
 - Rulings on disputes by comment (spec 006, plan 006): see "Rulings on disputes by comment" below.
 - AC coverage check (spec 007, plan 007): `harness-ac-coverage`. After a clean `tests` step,
   `harness-step` runs it before the red check and posts its result on the PR; a gap fails the step

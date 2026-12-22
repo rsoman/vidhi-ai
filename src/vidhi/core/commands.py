@@ -65,6 +65,11 @@ CREATE = OwnerCommand(
     "Creates the issue from the draft of an interview on GitHub, and closes the interview issue "
     "(the interview).",
 )
+ROOT = OwnerCommand(
+    "/root",
+    True,
+    "Changes the root step of a finding, as in /root R3 plan (the ledger).",
+)
 BLOCK = OwnerCommand("block", True, "Makes a finding blocking (the ledger).")
 VALID = OwnerCommand("valid", True, "The owner's verdict that a finding was right (the metrics).")
 INVALID = OwnerCommand(
@@ -81,6 +86,7 @@ OWNER_COMMANDS: tuple[OwnerCommand, ...] = (
     ALLOW_PROTECTED_CHANGE,
     RAISE,
     CREATE,
+    ROOT,
     BLOCK,
     VALID,
     INVALID,

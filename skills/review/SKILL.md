@@ -24,3 +24,4 @@ Spec 002 AC14, AC16.
    whether it is resolved.
 6. End the summary with `<!-- harness-review v1 project=<id> blocking=<n> nonblocking=<m> -->`, and
    hand the findings to `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger add <pr>`.
+   Give each finding a `root_step`: the step where the mistake behind it was made (`spec`, `design`, `plan`, `tests` or `code`, and `unknown` when you cannot tell).

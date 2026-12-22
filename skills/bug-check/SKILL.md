@@ -15,4 +15,4 @@ Spec 002 AC26.
 3. It must fail, and for the reason the issue reports (the failing assertion matches the actual
    behaviour). Post a short comment with the failing output and your verdict.
 4. If it passes, or fails for another reason, raise a blocking finding `T1` with `uvx --from
-   "${CLAUDE_PLUGIN_ROOT}" harness-ledger add <pr>` saying why.
+   "${CLAUDE_PLUGIN_ROOT}" harness-ledger add <pr>` saying why. Give each finding a `root_step`: the step where the mistake behind it was made (`spec`, `design`, `plan`, `tests` or `code`, and `unknown` when you cannot tell).
