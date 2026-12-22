@@ -57,4 +57,6 @@ def send(
         with _direct.open(request, timeout=5) as response:
             return response.status
     except urllib.error.HTTPError as error:
-        return error.code
+        # A refusal is also a response that must be closed.
+        with error:
+            return error.code
