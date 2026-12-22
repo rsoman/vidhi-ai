@@ -718,6 +718,21 @@ changelog section as the notes. Otherwise it does nothing. So merging a release 
 changelog section) releases, and nothing else does. It uses `GITHUB_TOKEN` with `contents: write`;
 a tag made with that token starts no other workflow.
 
+## Move to another version (spec 013)
+
+`harness-move [X.Y.Z]` (`vidhi.cli.move`, plan 013); the target defaults to the running version.
+It refuses inside a team run and outside a project (no `.harness/project.toml`). Released versions
+and their notes come from `gh api repos/rsoman/vidhi-ai/releases`; drafts and pre-releases do not
+count. `vidhi.core.version_places` finds `vidhi_version`, the plugin `ref` (not asked of vidhi-ai)
+and every `uses: rsoman/vidhi-ai/...@ref` line that is not a comment, as positions in the text, so
+only the version changes and line endings stay. Every file is read, parsed and checked for write
+access before the question; if a write fails, the files already written are put back.
+`vidhi.core.release_notes` picks each **Breaking** change, the `Upgrade` section and each
+`Upgrade:` paragraph of the versions passed, and shows notes with none of these whole. After
+writing, the health check of the target runs: in-process when it is the running version, else
+`uvx ... harness-doctor` at its tag. Exit 0 moved, declined or nothing to do; 1 a failed health
+check or write; 2 refused before writing.
+
 ## Setup command and GitHub check (spec 003)
 
 **harness-init** (`vidhi.cli.setup`, plan 003). Run with `uvx --from git+...@vX.Y.Z harness-init`

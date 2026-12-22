@@ -58,9 +58,9 @@ the tools from the version's tag.
    vidhi() { uvx --from "git+https://github.com/rsoman/vidhi-ai@v$VIDHI_VERSION" "$@"; }
    ```
 
-   Moving this computer to another version is one change: set `VIDHI_VERSION` to it, open a new
-   terminal, then upgrade each project's files. If a project still names the old version,
-   `vidhi harness-doctor` says so instead of checking it with the wrong version.
+   Moving this computer to another version: set `VIDHI_VERSION` to it, open a new terminal, then
+   [move each project](#move-a-project-to-another-version). If a project still names the old
+   version, `vidhi harness-doctor` says so instead of checking it with the wrong version.
 
 **It worked when:** `claude --version`, `uv --version`, `git --version` and `gh auth status` each
 answer in a new terminal (PowerShell on Windows), and `vidhi harness-init --help` prints the setup
@@ -336,6 +336,28 @@ team posts under your agent App.
 **It worked when:** a PR appears on the issue, opened by your agent App (`<slug>[bot]`), with a
 spec for you to approve. The run stops there, at your first gate.
 
+## Move a project to another version
+
+**What it is for:** one command changes every place in the project that names the harness version
+(`vidhi_version`, the plugin pin and each workflow line), so never edit them by hand. It exists
+from version 0.3.0.
+
+1. In the project folder, run the command of the version you want:
+
+   ```
+   uvx --from git+https://github.com/rsoman/vidhi-ai@vX.Y.Z harness-move
+   ```
+
+   To go back to a version older than 0.3.0, which has no `harness-move`, name it as the
+   argument of a newer one: `...@v0.3.0 harness-move 0.2.0`.
+2. Read the changes and what the release notes ask of the project, then answer `y`. The command
+   writes the files and runs the health check. It needs `gh` signed in, to read the releases.
+3. Do what the release notes ask, open one PR with all the changes, and merge it.
+4. Move every other project on this computer to the same version, set `VIDHI_VERSION` to it, open
+   a new terminal and restart Claude Code.
+
+**It worked when:** the command prints the health check without problems and the PR's checks pass.
+
 ## From a rough line to an issue
 
 Start a requirement as one rough line and let the product owner shape it into an issue with you,
@@ -551,5 +573,6 @@ approved.
 - **The metrics run fails naming `VIDHI_METRICS_KEY`:** add the key to the environment (step 6).
   A push refused by a rule means the deploy key is missing, has no write access, or the ruleset's
   bypass list lacks Deploy keys.
-- **`harness-doctor` names a version mismatch:** every place must name the same version. Upgrades
-  are a separate command (issue #40); until then, change all of them together.
+- **`harness-doctor` names a version mismatch:** every place must name the same version. Do not
+  edit them by hand: run `harness-move` (see
+  [Move a project to another version](#move-a-project-to-another-version)).
