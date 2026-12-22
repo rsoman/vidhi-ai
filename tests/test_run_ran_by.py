@@ -4,6 +4,7 @@ weekly metrics. No network: GitHub and Claude are in-memory stand-ins."""
 import json
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 import pytest
 
@@ -13,7 +14,7 @@ from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, GitHubError, Issue
 from vidhi.core.pr_record import PrRecord
 from vidhi.core.project import Project, load_project
-from vidhi.core.run_record import Usage, format_record, read_run_records
+from vidhi.core.run_record import RunDetails, Usage, format_record, read_run_records
 from vidhi.services.interactive_step import InteractiveRun, run_interactive_step
 from vidhi.services.metrics import build_row
 from vidhi.services.review import place_from_env
@@ -123,6 +124,30 @@ def test_a_crafted_login_cannot_add_a_field_or_end_the_comment(tmp_path: Path) -
     )  # fmt: skip
     assert "freeze=" not in text.replace("freeze%3Dabc", "")
     assert text.count("-->") == 1
+
+
+@pytest.mark.spec034_AC10
+@pytest.mark.parametrize(
+    "folder", ["C:\\Users\\pat\\AI work\\vidhi-ai", "/home/pat/vidhi-ai"], ids=["windows", "posix"]
+)
+def test_a_record_never_holds_the_folders_on_the_owners_computer(folder: str) -> None:
+    details = RunDetails(
+        provider="unknown",
+        models=(),
+        command=(
+            "claude", "/vidhi:issue x", "--settings", f"{folder}/core/team_settings.json",
+            "--plugin-dir", folder,
+        ),
+        prompt="/vidhi:issue x",
+        started="2026-12-01T10:00:00Z",
+        ended="2026-12-01T10:01:00Z",
+        transcript="missing",
+    )  # fmt: skip
+    [command] = [field for field in details.fields() if field.startswith("command=")]
+    assert "pat" not in unquote(command)
+    assert unquote(command) == (
+        "command=claude '/vidhi:issue x' --settings team_settings.json --plugin-dir vidhi-ai"
+    )
 
 
 # The interview in the owner's terminal

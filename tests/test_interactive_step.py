@@ -256,6 +256,27 @@ def test_harness_step_issue_takes_the_words_as_the_line(
     assert seen == [("save a lesson", True)]
 
 
+@pytest.mark.spec025_AC1
+@pytest.mark.parametrize("folder", ["", "checkout"])
+def test_the_interview_loads_the_plugin_from_the_folder_the_owner_names(
+    example_repo: Path, monkeypatch: pytest.MonkeyPatch, folder: str
+) -> None:
+    seen: list[Path | None] = []
+
+    def fake(_step: str, _line: str, *, run: InteractiveRun, **_: object) -> Outcome:
+        """Remember the plugin folder and end like a clean run."""
+        seen.append(run.plugin_dir)
+        return Outcome()
+
+    monkeypatch.chdir(example_repo)
+    monkeypatch.setenv("VIDHI_PLUGIN_DIR", folder)
+    monkeypatch.setattr(step, "run_interactive_step", fake)
+    monkeypatch.setattr("sys.argv", ["harness-step", "issue", "save a lesson"])
+    with pytest.raises(SystemExit):
+        step.main()
+    assert seen == [Path(folder) if folder else None]
+
+
 @pytest.mark.spec025_AC10
 def test_every_other_step_still_runs_by_number(
     example_repo: Path, monkeypatch: pytest.MonkeyPatch
