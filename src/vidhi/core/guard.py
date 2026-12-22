@@ -19,6 +19,7 @@ from vidhi.core.constants import (
     RUNNING_LABEL,
 )
 from vidhi.core.heredoc import HEREDOC, NO_END, split_heredocs
+from vidhi.core.interview_guard import interview_refusal
 from vidhi.core.paths import matches
 from vidhi.core.pipeline import READY
 from vidhi.core.project import Project
@@ -192,11 +193,21 @@ ALLOW = Decision(allowed=True)
 
 
 def decide(
-    role: str | None, tool_name: str, tool_input: dict[str, Any], project: Project
+    role: str | None,
+    tool_name: str,
+    tool_input: dict[str, Any],
+    project: Project,
+    *,
+    interview: bool = False,
 ) -> Decision:
-    """Allow or block one tool call for a role."""
+    """Allow or block one tool call for a role. interview is true in a terminal interview, which
+    has extra limits on how issues are created.
+    """
     if role is None:
         return ALLOW
+    extra = interview_refusal(tool_name, tool_input) if interview else None
+    if extra:
+        return Decision(False, extra)
     decision = _decide_by_rules(role, tool_name, tool_input, project)
     refusal = _base_list_refusal(tool_name, tool_input, project)
     if refusal is None:

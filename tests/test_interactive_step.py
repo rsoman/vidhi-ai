@@ -10,6 +10,7 @@ whether a live interview follows the skill is the owner's manual run (plan 025, 
 import os
 import re
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -17,7 +18,7 @@ import pytest
 from tests.conftest import write_settings
 from vidhi.adapters.claude_cli import Claude
 from vidhi.adapters.claude_interactive import claude_interactive_command, run_claude_interactive
-from vidhi.cli import step
+from vidhi.cli import issue, step
 from vidhi.core.base_list import team_settings
 from vidhi.core.outcome import Outcome
 from vidhi.services.interactive_step import InteractiveRun, run_interactive_step
@@ -339,3 +340,17 @@ def test_the_runner_returns_the_exit_code_or_none_without_claude_code(tmp_path: 
 def test_a_plugin_folder_is_passed_on() -> None:
     command = claude_interactive_command("/vidhi:issue x", model="opus", plugin_dir=Path("/p"))
     assert command[-2:] == ["--plugin-dir", str(Path("/p"))]
+
+
+@pytest.mark.spec044_AC2
+def test_the_create_command_ships_as_its_own_entry_point() -> None:
+    scripts = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"]["scripts"]
+    assert scripts["harness-issue"] == "vidhi.cli.issue:main"
+    assert callable(getattr(issue, "main", None))
+
+
+@pytest.mark.spec044_AC2
+def test_the_interview_creates_its_issue_through_the_command() -> None:
+    step_ten = _folded(ISSUE_SKILL).split(" 10. ")[1].split(" 11. ")[0]
+    assert "harness-issue create" in step_ten
+    assert "-f title=" not in step_ten

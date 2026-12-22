@@ -1,0 +1,57 @@
+"""The other ways of creating an issue that a terminal interview must refuse, and the help text."""
+
+import io
+from pathlib import Path
+
+import pytest
+
+from vidhi.cli.issue import run_issue
+from vidhi.core.interview_guard import interview_refusal
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh issue -R acme/example create --title x",
+        "gh issue --repo acme/example new --title x",
+        "gh issue --repo=acme/example create --title x",
+        "gh api repos/$REPO/issues -f title=a",
+        'gh api "repos/${REPO}/issues" -f title=a',
+        "gh api graphql --input - <<EOF\n"
+        '{"query": "mutation { createIssue(input: {}) { issue { id } } }"}\nEOF',
+        "gh api graphql -F query=@- <<'EOF'\nmutation { createIssue(input: {}) { a } }\nEOF",
+    ],
+)
+def test_other_ways_of_creating_an_issue_are_refused(command: str) -> None:
+    """Options before the word, a repository in a variable and a text block change nothing."""
+    assert interview_refusal("Bash", {"command": command}) is not None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh issue -R acme/example list --search create",
+        "gh issue --repo acme/example view 7",
+        "gh api repos/$REPO/issues",
+        "gh api repos/$REPO/issues/7/comments -f body=hello",
+        "uv run harness-issue create --title x <<EOF\nThe createIssue call fails.\nEOF",
+        "gh issue comment 7 --body-file - <<EOF\nThe createIssue call fails.\nEOF",
+    ],
+)
+def test_reading_and_commenting_stay_allowed(command: str) -> None:
+    """Refusing more ways of creating must not refuse the rest of the interview's work."""
+    assert interview_refusal("Bash", {"command": command}) is None
+
+
+def test_asking_for_help_says_nothing_failed(tmp_path: Path) -> None:
+    """Help ends well, so no line says the issue was not created."""
+    outcome = run_issue(
+        ["create", "--help"],
+        stdin=io.StringIO(),
+        environ={},
+        folder=tmp_path,
+        client=lambda project, token: pytest.fail("help must not reach GitHub"),
+    )
+
+    assert outcome.code == 0
+    assert outcome.lines == []

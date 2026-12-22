@@ -22,6 +22,13 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
   Upgrade: nothing to change.
 
+- **The terminal interview counts only its own issues** (spec 044, issue #164). Run records, tokens
+  and cost go only on the issues that interview created, never on one another run opened at the
+  same time. When it cannot tell which issues are its own, it says so in the terminal. The
+  interview now creates issues with `harness-issue create`.
+
+  Upgrade: nothing to change.
+
 - **Every step run on your computer loads the plugin from `VIDHI_PLUGIN_DIR`** when it is set.
   Before, only some did, so steps could not start in a vidhi-ai checkout.
 
