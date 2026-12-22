@@ -61,9 +61,17 @@ slash, once the draft is shown. Each event starts one run of this step as
 9. Show the full draft: title, body in the form's layout with the decisions list in its
    "Decisions from the interview" field (so the spec can cite each answer), labels (`feature` or
    `bug`, an area label, milestone if known).
-10. Create it only after the owner says yes (`gh api repos/<repository>/issues -f title=... -f
-   body=...`). On no or changes, revise and show it again. Report the issue link. If the owner
-   leaves the session before saying yes, no issue is created: never create one on your own.
+10. Create it only after the owner says yes, with the harness's command, the body on standard
+    input:
+    ```
+    uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-issue create --title "<title>" --label <label> [--milestone <number>] <<'EOF'
+    <body>
+    EOF
+    ```
+    Give `--label` once per label, and never create the issue another way. If no issue number
+    comes back, check the issue list before trying again. On no or changes, revise and show the
+    draft again. Report the issue link. If the owner leaves the session before saying yes, no issue
+    is created: never create one on your own.
 11. Count the questions. After the first issue is created, comment on it a hidden line with how
    many questions you asked the owner in the whole interview, every one counted once, with those
    asked again or left unanswered, and 0 when you asked none:
@@ -95,7 +103,7 @@ is in this session to answer. Step 1 applies as written. Then:
     with the create command, and write the command's name without its slash (the guard blocks a
     role from writing any approver command).
 - With `--create`: create the issue from your latest draft exactly as shown, in the form's layout
-  (step 10's `gh api` call), then comment the new issue's link on the interview issue and close
+  (`gh api repos/<repository>/issues -f title=... -f body=...`), then comment the new issue's link on the interview issue and close
   it (`gh api -X PATCH repos/<repository>/issues/<issue> -f state=closed`). Then, as step 11,
   comment the hidden questions line on the new issue (the first one only, when you create several),
   with the number of questions you asked in your comments on the interview issue. Never create an
