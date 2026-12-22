@@ -28,6 +28,8 @@ class FakeGh:
     secrets: list[str] = field(default_factory=list[str])
     rulesets: dict[int, dict[str, Any]] = field(default_factory=dict[int, dict[str, Any]])
     refuse: dict[str, str] = field(default_factory=dict[str, str])
+    # The names of the check runs on the default branch's latest commit.
+    check_runs: list[str] = field(default_factory=list[str])
     # name -> {"deployment_branch_policy": ..., "policies": {id: {...}}, "secrets": [names]}
     environments: dict[str, dict[str, Any]] = field(default_factory=dict[str, dict[str, Any]])
     calls: list[tuple[str, str, Any]] = field(default_factory=list[tuple[str, str, Any]])
@@ -76,6 +78,8 @@ class FakeGh:
             assert body is not None
             self.rulesets[int(ruleset.group(1))] = dict(body)
             return _ok({"id": int(ruleset.group(1)), **body})
+        if method == "GET" and path.startswith(f"{repo}/commits/{self.default_branch}/check-runs"):
+            return _ok({"check_runs": [{"name": name} for name in self.check_runs]})
         branch = re.fullmatch(rf"{repo}/rules/branches/([A-Za-z0-9_-]+)", path)
         if method == "GET" and branch:
             return _ok(self._branch_rules(branch.group(1)))

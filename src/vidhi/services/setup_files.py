@@ -66,6 +66,7 @@ class Answers:
     tests: tuple[str, ...]
     protected: tuple[str, ...]
     sources: tuple[str, ...]
+    checks: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -296,6 +297,7 @@ def fill_project_settings(template: str, answers: Answers) -> str:
         (r'^repository = ".*"$', f"repository = {json.dumps(answers.repository)}"),
         (r"^forbidden = \[.*\]$", f"forbidden = {_toml_list(answers.protected)}"),
         (r"^tests = \[.*\]$", f"tests = {_toml_list(answers.tests)}"),
+        (r"^required_checks = \[.*\]$", f"required_checks = {_toml_list(answers.checks)}"),
         (r"^stack = \[.*\]$", f"stack = {_toml_list(answers.stack)}"),
         (
             r"(^\[roles\.engineer\]\n(?:.*\n)*?)write = \[.*\]$",

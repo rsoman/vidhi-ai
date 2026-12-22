@@ -1,6 +1,6 @@
 # 035: The project names the checks that must pass before merge
 
-- **Status:** approved (owner); not built yet (issue #105)
+- **Status:** built (issue #105)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #105)
 - **Technical plan:** `docs/plans/035-the-project-names-its-required-checks.md` (written by the

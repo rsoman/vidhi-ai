@@ -55,9 +55,9 @@ The project owner, who sets the harness up in the project, approves at the gates
 | ADOPT-35 | On a computer whose default code page is not UTF-8, what Claude Code, GitHub's command-line tool and uv print, and what the harness posts, reaches GitHub unchanged in any language. | [spec 021 AC1 to AC3](../../specs/021-text-in-any-language-on-windows.md#acceptance-criteria) | built |
 | ADOPT-36 | Bytes that are not valid UTF-8 show as a replacement mark and never stop a step, and the project's own commands never fail a step because of what they print. | [spec 021 AC4, AC5](../../specs/021-text-in-any-language-on-windows.md#acceptance-criteria) | built |
 | ADOPT-37 | The same holds on Windows, macOS and Linux. | [spec 021 AC6](../../specs/021-text-in-any-language-on-windows.md#acceptance-criteria) | built |
-| ADOPT-38 | A project lists its own required checks in its settings; the health check that looks at GitHub fails when the list is empty or holds only the harness's checks, and names every listed check that is not required. | [spec 035 AC1 to AC6](../../specs/035-the-project-names-its-required-checks.md#acceptance-criteria) | planned |
-| ADOPT-39 | The setup command asks for the check names and, on the owner's yes, requires them together with the harness's own. | [spec 035 AC7 to AC10](../../specs/035-the-project-names-its-required-checks.md#acceptance-criteria) | planned |
-| ADOPT-40 | The setup guide says that the harness does not run the project's full test suite, and the release notes mark the new list as a breaking change. | [spec 035 AC11, AC12](../../specs/035-the-project-names-its-required-checks.md#acceptance-criteria) | planned |
+| ADOPT-38 | A project lists its own required checks in its settings; the health check that looks at GitHub fails when the list is empty or holds only the harness's checks, and names every listed check that is not required. | [spec 035 AC1 to AC6](../../specs/035-the-project-names-its-required-checks.md#acceptance-criteria) | built |
+| ADOPT-39 | The setup command asks for the check names and, on the owner's yes, requires them together with the harness's own. | [spec 035 AC7 to AC10](../../specs/035-the-project-names-its-required-checks.md#acceptance-criteria) | built |
+| ADOPT-40 | The setup guide says that the harness does not run the project's full test suite, and the release notes mark the new list as a breaking change. | [spec 035 AC11, AC12](../../specs/035-the-project-names-its-required-checks.md#acceptance-criteria) | built |
 
 ## History
 

@@ -6,7 +6,7 @@ tests fail when a workflow reads a variable or secret that is in neither.
 """
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any, cast
 
@@ -38,6 +38,7 @@ APP_ID_VARIABLE = "VIDHI_AGENT_APP_ID"
 # slash, the reusable workflow's job name) and the walkthrough gate's commit status.
 REQUIRED_CHECKS: tuple[str, ...] = ("harness/walkthrough", "test-guard / test-guard")
 SLUG_VARIABLE = "VIDHI_AGENT_SLUG"
+PROJECT_CHECKS_NAME = "project checks"
 RULESET_NAME = "vidhi: default branch"
 # The repository admin role in a ruleset's bypass list (actor type RepositoryRole, id 5). Read from
 # the owner's own ruleset on rsoman/vidhi-ai. On a personal repository the admin is the owner.
@@ -75,9 +76,15 @@ class GitHubUnreachable(Exception):
     """The repository itself could not be read, so no setting can be compared or changed."""
 
 
-def wanted_ruleset() -> dict[str, Any]:
+def own_checks(names: Iterable[str]) -> tuple[str, ...]:
+    """The project's own checks in names: the harness's checks, empty names and repeats left out,
+    in the order given."""
+    return tuple(dict.fromkeys(name for name in names if name and name not in REQUIRED_CHECKS))
+
+
+def wanted_ruleset(checks: tuple[str, ...]) -> dict[str, Any]:
     """The ruleset the command creates: changes to the default branch only through a PR with one
-    approval, the harness checks required, and only the repository admin may bypass."""
+    approval, the given checks required, and only the repository admin may bypass."""
     return {
         "name": RULESET_NAME,
         "target": "branch",
@@ -99,15 +106,36 @@ def wanted_ruleset() -> dict[str, Any]:
                 "type": "required_status_checks",
                 "parameters": {
                     "strict_required_status_checks_policy": False,
-                    "required_status_checks": [{"context": check} for check in REQUIRED_CHECKS],
+                    "required_status_checks": [{"context": check} for check in checks],
                 },
             },
         ],
     }
 
 
-def planned_changes(
-    gh: Gh, repository: str, *, owner_variable: str, approvers: tuple[str, ...], agent_slug: str
+def found_check_names(gh: Gh, repository: str) -> tuple[str, ...]:
+    """The project's own checks that ran on the default branch's latest commit, by name. Empty
+    when GitHub cannot be read, since this only suggests names."""
+    repo = gh.api("GET", f"repos/{repository}")
+    if not repo.ok:
+        return ()
+    branch = str(cast(dict[str, Any], repo.data).get("default_branch", "main"))
+    runs = gh.api("GET", f"repos/{repository}/commits/{branch}/check-runs?per_page=100")
+    if not runs.ok:
+        return ()
+    items = cast(list[dict[str, Any]], cast(dict[str, Any], runs.data).get("check_runs", []))
+    return tuple(sorted(own_checks(str(item.get("name", "")) for item in items)))
+
+
+# Exempt from the argument limit: the settings setup can make, all named at the call.
+def planned_changes(  # noqa: PLR0913
+    gh: Gh,
+    repository: str,
+    *,
+    owner_variable: str,
+    approvers: tuple[str, ...],
+    agent_slug: str,
+    project_checks: tuple[str, ...],
 ) -> list[Change]:
     """The three settings setup offers to make, each with its value today, in the order they are
     asked.
@@ -118,7 +146,9 @@ def planned_changes(
     2. each variable: read it (404 means not set) and compare; the approvers as a set, so order
        and spaces do not count;
     3. the protection: read the effective state (protection_state) and, when it falls short,
-       plan to create the harness's ruleset, or update it when one by that name exists.
+       plan to create the harness's ruleset, or update it when one by that name exists;
+    4. the ruleset asks for the harness's checks, the project's own and every check the existing
+       ruleset already asks for.
     """
     repo = gh.api("GET", f"repos/{repository}")
     if not repo.ok:
@@ -129,11 +159,14 @@ def planned_changes(
     ]
     branch = str(cast(dict[str, Any], repo.data).get("default_branch", "main"))
     state = protection_state(gh, repository, branch)
+    existing = ruleset_id(gh, repository, RULESET_NAME)
+    own = own_checks(project_checks)
+    kept = _checks_of_ruleset(gh, repository, existing) if existing is not None else ()
+    checks = tuple(dict.fromkeys((*REQUIRED_CHECKS, *own, *kept)))
     new = (
         f"ruleset '{RULESET_NAME}': PR with 1 approval, required checks "
-        f"{', '.join(REQUIRED_CHECKS)}, only admins bypass"
+        f"{', '.join(checks)}, only admins bypass"
     )
-    existing = ruleset_id(gh, repository, RULESET_NAME)
     method, path = (
         ("PUT", f"repos/{repository}/rulesets/{existing}")
         if existing is not None
@@ -144,13 +177,28 @@ def planned_changes(
             f"ruleset {RULESET_NAME}",
             state.summary,
             new,
-            state.complete,
+            state.complete and not state.missing_from(own),
             method,
             path,
-            wanted_ruleset(),
+            wanted_ruleset(checks),
         )
     )
     return changes
+
+
+def _checks_of_ruleset(gh: Gh, repository: str, ruleset: int) -> tuple[str, ...]:
+    """The checks a ruleset already asks for, so that changing it never drops one."""
+    result = gh.api("GET", f"repos/{repository}/rulesets/{ruleset}")
+    if not result.ok:
+        return ()
+    rules = cast(list[dict[str, Any]], cast(dict[str, Any], result.data).get("rules", []))
+    names: list[str] = []
+    for rule in rules:
+        if rule.get("type") == "required_status_checks":
+            parameters = cast(dict[str, Any], rule.get("parameters") or {})
+            for check in cast(list[dict[str, Any]], parameters.get("required_status_checks", [])):
+                names.append(str(check.get("context", "")))
+    return tuple(name for name in names if name)
 
 
 def _variable_change(gh: Gh, repository: str, name: str, value: str, *, as_set: bool) -> Change:
@@ -234,6 +282,10 @@ class Protection:
     def missing_checks(self) -> tuple[str, ...]:
         """The required checks of this version that no counted ruleset asks for."""
         return tuple(check for check in REQUIRED_CHECKS if check not in self.checks)
+
+    def missing_from(self, names: tuple[str, ...]) -> tuple[str, ...]:
+        """The given checks that no counted ruleset asks for."""
+        return tuple(name for name in names if name not in self.checks)
 
     @property
     def complete(self) -> bool:
@@ -344,6 +396,7 @@ def github_checks(gh: Gh, project: Project, *, app_slug: Callable[[], str]) -> l
     else:
         state = Protection(False, reason(repo))
     checks += _protection_checks(state)
+    checks.append(_project_checks_check(state, project.required_checks))
     checks.append(_app_check(app_slug, slug_value))
     return checks
 
@@ -419,6 +472,33 @@ def _protection_checks(state: Protection) -> list[Check]:
     else:
         required = Check("required checks", "ok", ", ".join(REQUIRED_CHECKS))
     return [protection, required]
+
+
+def _project_checks_check(state: Protection, listed: tuple[str, ...]) -> Check:
+    """The project's own checks: at least one is named, and each is required on the default
+    branch. The empty list needs no GitHub read, so it is reported even when the rules cannot be
+    read."""
+    own = own_checks(listed)
+    if not own:
+        return Check(
+            PROJECT_CHECKS_NAME,
+            "missing",
+            "no check of the project's own is named. The harness does not run the project's full "
+            "test suite, so the project needs its own check that does, required before merge. "
+            'Name it in [project] required_checks in .harness/project.toml, for example ["CI / '
+            f'test"], and require it on the default branch ({GUIDE_SECTION}).',
+        )
+    if not state.readable:
+        return Check(PROJECT_CHECKS_NAME, "not checked", state.reason)
+    missing = state.missing_from(own)
+    if missing:
+        return Check(
+            PROJECT_CHECKS_NAME,
+            "missing",
+            f"not required on the default branch: {', '.join(missing)}. Require each in a ruleset "
+            f"that only admins can bypass: run harness-init again, or see {GUIDE_SECTION}.",
+        )
+    return Check(PROJECT_CHECKS_NAME, "ok", ", ".join(own))
 
 
 def _app_check(app_slug: Callable[[], str], expected: str) -> Check:

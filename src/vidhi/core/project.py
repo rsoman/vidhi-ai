@@ -95,6 +95,8 @@ class Project:
     design_system: tuple[str, ...] = ()
     # The project's architecture page (the review reads it; a missing page is a finding).
     architecture_page: str = DEFAULT_PAGE
+    # The names of the project's own checks that must pass before merge, such as its test suite.
+    required_checks: tuple[str, ...] = ()
 
     def model_for(self, step: str) -> StepModel:
         """The model a step runs on: its own [models] line if it has one, else the project's.
@@ -144,6 +146,7 @@ def load_project(root: Path) -> Project:
         caps=_caps(data.get("caps", {})),
         runners=_runners(data.get("runners", [])),
         vidhi_version=_optional_text(project, "vidhi_version"),
+        required_checks=_texts(project, "required_checks"),
         models=_models(data.get("models", {})),
         design_system=design_system,
         **architecture,
