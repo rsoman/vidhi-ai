@@ -23,7 +23,24 @@ Feature: The interview counts its tokens and cost only on the issues it created
       | Bash                     | gh api -X POST repos/acme/example/issues --input issue.json                    |
       | Bash                     | gh api graphql -f query='mutation { createIssue(input: {}) { issue { id } } }' |
       | PowerShell               | gh issue create --title x --body y                                             |
+      | Bash                     | gh api repos/acme/example/issues -F title=x -F body=y                          |
+      | Bash                     | gh api repos/acme/example/issues --field title=x --field body=y                |
+      | Bash                     | gh api --method=POST repos/acme/example/issues --input issue.json              |
+      | Bash                     | gh api repos/acme/example/issues --input issue.json                            |
       | mcp__github__create_issue | x                                                                             |
+
+  @AC1
+  Scenario Outline: The rest of the interview's work is allowed in either shell
+    Given a terminal interview is running as the product owner
+    When it calls the "<tool>" tool with: <command>
+    Then the guard allows the call
+
+    Examples:
+      | tool       | command                                                                    |
+      | PowerShell | gh api repos/acme/example/issues/7/comments -f body=hello                  |
+      | PowerShell | gh api -X GET search/issues -f q='repo:acme/example is:open lesson'        |
+      | PowerShell | gh api repos/acme/example/issues                                           |
+      | PowerShell | 'The body.' \| uv run harness-issue create --title x --label feature       |
 
   @AC1
   Scenario Outline: A command that names the interview's account is refused
@@ -46,6 +63,21 @@ Feature: The interview counts its tokens and cost only on the issues it created
     And Claude Code was given an opened account of the interview
     And the command reported the issue 41 with its link
 
+  @AC2
+  Scenario: The command opens the issue as the team, with everything it was given
+    Given GitHub will give the interview the issues "41" with two labels and a milestone
+    When the interview runs
+    Then GitHub got the title, the body, both labels and the milestone
+    And the command used the team's token
+
+  @AC2
+  Scenario: A sign-in that cannot be read still leaves the records
+    Given GitHub will give the interview the issues "41"
+    And the owner's sign-in cannot be read
+    When the interview runs
+    Then only the issues "41" get a run record
+    And the record on the issue 41 says who ran is "unknown"
+
   @AC3
   Scenario: The lowest own issue holds the tokens and cost, never a lower one that is not its own
     Given another run opens the issues "40" during the interview
@@ -60,6 +92,7 @@ Feature: The interview counts its tokens and cost only on the issues it created
     And another run opens the issues "50" during the interview
     When the interview runs
     Then no run record is posted
+    And no line says run records were posted
     And the command said to check the issue list before trying again, naming "<status>"
 
     Examples:
@@ -102,6 +135,7 @@ Feature: The interview counts its tokens and cost only on the issues it created
     When the interview runs
     Then one line says it could not tell which issues it created
     And that line gives the reason "a request to create an issue got no clear answer"
+    And that line does not give the reason "the account of what the interview did is missing or cannot be read"
 
   @AC5
   Scenario: With no own issue known, one line says why when the account is missing
@@ -110,6 +144,7 @@ Feature: The interview counts its tokens and cost only on the issues it created
     When the interview runs
     Then one line says it could not tell which issues it created
     And that line gives the reason "the account of what the interview did is missing or cannot be read"
+    And that line does not give the reason "a request to create an issue got no clear answer"
 
   @AC5
   Scenario: Both reasons are given together
@@ -155,6 +190,7 @@ Feature: The interview counts its tokens and cost only on the issues it created
     Then one line says it could not tell which issues it created
     And that line gives the reason "a request to create an issue got no clear answer"
     And that line gives the reason "Claude Code did not report both tokens and cost"
+    And that line does not give the reason "the account of what the interview did is missing or cannot be read"
     And no other line says anything is unknown
 
   @AC9
@@ -173,6 +209,23 @@ Feature: The interview counts its tokens and cost only on the issues it created
     When the interview runs
     Then one line says an issue may be without a run record
     And that line gives the reason "a request to create an issue got no clear answer"
+    And that line does not give the reason "the account of what the interview did is missing or cannot be read"
+
+  @AC9 @AC10
+  Scenario Outline: A damaged account keeps the issues it still names
+    Given GitHub will give the interview the issues "41"
+    And the account of the interview is then <damage>
+    When the interview runs
+    Then the issue 41 holds the tokens and cost
+    And one line says an issue may be without a run record
+    And that line gives the reason "the account of what the interview did is missing or cannot be read"
+    And that line does not give the reason "a request to create an issue got no clear answer"
+
+    Examples:
+      | damage                                   |
+      | given a line that cannot be read         |
+      | left without its opening line            |
+      | given an issue that was never asked for  |
 
   @AC11
   Scenario: The closing line names the recorded issues and the holder
@@ -186,6 +239,14 @@ Feature: The interview counts its tokens and cost only on the issues it created
     And Claude Code reports no usage
     When the interview runs
     Then the terminal says "Run records posted on issues 41, 42. Issue 41 holds the tokens and cost: unknown"
+
+  @AC11
+  Scenario: No closing line when every record fails to post
+    Given GitHub will give the interview the issues "41"
+    And posting a record on the issue 41 fails
+    When the interview runs
+    Then no run record is posted
+    And no line says run records were posted
 
   @AC12
   Scenario: When the holder's record cannot be posted, no issue holds the numbers
