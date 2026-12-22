@@ -18,6 +18,7 @@ from vidhi.config.env import (
     approvers,
     environment,
     generic_dir,
+    plugin_folder,
     take_workflow_approvers,
     trusted_accounts,
 )
@@ -122,7 +123,6 @@ def _cmd_run(pr: int) -> Outcome:
         take_workflow_approvers(project)
         slug = env.get("VIDHI_AGENT_SLUG", "")
         minutes = float(env.get("VIDHI_STEP_TIMEOUT_MIN") or DEFAULT_MINUTES)
-        plugin = env.get("VIDHI_PLUGIN_DIR", "")
         github = _client(("GH_TOKEN", "VIDHI_AGENT_TOKEN"))
         return review_on_github(
             pr,
@@ -131,7 +131,7 @@ def _cmd_run(pr: int) -> Outcome:
                 TimedClaude(minutes * 60),
                 generic_dir=rules_dir,
                 repo=root,
-                plugin_dir=Path(plugin) if plugin else None,
+                plugin_dir=plugin_folder(),
                 place=place_from_env(env),
             ),
             agent_login=f"{slug}[bot]",
