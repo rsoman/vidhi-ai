@@ -23,27 +23,18 @@ class IssueClient(GitHubClient):
         found = [_issue(item) for item in items if "pull_request" not in item]
         return sorted(found, key=lambda issue: issue.number, reverse=True)
 
-    def issues_opened_since(self, since: str) -> list[Issue]:
-        """The issues opened since the given time, newest first."""
-        items = self.pages(
-            f"/repos/{self.repository}/issues",
-            {"state": "all", "since": since, "sort": "created"},
-        )
-        found = [_issue(item) for item in items if "pull_request" not in item]
-        opened = [issue for issue in found if issue.created_at >= since]
-        return sorted(opened, key=lambda issue: issue.number, reverse=True)
-
-    def create_issue(self, title: str, body: str, labels: list[str]) -> int:
+    def create_issue(
+        self, title: str, body: str, labels: list[str], milestone: int | None = None
+    ) -> int:
         """Open an issue (title and body masked like every post) and return its number."""
-        data = self._send(
-            "POST",
-            f"/repos/{self.repository}/issues",
-            {
-                "title": mask(title, known=(self._token,)),
-                "body": mask(body, known=(self._token,)),
-                "labels": labels,
-            },
-        )
+        payload: dict[str, Any] = {
+            "title": mask(title, known=(self._token,)),
+            "body": mask(body, known=(self._token,)),
+            "labels": labels,
+        }
+        if milestone is not None:
+            payload["milestone"] = milestone
+        data = self._send("POST", f"/repos/{self.repository}/issues", payload)
         return int(data["number"])
 
     def update_issue(self, number: int, *, body: str | None = None, close: bool = False) -> None:
