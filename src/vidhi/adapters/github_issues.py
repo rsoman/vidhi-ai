@@ -30,6 +30,20 @@ class IssueClient(GitHubClient):
         found = [_issue(item) for item in items if "pull_request" not in item]
         return sorted(found, key=lambda issue: issue.number, reverse=True)
 
+    def issues_opened_since(self, since: str) -> list[Issue]:
+        """The issues (not PRs) opened at or after since (UTC, such as 2026-12-21T16:00:00Z),
+        newest first.
+
+        GitHub's own filter is about the last update, so the opening time is checked here.
+        """
+        items = self.pages(
+            f"/repos/{self.repository}/issues",
+            {"state": "all", "since": since, "sort": "created"},
+        )
+        found = [_issue(item) for item in items if "pull_request" not in item]
+        opened = [issue for issue in found if issue.created_at >= since]
+        return sorted(opened, key=lambda issue: issue.number, reverse=True)
+
     def create_issue(self, title: str, body: str, labels: list[str]) -> int:
         """Open an issue (title and body masked like every post) and return its number."""
         data = self._send(

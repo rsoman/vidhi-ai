@@ -5,8 +5,8 @@ Every other step runs Claude Code headless on a PR or issue number (vidhi.servic
 issue step has no number yet, and its interview needs the owner's answers, so it opens Claude Code
 in the owner's terminal instead, as the product owner, in the same locked-down environment as every
 team run. The guard's hooks come with the plugin, so they apply as in any step. No run record is
-posted: there is no issue or PR to post it on until the interview ends, and an interactive session
-reports no usage.
+posted while it runs: there is no issue or PR until it ends, and an interactive session reports no
+usage. Afterwards a record with the cost marked unknown goes on each issue it created.
 """
 
 from collections.abc import Mapping
@@ -21,6 +21,8 @@ from vidhi.core.outcome import Outcome
 from vidhi.core.project import Project, ProjectConfigError, load_project
 from vidhi.core.steps import STEP_ROLES
 from vidhi.services import plugin_check
+from vidhi.services.interview_record import ClientFor, InterviewRun, post_interview_records
+from vidhi.services.run_step import utc_now
 from vidhi.services.team_env import team_env
 
 # How the owner gives the line, shown when it is missing.
@@ -34,7 +36,9 @@ class InteractiveRun:
     claude runs the command in the terminal and returns its exit code (None: not installed).
     interactive is True when the step's input and output are both a terminal. folder is the
     project folder and environ the owner's environment. plugin_dir loads the vidhi plugin from a
-    folder instead of the installed one.
+    folder instead of the installed one. client makes a GitHub client from a token, to post the run
+    record on the issues the interview created (None: no record). generic_dir is the generic rules
+    folder, named in that record.
     """
 
     claude: InteractiveClaude
@@ -42,6 +46,8 @@ class InteractiveRun:
     folder: Path
     environ: Mapping[str, str]
     plugin_dir: Path | None = None
+    client: ClientFor | None = None
+    generic_dir: Path | None = None
 
 
 def run_interactive_step(step: str, line: str, *, short: bool, run: InteractiveRun) -> Outcome:
@@ -77,7 +83,9 @@ def run_interactive_step(step: str, line: str, *, short: bool, run: InteractiveR
             outcome = Outcome(code=1)
             outcome.warn(problem)
             return outcome
+        started = utc_now()
         code = run.claude(command, env)
+        ended = utc_now()
     outcome = Outcome()
     if code is None:
         outcome.code = 1
@@ -85,6 +93,17 @@ def run_interactive_step(step: str, line: str, *, short: bool, run: InteractiveR
     elif code != 0:
         outcome.code = 1
         outcome.warn(f"Claude Code ended with exit code {code}.")
+    if run.client is not None and code is not None:
+        interview = InterviewRun(
+            project, step, tuple(command), prompt, started, ended, code == 0, run.generic_dir
+        )
+        post_interview_records(
+            interview,
+            client=run.client,
+            owner_token=run.environ.get("GITHUB_TOKEN") or run.environ.get("GH_TOKEN", ""),
+            team_token=source[AGENT_TOKEN_VARIABLE],
+            outcome=outcome,
+        )
     return outcome
 
 

@@ -19,6 +19,7 @@ import re
 from collections.abc import Iterable
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import unquote
 
 from vidhi.core.constants import AI_BUILT_LABEL, HUMAN_BUILT_LABEL
 from vidhi.core.github import Comment, GitHubError
@@ -43,7 +44,7 @@ COLUMNS: tuple[str, ...] = (
     "tokens_spec", "tokens_tests", "tokens_review_tests", "tokens_implement", "tokens_review",
     "tokens_qa_step", "tokens_triage", "tokens_fix", "tokens_bug",
     "ac_count", "harness_versions", "cache_read_share", "est_usd_total", "est_usd_rework",
-    "tokens_rework",
+    "tokens_rework", "runs_usage_unknown", "ran_by",
 )  # fmt: skip
 ROLE_COLUMNS = {
     "product-owner": "po",
@@ -370,9 +371,25 @@ def _run_columns(records: list[Marker]) -> dict[str, str]:
             "est_usd_total": f"{usd_total:.4f}" if usd_total is not None else "",
             "est_usd_rework": f"{usd_rework:.4f}" if usd_rework is not None else "",
             "tokens_rework": str(rework_tokens) if rework_tokens is not None else "",
+            # Runs that cannot report tokens or cost, which the sums above leave out.
+            "runs_usage_unknown": str(
+                sum(1 for r in records if r.fields.get("usage") == "unknown")
+            ),
+            "ran_by": _plain_text(_ran_by(records)),
         }
     )
     return columns
+
+
+def _ran_by(records: list[Marker]) -> str:
+    """Who ran which step as "step:login", each pair once, in the order first seen. A record
+    written before this was recorded shows "unknown"."""
+    pairs: list[str] = []
+    for record in records:
+        pair = f"{record.fields['step']}:{unquote(str(record.fields.get('ran_by', 'unknown')))}"
+        if pair not in pairs:
+            pairs.append(pair)
+    return " ".join(pairs)
 
 
 def _is_rework(record: Marker) -> bool:

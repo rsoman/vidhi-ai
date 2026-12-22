@@ -14,6 +14,7 @@ from pathlib import Path
 from vidhi.adapters.app_token import AppTokenError
 from vidhi.adapters.claude_cli import run_claude
 from vidhi.adapters.claude_interactive import run_claude_interactive
+from vidhi.adapters.github_issues import IssueClient
 from vidhi.cli.output import fail, finish
 from vidhi.config.env import approvers, environment, generic_dir, trusted_accounts
 from vidhi.config.wiring import MissingTokenError, client_for
@@ -22,7 +23,8 @@ from vidhi.core.github import GitHubError
 from vidhi.core.project import ProjectConfigError, load_project
 from vidhi.core.steps import LINE_STEPS
 from vidhi.services.interactive_step import InteractiveRun, run_interactive_step
-from vidhi.services.run_step import ClaudeRun, run_step
+from vidhi.services.run_by import ran_by_from_sign_in
+from vidhi.services.run_step import ClaudeRun, RunPlace, run_step
 
 
 def main() -> None:
@@ -45,7 +47,12 @@ def main() -> None:
             sys.argv[1],
             int(sys.argv[2]),
             PrContext(project, github, approvers(project), trusted_accounts(project)),
-            ClaudeRun(run_claude, generic_dir=rules_dir, repo=Path.cwd()),
+            ClaudeRun(
+                run_claude,
+                generic_dir=rules_dir,
+                repo=Path.cwd(),
+                place=RunPlace(ran_by=ran_by_from_sign_in(github)),
+            ),
         )
     except (ProjectConfigError, GitHubError, AppTokenError, ValueError) as error:
         fail(error, 1)
@@ -67,7 +74,12 @@ def _line_step(step: str, words: list[str]) -> None:
         line,
         short=short,
         run=InteractiveRun(
-            run_claude_interactive, interactive=terminal, folder=Path.cwd(), environ=environment()
+            run_claude_interactive,
+            interactive=terminal,
+            folder=Path.cwd(),
+            environ=environment(),
+            client=lambda project, token: IssueClient(token=token, repository=project.repository),
+            generic_dir=generic_dir(),
         ),
     )
     finish(outcome)
