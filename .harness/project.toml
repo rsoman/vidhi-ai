@@ -1,6 +1,5 @@
-# vidhi-ai's own project settings, so the architecture review (and later the other steps) can run
-# on this repository. The harness does not run the rest of its pipeline here yet; this file is
-# what the review needs. Same format as project-template/.harness/project.toml.
+# vidhi-ai's own project settings, so the owner can run the harness on this repository.
+# Same format as project-template/.harness/project.toml.
 
 [project]
 id = "vidhi-ai"
@@ -17,6 +16,13 @@ forbidden = ["docs/adr/"]
 owner_only = []
 tests = ["tests/"]
 secrets = []
+
+# How the tests step runs one new test file, to see it fail before the code exists.
+[[runners]]
+prefix = "tests/"
+cwd = "."
+command = ["uv", "run", "pytest", "{path}"]
+junit = ["--junitxml={junit}"]
 
 [rules]
 stack = ["python"]

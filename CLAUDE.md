@@ -1,8 +1,9 @@
 # CLAUDE.md
 
-Rules for Claude Code in vidhi-ai, the AI delivery harness. The harness does not run on this
-repository until the MVP (spec 001), so these rules are followed by hand. The one exception is the architecture review, which an owner
-can run on this repository (`.harness/project.toml`, `.github/workflows/vidhi-architecture.yml`).
+Rules for Claude Code in vidhi-ai, the AI delivery harness. The owner can run the harness on this
+repository: steps from their computer (`.harness/project.toml`), and the architecture review on
+GitHub (`.github/workflows/vidhi-architecture.yml`). These rules apply to all work, whether the
+harness does it or not.
 
 ## Source of truth
 

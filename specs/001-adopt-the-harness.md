@@ -27,7 +27,8 @@ features are how we find out whether it works.
 
 - What the team does inside a feature (roles, steps, gates, findings loop, metrics). That is the
   harness v1 spec, carried over from Vaikhari as spec 002 unchanged in substance.
-- Running the harness on its own repository. Not until the MVP is done.
+- Running the harness on its own repository. Not until the MVP is done. (Changed by the owner on
+  2026-12-22: the owner may run it here before then. Issue #164 is the first such run.)
 - Rules for stacks other than Python and TypeScript with React. The structure allows more; none
   are written yet.
 - Metrics in a database, a documentation website, a public plugin listing.
