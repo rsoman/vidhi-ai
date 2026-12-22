@@ -27,6 +27,7 @@ from vidhi.config.env import environment, generic_dir
 from vidhi.core.project import SETTINGS_FILE, ProjectConfigError, load_project
 from vidhi.core.run_record import vidhi_version
 from vidhi.services.doctor import check_project
+from vidhi.services.existing_code import has_existing_code
 from vidhi.services.github_settings import (
     APP_ID_VARIABLE,
     GUIDE_SECTION,
@@ -58,6 +59,12 @@ from vidhi.services.setup_files import (
 )
 
 # Said by the command as well as the guide, in the same words, so the owner reads it once.
+# Said when the project already has code: the step that checks it against what is written.
+ONBOARD_HINT = (
+    "This project already has code. Before its first feature, run `harness-step onboard [area]` "
+    "(one area at a time) to check what the code does against its specs and product pages. "
+    "Setup does not run it."
+)
 ONE_VERSION = (
     "Note: every project on this computer must use the same harness version (vidhi {version}). "
     "Moving one project to another version means moving them all."
@@ -205,6 +212,7 @@ def run(  # noqa: PLR0913
     code = _files_step(asker, args, root, changes=changes, rules_dir=rules_dir, version=version)
     if code is None:
         return 0
+    _name_onboarding(out, root)
     checks = _saved_checks(root)
     _check_notes(out, answers.checks, checks)
     try:
@@ -484,6 +492,12 @@ def _by_hand(out: TextIO, guide: str) -> None:
         f"{', '.join(REQUIRED_SECRETS)}; a deploy key with write access, its private half as "
         f"{SECRET} in the environment {ENVIRONMENT}. {guide}\n"
     )
+
+
+def _name_onboarding(out: TextIO, root: Path) -> None:
+    """Say which step describes the code, when the project already has some."""
+    if has_existing_code(root):
+        out.write(ONBOARD_HINT + "\n")
 
 
 def _names(names: list[str]) -> str:

@@ -1,6 +1,6 @@
 # 041: A bug can be tied to a product page criterion
 
-- **Status:** draft
+- **Status:** built (issue #96)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #96)
 - **Technical plan:** `docs/plans/041-a-bug-can-break-a-product-page-criterion.md` (written by the

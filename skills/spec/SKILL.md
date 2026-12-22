@@ -62,7 +62,9 @@ Spec 002 AC3 to AC5, with the cross-spec check of spec 005 AC9 to AC16, criteria
      new term the spec relies on is defined in the spec and added to the glossary in the same PR.
      A project with no glossary yet gets one, a "Words used" table, in that PR.
 8. Update or add the capability page in `docs/product/`. A criterion the new spec replaces moves to
-   the page's History table with its old wording, its source and what replaced it.
+   the page's History table with its old wording, its source and what replaced it. A spec that
+   changes a page criterion, one onboarding wrote included, names it by its id, and the page keeps
+   the old wording in its History table.
 9. Run the spec check: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-spec-check --spec
    specs/NNN-name.md`. Fix every line it reports and run it again; open the PR only when it passes.
 10. Branch `spec-NNN-name`, commit, push, open a draft PR labelled `owner:ai` and `ai:spec-review`

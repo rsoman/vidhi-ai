@@ -1,4 +1,4 @@
-"""`harness-pipeline accept|claim|run|abort|interview`: the pipeline on GitHub, run by step.yml.
+"""`harness-pipeline`: the pipeline on GitHub, run by step.yml.
 
     harness-pipeline accept    read the event and queue the feature it starts or continues
     harness-pipeline claim     take a feature and its next step; hands them to the workflow
@@ -6,6 +6,7 @@
     harness-pipeline dispatch  start the next run, after Claude has exited
     harness-pipeline abort     release a feature whose run died
     harness-pipeline interview act on a label or comment on an interview issue
+    harness-pipeline onboard   act on a label or comment on an onboarding issue
 
 This module reads the workflow's environment and arguments and prints the results; the rules are
 in vidhi.services.pipeline and vidhi.services.pipeline_run, and the interview's in
@@ -30,6 +31,7 @@ from vidhi.core.project import ProjectConfigError, load_project
 from vidhi.core.run_record import vidhi_version
 from vidhi.services.doctor import check_project
 from vidhi.services.interview import run_interview
+from vidhi.services.onboarding import run_onboarding
 from vidhi.services.pipeline import accept
 from vidhi.services.pipeline_run import Claim, Dispatch, abort, claim, run_claimed
 
@@ -153,6 +155,24 @@ def _cmd_interview(args: argparse.Namespace) -> Outcome:
     )
 
 
+def _cmd_onboard(args: argparse.Namespace) -> Outcome:
+    """`onboard`: one event on an onboarding issue, in the checkout of the default branch.
+
+    --comment 0 means the label event. A project whose harness versions disagree is refused before
+    anything is read, as for `interview`.
+    """
+    root = Path.cwd()
+    problems = check_project(root, generic_dir=generic_dir(), running_version=vidhi_version())
+    if problems:
+        fail("The onboarding did not start: " + " ".join(problems), 1)
+    return run_onboarding(
+        _app_context(),
+        args.issue,
+        comment_id=args.comment or None,
+        run=claude_run_from_environment(root),
+    )
+
+
 def _ask_for_next(feature: int, hops: int) -> None:
     """Note the next run for a later step to start: the step that runs Claude holds no token that
     may start runs."""
@@ -180,6 +200,7 @@ def main() -> None:
         "dispatch": _cmd_dispatch,
         "abort": _cmd_abort,
         "interview": _cmd_interview,
+        "onboard": _cmd_onboard,
     }
     parser = argparse.ArgumentParser(prog="harness-pipeline")
     parser.add_argument("command", choices=list(commands))
