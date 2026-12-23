@@ -59,6 +59,18 @@ ONE_VERSION = (
     "Moving one project to another version means moving them all."
 )
 NONE = "none"
+NO_SETTINGS = (
+    f"Stopped: the GitHub settings need {SETTINGS_FILE.as_posix()}. "
+    "Run setup again and say yes to the files."
+)
+LEFT_OUT = "Files: left out. Run setup again to get them."
+# The workflow that reports the check the default branch rules require.
+GUARD_WORKFLOW = ".github/workflows/vidhi-test-guard.yml"
+NO_GUARD_WORKFLOW = (
+    f"Note: there is no {GUARD_WORKFLOW} here. The branch rules require the check "
+    f"{', '.join(REQUIRED_CHECKS)}: say no to that change unless a workflow reports it, "
+    "or it blocks every pull request."
+)
 
 
 class MissingAnswer(Exception):
@@ -157,7 +169,8 @@ def run(  # noqa: PLR0913
     rules_dir: Path | None,
     version: str,
 ) -> int:
-    """The whole setup. Exit 0 done or declined, 1 a check failed or GitHub refused, 2 a missing
+    """The whole setup. Saying no to the files still offers the GitHub settings, when the project
+    has a settings file. Exit 0 done or declined, 1 a check failed or GitHub refused, 2 a missing
     answer.
     """
     try:
@@ -188,7 +201,7 @@ def run(  # noqa: PLR0913
         return 2
     out.write("\n" + ONE_VERSION.format(version=version) + "\n\n")
     code = _files_step(asker, args, root, changes=changes, rules_dir=rules_dir, version=version)
-    if code is None:
+    if code is None and not _can_go_on_without_files(out, root):
         return 0
     _name_onboarding(out, root)
     checks = _saved_checks(root)
@@ -207,7 +220,7 @@ def run(  # noqa: PLR0913
     except MissingAnswer as missing:
         out.write(f"{missing}\n")
         return 2
-    return max(code, github_code)
+    return _ending(out, code, github_code)
 
 
 def _gather(
@@ -293,6 +306,24 @@ def _check_github_answers(args: argparse.Namespace) -> None:
         raise MissingAnswer("Missing answer: give --agent-slug.")
 
 
+def _ending(out: TextIO, files_code: int | None, github_code: int) -> int:
+    """Say that the files were left out, if they were, and give the command's exit code."""
+    if files_code is None:
+        out.write(LEFT_OUT + "\n")
+    return max(files_code or 0, github_code)
+
+
+def _can_go_on_without_files(out: TextIO, root: Path) -> bool:
+    """Whether the GitHub settings can follow a "no" to the files: they need the settings file.
+    Also warns when the required check has no workflow to report it."""
+    if not (root / SETTINGS_FILE).is_file():
+        out.write(NO_SETTINGS + "\n")
+        return False
+    if not (root / GUARD_WORKFLOW).is_file():
+        out.write("\n" + NO_GUARD_WORKFLOW + "\n")
+    return True
+
+
 # Exempt from the argument limit: the step needs the answers, the planned files and the
 # version; all but the first three are named at every call.
 def _files_step(  # noqa: PLR0913
@@ -304,8 +335,8 @@ def _files_step(  # noqa: PLR0913
     rules_dir: Path,
     version: str,
 ) -> int | None:
-    """Show, confirm, write and check the files. None when the owner declined (stop there),
-    else 0 when the health check passed and 1 when it did not."""
+    """Show, confirm, write and check the files. None when the owner declined (nothing is
+    written or checked), else 0 when the health check passed and 1 when it did not."""
     out = asker.out
     verbs = {"add": "add", "merge": "merge into", "keep": "keep"}
     out.write("Files:\n")
