@@ -521,7 +521,9 @@ environment (default branch only); the checks run only in a project that has the
   `/allow-protected-change` count only as the first word of an approver's own comment. Changes are
   read from where the PR left its base (`base...head`). The base, head and freeze point are
   resolved as commits first, so a freeze that is not a commit fails with a clear message; file
-  names are read with `-z`, so a quote, tab or newline in a name cannot hide a change.
+  names are read with `-z`, so a quote, tab or newline in a name cannot hide a change. A frozen
+  test file that equals what `git merge-tree` makes of the freeze point and the merged part of the
+  default branch (tests appended at the end allowed) does not count as changed.
 - `harness-test-guard rerun --pr N --comment ID --action A` (CI, the pipeline's `rerun-guard` job):
   `vidhi.services.test_guard.rerun_for_comment`. Only a `created` comment on an open PR whose first
   word is `/allow-test-change` or `/allow-protected-change`, written by an approver themselves
@@ -530,7 +532,8 @@ environment (default branch only); the checks run only in a project that has the
   run) and re-runs it (`POST .../actions/runs/{id}/rerun`), a new attempt of the same
   `pull_request` run, so the check lands on that commit and reads the new comment. No run, a run
   not yet `completed`, or a refusal posts one PR comment saying what to do (press Re-run or push)
-  and exits 0. Two tokens: the agent App's (`GH_TOKEN`) reads the PR and comment and posts; the
+  and exits 0. With no run and no `vidhi-test-guard.yml` at the head commit, the comment only says
+  the permission is recorded. Two tokens: the agent App's (`GH_TOKEN`) reads the PR and comment and posts; the
   workflow's own (`VIDHI_DISPATCH_TOKEN`, `actions: write`) asks for the re-run.
 - The guard blocks a command that sets, unsets or clears `HARNESS_ROLE` (`HARNESS_ROLE=`, `unset`,
   `env -u`, `env -i`), read after removing quotes and backslashes; naming it (`grep`, `echo`) is
@@ -720,12 +723,21 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   tests. It is written after `tests`, after a `triage` that pushed before the code was built, and
   before `bug-check` when the checkout is on the PR's commit. `core.red_output` masks secrets, breaks
   hidden harness lines and cuts long text.
-- Explanations (spec 049): `core.explanations` finds Python functions, methods and classes with no
-  docstring (`@overload` forms are skipped). After `tests`, `triage`, `implement` and `fix` the
-  checkout is read, and anything missing leaves the step unfinished. Before `review-tests`,
-  `bug-check` and `review` the PR is read through the API: by hand the step is refused, and in the
-  pipeline `explain_first` sends `triage` or `fix` first. One comment (`harness-explanations`) names
-  each place, and code files in other languages as not checked.
+- Explanations (spec 049, spec 056): `core.explanations` finds Python functions, methods and classes
+  with no docstring (`@overload` forms are skipped) among those whose own lines are new or changed
+  against the PR's base. Own lines leave out nested definitions, so a class does not change when one
+  method does. After `tests`, `triage`, `implement` and `fix` the checkout is read and only
+  reported. Before `review-tests`, `bug-check` and `review` the PR is read through the API: by hand
+  the step is refused, and in the pipeline `explain_first` sends `triage`, which uses no fix round.
+  When the last triage already started with something unexplained, the owner is asked. One comment
+  (`harness-explanations`) names each place, and code files in other languages as not checked.
+- Test disputes (spec 056): the engineer runs `harness-test-dispute <pr>` with a JSON list
+  (`vidhi.services.test_dispute`, `core.test_dispute`), which posts one comment with a hidden
+  `harness-test-dispute` line. `dispute_standing` reads it with the run records and the approvers'
+  `/allow-test-change` comments. While unanswered the pipeline stops and names the tests; once
+  allowed, the step that raised it runs again and a fix round it used is given back. The permission
+  covers the named files; a comment with no dispute before it covers every frozen test. The
+  pipeline's `accept` job takes `/allow-test-change`, and ignores it when no dispute waits for it.
 - Page status (spec 049): `services.page_status`, called by `run_step` in place of Claude, after the
   gate that review and QA are clean. `core.page_status` picks the rows; `adapters.github_files` writes
   one commit through GitHub's git data API on top of the PR's head, never forced. A row that also

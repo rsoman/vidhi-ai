@@ -1,12 +1,14 @@
 """Works out the pipeline's next step from what is already on the PR."""
 
 from vidhi.core.commands import (
+    ALLOW_TEST_CHANGE,
     APPROVE_DESIGN,
     APPROVE_PLAN,
     APPROVE_SPEC,
     DISMISS,
     FIX,
     REVISE_PLAN,
+    RUN_NEXT,
     UPHOLD,
 )
 from vidhi.core.ledger import Finding
@@ -137,6 +139,21 @@ def _design(state: PrState) -> Move:
     return _gate(Stop((make, approve), "This spec changes screens.", then="itself"))
 
 
+def _test_dispute(state: PrState, fresh: bool) -> Move | None:
+    """A stop while the owner has not answered a test dispute; once allowed, its step again."""
+    if state.resume:
+        return Move(state.resume)
+    if not state.disputed_tests or fresh:
+        return None
+    tests = "; ".join(state.disputed_tests)
+    actions = (
+        f"Comment `{ALLOW_TEST_CHANGE.word}` to let the team change {tests.rstrip('.')}.",
+        f"Comment `{RUN_NEXT.word}` with another idea for the engineer.",
+    )
+    why = "The engineer says that a frozen test is wrong, and only you can change it."
+    return _gate(Stop(actions, why, then="itself"))
+
+
 def _answer_findings(state: PrState, fresh: bool) -> Move | None:
     """Test findings are triaged as soon as they appear; accepted and upheld ones are fixed."""
     if any(i.startswith("T") for i in state.with_status("open")):
@@ -249,25 +266,18 @@ def _finish(state: PrState, fresh: bool) -> Move:
     return Move("walkthrough")
 
 
-def explain_first(state: PrState, review: str, fresh: bool = False) -> Move:
-    """The engineer's step that comes before a review while some code has no explanation."""
-    step = "fix" if review == "review" else "triage"
-    last = state.records[-1].fields if state.records else {}
-    if last.get("step") == step and last.get("outcome") == "ok" and not fresh:
-        why = (
-            f"Some Python code still has no explanation after the {step} step. The harness's "
-            "comment on the PR names it."
-        )
+def explain_first(missing: list[str], *, sent_back: bool, fresh: bool = False) -> Move:
+    """The engineer's step that comes before a review while some code has no explanation. The
+    engineer is sent back once, and then the owner is asked."""
+    if sent_back and not fresh:
+        named_places = "\n".join(missing)
+        why = f"The engineer was sent back and some code still has no explanation:\n{named_places}"
         return _gate(Stop((), why))
-    if step == "fix" and state.fix_rounds_spent():
-        return _stuck(
-            "The engineer used every fix round, and some Python code is still not explained."
-        )
-    return Move(step)
+    return Move("triage")
 
 
 # The stages in order; the first one with something to say decides.
-STAGES = (_approvals, _plan_first, _answer_findings, _freeze_tests, _build)
+STAGES = (_approvals, _test_dispute, _plan_first, _answer_findings, _freeze_tests, _build)
 
 
 def next_move(state: PrState, fresh: bool = False) -> Move:

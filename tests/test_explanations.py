@@ -124,9 +124,7 @@ def _reports(github: FakeGitHub) -> list[str]:
 
 @pytest.mark.spec049_AC2
 @pytest.mark.spec049_AC3
-def test_the_step_finishes_and_says_what_is_not_explained(
-    repo: Path, project: Project
-) -> None:
+def test_the_step_finishes_and_says_what_is_not_explained(repo: Path, project: Project) -> None:
     github = _github(repo)
     files = {"tests/test_x.py": BAD, "src/y.py": "def y():\n    pass\n", "web/app.ts": "let a"}
     assert _implement(project, github, lambda: _push(repo, github, files)) == 0
@@ -208,7 +206,9 @@ def test_the_pipeline_sends_the_engineer_first(project: Project, done: list[str]
 
 @pytest.mark.spec056_AC4
 def test_an_engineer_step_that_leaves_one_out_is_sent_back_once_more(project: Project) -> None:
-    hub = Hub(files=["tests/test_x.py"], contents={"tests/test_x.py": BAD, "h0:tests/test_x.py": GOOD})
+    hub = Hub(
+        files=["tests/test_x.py"], contents={"tests/test_x.py": BAD, "h0:tests/test_x.py": GOOD}
+    )
     hub.add_issue(1, "ai:pipeline")
     hub.add_pr(2, 1)
     hub.create_comment(2, "/approve-spec", OWNER)

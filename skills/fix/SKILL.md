@@ -14,7 +14,9 @@ permission for each extra round, and that no fix round starts while a dispute is
 2. `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger show <pr>`; fix findings with status
    `accepted` or `upheld`. The harness's comment "Explanations in the code" names places with no
    explanation? Add a one-line docstring to each, also when there is no finding to fix.
-3. A bug finding: first a test that fails before the fix, then the fix.
+3. A frozen test looks wrong? Do not change it: hand it over with `harness-test-dispute`, as step 5
+   of `skills/implement/SKILL.md` says.
+   A bug finding: first a test that fails before the fix, then the fix.
 4. Update `docs/system/` pages if the fix changes them. Commit `Fix R1: <what>`. Do not push yet.
 5. Self-check, before you push. Post one comment:
 

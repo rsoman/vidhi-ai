@@ -21,10 +21,11 @@ from vidhi.core.run_record import read_run_records
 from vidhi.core.screens import screens_check
 from vidhi.core.spec_pr import is_spec_pr
 from vidhi.core.steps import EXPLAINED_FIRST
-from vidhi.services.explanations import missing_before_review
+from vidhi.services.explanations import missing_at, missing_before_review
 from vidhi.services.owner_commands import load_ledger, mark_ready
 from vidhi.services.plan import current_standing, plan_review_needed, waiting_revisions
 from vidhi.services.spec_standing import note_spec_approval, spec_standing
+from vidhi.services.test_dispute import disputes_of
 
 # Folders a PR may not change and still be run by the pipeline: they set what the run may do.
 SETTINGS_FOLDERS = (".harness/", ".claude/")
@@ -75,9 +76,19 @@ def pr_move(
         return Move(None, Stop((action,), why, then="nothing"))
     state = _state(context, issue, pr)
     move = next_move(state, fresh=fresh)
-    if move.step in EXPLAINED_FIRST and missing_before_review(context, pr.number):
-        return explain_first(state, move.step, fresh=fresh)
+    if move.step in EXPLAINED_FIRST:
+        missing = missing_before_review(context, pr.number)
+        if missing:
+            return explain_first(missing, sent_back=_sent_back(context, state, pr), fresh=fresh)
     return move
+
+
+def _sent_back(context: PrContext[PipelineGitHub], state: PrState, pr: PullRequest) -> bool:
+    """Whether the engineer's last run was a triage that already had something to explain."""
+    last = state.records[-1].fields if state.records else {}
+    if last.get("step") != "triage" or last.get("outcome") != "ok":
+        return False
+    return missing_at(context, pr.number, str(last.get("head")))
 
 
 def first_move(context: PrContext[PipelineGitHub], issue: Issue, *, fresh: bool = False) -> Move:
@@ -143,7 +154,11 @@ def _state(context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest) ->
         if c.author in context.trusted
         for marker in read_markers(c.body, kind="walkthrough", project=project.id)
     )
+    disputes = disputes_of(context, comments)
     return PrState(
+        disputed_tests=tuple(f"{t.test}: {t.change}" for t in disputes.waiting),
+        resume=disputes.resume,
+        returned_rounds=disputes.returned,
         spec_approved=spec.approved,
         spec_changes=spec.changes,
         head=pr.head_sha,

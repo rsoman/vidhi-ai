@@ -15,9 +15,9 @@ FROZEN = "def test_a():\n    assert 1\n\n\ndef test_b():\n    assert 1\n\n\n" + 
 @pytest.fixture
 def repo(git_repo: Path) -> Path:
     """A repository on main with two tests, and a branch where the tests are frozen."""
-    (git_repo / "tests").mkdir(exist_ok=True)
-    (git_repo / "tests/test_x.py").write_text(FROZEN, encoding="utf-8")
-    (git_repo / "tests/test_y.py").write_text(FROZEN, encoding="utf-8")
+    (git_repo / "backend/tests").mkdir(parents=True, exist_ok=True)
+    (git_repo / "backend/tests/test_x.py").write_text(FROZEN, encoding="utf-8")
+    (git_repo / "backend/tests/test_y.py").write_text(FROZEN, encoding="utf-8")
     _commit(git_repo, "Start")
     git(git_repo, "branch", "-M", "main")
     git(git_repo, "checkout", "-qb", "work")
@@ -58,36 +58,38 @@ def _guard(repo: Path, project: Project, **more: object) -> tuple[bool, str]:
 
 @pytest.mark.spec056_AC7
 def test_a_test_file_taken_over_from_main_is_not_a_change(repo: Path, project: Project) -> None:
-    _on_main(repo, "tests/test_x.py", FROZEN.replace("assert 1", "assert 2", 1))
+    _on_main(repo, "backend/tests/test_x.py", FROZEN.replace("assert 1", "assert 2", 1))
     assert _guard(repo, project)[0]
 
 
 @pytest.mark.spec056_AC7
 def test_what_git_makes_of_both_sides_is_not_a_change(repo: Path, project: Project) -> None:
-    (repo / "tests/test_x.py").write_text(FROZEN + "def test_c():\n    pass\n", encoding="utf-8")
+    (repo / "backend/tests/test_x.py").write_text(
+        FROZEN + "def test_c():\n    pass\n", encoding="utf-8"
+    )
     _commit(repo, "Red: one more")
     git(repo, "tag", "-f", "freeze")
-    _on_main(repo, "tests/test_x.py", FROZEN.replace("assert 1", "assert 2", 1))
+    _on_main(repo, "backend/tests/test_x.py", FROZEN.replace("assert 1", "assert 2", 1))
     assert _guard(repo, project)[0]
 
 
 @pytest.mark.spec056_AC7
 def test_a_change_on_top_of_the_merge_still_fails(repo: Path, project: Project) -> None:
-    _on_main(repo, "tests/test_x.py", FROZEN.replace("assert 1", "assert 2", 1))
-    path = repo / "tests/test_x.py"
+    _on_main(repo, "backend/tests/test_x.py", FROZEN.replace("assert 1", "assert 2", 1))
+    path = repo / "backend/tests/test_x.py"
     path.write_text(path.read_text(encoding="utf-8").replace("assert 2", "assert 3"), "utf-8")
     _commit(repo, "Weaken")
     passed, message = _guard(repo, project)
     assert not passed
-    assert "tests/test_x.py" in message
+    assert "backend/tests/test_x.py" in message
 
 
 @pytest.mark.spec056_AC10
 def test_only_the_excused_files_may_change(repo: Path, project: Project) -> None:
     for name in ("x", "y"):
-        (repo / f"tests/test_{name}.py").write_text("def test_a():\n    pass\n", "utf-8")
+        (repo / f"backend/tests/test_{name}.py").write_text("def test_a():\n    pass\n", "utf-8")
     _commit(repo, "Change both")
-    passed, message = _guard(repo, project, excused=frozenset({"tests/test_x.py"}))
+    passed, message = _guard(repo, project, excused=frozenset({"backend/tests/test_x.py"}))
     assert not passed
-    assert "tests/test_y.py" in message
-    assert "tests/test_x.py" not in message
+    assert "backend/tests/test_y.py" in message
+    assert "backend/tests/test_x.py" not in message

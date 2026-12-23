@@ -25,7 +25,7 @@ from vidhi.core.steps import (
 from vidhi.services.answer_check import TRIAGE_QUESTIONS, check_answers
 from vidhi.services.design_comments import pin_approved_design, reply_to_empty_approvals
 from vidhi.services.early_spec_approval import answer_early_approvals
-from vidhi.services.explanations import check_pushed, missing_before_review
+from vidhi.services.explanations import missing_before_review, report_pushed
 from vidhi.services.gates import GateInput, gate_refusal
 from vidhi.services.new_tests import check_new_tests, show_red_output
 from vidhi.services.owner_commands import load_ledger
@@ -100,7 +100,7 @@ def _show_first_test(gate: GateInput, repo: Path | None) -> None:
 
 
 def check_after(gate: GateInput, repo: Path | None, before: Before, ended: Ended) -> Outcome | None:
-    """Check what the step left behind, and that all the code the engineer pushed is explained.
+    """Check what the step left behind, and say which code the engineer pushed is not explained.
     None when there is nothing to report."""
     finished = ended.finished
     if gate.head:
@@ -110,13 +110,9 @@ def check_after(gate: GateInput, repo: Path | None, before: Before, ended: Ended
         if missing:
             return missing
     checked = _check_step(gate, repo, before, finished=finished)
-    if not finished or repo is None or gate.step not in PUSH_STEPS:
-        return checked
-    explained = check_pushed(gate.context, gate.pr, repo)
-    if checked and explained:
-        checked.include(explained)
-        checked.code = 1
-    return checked or explained
+    if finished and repo and gate.step in PUSH_STEPS:
+        report_pushed(gate.context, gate.pr, repo)
+    return checked
 
 
 def _check_step(

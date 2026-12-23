@@ -30,6 +30,7 @@ from vidhi.services.owner_commands import load_ledger
 from vidhi.services.plan import current_standing, plan_review_needed, waiting_revisions
 from vidhi.services.qa_gate import not_clean
 from vidhi.services.ruling_gate import open_dispute, open_question
+from vidhi.services.test_dispute import disputes_of
 
 
 @dataclass(frozen=True)
@@ -246,7 +247,8 @@ def _within_fix_round_cap(gate: GateInput) -> str | None:
         for c in gate.comments
         if is_approver_comment(c, gate.context.approvers) and c.body.strip() == FIX.word
     )
-    if gate.round_number - MAX_FIX_ROUNDS <= owner_fixes:
+    returned = disputes_of(gate.context, gate.comments).returned
+    if gate.round_number - MAX_FIX_ROUNDS <= owner_fixes + returned:
         return None
     gate.context.github.add_labels(gate.pr, [STUCK_LABEL])
     return f"Fix round cap reached; waiting for the owner's {FIX.word}."

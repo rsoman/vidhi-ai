@@ -65,6 +65,7 @@ CAP = [run("fix"), run("fix")]
 # Every stop that is chosen from what is on a PR: a state, and whether the owner restarted.
 STATES: dict[str, PrState] = {
     "spec review rounds spent": replace(SPEC, records=[run("spec-review", "h1")] * 3),
+    "test dispute": replace(CHECKED, disputed_tests=("test_adds: Expect 3.",)),
     "spec finding tried once": TRIED_ONCE,
     "spec finding tried twice": TRIED_TWICE,
     "spec finding disputed": replace(REVIEWED, findings=(spec_finding("S1", "disputed"),)),
@@ -422,8 +423,7 @@ def test_no_stop_in_the_code_is_left_out_here(
         cause(hub, PrContext(project, hub, *people))
     for state in STATES.values():
         next_move(state)
-    explain_first(replace(CHECKED, records=[*CHECKED.records, run("fix")]), "review")
-    explain_first(replace(CHECKED, records=[*CHECKED.records, *CAP, run("qa")]), "review")
+    explain_first(["No explanation: `f` in a.py, line 1."], sent_back=True)
     assert _stop_lines() - stops_made == set()
 
 

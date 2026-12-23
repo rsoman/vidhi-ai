@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.fakes import FakeGitHub
+from tests.fakes import BOT, FakeGitHub
 from tests.test_pipeline import Hub
 from vidhi.core.context import PrContext
 from vidhi.core.pipeline_trigger import read_trigger
@@ -17,9 +17,9 @@ from vidhi.services.test_dispute import raise_dispute
 
 OWNER = "the-owner"
 APPROVERS = frozenset({OWNER})
-TRUSTED = frozenset({"vidhi-agent[bot]", OWNER})
-ONE = '{"test": "test_adds", "file": "tests/test_sum.py", "change": "Expect 3, not 4."}'
-TWO = '{"test": "test_takes", "file": "tests/test_less.py", "change": "Expect\\n1."}'
+TRUSTED = frozenset({BOT, OWNER})
+ONE = '{"test": "test_adds", "file": "backend/tests/test_sum.py", "change": "Expect 3, not 4."}'
+TWO = '{"test": "test_takes", "file": "backend/tests/test_less.py", "change": "Expect\\n1."}'
 ALLOW = "/allow-test-change"
 
 
@@ -70,7 +70,13 @@ def test_a_dispute_is_posted_once_with_each_test_its_file_and_the_change(
     hub = _feature()
     _dispute(project, hub, ONE, TWO)
     said = hub.comments(2)[-1].body
-    for part in ("test_adds", "tests/test_sum.py", "Expect 3, not 4.", "test_takes", "Expect 1."):
+    for part in (
+        "test_adds",
+        "backend/tests/test_sum.py",
+        "Expect 3, not 4.",
+        "test_takes",
+        "Expect 1.",
+    ):
         assert part in said
 
 
@@ -80,9 +86,9 @@ def test_a_dispute_is_posted_once_with_each_test_its_file_and_the_change(
     [
         "[]",
         "not json",
-        '[{"test": "t", "file": "tests/test_sum.py", "change": " "}]',
+        '[{"test": "t", "file": "backend/tests/test_sum.py", "change": " "}]',
         '[{"test": "t", "file": "src/sum.py", "change": "x"}]',
-        '[{"file": "tests/test_sum.py", "change": "x"}]',
+        '[{"file": "backend/tests/test_sum.py", "change": "x"}]',
     ],
 )
 def test_a_dispute_with_no_change_or_no_test_is_refused(project: Project, text: str) -> None:
@@ -164,7 +170,7 @@ def test_the_permission_covers_the_named_files(project: Project) -> None:
     _dispute(project, hub, TWO)
     hub.create_comment(2, ALLOW, OWNER)
     standing = dispute_standing(hub.comments(2), project="example", trusted=TRUSTED, by=APPROVERS)
-    assert standing.excused == {"tests/test_sum.py", "tests/test_less.py"}
+    assert standing.excused == {"backend/tests/test_sum.py", "backend/tests/test_less.py"}
     assert not standing.all_allowed
 
 
@@ -181,5 +187,7 @@ def test_a_comment_with_no_dispute_before_it_covers_every_frozen_test(project: P
 def test_a_dispute_written_by_someone_else_is_ignored() -> None:
     github = FakeGitHub()
     github.post_as("mallory", "<!-- harness-test-dispute v1 project=example data=%5B%5D -->")
-    standing = dispute_standing(github.comments(5), project="example", trusted=TRUSTED, by=APPROVERS)
+    standing = dispute_standing(
+        github.comments(5), project="example", trusted=TRUSTED, by=APPROVERS
+    )
     assert standing.waiting == ()
