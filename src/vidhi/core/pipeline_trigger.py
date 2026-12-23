@@ -9,6 +9,7 @@ from vidhi.core.commands import (
     APPROVE_DESIGN,
     APPROVE_PLAN,
     APPROVE_SPEC,
+    DEFER,
     FIX,
     REVISE_PLAN,
     RUN_NEXT,
@@ -41,9 +42,9 @@ def is_gate_comment(body: str) -> bool:
     whole_line = (APPROVE_SPEC, APPROVE_DESIGN, APPROVE_PLAN, REVISE_PLAN)
     if any(is_command(body, command.word) for command in whole_line):
         return True
-    if body.split(maxsplit=1)[:1] == [ALLOW_TEST_CHANGE.word]:
+    if body.split(maxsplit=1)[:1] in ([ALLOW_TEST_CHANGE.word], [DEFER.word]):
         return True
-    return body.strip() == FIX.word or parse_ruling(body) is not None
+    return is_command(body, FIX.word) or parse_ruling(body) is not None
 
 
 def read_trigger(event_name: str, event: Mapping[str, Any]) -> Trigger | None:

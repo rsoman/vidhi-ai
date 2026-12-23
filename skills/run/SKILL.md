@@ -29,7 +29,8 @@ in a terminal with `harness-step issue "<rough line>"` (through the setup guide'
    questions only the owner can decide (the owner rules with `/uphold <id>` or `/dismiss <id>`; the next step applies them), `ai:stuck`
    (one more fix round, take over, or close), and the owner's own merge. Say which gate and what the
    owner should do.
-6. Run no walkthrough: the owner asks for one with `/walkthrough` when they want it. Only when no
-   blocking finding is open: `uvx --from
+6. Every finding must be fixed, dismissed or put off; only the owner puts one off, with `/defer`.
+   Run no walkthrough: the owner asks for one with `/walkthrough` when they want it. Only when no
+   finding is open: `uvx --from
    "${CLAUDE_PLUGIN_ROOT}" harness-ledger ready <pr> --label`, which adds `ai:ready-to-merge` and
    refuses while a dispute is open.

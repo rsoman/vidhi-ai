@@ -76,7 +76,7 @@ def test_b1_symlink_in_the_parent_commit_cannot_redirect_the_test_write(
 @pytest.mark.AC28
 def test_b2_unknown_id_lists_only_open_findings() -> None:
     ledger = Ledger().add_dict(_finding(id="R1")).add_dict(_finding(id="R2"))
-    ledger = ledger.move("R2", "deferred")
+    ledger = ledger.defer("R2", by="the-owner", issue=9)
     with pytest.raises(LedgerError) as error:
         ledger.get("R9")
     assert "Open ids: R1" in str(error.value)

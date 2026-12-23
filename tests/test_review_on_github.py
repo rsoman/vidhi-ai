@@ -833,6 +833,8 @@ def _reviewer_adds_r4(github: FakeGitHub) -> Callable[[], None]:
         for comment in github.stored:
             ledger = Ledger.from_comment(comment.body, project="example")
             if ledger is not None:
+                for earlier in ledger.unclosed():
+                    ledger = ledger.check(earlier.id, fixed=False)
                 github.update_comment(comment.id, ledger.add(_finding("R4")).to_comment("example"))
                 return
 

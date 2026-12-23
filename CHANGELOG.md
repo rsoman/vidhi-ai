@@ -8,6 +8,14 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **Every finding is fixed before the merge** (spec 055, issue #175). Small findings are fixed in
+  the same rounds as blocking ones, and each review and QA round says whether earlier findings are
+  fixed. The team no longer puts a finding off; an approver does, with `/defer <id>`, and the harness
+  opens the issue. Text below `/fix` goes to the engineer. At a round limit the message names every
+  finding left.
+
+  Upgrade: a PR with open findings can no longer be marked ready. Fix them or `/defer` them.
+
 - **Team runs load no tool servers from the checkout.** A `.mcp.json` file in a branch could start
   a program that sees the run's secrets. Every team run now ignores such files.
 

@@ -245,7 +245,7 @@ def _within_fix_round_cap(gate: GateInput) -> str | None:
     owner_fixes = sum(
         1
         for c in gate.comments
-        if is_approver_comment(c, gate.context.approvers) and c.body.strip() == FIX.word
+        if is_approver_comment(c, gate.context.approvers) and is_command(c.body, FIX.word)
     )
     returned = disputes_of(gate.context, gate.comments).returned
     if gate.round_number - MAX_FIX_ROUNDS <= owner_fixes + returned:

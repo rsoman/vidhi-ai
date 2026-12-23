@@ -34,6 +34,7 @@ SPEC = PrState(spec_approved=False, head="h2", spec_pr=True)
 STOP_MODULES = (
     "core/next_step.py",
     "core/pipeline.py",
+    "core/pipeline_stops.py",
     "services/pipeline.py",
     "services/pipeline_plan.py",
     "services/pipeline_run.py",
@@ -65,6 +66,11 @@ CAP = [run("fix"), run("fix")]
 # Every stop that is chosen from what is on a PR: a state, and whether the owner restarted.
 STATES: dict[str, PrState] = {
     "spec review rounds spent": replace(SPEC, records=[run("spec-review", "h1")] * 3),
+    "open at the finish": replace(
+        CHECKED,
+        records=[*CHECKED.records, run("page-status")],
+        findings=(plan_finding("accepted"),),
+    ),
     "test dispute": replace(CHECKED, disputed_tests=("test_adds: Expect 3.",)),
     "spec finding tried once": TRIED_ONCE,
     "spec finding tried twice": TRIED_TWICE,

@@ -33,7 +33,7 @@ Feature: One record of all findings, changed only by the harness
   @AC22
   Scenario: C63 Deferring a blocking finding is refused
     When "R1" is moved to "deferred"
-    Then the change is refused with a message mentioning "non-blocking"
+    Then the change is refused with a message mentioning "Only the owner"
 
   @AC22
   Scenario: C63 A finding that breaks the schema is refused

@@ -58,7 +58,7 @@ passes a gate.
 | `/vidhi:spec-review` | qa | a spec PR (specs and product pages only), every other spec and product page, the glossary | findings `S1`... with `step` spec-review; no file changes (spec 037) |
 | `/vidhi:spec-answer` | product-owner | the spec review's open findings | a changed spec, or a finding moved to disputed with evidence (spec 037) |
 | `/vidhi:qa` | qa | ACs, test suites, running app when there is one | acceptance sign-off table, findings `D1`... |
-| `/vidhi:triage` | engineer | open findings | accept, accept-and-defer, or reject with evidence, per finding |
+| `/vidhi:triage` | engineer | open findings | accept or reject with evidence, per finding |
 | `/vidhi:fix` | engineer | accepted and upheld findings | fixes, system pages if they change |
 | `/vidhi:bug` | lead-engineer | bug issue, specs, product pages of the default branch, code | triage comment naming the spec AC or page criterion (`harness-page-criteria find`), with the simplest fix and how it can fail; a question when the risk was accepted earlier |
 | `/vidhi:bug-repro` | engineer | bug issue, triage comment, spec | failing test on branch `bug-<issue>`, draft PR that closes the issue (refused before a finished triage) |
@@ -102,6 +102,18 @@ the team still writes the scenarios and tests. A project with none has no hand-w
 
 - Findings carry an id, severity, confidence and evidence. They live in one ledger
   comment per PR, changed only through `harness-ledger`, which validates each status move.
+- Every finding is closed before a PR is ready (spec 055). Closed means `resolved`, `dismissed` or
+  `deferred`. Each review and QA round says with `harness-ledger check <pr> <id> fixed|not-fixed`
+  whether each earlier finding is fixed; `core.step_result` counts the round unfinished when one is
+  left out (`Finding.checks`). A bug is `fixed` only after the regression check. Only an approver's
+  `/defer <id> [reason]` puts a finding off (`services.defer_finding`): it opens one `follow-up`
+  issue, found again by a hidden `harness-deferred` line, then moves the finding. `/fix` counts when
+  it is the first line, and the text below it goes into the next fix round's prompt, once (a hidden
+  `harness-fix-said` line). The pipeline's accept job applies `/defer` on any open PR of the
+  repository, also with the pipeline off; the review on GitHub leaves it, because its token may not
+  open issues. A bug fixed by hand is proven with the fix commit and a test added later. A plan
+  finding still open after the tests can be dismissed by the owner. `mark_ready` and the pipeline's
+  finish refuse while a finding is open.
 - The first letter of an id says which step found it: `P` plan challenge, `T` test review and bug check,
   `R` code review, `S` spec review, `D` QA on the code (`FINDING_LETTERS`). `add` refuses another
   letter. QA used `Q` before; those findings still work.
@@ -1357,11 +1369,11 @@ empty means no approver; a login ending in `[bot]` raises `ValueError` naming th
 `vidhi.core.ledger`. A `Finding` (id `P1`/`R1`/`T1`/`S1`/`D1`, step, round, blocking, confidence, rule, file and
 lines, evidence, bug, security, repro, status, reply, note) is validated field by field on the way
 in, from agents or from the PR comment. A `Ledger` is an immutable tuple of findings; `add` refuses
-a duplicate id, `move` allows only the status moves in `MOVES` (`open` to `accepted`, `deferred` or
+a duplicate id, `move` allows only the status moves in `MOVES` (`open` to `accepted` or
 `disputed`; `disputed` to `upheld` or `dismissed`; `accepted` and `upheld` to `resolved`). A spec
 finding the product owner could not close in two answers to one review (`given_up`) may also be
 dismissed by an approver. `move` refuses
-deferring a blocking finding or a plan finding, and resolves a bug only after the regression check. Lines must make
+any team move to `deferred` (only `Ledger.defer`, called for the owner, does that), and resolves a bug only after the regression check. Lines must make
 sense: `line_start` from 1, `line_end` not before it, and no `line_end` without a start. An unknown
 id is answered with the ids still open to a move. The ledger lives
 as one JSON block in one PR comment per project (`<!-- harness-ledger v1 project=<id> -->`);

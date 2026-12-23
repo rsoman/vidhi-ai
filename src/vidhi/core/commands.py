@@ -39,7 +39,13 @@ RUN_NEXT = OwnerCommand(
     "Carries on a stopped pipeline, reading the lines below it as answers (the pipeline).",
 )
 FIX = OwnerCommand(
-    "/fix", False, "Allows one more fix round after the loop hit its round cap (the gates)."
+    "/fix",
+    False,
+    "Allows one more fix round after the loop hit its round cap; the lines below it go to the "
+    "engineer (the gates).",
+)
+DEFER = OwnerCommand(
+    "/defer", True, "Puts a finding off: the harness opens an issue for it (the ledger)."
 )
 UPHOLD = OwnerCommand(
     "/uphold",
@@ -92,6 +98,7 @@ OWNER_COMMANDS: tuple[OwnerCommand, ...] = (
     REVISE_PLAN,
     RUN_NEXT,
     FIX,
+    DEFER,
     UPHOLD,
     DISMISS,
     WALKTHROUGH,

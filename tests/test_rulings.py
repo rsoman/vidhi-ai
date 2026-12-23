@@ -226,7 +226,10 @@ def test_a_ready_refused_by_github_fails_and_says_why(example_repo: Path) -> Non
     project = load_project(example_repo)
     github = _RefusingLabels(draft=True)
     save_ledger(
-        github, pr=7, ledger=Ledger((_finding("R1", "accepted", ("open",)),)), project="example"
+        github,
+        pr=7,
+        ledger=Ledger((_finding("R1", "resolved", ("open", "accepted")),)),
+        project="example",
     )
     outcome = mark_ready(github, project, pr=7, label=False)
     assert outcome.code == 1

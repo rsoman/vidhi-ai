@@ -159,6 +159,7 @@ Feature: The owner rules on disputed findings by comment
   Scenario: The harness marks the PR ready once no dispute is open
     Given PR 7 is a draft
     And "the-owner" commented "/dismiss R3 R5"
+    And the finding "R2" was fixed
     When the owner commands are applied on PR 7
     And the harness is asked to mark PR 7 ready with the ready-to-merge label
     Then the command succeeds

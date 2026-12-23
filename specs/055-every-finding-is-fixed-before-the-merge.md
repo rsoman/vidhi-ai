@@ -1,6 +1,6 @@
 # 055: Every finding is fixed before the merge
 
-- **Status:** approved (owner, PR #202)
+- **Status:** approved (owner, PR #202); built (issue #175)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #175)
 - **Technical plan:** `docs/plans/055-every-finding-is-fixed-before-the-merge.md` (written by the engineer

@@ -5,6 +5,8 @@ from dataclasses import dataclass
 
 from vidhi.core.ledger import CLOSED, Ledger
 from vidhi.core.markers import MARKER, Marker, read_markers
+from vidhi.core.spec_pr import SPEC_REVIEW
+from vidhi.core.steps import PLAN_CHALLENGE
 
 # Steps that end with an open PR, or with a comment on the issue when there is none yet.
 ISSUE_RESULT_STEPS = {"spec", "bug-repro"}
@@ -27,6 +29,7 @@ HARNESS_KINDS = {
     "plan-pin",
     "spec-pin",
     "test-dispute",
+    "fix-said",
 }
 # How the harness's own message starts when a review goes in circles.
 LOOP_STOPPED = "Loop stopped:"
@@ -60,7 +63,7 @@ def what_is_missing(step: str, number: int, left: Left, *, project: str) -> str:
     reviews = _lines(left, REVIEW_KINDS[step], project)
     if not reviews:
         return f"{start}: it posted no review comment."
-    wrong = _wrong_count(step, reviews[-1], left)
+    wrong = _unsaid(step, left) or _wrong_count(step, reviews[-1], left)
     return f"{start}. {wrong}" if wrong else ""
 
 
@@ -80,6 +83,26 @@ def _is_teams_comment(text: str) -> bool:
 def _lines(left: Left, kind: str, project: str) -> list[Marker]:
     """The hidden lines of this kind in the run's comments."""
     return [m for text in left.comments for m in read_markers(text, kind=kind, project=project)]
+
+
+def _unsaid(step: str, left: Left) -> str:
+    """Which earlier findings the round did not call fixed or not fixed, or ""."""
+    if step == SPEC_REVIEW:
+        return ""
+    now = {finding.id: finding for finding in left.after.findings}
+    silent = [
+        f.id
+        for f in left.before.findings
+        if f.status not in CLOSED
+        and not f.asks_owner
+        and f.step not in (PLAN_CHALLENGE, SPEC_REVIEW)
+        and f.id in now
+        and now[f.id].checks == f.checks
+        and now[f.id].status not in CLOSED
+    ]
+    if not silent or any(text.startswith(LOOP_STOPPED) for text in left.comments):
+        return ""
+    return f"It did not say whether these are fixed: {', '.join(silent)}."
 
 
 def _wrong_count(step: str, review: Marker, left: Left) -> str:

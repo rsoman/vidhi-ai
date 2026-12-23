@@ -8,7 +8,12 @@ from pathlib import Path
 
 from vidhi.adapters.git import commit_id, diff_text, lines, run_git
 from vidhi.adapters.processes import run_command
+from vidhi.core.commands import FIX, is_command
+from vidhi.core.context import PrContext
+from vidhi.core.github import Comment, GitHub
 from vidhi.core.ledger import Finding, Ledger
+from vidhi.core.markers import read_markers
+from vidhi.core.owner import is_approver_comment
 from vidhi.core.project import Project, Runner
 
 
@@ -39,15 +44,17 @@ def check_regression(  # noqa: C901
     except ValueError as error:
         return CheckResult(False, str(error))
     try:
-        test_source = run_git(repo, "show", f"{fix_sha}:{test_path}")
         run_git(repo, "rev-parse", "--verify", "-q", f"{fix_sha}^")
+        # A fix made by hand may come without its test, which is then added in a later commit.
+        fixed = fix_sha if _holds(repo, fix_sha, test_path) else _commit_id(repo, "HEAD")
+        test_source = run_git(repo, "show", f"{fixed}:{test_path}")
     except subprocess.CalledProcessError:
         return CheckResult(
             False, f"{test_path} is not in the fix commit {fix_sha}, or that commit has no parent"
         )
     # ls-tree prints "<mode> <type> <id>\t<path>"; 100644 and 100755 are regular files, 120000 is
     # a symlink.
-    mode = run_git(repo, "ls-tree", fix_sha, "--", test_path).split(" ", 1)[0]
+    mode = run_git(repo, "ls-tree", fixed, "--", test_path).split(" ", 1)[0]
     if mode not in ("100644", "100755"):
         return CheckResult(False, f"{test_path} must be a regular file in the fix commit")
     with tempfile.TemporaryDirectory() as folder:
@@ -77,7 +84,7 @@ def check_regression(  # noqa: C901
             run_git(repo, "worktree", "remove", "--force", str(before))
             shutil.rmtree(before, ignore_errors=True)
         after = Path(folder) / "after"
-        run_git(repo, "worktree", "add", "--detach", "-q", str(after), fix_sha)
+        run_git(repo, "worktree", "add", "--detach", "-q", str(after), fixed)
         try:
             if not _no_symlink_on_the_way(after, test_path):
                 return CheckResult(
@@ -88,6 +95,11 @@ def check_regression(  # noqa: C901
         finally:
             run_git(repo, "worktree", "remove", "--force", str(after))
     return CheckResult(True, f"{test_path} failed before the fix and passes after it")
+
+
+def _holds(repo: Path, commit: str, test_path: str) -> bool:
+    """Whether the commit has the test file."""
+    return bool(run_git(repo, "ls-tree", commit, "--", test_path).strip())
 
 
 def _under(test_path: str, prefix: str) -> bool:
@@ -176,3 +188,43 @@ def _overlap(first: Finding, second: Finding) -> bool:
 def _commit_id(repo: Path, sha: str) -> str:
     """The full id of the commit sha names, or ValueError; see vidhi.adapters.git.commit_id."""
     return commit_id(repo, sha)
+
+
+def fix_instructions(context: PrContext[GitHub], comments: list[Comment]) -> tuple[str, ...]:
+    """What the owner wrote under the latest /fix that no fix round has used yet."""
+    comment = _unused_fix(context, comments)
+    if comment is None:
+        return ()
+    text = comment.body.strip().removeprefix(FIX.word).strip()
+    return (f"\nThe owner wrote with {FIX.word}:\n{text}",) if text else ()
+
+
+def note_fix_used(context: PrContext[GitHub], pr: int, comments: list[Comment]) -> None:
+    """Say on the PR that a fix round got what the owner wrote, so no later round gets it again.
+    comments are the ones the round started with."""
+    comment = _unused_fix(context, comments)
+    if comment is None or not fix_instructions(context, comments):
+        return
+    project = context.project.id
+    context.github.create_comment(
+        pr,
+        f"The engineer got what you wrote with `{FIX.word}`.\n"
+        f"<!-- harness-fix-said v1 project={project} comment={comment.id} -->",
+    )
+
+
+def _unused_fix(context: PrContext[GitHub], comments: list[Comment]) -> Comment | None:
+    """The latest approver /fix comment, unless a fix round already got its words."""
+    used = {
+        str(marker.fields.get("comment"))
+        for comment in comments
+        if comment.author in context.trusted
+        for marker in read_markers(comment.body, kind="fix-said", project=context.project.id)
+    }
+    asked = [
+        comment
+        for comment in comments
+        if is_command(comment.body, FIX.word) and is_approver_comment(comment, context.approvers)
+    ]
+    latest = asked[-1] if asked else None
+    return latest if latest and str(latest.id) not in used else None

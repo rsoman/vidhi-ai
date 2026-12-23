@@ -23,6 +23,7 @@ The product owner's answers to QA's spec review (spec 037).
      A rejected finding goes to the owner, who rules with `/uphold <id>` or `/dismiss <id>`.
    An `accepted` or `upheld` finding cannot be rejected any more. When you cannot close it, leave it
    as it is and say in a comment on the PR what is missing: the owner decides next.
-4. A non-blocking finding may be deferred instead: `... move <pr> <id> deferred --reply "..."`.
+4. A small finding is answered like any other; only the owner can put one off, with
+   `/defer <id>`.
 5. Never approve the spec or post an owner command, and never change an approved spec; change only
    the spec the PR adds.

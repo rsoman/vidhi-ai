@@ -145,6 +145,14 @@ class GitHub(Protocol):
         """Every PR, open or closed, whose description says it closes the issue."""
         ...
 
+    def create_issue(self, title: str, body: str, labels: list[str]) -> int:
+        """Open an issue and return its number."""
+        ...
+
+    def labeled_issues(self, label: str, state: str = "open") -> list[Issue]:
+        """The issues (not PRs) with the label, newest first; state is open, closed or all."""
+        ...
+
 
 class ReviewGitHub(GitHub, Protocol):
     """What the review on GitHub needs beyond GitHub: removing a comment (a ledger a review that did
@@ -156,14 +164,10 @@ class ReviewGitHub(GitHub, Protocol):
 
 
 class IssueReader(GitHub, Protocol):
-    """What the pipeline and the architecture review both read: issues, one or by label."""
+    """What the pipeline and the architecture review both read: one issue with its details."""
 
     def issue(self, number: int) -> Issue:
         """One issue with its labels, state, title, body and author."""
-        ...
-
-    def labeled_issues(self, label: str, state: str = "open") -> list[Issue]:
-        """The issues (not PRs) with the label, newest first; state is open, closed or all."""
         ...
 
 
@@ -209,10 +213,6 @@ class InterviewGitHub(IssueReader, CommentReader, Protocol):
 
 class ArchitectureGitHub(IssueReader, ReviewGitHub, Protocol):
     """What the architecture review needs beyond the shared reads: writing issues."""
-
-    def create_issue(self, title: str, body: str, labels: list[str]) -> int:
-        """Open an issue and return its number."""
-        ...
 
     def update_issue(self, number: int, *, body: str | None = None, close: bool = False) -> None:
         """Replace an issue's body, and close it (as not planned) when close is set."""

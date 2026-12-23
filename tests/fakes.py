@@ -4,7 +4,7 @@ No network."""
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
-from vidhi.core.github import Comment, GitHubError, LabelEvent, PullRequest
+from vidhi.core.github import Comment, GitHubError, Issue, LabelEvent, PullRequest
 from vidhi.core.ledger import Ledger
 from vidhi.core.pr_record import PrRecord
 
@@ -53,6 +53,10 @@ class FakeGitHub:
     closes: int | None = None
     # When True, every comment edit fails, as when GitHub refuses the save (spec 006 AC13).
     refuse_updates: bool = False
+    # Issues opened through the client: (number, title, body, labels).
+    issues_made: list[tuple[int, str, str, list[str]]] = field(
+        default_factory=list[tuple[int, str, str, list[str]]]
+    )
 
     def comments(self, pr: int) -> list[Comment]:
         """Every stored comment, oldest first."""
@@ -157,6 +161,20 @@ class FakeGitHub:
     def pulls_closing(self, issue: int) -> list[PullRequest]:
         """The PR, when it closes this issue."""
         return [self.pull_request(1)] if self.closes == issue else []
+
+    def create_issue(self, title: str, body: str, labels: list[str]) -> int:
+        """Open an issue and return its number."""
+        number = 90 + len(self.issues_made)
+        self.issues_made.append((number, title, body, labels))
+        return number
+
+    def labeled_issues(self, label: str, state: str = "open") -> list[Issue]:
+        """The issues opened through the client with this label."""
+        return [
+            Issue(number, tuple(labels), "open", title, body)
+            for number, title, body, labels in self.issues_made
+            if label in labels
+        ]
 
     def create_status(self, sha: str, *, state: str, context: str, description: str) -> None:
         """Record a commit status as posted."""
@@ -270,7 +288,10 @@ def with_result[**P, R](github: FakeGitHub, step: str, act: Callable[P, R]) -> C
     def run(*args: P.args, **kwargs: P.kwargs) -> R:
         """Act, then post the result."""
         before = _finding_count(github)
+        earlier = [f.id for ledger in _lists(github) for f in ledger.unclosed()]
         answer = act(*args, **kwargs)
+        if step in REVIEW_LINES and step != "spec-review":
+            _look_at(github, earlier)
         leave_result(github, step, _finding_count(github) - before)
         return answer
 
@@ -279,5 +300,23 @@ def with_result[**P, R](github: FakeGitHub, step: str, act: Callable[P, R]) -> C
 
 def _finding_count(github: FakeGitHub) -> int:
     """How many findings the PR's list holds."""
-    lists = [Ledger.from_comment(c.body, project="example") for c in github.stored]
-    return sum(len(found.findings) for found in lists if found)
+    return sum(len(found.findings) for found in _lists(github))
+
+
+def _lists(github: FakeGitHub) -> list[Ledger]:
+    """The findings lists on the PR."""
+    found = [Ledger.from_comment(c.body, project="example") for c in github.stored]
+    return [ledger for ledger in found if ledger is not None]
+
+
+def _look_at(github: FakeGitHub, ids: list[str]) -> None:
+    """Say "not fixed" for each of these findings, as a round must."""
+    for comment in github.stored:
+        ledger = Ledger.from_comment(comment.body, project="example")
+        if ledger is None:
+            continue
+        for finding_id in ids:
+            found = ledger.get(finding_id)
+            if found.status not in ("resolved", "dismissed", "deferred") and not found.asks_owner:
+                ledger = ledger.check(finding_id, fixed=False)
+        github.update_comment(comment.id, ledger.to_comment("example"))

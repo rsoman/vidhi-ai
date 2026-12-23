@@ -16,7 +16,8 @@ from vidhi.core.ledger import Ledger, save_ledger
 from vidhi.core.pipeline import Trigger
 from vidhi.core.project import load_project
 from vidhi.services import run_step as run_step_module
-from vidhi.services.owner_commands import add_findings, load_ledger
+from vidhi.services.check_findings import check_finding
+from vidhi.services.owner_commands import FindingMove, add_findings, load_ledger
 from vidhi.services.pipeline import accept
 from vidhi.services.run_step import ClaudeRun, run_step
 from vidhi.services.tell_owner import tell_owner
@@ -272,8 +273,14 @@ def test_a_review_may_count_an_older_finding_that_is_still_open(
 ) -> None:
     hub.add_pr(PR, ISSUE)
     add(context, 1)
-    team = Team(lambda: _post(hub, PR, review_text("review", nonblocking=1)))
-    assert by_hand(context, "review", PR, team)[0] == 0
+
+    def act() -> None:
+        """Say the older finding is not fixed, and post the review."""
+        move = FindingMove("R1", "not-fixed", "")
+        assert check_finding(context, move, pr=PR, role="lead-engineer").code == 0
+        _post(hub, PR, review_text("review", nonblocking=1))
+
+    assert by_hand(context, "review", PR, Team(act))[0] == 0
 
 
 @pytest.mark.spec051_AC3

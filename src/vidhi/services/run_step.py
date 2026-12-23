@@ -12,7 +12,7 @@ from vidhi.adapters.transcripts import provider_of, save_transcript
 from vidhi.config.env import environment, transcripts_folder
 from vidhi.config.wiring import with_agent_token
 from vidhi.core.context import PrContext
-from vidhi.core.github import GitHub
+from vidhi.core.github import Comment, GitHub
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import SETTINGS_FILE, StepModel
 from vidhi.core.run_output import last_words, shown_last_words
@@ -35,6 +35,7 @@ from vidhi.services.around_step import (
     look_before,
     pass_gates,
 )
+from vidhi.services.fix_loop import fix_instructions, note_fix_used
 from vidhi.services.gates import GateInput, open_blocking_tests
 from vidhi.services.owner_commands import apply_owner_commands
 from vidhi.services.page_status import run_page_status
@@ -71,6 +72,18 @@ class ClaudeRun[C: Claude]:
     arguments: tuple[str, ...] = ()
 
 
+def _prompt(
+    step: str,
+    pr: int,
+    context: PrContext[GitHub],
+    arguments: tuple[str, ...],
+    comments: list[Comment],
+) -> str:
+    """The step's skill with its arguments. A fix round also gets what the owner wrote with /fix."""
+    said = fix_instructions(context, comments) if step == "fix" else ()
+    return " ".join((f"/vidhi:{step} {pr}", *arguments, *said))
+
+
 def run_step(
     step: str, pr: int, context: PrContext[GitHub], run: ClaudeRun[Claude], *, commands: bool = True
 ) -> Outcome:
@@ -101,7 +114,7 @@ def run_step(
         return run_page_status(context, pr, outcome, round_number=round_number)
 
     # Plugin skills are namespaced by the plugin's name, so the step's skill is /vidhi:<step>.
-    prompt = " ".join((f"/vidhi:{step} {pr}", *run.arguments))
+    prompt = _prompt(step, pr, context, run.arguments, comments)
     model = project.model_for(step)
     command = claude_command(
         prompt, model=model.name, max_turns=project.caps.get(step), plugin_dir=plugin_dir
@@ -213,6 +226,8 @@ def _finished(outcome: Outcome, gate: GateInput, checked: Outcome | None) -> Out
     if checked:
         outcome.include(checked)
         outcome.code = checked.code
+    if gate.step == "fix" and not outcome.code:
+        note_fix_used(gate.context, gate.pr, gate.comments)
     return outcome
 
 

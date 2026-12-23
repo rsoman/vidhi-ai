@@ -23,3 +23,9 @@ Spec 002 AC26.
    `code`, and `unknown` when you cannot tell). For `spec` or `plan` add `root_line`: the line that is
    wrong, or the one after which the missing words belong, such as `docs/plans/012-name.md:31`.
    Without it the step is recorded as unknown.
+
+Before you finish, say for each finding that was not closed when you started whether it is fixed
+now, also when the owner fixed it by hand: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger check
+<pr> <id> fixed` or `... check <pr> <id> not-fixed`. A bug is `fixed` only with `--fix <sha> --test
+<path>` (for one the owner fixed by hand, their commit and a test added since); without them say `not-fixed`. Leave out findings about the plan and those that ask the
+owner. The step is not finished without this.

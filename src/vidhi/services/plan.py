@@ -6,10 +6,10 @@ from pathlib import Path
 
 from vidhi.adapters.git import commit_id, run_git
 from vidhi.core.ac_coverage import SPEC_FILE
-from vidhi.core.commands import APPROVE_PLAN, REVISE_PLAN
+from vidhi.core.commands import APPROVE_PLAN, REVISE_PLAN, is_command
 from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, GitHub
-from vidhi.core.ledger import Finding
+from vidhi.core.ledger import Finding, LedgerError
 from vidhi.core.markers import read_markers
 from vidhi.core.outcome import Outcome
 from vidhi.core.plan_gate import (
@@ -111,6 +111,27 @@ def reply_to_refused_revisions(
         marker = _answered_marker(context.project.id, comment)
         context.github.create_comment(pr, f"{reply}\n{marker}")
     return revisions
+
+
+def refused_plan_comment(context: PrContext[GitHub], pr: int, comment: Comment) -> bool:
+    """Reply to a plan approval or a request to revise that does not count. True when it starts
+    nothing."""
+    comments = context.github.comments(pr)
+    if is_command(comment.body, REVISE_PLAN.word):
+        revisions = reply_to_refused_revisions(context, pr=pr, comments=comments)
+        return comment.id not in {waiting.id for waiting in revisions.waiting}
+    if is_command(comment.body, APPROVE_PLAN.word):
+        try:
+            early = reply_to_early_approvals(context, pr=pr, comments=comments)
+        except LedgerError:
+            # The next run says on the PR what is wrong with the findings record.
+            return False
+        # Open findings need an answer or a ruling, so nothing starts. A plan nobody has read yet
+        # does carry on, with its challenge.
+        return (
+            comment.id in early and current_standing(context, pr=pr, comments=comments).challenged
+        )
+    return False
 
 
 def mark_revisions_answered(

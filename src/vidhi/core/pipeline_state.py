@@ -3,7 +3,7 @@
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 
-from vidhi.core.ledger import Finding
+from vidhi.core.ledger import CLOSED, Finding
 from vidhi.core.markers import Marker
 from vidhi.core.next_step import Stop, for_pipeline, named
 from vidhi.core.spec_pr import SPEC_REVIEW, counted_reviews
@@ -57,6 +57,10 @@ class PrState:
         """The ids of the findings with one of these statuses, without those about the plan."""
         ours = [f.id for f in self.findings if f.step != PLAN_CHALLENGE]
         return [i for i in self.with_status(*statuses) if i in ours]
+
+    def unclosed(self) -> list[Finding]:
+        """The findings that are not fixed, dismissed or put off."""
+        return [f for f in self.findings if f.status not in CLOSED]
 
     def named(self, ids: Iterable[str]) -> str:
         """These findings, each on its own line with what is wrong."""

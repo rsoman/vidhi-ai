@@ -484,7 +484,7 @@ anyone signed in to GitHub could download it.
 
 With the variable `VIDHI_PIPELINE` set to `on`, you work from GitHub: label an issue `ready` and
 the team writes the spec and stops for you. After each of your gate comments (`/approve-spec`,
-`/approve-design`, `/approve-plan`, `/revise-plan`, `/uphold`, `/dismiss`, `/fix`) it carries on to the next gate. It is off until
+`/approve-design`, `/approve-plan`, `/revise-plan`, `/uphold`, `/dismiss`, `/defer`, `/fix`) it carries on to the next gate. It is off until
 you set the variable; see one feature through by hand first. It runs on your Claude subscription.
 
 - Your agent App needs Contents, Issues and Pull requests read and write (step 2).
@@ -492,6 +492,9 @@ you set the variable; see one feature through by hand first. It runs on your Cla
 - When it stops, one comment that starts "What you do now" lists what to do, in order, with the exact
   comment to write. It is on the PR when there is one. A step on your computer posts and prints the
   same message.
+- A PR is ready only when every finding is fixed, dismissed or put off. To put one off, comment
+  `/defer R5 <why>` on the PR: the harness opens a `follow-up` issue for it. Only you can do that.
+  Text below `/fix` goes to the engineer.
 - A finished PR is ready to merge. To have the change explained first, comment `/walkthrough` on the
   PR, at any point; nothing waits for it. A project set up with an earlier version can remove `harness/walkthrough`
   from its required checks and then delete `.github/workflows/vidhi-walkthrough.yml`, in that order.

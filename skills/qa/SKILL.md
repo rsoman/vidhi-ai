@@ -29,3 +29,9 @@ Spec 002 AC15, AC16.
    not touch it. Use it for that only, never to save work.
    Leave the tree
    clean (`git status` shows nothing).
+
+Before you finish, say for each finding that was not closed when you started whether it is fixed
+now, also when the owner fixed it by hand: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger check
+<pr> <id> fixed` or `... check <pr> <id> not-fixed`. A bug is `fixed` only with `--fix <sha> --test
+<path>` (for one the owner fixed by hand, their commit and a test added since); without them say `not-fixed`. Leave out findings about the plan and those that ask the
+owner. The step is not finished without this.
