@@ -235,8 +235,9 @@ creating an issue than `harness-issue create` (`gh issue create`, with or withou
 GraphQL `createIssue`; a connected tool that creates issues), in Bash and PowerShell, and any
 command that names the variable (`vidhi.core.interview_guard`). A command that runs `gh api graphql`
 is refused when `createIssue` appears anywhere in it, so a query fed by a pipe, a here-string or a
-heredoc is caught, also when the call sits inside an inner shell or `eval`. It reads command text, so a query read from a file, or a script the agent wrote,
-can still get past.
+heredoc is caught, also when the call sits inside an inner shell or `eval`, or a variable stands
+for `gh` in front of `api`. It reads command text, so a query read from a file, or a script the
+agent wrote, can still get past.
 
 Floor, protected in every project: `.harness/`, `.claude/`, `.github/`, `CLAUDE.md`, `.env*`.
 Shell commands are checked best effort; command substitution is always blocked. Inline code is

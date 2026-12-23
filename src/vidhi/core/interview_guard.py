@@ -82,24 +82,34 @@ def _gh_calls(script: str) -> list[list[str]]:
     calls: list[list[str]] = []
     for words in _commands(script):
         for index, word in enumerate(words):
-            code = _code_to_run(words[index:])
+            if word == "eval":
+                # `eval` runs all the words after it, so reading its code covers the rest.
+                calls += _gh_calls(" ".join(words[index + 1 :]))
+                break
+            code = _shell_code(words, index)
             if code is not None:
                 calls += _gh_calls(code)
-            if Path(word).name.lower().removesuffix(".exe") == "gh":
+            if _is_gh(words, index):
                 calls.append(words[index + 1 :])
                 break
     return calls
 
 
-def _code_to_run(words: list[str]) -> str | None:
-    """The code that these words hand to a shell or to `eval`, or None."""
-    if words[0] == "eval":
-        return " ".join(words[1:])
-    family = interpreter(words[0])
+def _shell_code(words: list[str], index: int) -> str | None:
+    """The code handed to a shell when the word at `index` starts one, or None."""
+    family = interpreter(words[index])
     if family not in SHELLS:
         return None
-    code, _unreadable = inline_code(family, words)
+    code, _unreadable = inline_code(family, words[index:])
     return code
+
+
+def _is_gh(words: list[str], index: int) -> bool:
+    """Whether the word at `index` runs gh, by its name or as a variable in front of `api`."""
+    word = words[index]
+    if Path(word).name.lower().removesuffix(".exe") == "gh":
+        return True
+    return word.startswith("$") and words[index + 1 : index + 2] == ["api"]
 
 
 def _calls_graphql(arguments: list[str]) -> bool:
