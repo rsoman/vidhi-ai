@@ -494,6 +494,12 @@ def test_a_stop_that_does_not_carry_on_by_itself_ends_with_run_next() -> None:
 
 
 @pytest.mark.spec053_AC2
+def test_a_fix_that_changed_nothing_shows_what_the_team_said() -> None:
+    move = next_move(STATES["fix changed nothing"]).with_last("The frozen test is wrong.")
+    assert "The frozen test is wrong." in move.message
+
+
+@pytest.mark.spec053_AC2
 def test_the_owner_answers_and_carries_on_in_one_comment(hub: Hub, context: PrContext[Hub]) -> None:
     team_asks(hub, context)
     assert actions(asking(hub, ISSUE)[0]) == [

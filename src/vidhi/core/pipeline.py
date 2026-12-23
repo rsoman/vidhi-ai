@@ -127,7 +127,8 @@ def _answer_findings(state: PrState, fresh: bool) -> Move | None:
     if state.fix_rounds_spent():
         return _stuck(f"The engineer used every fix round. Still to fix:\n{waiting}")
     if state.ran_here("fix") and not fresh:
-        return _gate(Stop((), f"The fix step changed nothing. Still to fix:\n{waiting}"))
+        why = f"The fix step changed nothing. Still to fix:\n{waiting}"
+        return Move(None, Stop((), why), quiet=True)
     return Move("fix")
 
 
