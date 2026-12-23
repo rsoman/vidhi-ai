@@ -6,6 +6,9 @@ PLAN_CHALLENGE = "plan-challenge"
 # The step in which the harness itself marks product page rows as built, with no Claude run.
 PAGE_STATUS = "page-status"
 
+# The step in which the engineer merges the default branch into a PR that conflicts with it.
+UPDATE = "update"
+
 # The role of a step that no team member runs.
 HARNESS_ROLE = "harness"
 
@@ -25,6 +28,8 @@ STEP_ROLES = {
     "bug": "lead-engineer",
     "bug-repro": "engineer",
     "bug-check": "lead-engineer",
+    # Brings a PR that conflicts with the default branch up to date.
+    UPDATE: "engineer",
     "walkthrough": "engineer",
     "architecture-review": "lead-engineer",
     "onboard": "product-owner",

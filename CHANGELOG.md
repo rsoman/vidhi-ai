@@ -88,7 +88,8 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
   back once before you are asked. A test dispute names each test and the change, and your
   `/allow-test-change` covers only those files and carries on by itself; `/allow-test-change all`
   covers every frozen test. Test files taken over from the default branch no longer fail the test
-  guard.
+  guard. A PR that conflicts with the default branch is brought up to date by a new `update` step
+  before the code review.
 
   Upgrade: nothing to change. An approval on an open PR is noted for the spec as it is at the next step.
 

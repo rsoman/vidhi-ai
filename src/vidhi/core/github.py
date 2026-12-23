@@ -43,6 +43,9 @@ class PullRequest:
     base_repo: str = ""
     # The head branch's name, so the pipeline can check it out and push to it.
     head_ref: str = ""
+    # The base branch's name, and whether GitHub can merge the PR: None while it works this out.
+    base_ref: str = ""
+    mergeable: bool | None = None
 
 
 @dataclass(frozen=True)

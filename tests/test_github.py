@@ -168,3 +168,19 @@ def test_deleting_a_comment_and_a_refusal_carries_its_status() -> None:
     with pytest.raises(GitHubError) as refused:
         client_with(transport).delete_comment(5)
     assert refused.value.status == 403
+
+
+@pytest.mark.spec056_AC6
+@pytest.mark.parametrize("answer", [True, False, None])
+def test_a_pull_request_reads_its_base_branch_and_whether_it_can_merge(
+    answer: bool | None,
+) -> None:
+    """GitHub answers null while it is still working out whether the PR can merge."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        """Answer GET /pulls/7."""
+        body = {"mergeable": answer, "head": {"sha": "h1"}, "base": {"sha": "b1", "ref": "main"}}
+        return httpx.Response(200, json=body)
+
+    pull = client_with(httpx.MockTransport(handler)).pull_request(7)
+    assert (pull.base_ref, pull.mergeable) == ("main", answer)

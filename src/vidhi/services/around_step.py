@@ -6,6 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from vidhi.adapters.git import commit_id
+from vidhi.core.constants import CONFLICTS_VARIABLE
 from vidhi.core.next_step import for_computer
 from vidhi.core.outcome import Outcome
 from vidhi.core.plan_gate import PLAN_STEP
@@ -21,6 +22,7 @@ from vidhi.core.steps import (
     PLAN_APPROVAL_STEPS,
     PLAN_CHALLENGE,
     PUSH_STEPS,
+    UPDATE,
 )
 from vidhi.services.answer_check import TRIAGE_QUESTIONS, check_answers
 from vidhi.services.design_comments import pin_approved_design, reply_to_empty_approvals
@@ -42,6 +44,7 @@ from vidhi.services.plan_challenge import Before, close_challenge
 from vidhi.services.self_check import before_code, check_self_check
 from vidhi.services.spec_standing import note_late_approval, note_spec_approval, spec_standing
 from vidhi.services.step_result import Ended, before_result, check_result
+from vidhi.services.update_branch import Merge, check_merge, start_merge
 
 
 def pass_gates(gate: GateInput) -> str | None:
@@ -72,9 +75,11 @@ def pass_gates(gate: GateInput) -> str | None:
     return refusal
 
 
-def look_before(gate: GateInput, repo: Path | None) -> Before:
+def look_before(gate: GateInput, repo: Path | None, env: dict[str, str]) -> Before:
     """Remember what the checks after the step compare with. A bug's first test is shown
-    on the PR before it is checked."""
+    on the PR before it is checked, and the update step's merge is started."""
+    if gate.step == UPDATE:
+        return _start_update(gate, repo, env)
     _show_first_test(gate, repo)
     if gate.step in RESULT_STEPS:
         before = before_result(gate, repo)
@@ -89,6 +94,15 @@ def look_before(gate: GateInput, repo: Path | None) -> Before:
         findings = load_ledger(gate.context.github, gate.context.project, gate.pr)
         return Before(findings=findings, last_comment=max(c.id for c in gate.comments))
     return Before()
+
+
+def _start_update(gate: GateInput, repo: Path | None, env: dict[str, str]) -> Before:
+    """Start the merge and tell the run which files it may also write."""
+    if repo is None:
+        return Before(merge=Merge(refusal="The update step needs a checkout of the project."))
+    merge = start_merge(gate.context, gate.pr, repo, env)
+    env[CONFLICTS_VARIABLE] = "\n".join(merge.files)
+    return Before(merge=merge)
 
 
 def _show_first_test(gate: GateInput, repo: Path | None) -> None:
@@ -109,6 +123,8 @@ def check_after(gate: GateInput, repo: Path | None, before: Before, ended: Ended
         missing = check_result(gate, repo, before, ended)
         if missing:
             return missing
+    if gate.step == UPDATE and repo and before.merge:
+        return check_merge(gate.context, gate.pr, repo, before.merge, finished=finished)
     checked = _check_step(gate, repo, before, finished=finished)
     if finished and repo and gate.step in PUSH_STEPS:
         report_pushed(gate.context, gate.pr, repo)

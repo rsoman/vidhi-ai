@@ -10,6 +10,7 @@ from vidhi.core.ledger import Ledger, save_ledger
 from vidhi.core.outcome import Outcome
 from vidhi.services.answer_check import CHALLENGE_QUESTIONS, check_answers
 from vidhi.services.owner_commands import load_ledger
+from vidhi.services.update_branch import Merge
 
 
 @dataclass(frozen=True)
@@ -21,6 +22,8 @@ class Before:
     findings: Ledger = field(default_factory=Ledger)
     last_comment: int = 0
     branch: str = ""
+    # The merge the update step started.
+    merge: Merge | None = None
 
 
 def close_challenge(

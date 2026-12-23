@@ -16,6 +16,7 @@ permission for each extra round, and that no fix round starts while a dispute is
    explanation? Add a one-line docstring to each, also when there is no finding to fix.
 3. A frozen test looks wrong? Do not change it: hand it over with `harness-test-dispute`, as step 5
    of `skills/implement/SKILL.md` says.
+   A test dispute on the PR that the owner allowed: make the change it names.
    A bug finding: first a test that fails before the fix, then the fix.
 4. Update `docs/system/` pages if the fix changes them. Commit `Fix R1: <what>`. Do not push yet.
 5. Self-check, before you push. Post one comment:
