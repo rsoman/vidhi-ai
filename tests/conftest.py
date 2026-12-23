@@ -107,7 +107,7 @@ def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line("markers", "spec-044: scenarios of spec 044")
     config.addinivalue_line("markers", "spec-050: scenarios of spec 050")
     for number in range(1, 200):
-        for spec in ("049", "051", "052", "053", "054", "055", "056"):
+        for spec in ("049", "050", "051", "052", "053", "054", "055", "056"):
             config.addinivalue_line(
                 "markers", f"spec{spec}_AC{number}: spec {spec} acceptance criterion {number}"
             )

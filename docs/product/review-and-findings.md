@@ -8,7 +8,7 @@ The project owner, who approves at the gates and merges; later, other approvers 
 
 ## Journeys
 
-- **Settle findings.** Review and QA report findings. The engineer fixes or rejects each with evidence. Rejections come to the owner, who upholds or dismisses them. The loop has a hard limit and stops early if it goes round in circles. ([spec 002 journey 5](../../specs/002-harness-v1.md#journeys))
+- **Settle findings.** Review and QA report findings. The engineer fixes or rejects each with evidence, small ones too; only the owner can put one off, with `/defer`. Rejections come to the owner, who upholds or dismisses them. The loop has a hard limit and stops early if it goes round in circles. ([spec 002 journey 5](../../specs/002-harness-v1.md#journeys))
 - **Reviewed on GitHub.** A PR that is ready gets the independent review on its own, under the agent App's name. The owner asks for another look with the re-review label, and can switch automatic review off with one setting. ([spec 004 journeys](../../specs/004-review-on-github.md#journeys))
 - **Rule on a dispute.** The owner comments `/uphold R3` or `/dismiss R3` on the PR, optionally with a reason. The ruling applies before the next step runs, and the harness replies saying what changed. ([spec 006 journeys](../../specs/006-rule-on-disputes-by-comment.md#journeys))
 - **Review the whole codebase.** An approver starts an independent architecture review from the Actions tab. The lead engineer reads every source file against the architecture page, the rules and the decision records, and the report opens as an issue: verdict first, what each part is for, findings ranked with evidence, and what to keep. The owner turns any finding into its own issue with `/raise A2`. An approver starts a review whenever they want one; nothing reminds them. ([spec 014 journeys](../../specs/014-architecture-review.md#journeys))
@@ -21,7 +21,6 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | REV-1 | The lead engineer's review gives each finding an id and a confidence, lists at most 5 non-blocking findings, blocks a change that breaks an accepted decision record, and suggests a simpler design where one clearly exists. | [spec 002 AC14](../../specs/002-harness-v1.md#acceptance-criteria) | built |
 | REV-2 | QA signs off each AC with evidence, tests likely failures beyond the spec with exact repros, and changes no file. | [spec 002 AC15](../../specs/002-harness-v1.md#acceptance-criteria) | built |
 | REV-3 | Re-reviews and re-tests look only at what changed. A new finding on untouched code does not block unless it is a real bug or a security hole. | [spec 002 AC16](../../specs/002-harness-v1.md#acceptance-criteria) | built |
-| REV-4 | The engineer answers every finding: accept, defer (non-blocking only, with a follow-up issue), or reject with evidence. | [spec 002 AC17](../../specs/002-harness-v1.md#acceptance-criteria) | built |
 | REV-5 | Rejected findings go straight to the owner, who upholds or dismisses each. Accepted findings are fixed meanwhile; an open dispute stops the PR from being marked ready. | [spec 002 AC18](../../specs/002-harness-v1.md#acceptance-criteria) | built |
 | REV-6 | A finding blocks only with evidence: one with no rule, AC or decision record cited, a bug claim with no repro, or low confidence is shown as non-blocking, with the reason. | [spec 002 AC19](../../specs/002-harness-v1.md#acceptance-criteria) | built |
 | REV-7 | An accepted bug finding counts as fixed only when a test that failed before the fix passes after it. | [spec 002 AC20](../../specs/002-harness-v1.md#acceptance-criteria) | built |
@@ -75,9 +74,9 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | REV-55 | QA starts only when the lead engineer's review of the current code has no open finding, and a change made after QA is reviewed before QA looks again. | [spec 048 AC5, AC6](../../specs/048-the-engineer-checks-a-change-before-it-is-reviewed.md#acceptance-criteria) | built |
 | REV-56 | QA's findings on a spec have ids that start with S and those on the code ids that start with D; older Q ids still work. | [spec 053 AC7, AC8](../../specs/053-the-owner-is-told-what-to-do-next.md#acceptance-criteria) | built |
 | REV-57 | A spec finding that was accepted and not closed goes back to the product owner, and the owner can dismiss it when that did not help. | [spec 053 AC10, AC11](../../specs/053-the-owner-is-told-what-to-do-next.md#acceptance-criteria) | built |
-| REV-58 | A PR is marked ready only when every finding is fixed, dismissed by the owner or put off by the owner, small ones included. | [spec 055 AC1 to AC3](../../specs/055-every-finding-is-fixed-before-the-merge.md#acceptance-criteria) | planned |
-| REV-59 | Only an approver's `/defer <id>` puts a finding off, and the harness creates its issue. Changes REV-4. | [spec 055 AC4 to AC6](../../specs/055-every-finding-is-fixed-before-the-merge.md#acceptance-criteria) | planned |
-| REV-60 | Each later review closes the findings it sees fixed, also those fixed by hand; when the rounds are used up the owner is told what is left and can answer below `/fix`. | [spec 055 AC7 to AC9](../../specs/055-every-finding-is-fixed-before-the-merge.md#acceptance-criteria) | planned |
+| REV-58 | A PR is marked ready only when every finding is fixed, dismissed by the owner or put off by the owner, small ones included. | [spec 055 AC1 to AC3](../../specs/055-every-finding-is-fixed-before-the-merge.md#acceptance-criteria) | built |
+| REV-59 | Only an approver's `/defer <id>` puts a finding off, and the harness creates its issue. | [spec 055 AC4 to AC6](../../specs/055-every-finding-is-fixed-before-the-merge.md#acceptance-criteria) | built |
+| REV-60 | Each later review closes the findings it sees fixed, also those fixed by hand; when the rounds are used up the owner is told what is left and can answer below `/fix`. | [spec 055 AC7 to AC9](../../specs/055-every-finding-is-fixed-before-the-merge.md#acceptance-criteria) | built |
 
 In a public repository, GitHub runs the automatic review (REV-11, REV-12) only after the owner
 allows the review's workflow in the repository's Actions settings; the setup guide says how. A
@@ -85,4 +84,6 @@ private repository needs nothing more.
 
 ## History
 
-None yet.
+| Id | Former wording | Source | Replaced by | When |
+|---|---|---|---|---|
+| REV-4 | The engineer answers every finding: accept, defer (non-blocking only, with a follow-up issue), or reject with evidence. | [spec 002 AC17](../../specs/002-harness-v1.md#acceptance-criteria) | REV-58 and REV-59 (every finding is fixed; only the owner puts one off) | spec 055, approved 2026-12-23 |
