@@ -4,7 +4,7 @@ No network."""
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
-from vidhi.core.github import Comment, GitHubError, LabelEvent, PullRequest
+from vidhi.core.github import Comment, GitHubError, Issue, LabelEvent, PullRequest
 from vidhi.core.ledger import Ledger
 from vidhi.core.pr_record import PrRecord
 
@@ -53,6 +53,10 @@ class FakeGitHub:
     closes: int | None = None
     # When True, every comment edit fails, as when GitHub refuses the save (spec 006 AC13).
     refuse_updates: bool = False
+    # Issues opened through the client: (number, title, body, labels).
+    issues_made: list[tuple[int, str, str, list[str]]] = field(
+        default_factory=list[tuple[int, str, str, list[str]]]
+    )
 
     def comments(self, pr: int) -> list[Comment]:
         """Every stored comment, oldest first."""
@@ -157,6 +161,20 @@ class FakeGitHub:
     def pulls_closing(self, issue: int) -> list[PullRequest]:
         """The PR, when it closes this issue."""
         return [self.pull_request(1)] if self.closes == issue else []
+
+    def create_issue(self, title: str, body: str, labels: list[str]) -> int:
+        """Open an issue and return its number."""
+        number = 90 + len(self.issues_made)
+        self.issues_made.append((number, title, body, labels))
+        return number
+
+    def labeled_issues(self, label: str, state: str = "open") -> list[Issue]:
+        """The issues opened through the client with this label."""
+        return [
+            Issue(number, tuple(labels), "open", title, body)
+            for number, title, body, labels in self.issues_made
+            if label in labels
+        ]
 
     def create_status(self, sha: str, *, state: str, context: str, description: str) -> None:
         """Record a commit status as posted."""
