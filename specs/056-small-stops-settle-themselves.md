@@ -6,8 +6,8 @@
 - **Technical plan:** `docs/plans/056-small-stops-settle-themselves.md` (written by the engineer
   after the ACs are approved)
 - **Plan review:** needed
-- **Source:** issue #200; the stops seen on PR 192 on 2026-12-23. Amends spec 047 AC9 and spec 049
-  AC2.
+- **Source:** issue #200; the stops seen on PR 192 on 2026-12-23. Amends spec 047 AC9, spec 049 AC2
+  and, for AC12, spec 006 AC8.
 
 ## Goal
 
@@ -69,9 +69,9 @@ right by itself.
 - AC1 trusts the text of the criteria, because that is what the owner approves. Wording around them can
   change without a new approval.
 - AC10 narrows what the comment allows today, which is every frozen test for the rest of the PR.
-
 - AC12 opens `/dismiss` and `/uphold` for a finding that nobody disputed, but only when the finding asks
-  for the owner's decision. On PR 192 the team spent three fix rounds on one that needed no fix.
+  for the owner's decision. On PR 192 such a finding kept
+  the pipeline in the fix step until the limit of rounds, although there was nothing to fix.
 
 ## Proof
 
