@@ -43,6 +43,29 @@ def test_reading_and_commenting_stay_allowed(command: str) -> None:
     assert interview_refusal("Bash", {"command": command}) is None
 
 
+@pytest.mark.parametrize(
+    ("tool", "command"),
+    [
+        (
+            "Bash",
+            "echo 'mutation { createIssue(input: {}) { a } }' | gh api graphql -F query=@-",
+        ),
+        (
+            "Bash",
+            "gh api graphql -F query=@- <<<'mutation { createIssue(input: {}) { a } }'",
+        ),
+        (
+            "PowerShell",
+            "'mutation { createIssue(input: {}) { a } }' | gh api graphql -F query=@-",
+        ),
+    ],
+    ids=["bash-pipe", "bash-here-string", "powershell-pipe"],
+)
+def test_a_create_query_fed_to_graphql_is_refused(tool: str, command: str) -> None:
+    """A query piped or passed into the GraphQL call opens an issue that would not be counted."""
+    assert interview_refusal(tool, {"command": command}) is not None
+
+
 def test_asking_for_help_says_nothing_failed(tmp_path: Path) -> None:
     """Help ends well, so no line says the issue was not created."""
     outcome = run_issue(
