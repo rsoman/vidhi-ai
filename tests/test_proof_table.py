@@ -85,6 +85,7 @@ def test_every_kind_of_problem_is_named_with_its_line_and_fix() -> None:
     [
         ("| AC3 | Read the guide |\n", "The row for AC3 has an empty cell."),
         ("| AC3 |  | One page |\n", "The row for AC3 has an empty cell."),
+        ("| AC3 | ... | ... |\n", "The row for AC3 has an empty cell."),
         ("", "AC3 has no row in the proof table."),
     ],
 )
@@ -195,7 +196,7 @@ def test_the_templates_have_the_table(template: tuple[str, str]) -> None:
     [
         ("spec", "one row per criterion"),
         ("spec", "rewrite the criterion"),
-        ("spec", "exact text"),
+        ("spec", "exact text of any message"),
         ("spec", "what the owner does next"),
         ("spec", "how a reader checks it"),
         ("spec", "a term you cannot define"),

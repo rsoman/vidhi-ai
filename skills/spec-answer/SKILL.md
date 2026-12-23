@@ -13,8 +13,8 @@ The product owner's answers to QA's spec review (spec 037).
 2. `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger show <pr>`; work on the spec review's
    findings (step `spec-review`) with status `open` or `upheld`.
 3. For each finding, either:
-   - accept it: change the spec (and the product page if needed) on the PR's branch, run the spec
-     check, commit and push, then `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger move <pr>
+   - accept it: change the spec, with the criterion's row in the proof table (and the product page if
+     needed) on the PR's branch, run the spec check, commit and push, then `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger move <pr>
      <id> accepted --reply "..."` followed by `... move <pr> <id> resolved`; or
    - reject it with evidence from a spec, an approved criterion, the glossary or the issue:
      `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger move <pr> <id> disputed --reply "..."`.

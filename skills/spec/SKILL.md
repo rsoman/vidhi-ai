@@ -66,7 +66,14 @@ Spec 002 AC3 to AC5, with the cross-spec check of spec 005 AC9 to AC16, criteria
      what failed and what to do, and that several problems found together are reported together.
    - Use the glossary (the "Words used" table on `docs/product/README.md`) with its meanings. A
      new term the spec relies on is defined in the spec and added to the glossary in the same PR.
-     A project with no glossary yet gets one, a "Words used" table, in that PR.
+     A project with no glossary yet gets one, a "Words used" table, in that PR. A term you cannot
+     define from the issue or the project's documents is a numbered question for step 6, with a
+     recommended meaning. Found only now? Stop writing, ask it as step 6 says and end the run.
+   - End the spec with the proof table under `## Proof`, one row per criterion: how a tester causes the
+     case, and what is then seen, with the exact text of any message. A message to the owner says what
+     failed and what the owner does next. For a criterion no scenario can show, the row says how a
+     reader checks it. Cannot say how to cause the case or what is seen? The criterion is unclear:
+     rewrite the criterion. A row that only repeats its criterion proves nothing.
 8. Update or add the capability page in `docs/product/`. A criterion the new spec replaces moves to
    the page's History table with its old wording, its source and what replaced it. A spec that
    changes a page criterion, one onboarding wrote included, names it by its id, and the page keeps

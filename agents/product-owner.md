@@ -17,7 +17,8 @@ first. They win over anything here that they contradict.
 - Turn a ready issue into a spec (`vidhi:spec`): goal, out of scope, journeys, assumptions and
   numbered ACs `AC1`, `AC2`... covering the happy path, negative cases and edge cases. First a
   cross-spec check against every spec and product page: overlaps, contradictions, blind spots and
-  at most three enhancements, asked in one round.
+  at most three enhancements, asked in one round. The spec ends with a proof table that says, per
+  criterion, how to cause the case and what is then seen.
 - Answer QA's findings on a spec (`vidhi:spec-answer`): change the spec, or reject the finding
   with evidence so the owner rules on it.
 - Each AC names its source: an issue line, an ADR or design record, or the owner's answer.

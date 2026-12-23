@@ -5,7 +5,9 @@ from pathlib import Path
 
 from vidhi.adapters.git import commit_id, run_git
 from vidhi.core.ac_coverage import SPEC_FILE
+from vidhi.core.proof_table import has_table, proof_problems
 from vidhi.core.spec_check import (
+    Problem,
     SpecCheckResult,
     find_problems,
     find_warnings,
@@ -13,6 +15,8 @@ from vidhi.core.spec_check import (
     report,
 )
 
+# Where a clone keeps the default branch as GitHub has it.
+DEFAULT_BRANCH = "origin/HEAD"
 # How to fix the spec and run the check again, shown under any problem list.
 AGAIN = "Fix each line above, then run `harness-spec-check --spec <file>` again."
 
@@ -20,8 +24,13 @@ AGAIN = "Fix each line above, then run `harness-spec-check --spec <file>` again.
 def check_spec_file(repo: Path, spec: str) -> SpecCheckResult:
     """Check one spec in the working tree in full (the product owner's run before the PR)."""
     text = _read(repo / spec)
+    try:
+        before = base_text(repo, DEFAULT_BRANCH, spec)
+    except ValueError:
+        # This checkout does not know the default branch, so the spec is taken as new.
+        before = None
     return _result(
-        report(spec, find_problems(text)),
+        report(spec, _in_order([*find_problems(text), *_table_problems(text, before)])),
         checked=[spec],
         warnings=report(spec, find_warnings(text)),
     )
@@ -39,11 +48,26 @@ def check_pr_specs(repo: Path, base: str) -> SpecCheckResult:
         if before is not None:
             problems = new_problems(find_problems(before), problems)
             found = new_problems(find_warnings(before), found)
-        lines.extend(report(spec, problems))
+        lines.extend(report(spec, _in_order([*problems, *_table_problems(text, before)])))
         warnings.extend(report(spec, found))
     if not specs:
         return SpecCheckResult(True, "No spec changed in this PR, so there is nothing to check.")
     return _result(lines, checked=specs, warnings=warnings)
+
+
+def _table_problems(text: str, before: str | None) -> list[Problem]:
+    """What is wrong with the spec's proof table. before is the spec on the default branch, or
+    None for a new one; an older spec that never had a table needs none."""
+    if before is None:
+        return proof_problems(text)
+    if not has_table(before):
+        return []
+    return new_problems(proof_problems(before), proof_problems(text))
+
+
+def _in_order(problems: list[Problem]) -> list[Problem]:
+    """The problems in line order."""
+    return sorted(problems, key=lambda problem: problem.line)
 
 
 def changed_specs(repo: Path, base: str) -> list[str]:

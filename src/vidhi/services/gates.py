@@ -23,6 +23,7 @@ from vidhi.core.owner import is_approver_comment, not_approver_reason
 from vidhi.core.project import Project
 from vidhi.core.run_record import read_run_records
 from vidhi.core.screens import ScreensCheck, screens_check
+from vidhi.core.spec_approval import counting_approvals
 from vidhi.core.spec_pr import SPEC_REVIEW, is_spec_pr, open_blocking_findings
 from vidhi.core.steps import MAX_FIX_ROUNDS, PLAN_CHALLENGE
 from vidhi.services.owner_commands import load_ledger
@@ -59,14 +60,27 @@ def _spec_approved(gate: GateInput) -> str | None:
             f"PR {gate.pr} has blocking spec review findings still open: {', '.join(blocking)}. "
             f"An {APPROVE_SPEC.word} does not count until each is resolved or dismissed."
         )
-    approvals = [c for c in gate.comments if is_command(c.body, APPROVE_SPEC.word)]
-    if any(is_approver_comment(c, gate.context.approvers) for c in approvals):
+    context = gate.context
+    if counting_approvals(
+        gate.comments,
+        project=context.project.id,
+        trusted=context.trusted,
+        approvers=context.approvers,
+    ):
         return None
     ignored = "".join(
-        f" (ignored {APPROVE_SPEC.word} from {c.author}: {not_approver_reason(c)})"
-        for c in approvals
+        f" (ignored {APPROVE_SPEC.word} from {c.author}: {_why_ignored(c, context.approvers)})"
+        for c in gate.comments
+        if is_command(c.body, APPROVE_SPEC.word)
     )
     return f"Waiting for an approver's {APPROVE_SPEC.word} on PR {gate.pr}.{ignored}"
+
+
+def _why_ignored(approval: Comment, approvers: frozenset[str]) -> str:
+    """Why this spec approval did not count."""
+    if is_approver_comment(approval, approvers):
+        return "posted before QA's review finished with a finding open"
+    return not_approver_reason(approval)
 
 
 def _screens(gate: GateInput) -> ScreensCheck:

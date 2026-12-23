@@ -22,6 +22,16 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
   Upgrade: nothing to change.
 
+- **Each criterion is proven before QA reads the spec** (spec 047, issue #184). A new spec ends with
+  a proof table: per criterion, how to cause the case and what is then seen. The spec check names
+  what is missing, QA checks the rows and the tests follow them. An `/approve-spec` posted before
+  QA's review finished counts only when that review leaves no finding open; otherwise the harness
+  says so on the PR.
+
+  Upgrade: a spec PR that is still open needs a `## Proof` section. A project with its own
+  `specs/_template.md` copies that section from `templates/spec.md`. Specs already on the default
+  branch need nothing.
+
 - **Carry on the GitHub pipeline with `/run-next`** (spec 045, issue #177). After answering the
   team's questions or blocking a finding, comment `/run-next` on the issue or PR; answers go on
   the lines below it. vidhi-ai now runs its own pipeline from its default branch.

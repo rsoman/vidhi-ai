@@ -25,6 +25,11 @@ def review_step(files: Sequence[str]) -> str:
     return SPEC_REVIEW if is_spec_pr(files) else CODE_REVIEW
 
 
+def open_findings(findings: Iterable[Finding]) -> list[str]:
+    """The ids of the spec review's findings that are not closed yet, blocking or not."""
+    return [f.id for f in findings if f.step == SPEC_REVIEW and f.status not in CLOSED]
+
+
 def open_blocking_findings(findings: Iterable[Finding]) -> list[str]:
     """The ids of the spec review's blocking findings that are not closed yet, in ledger order."""
     return [

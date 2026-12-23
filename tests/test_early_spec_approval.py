@@ -95,13 +95,8 @@ def test_an_early_approval_with_a_finding_open_is_answered_once(
 def test_several_open_findings_are_all_named(project: Project) -> None:
     github = FakeGitHub(files=[SPEC])
     github.post_as(OWNER, APPROVE)
-    _review(
-        project,
-        github,
-        lambda: _keep(
-            github, ("Q1", "open", True), ("Q2", "resolved", True), ("Q3", "open", False)
-        ),
-    )
+    found = (("Q1", "open", True), ("Q2", "resolved", True), ("Q3", "open", False))
+    _review(project, github, lambda: _keep(github, *found))
     assert "Q1, Q3 are open" in _replies(github)[0]
     assert "once they are answered" in _replies(github)[0]
 

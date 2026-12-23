@@ -38,3 +38,13 @@ as excluded instead of needing a scenario.
 ## Decisions
 
 Links to ADRs (`docs/adr/`), design records (`docs/design/`) and owner decisions this spec depends on.
+
+## Proof
+
+One row per criterion: how a tester causes the case, and what is then seen, with the exact text of any
+message. A message says what failed and what the owner does next. For a criterion that is not testable
+by a scenario, say how a reader checks it. Write a bar inside a cell as `\|`.
+
+| AC | How to cause it | What is seen |
+|---|---|---|
+| AC1 | ... | ... |
