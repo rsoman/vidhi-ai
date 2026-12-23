@@ -8,7 +8,7 @@ import pytest
 from tests.conftest import write_settings
 from tests.fakes import BOT
 from tests.test_next_step import spec_finding
-from tests.test_pipeline import OWNER, Hub, said
+from tests.test_pipeline import OWNER, Claude, Hub, said
 from tests.test_pipeline_moves import finding, run
 from vidhi.core.context import PrContext
 from vidhi.core.github import Comment
@@ -21,6 +21,7 @@ from vidhi.services.early_spec_approval import answer_early_approvals
 from vidhi.services.gates import GateInput
 from vidhi.services.pipeline import accept
 from vidhi.services.pipeline_plan import plan_feature
+from vidhi.services.run_step import ClaudeRun, run_step
 
 ISSUE, PR = 1, 2
 SPEC = "specs/001-greeting.md"
@@ -340,3 +341,63 @@ def after_rounds(*blocking: bool) -> Move:
 def test_a_round_that_checks_small_answers_is_free(rounds: tuple[bool, ...], runs: bool) -> None:
     """Three rounds count, plus at most three free ones in a row."""
     assert (after_rounds(*rounds).step == "spec-review") is runs
+
+
+@pytest.mark.spec056_AC2
+def test_a_spec_change_taken_out_of_the_pr_is_seen(hub: Hub, context: PrContext[Hub]) -> None:
+    """Restoring the old file takes it out of the PR's changes, but not out of the approval."""
+    approve(context)
+    hub.files = ["src/app.py"]
+    push(hub, "h2", {1: FIRST[1]})
+    assert "AC3 was removed after your approval." in move(context).message
+
+
+@pytest.mark.spec056_AC2
+def test_a_spec_deleted_from_the_pr_is_seen(hub: Hub, context: PrContext[Hub]) -> None:
+    """A new spec that is gone again."""
+    approve(context)
+    hub.files = []
+    hub.prs[PR] = replace(hub.prs[PR], head_sha="h2")
+    hub.contents = {f"h1:{SPEC}": spec_text(FIRST)}
+    assert "AC1 was removed after your approval." in move(context).message
+
+
+@pytest.mark.spec056_AC2
+@pytest.mark.parametrize("more", ["\nnever by login.", "\n\nNever by login.", "\n- by login"])
+def test_text_below_a_criterion_counts(hub: Hub, context: PrContext[Hub], more: str) -> None:
+    """A wrapped line or a list belongs to the criterion above it."""
+    approve(context)
+    push(hub, "h2", {**FIRST, 3: FIRST[3] + more})
+    reviewed(hub, 2)
+    assert "AC3 changed after your approval." in move(context).message
+
+
+@pytest.mark.spec056_AC1
+def test_a_later_finding_does_not_take_back_an_approval(hub: Hub, context: PrContext[Hub]) -> None:
+    """The first review was clean, so the approval stands in the second round."""
+    hub.said[PR] = []
+    approval = context.github.create_comment(PR, APPROVE, OWNER)
+    reviewed(hub, 1)
+    reviewed(hub, 2)
+    found(hub, replace(spec_finding("S2", "open", blocking=False), round=2))
+    answer_early_approvals(context, pr=PR)
+    assert approval
+    assert "Your approval came before" not in said(hub, PR)
+
+
+@pytest.mark.spec056_AC2
+def test_an_approval_given_while_a_step_runs_is_for_the_spec_before_it(
+    hub: Hub, context: PrContext[Hub]
+) -> None:
+    """A step on the owner's computer pushes after the approval, so the old commit is noted."""
+
+    def claude(command: list[str], env: dict[str, str]) -> str:
+        """The owner approves, and then the product owner changes a criterion."""
+        hub.create_comment(PR, APPROVE, OWNER)
+        push(hub, "h2", {**FIRST, 3: "Changed."})
+        return Claude()(command, env)
+
+    run_step("spec-answer", PR, context, ClaudeRun(claude))
+    assert f"{NOTED} h1." in said(hub, PR)
+    reviewed(hub, 2)
+    assert "AC3 changed after your approval." in move(context).message

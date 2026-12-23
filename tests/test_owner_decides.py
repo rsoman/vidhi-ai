@@ -17,7 +17,13 @@ from vidhi.core.ledger import Finding, Ledger, LedgerError, save_ledger
 from vidhi.core.pipeline import PrState, Trigger, next_move
 from vidhi.core.project import load_project
 from vidhi.services.gates import GateInput, gate_refusal
-from vidhi.services.owner_commands import FindingMove, add_findings, load_ledger, move_finding
+from vidhi.services.owner_commands import (
+    FindingMove,
+    add_findings,
+    load_ledger,
+    mark_ready,
+    move_finding,
+)
 from vidhi.services.pipeline import accept
 
 ISSUE, PR = 1, 2
@@ -218,3 +224,50 @@ def test_each_review_is_told_when_to_ask_the_owner(skill: str) -> None:
     words = " ".join((ROOT / "skills" / skill / "SKILL.md").read_text(encoding="utf-8").split())
     assert '"owner_decides": true' in words
     assert "never to save work" in words
+
+
+def ruled_after_two_tries(*, blocking: bool) -> PrState:
+    """A spec question the owner had undone after the product owner had answered twice."""
+    asked = replace(spec_finding("S5", "upheld", blocking), owner_decides=True, history=("open",))
+    records = [run("spec-review"), run("spec-answer"), run("spec-answer")]
+    return PrState(spec_approved=True, head="h2", spec_pr=True, records=records, findings=(asked,))
+
+
+@pytest.mark.spec056_AC12
+@pytest.mark.parametrize("blocking", [True, False])
+@pytest.mark.parametrize("fresh", [True, False])
+def test_an_upheld_spec_question_goes_back_to_the_product_owner(
+    blocking: bool, fresh: bool
+) -> None:
+    """Earlier answers do not use up the owner's ruling."""
+    assert next_move(ruled_after_two_tries(blocking=blocking), fresh=fresh).step == "spec-answer"
+
+
+@pytest.mark.spec056_AC12
+def test_a_ruling_earns_one_more_answer_only() -> None:
+    """After a third try the blocking finding is the owner's to dismiss."""
+    state = ruled_after_two_tries(blocking=True)
+    state = replace(state, records=[*state.records, run("spec-answer")])
+    move = next_move(state, fresh=True)
+    assert move.step is None
+    assert "/dismiss S5" in move.message
+
+
+@pytest.mark.spec056_AC12
+@pytest.mark.parametrize("step", ["plan", "tests", "implement", "review", "qa", "walkthrough"])
+def test_on_the_computer_every_later_step_waits_for_the_owner(
+    hub: Hub, context: PrContext[Hub], step: str
+) -> None:
+    """Not only the engineer's steps."""
+    found(hub, question())
+    refusal = gate_refusal(GateInput(step, context, PR, hub.comments(PR))) or ""
+    assert "Only the owner can decide R2" in refusal
+
+
+@pytest.mark.spec056_AC12
+def test_an_open_question_keeps_the_pr_from_ready(hub: Hub, context: PrContext[Hub]) -> None:
+    """An unanswered question is not a finished PR."""
+    found(hub, question())
+    outcome = mark_ready(hub, context.project, pr=PR, label=True)
+    assert outcome.code
+    assert "R2" in outcome.lines[0].text
