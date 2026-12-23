@@ -17,7 +17,10 @@ ON_ISSUE = frozenset({"spec", "bug", "bug-repro"})
 def tell_owner(
     context: PrContext[PipelineGitHub], step: str, number: int, outcome: Outcome
 ) -> None:
-    """Post and print what the owner does next. Says nothing while the next step can run."""
+    """Post and print what the owner does next. Says nothing while the next step can run, or
+    after a walkthrough, which leaves the work where it was."""
+    if step == "walkthrough":
+        return
     try:
         issue, pr = _feature(context, step, number)
         if issue is None:

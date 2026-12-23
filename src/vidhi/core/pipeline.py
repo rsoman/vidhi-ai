@@ -10,6 +10,7 @@ from vidhi.core.commands import (
     REVISE_PLAN,
     RUN_NEXT,
     UPHOLD,
+    WALKTHROUGH,
 )
 from vidhi.core.ledger import Finding
 from vidhi.core.next_step import Stop, named, one_line
@@ -256,14 +257,13 @@ def _build(state: PrState, fresh: bool) -> Move | None:
     return None
 
 
-def _finish(state: PrState, fresh: bool) -> Move:
-    """Explain the finished PR, then wait for the owner's merge."""
-    if state.head in state.walkthrough_heads:
-        action = "Read the walkthrough, then press **Merge pull request**."
-        return Move(None, Stop((action,), "The PR is ready.", then="nothing"), ready=True)
-    if state.ran_here("walkthrough") and not fresh:
-        return _gate(Stop((), "The walkthrough step posted no walkthrough for this commit."))
-    return Move("walkthrough")
+def _finish(_state: PrState, _fresh: bool) -> Move:
+    """Wait for the owner's merge; a walkthrough is only made when the owner asks."""
+    action = (
+        "Press **Merge pull request**. To have the change explained first, comment "
+        f"`{WALKTHROUGH.word}`."
+    )
+    return Move(None, Stop((action,), "The PR is ready.", then="nothing"), ready=True)
 
 
 def explain_first(missing: list[str], *, sent_back: bool, fresh: bool = False) -> Move:

@@ -225,7 +225,7 @@ def test_a_refused_commit_says_so_and_is_not_recorded_as_done(
 def test_the_status_commit_starts_no_new_review() -> None:
     assert next_move(CHECKED).step == "page-status"
     marked = replace(CHECKED, head="h3", records=[*CHECKED.records, run("page-status", HEAD)])
-    assert next_move(marked).step == "walkthrough"
+    assert next_move(marked).ready
     fixed = replace(marked, head="h4", records=[*marked.records, run("fix", "h3")])
     assert next_move(fixed).step == "review"
 

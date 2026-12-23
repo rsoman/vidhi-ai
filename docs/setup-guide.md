@@ -214,7 +214,7 @@ which and why, keeps what it already made, and you can run it again to finish.
 | Automatic review switch | repository variable, optional | `VIDHI_AUTO_REVIEW` | `off` stops reviews from starting on their own; unset or `on` keeps them on. Read by `review.yml` |
 | Claude subscription token | repository secret | `CLAUDE_CODE_OAUTH_TOKEN` | the token `claude setup-token` prints; read by `review.yml` and `step.yml`, which run Claude on your subscription |
 | Agent App key | repository secret | `VIDHI_AGENT_KEY` | the whole contents of the `.pem` file from step 3; read by `review.yml` and `step.yml`, which work as your agent App |
-| Default branch | repository ruleset | `vidhi: default branch` | target the default branch; require a pull request with 1 approval; require the status checks `harness/walkthrough` and `test-guard / test-guard`; bypass list: Repository admin only |
+| Default branch | repository ruleset | `vidhi: default branch` | target the default branch; require a pull request with 1 approval; require the status check `test-guard / test-guard`; bypass list: Repository admin only |
 | Metrics branch | repository ruleset | `vidhi: metrics branch` | target the branch `vidhi-metrics`; restrict creations, updates and deletions and block force pushes; bypass list: Deploy keys and Repository admin |
 | Metrics environment | environment | `vidhi-metrics` | deployment branches: the default branch only |
 | Metrics write key | environment secret, in `vidhi-metrics` | `VIDHI_METRICS_KEY` | the private half of a deploy key with write access; read by `metrics.yml` |
@@ -345,7 +345,7 @@ names what it could not read; fix the cause and run it again.
 change.
 
 1. Commit the new files on a branch and open a PR.
-2. The `vidhi test guard` and `vidhi walkthrough` checks run on it. The review does not: its
+2. The `vidhi test guard` check runs on it. The review does not: its
    caller runs from the default branch, so reviews start with the first PR after this one.
 3. Merge it. You cannot approve your own PR, so as the repository admin you merge it through the
    ruleset's bypass.
@@ -492,6 +492,9 @@ you set the variable; see one feature through by hand first. It runs on your Cla
 - When it stops, one comment that starts "What you do now" lists what to do, in order, with the exact
   comment to write. It is on the PR when there is one. A step on your computer posts and prints the
   same message.
+- A finished PR is ready to merge. To have the change explained first, comment `/walkthrough` on the
+  PR, at any point; nothing waits for it. A project set up with an earlier version can delete
+  `.github/workflows/vidhi-walkthrough.yml` and remove `harness/walkthrough` from its required checks.
 - To carry on a stopped feature, comment `/run-next` on its issue or PR, with any answers behind it
   or on the lines below it. Use it after answering the team's questions or after `block <id>`. The approval
   and ruling comments above carry on by themselves. Removing the `ready` label from the issue and

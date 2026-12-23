@@ -29,8 +29,7 @@ OWNER = "the-owner"
 APPROVERS = frozenset({OWNER})
 TRUSTED = frozenset({BOT, OWNER})
 UNFINISHED = (
-    "The walkthrough did not finish. Comment `/walkthrough` to try again. "
-    "You can merge without it."
+    "The walkthrough did not finish. Comment `/walkthrough` to try again. You can merge without it."
 )
 RUNNING = "The walkthrough starts when the running step has ended."
 
@@ -44,9 +43,9 @@ def _hub() -> Hub:
     return hub
 
 
-def _context(project: Project, hub: Hub) -> PrContext[Hub]:
+def _context(loaded: Project, hub: Hub) -> PrContext[Hub]:
     """The project on this GitHub."""
-    return PrContext(project, hub, APPROVERS, TRUSTED)
+    return PrContext(loaded, hub, APPROVERS, TRUSTED)
 
 
 @pytest.fixture
@@ -137,7 +136,7 @@ def test_a_comment_that_cannot_start_gets_one_reply(
     assert reason in reply.body
 
 
-def _run(project: Project, hub: Hub, posts: bool) -> int:
+def _run(loaded: Project, hub: Hub, posts: bool) -> int:
     """Run the walkthrough step on PR 2; Claude posts the walkthrough, or nothing."""
 
     def claude(command: list[str], env: dict[str, str]) -> str:
@@ -147,7 +146,7 @@ def _run(project: Project, hub: Hub, posts: bool) -> int:
             hub.create_comment(2, f"What this PR gives you.\n{marker}")
         return _ok().stdout
 
-    context = _context(project, hub)
+    context = _context(loaded, hub)
     return run_walkthrough(context, 2, ClaudeRun(claude, repo=None)).code
 
 
@@ -202,7 +201,7 @@ def test_setup_adds_no_walkthrough_and_asks_for_no_check() -> None:
 @pytest.mark.spec054_AC8
 def test_a_pr_of_the_team_passes_the_old_check_without_a_walkthrough() -> None:
     github = FakeGitHub()
-    outcome = check_walkthrough(github, pr=7, project="example", trusted=TRUSTED)
+    outcome = check_walkthrough(github, pr=7)
     assert outcome.code == 0
     ((_, state, context, said),) = github.statuses
     assert (state, context) == ("success", "harness/walkthrough")
@@ -212,7 +211,9 @@ def test_a_pr_of_the_team_passes_the_old_check_without_a_walkthrough() -> None:
 @pytest.mark.spec054_AC9
 @pytest.mark.parametrize(("file", "check"), [(True, False), (False, True), (False, False)])
 def test_the_health_check_says_how_to_remove_an_old_walkthrough_check(
-    project: Path, file: bool, check: bool  # noqa: F811
+    project: Path,  # noqa: F811
+    file: bool,
+    check: bool,
 ) -> None:
     if file:
         path = project / ".github/workflows/vidhi-walkthrough.yml"
@@ -255,3 +256,13 @@ def test_the_workflow_runs_the_walkthrough_in_the_pipelines_queue() -> None:
     assert "group: vidhi-pipeline-${{ github.repository }}" in job
     assert "harness-pipeline walkthrough " in job
     assert "startsWith(github.event.comment.body, '/walkthrough')" in text
+
+
+@pytest.mark.spec054_AC6
+def test_a_pr_that_changes_the_harness_settings_gets_no_walkthrough(example: Project) -> None:
+    # The walkthrough runs in the PR's own checkout, so its settings must be the default ones.
+    hub = _hub()
+    hub.files = [".claude/settings.json"]
+    asked = ask_walkthrough(_context(example, hub), 2, author=OWNER, enabled=True)
+    assert not asked.start
+    assert ".claude/" in hub.comments(2)[0].body

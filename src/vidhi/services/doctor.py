@@ -14,7 +14,7 @@ from vidhi.core.outcome import Outcome
 from vidhi.core.project import SETTINGS_FILE, Project, ProjectConfigError, load_project
 from vidhi.core.rules import RulesError, resolve_rule, resolve_rules
 from vidhi.core.version_places import HARNESS_REPOSITORY, USES
-from vidhi.services.github_settings import github_checks
+from vidhi.services.github_settings import OLD_CHECK, github_checks, required_on_github
 from vidhi.services.label_settings import label_check
 from vidhi.services.metrics_settings import metrics_checks
 
@@ -28,6 +28,8 @@ WORKFLOWS = Path(".github") / "workflows"
 # The project's pipeline caller. Besides the pipeline itself, it re-runs the test guard after an
 # approver's allow comment, so a project needs it even with the pipeline switched off.
 PIPELINE_CALLER = WORKFLOWS / "vidhi-pipeline.yml"
+# The caller of the walkthrough check, which earlier versions added.
+OLD_WALKTHROUGH = WORKFLOWS / "vidhi-walkthrough.yml"
 
 
 def check_project(root: Path, *, generic_dir: Path | None, running_version: str) -> list[str]:
@@ -161,6 +163,7 @@ def diagnose(
         )
     for note in _unused_settings(root):
         outcome.say(note)
+    required: frozenset[str] = frozenset()
     if github is not None:
         try:
             project = load_project(root)
@@ -168,6 +171,7 @@ def diagnose(
             outcome.warn("not checked: GitHub: the project's settings cannot be read.")
             outcome.code = 1
             return outcome
+        required = required_on_github(github, project.repository)
         checks = github_checks(github, project, app_slug=app_slug or _no_app_check)
         checks.append(label_check(github, project.repository))
         for check in checks + metrics_checks(github, project):
@@ -176,8 +180,20 @@ def diagnose(
             else:
                 outcome.warn(check.line())
             failed = failed or check.state != "ok"
+    for note in _old_walkthrough(root, required):
+        outcome.say(note)
     outcome.code = 1 if failed else 0
     return outcome
+
+
+def _old_walkthrough(root: Path, required: frozenset[str]) -> list[str]:
+    """A note when the project still has the walkthrough check of an earlier version."""
+    if not (root / OLD_WALKTHROUGH).is_file() and OLD_CHECK not in required:
+        return []
+    return [
+        f"Note: the walkthrough check is not needed any more. Delete {OLD_WALKTHROUGH.as_posix()} "
+        f"and take `{OLD_CHECK}` out of the required checks in your branch rules."
+    ]
 
 
 def _no_app_check() -> str:

@@ -177,7 +177,6 @@ def test_the_project_template_is_a_valid_project_on_this_version(tmp_path: Path)
         "vidhi-pipeline.yml",
         "vidhi-review.yml",
         "vidhi-test-guard.yml",
-        "vidhi-walkthrough.yml",
     ]
     for caller in callers:
         uses = re.findall(r"uses: rsoman/vidhi-ai/\S+@(\S+)", caller.read_text("utf-8"))

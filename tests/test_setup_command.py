@@ -528,7 +528,7 @@ def test_applying_shows_each_change_and_asks_before_each(repo: Path) -> None:
     types = {rule["type"]: rule.get("parameters", {}) for rule in ruleset["rules"]}
     assert types["pull_request"]["required_approving_review_count"] == 1
     contexts = {c["context"] for c in types["required_status_checks"]["required_status_checks"]}
-    assert contexts == {"harness/walkthrough", "test-guard / test-guard"}
+    assert contexts == {"test-guard / test-guard"}
     assert "Made: 5" in out
 
 
@@ -692,7 +692,7 @@ def test_the_ruleset_asks_for_the_harness_checks_and_the_projects(repo: Path) ->
     ruleset = next(r for r in gh.rulesets.values() if r["name"] == "vidhi: default branch")
     rule = next(r for r in ruleset["rules"] if r["type"] == "required_status_checks")
     contexts = [c["context"] for c in rule["parameters"]["required_status_checks"]]
-    assert contexts == ["harness/walkthrough", "test-guard / test-guard", "CI / test"]
+    assert contexts == ["test-guard / test-guard", "CI / test"]
 
 
 @pytest.mark.spec035_AC10
@@ -704,7 +704,6 @@ def test_a_check_the_ruleset_already_asks_for_is_kept(repo: Path) -> None:
     rule = next(r for r in gh.rulesets[7]["rules"] if r["type"] == "required_status_checks")
     contexts = [c["context"] for c in rule["parameters"]["required_status_checks"]]
     assert contexts == [
-        "harness/walkthrough",
         "test-guard / test-guard",
         "CI / test",
         "legacy / build",

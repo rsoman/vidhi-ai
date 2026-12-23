@@ -12,6 +12,7 @@ from vidhi.core.commands import (
     FIX,
     REVISE_PLAN,
     RUN_NEXT,
+    WALKTHROUGH,
     is_command,
 )
 from vidhi.core.github import Comment
@@ -24,7 +25,8 @@ READY = "ready"
 @dataclass(frozen=True)
 class Trigger:
     """An event that may start work: "ready" (an issue was labelled), "gate" (a gate comment on a
-    PR) or "next" (a request to carry on, on an issue or a PR), with the number and the comment.
+    PR), "next" (a request to carry on) or "walkthrough" (a request to explain a PR), with the
+    number and the comment.
     For a label, comment holds only who did it."""
 
     kind: str
@@ -62,6 +64,8 @@ def read_trigger(event_name: str, event: Mapping[str, Any]) -> Trigger | None:
     on_pr = "pull_request" in issue
     if is_command(body, RUN_NEXT.word):
         kind = "next"
+    elif is_command(body, WALKTHROUGH.word):
+        kind = "walkthrough"
     elif on_pr and is_gate_comment(body):
         kind = "gate"
     else:

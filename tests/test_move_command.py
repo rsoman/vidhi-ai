@@ -136,8 +136,8 @@ def test_only_the_versions_change_and_line_endings_stay(project: Path) -> None:
 
 @pytest.mark.spec013_AC2
 def test_a_quoted_caller_line_moves_and_a_commented_one_stays(project: Path) -> None:
-    caller = project / ".github" / "workflows" / "vidhi-walkthrough.yml"
-    line = "uses: rsoman/vidhi-ai/.github/workflows/walkthrough.yml@v0.2.0"
+    caller = project / ".github" / "workflows" / "vidhi-test-guard.yml"
+    line = "uses: rsoman/vidhi-ai/.github/workflows/test-guard.yml@v0.2.0"
     _replace(caller, line, f'uses: "{line[6:]}" # keep\n    # {line}')
     _move(project)
     text = caller.read_text("utf-8")

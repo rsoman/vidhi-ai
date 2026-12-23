@@ -32,7 +32,6 @@ STAMPED = (
     "project-template/.github/workflows/vidhi-pipeline.yml",
     "project-template/.github/workflows/vidhi-review.yml",
     "project-template/.github/workflows/vidhi-test-guard.yml",
-    "project-template/.github/workflows/vidhi-walkthrough.yml",
 )
 
 

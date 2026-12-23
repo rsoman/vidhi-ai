@@ -54,7 +54,7 @@ def walkthrough_other(github: FakeGitHub, other: str, head: str) -> None:
 def run_check(github: FakeGitHub, state: dict[str, object], pr: int) -> None:
     """Run the check as harness-walkthrough-check would, and keep its exit code."""
     check = importlib.import_module("vidhi.services.walkthrough").check_walkthrough
-    state["exit"] = check(github, pr=pr, project="example", trusted=TRUSTED).code
+    state["exit"] = check(github, pr=pr).code
 
 
 @then("the check fails")
