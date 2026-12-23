@@ -14,6 +14,8 @@ Spec 002 AC12, AC13. `harness-step` has already checked that no blocking `T` fin
    must change, update the plan in this PR and say why in the PR body (spec 012 AC14).
 3. Make one pass with the smallest change; add unit tests for internal logic as you go (new tests
    are fine; frozen ones may not change); refactor while green. Repeat.
+   Every Python function, method and class in a file you change has a one-line docstring, tests
+   included. The harness checks it after this step.
 4. Commit per AC or small group: `Implement AC4-AC6: <what>`.
 5. A frozen test looks wrong? Post a test dispute (which test, why, the proposed change), stop.
 6. Update the `docs/system/` pages the plan names. Run the project's checks and 80% changed-lines

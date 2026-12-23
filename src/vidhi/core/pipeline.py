@@ -8,7 +8,13 @@ from vidhi.core.markers import Marker
 from vidhi.core.pipeline_trigger import READY, Trigger, is_gate_comment, read_trigger
 from vidhi.core.reviewed import looked_at, work_began_at
 from vidhi.core.spec_pr import SPEC_REVIEW, open_blocking_findings
-from vidhi.core.steps import FINDING_STEPS, FREEZE_STEPS, MAX_FIX_ROUNDS, PLAN_CHALLENGE
+from vidhi.core.steps import (
+    FINDING_STEPS,
+    FREEZE_STEPS,
+    MAX_FIX_ROUNDS,
+    PAGE_STATUS,
+    PLAN_CHALLENGE,
+)
 
 __all__ = ["READY", "Move", "PrState", "Trigger", "is_gate_comment", "next_move", "read_trigger"]
 
@@ -76,6 +82,11 @@ class PrState:
     def rounds_spent(self, step: str, extra: int = 0) -> bool:
         """Whether a step already ran as often as the round cap allows (plus the owner's /fix)."""
         return len(self.ok_runs(step)) >= MAX_FIX_ROUNDS + extra + self.fixes
+
+    def fix_rounds_spent(self) -> bool:
+        """Whether the engineer had every fix round, those the owner added included."""
+        rounds = [r for r in self.records if r.fields["step"] == "fix"]
+        return len(rounds) >= MAX_FIX_ROUNDS + self.fixes
 
 
 @dataclass(frozen=True)
@@ -148,7 +159,7 @@ def _answer_findings(state: PrState, fresh: bool) -> Move | None:
     waiting = state.build_findings("accepted", "upheld")
     if not waiting:
         return None
-    if len([r for r in state.records if r.fields["step"] == "fix"]) >= MAX_FIX_ROUNDS + state.fixes:
+    if state.fix_rounds_spent():
         return _stuck(f"Fix round cap reached with {', '.join(waiting)} still to fix.")
     if state.ran_here("fix") and not fresh:
         return _gate(f"The fix step changed nothing; {', '.join(waiting)} still to fix.")
@@ -231,8 +242,8 @@ def _build(state: PrState, fresh: bool) -> Move | None:
             return Move(step)
         if state.build_findings("open"):
             return _triage(state, fresh)
-    if state.bug and not state.ok_runs("page-status"):
-        return Move("page-status")
+    if not state.ok_runs(PAGE_STATUS):
+        return Move(PAGE_STATUS)
     return None
 
 
@@ -243,6 +254,20 @@ def _finish(state: PrState, fresh: bool) -> Move:
     if state.ran_here("walkthrough") and not fresh:
         return _gate("The walkthrough step posted no walkthrough for this commit.")
     return Move("walkthrough")
+
+
+def explain_first(state: PrState, review: str, fresh: bool = False) -> Move:
+    """The engineer's step that comes before a review while some code has no explanation."""
+    step = "fix" if review == "review" else "triage"
+    last = state.records[-1].fields if state.records else {}
+    if last.get("step") == step and last.get("outcome") == "ok" and not fresh:
+        return _gate(
+            f"Some Python code still has no explanation after the {step} step. The harness's "
+            "comment on the PR names it."
+        )
+    if step == "fix" and state.fix_rounds_spent():
+        return _stuck("Fix round cap reached with some Python code still not explained.")
+    return Move(step)
 
 
 # The stages in order; the first one with something to say decides.

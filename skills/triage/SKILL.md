@@ -19,5 +19,7 @@ Spec 002 AC17, AC18.
    accepted|deferred|disputed --reply "..."`.
 5. Any rejected: the harness labels the PR `ai:disputed` when the move is saved. Fix the accepted
    ones now; disputes do not wait. The owner rules with `/uphold <id>` or `/dismiss <id>`.
+   The harness's comment "Explanations in the code" names places with no explanation? Add a one-line
+   docstring to each, also when there is no open finding, and push.
 6. After fixing, `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger move <pr> <id> resolved` (a bug
    needs `--fix <sha> --test <path>`).

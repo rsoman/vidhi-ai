@@ -30,6 +30,8 @@ class RedResult:
 
     passed: bool
     problems: tuple[str, ...]
+    # Each new test that failed, with what the runner printed about it.
+    failures: tuple[tuple[str, str], ...] = ()
 
 
 def red_check(
@@ -45,6 +47,7 @@ def red_check(
     if not files:
         return RedResult(False, ("The PR has no new tests to check (no new tests).",))
     problems: list[str] = []
+    failures: list[tuple[str, str]] = []
     for path, status in files:
         runner = next((r for r in project.runners if path.startswith(r.prefix)), None)
         if runner is None or not runner.junit:
@@ -59,7 +62,10 @@ def red_check(
         problems += [
             f"{path}::{name}: {reason}" for name, reason in classify(report) if name not in existing
         ]
-    return RedResult(not problems, tuple(problems))
+        failures += [
+            (f"{path}::{name}", text) for name, text in failing(report) if name not in existing
+        ]
+    return RedResult(not problems, tuple(problems), tuple(failures))
 
 
 def _team_env(gh_config: Path) -> dict[str, str]:
@@ -111,6 +117,18 @@ def classify(xml: str) -> list[tuple[str, str]]:
         if reason:
             bad.append((_test_id(case), reason))
     return bad
+
+
+def failing(xml: str) -> list[tuple[str, str]]:
+    """(test name, output) for every test in a JUnit report that did not pass."""
+    root = ElementTree.fromstring(xml)  # noqa: S314 (report written by our own test run)
+    found: list[tuple[str, str]] = []
+    for case in root.iter("testcase"):
+        # An element with no children counts as false, so compare with None.
+        problem = case.find("failure") if case.find("failure") is not None else case.find("error")
+        if problem is not None:
+            found.append((_test_id(case), problem.text or problem.get("message", "")))
+    return found
 
 
 def _test_id(case: ElementTree.Element) -> str:

@@ -33,7 +33,7 @@ command = [{json.dumps(sys.executable)}, "-m", "pytest", "-q", "-p", "no:cachepr
 junit = ["--junitxml", "{{junit}}"]
 """
 BODIES = {
-    "fails an assertion": "def test_it():\n    assert 1 == 2\n",
+    "fails an assertion": 'def test_it():\n    """Test."""\n    assert 1 == 2\n',
     "hits a stub that raises NotImplementedError": (
         "def stub():\n    raise NotImplementedError\n\n\ndef test_it():\n    stub()\n"
     ),

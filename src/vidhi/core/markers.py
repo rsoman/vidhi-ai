@@ -30,6 +30,10 @@ SCHEMAS: dict[str, dict[str, type]] = {
     "accepted-risk": {},
     # The product owner's draft in an interview on GitHub: its presence is all that counts.
     "interview-draft": {},
+    # The harness's own comments, one of each per PR: how the new tests fail, and the code nobody
+    # explained.
+    "red-output": {},
+    "explanations": {},
     # How many questions the issue step or the spec step asked about an issue.
     "questions": {"step": str, "count": int},
 }

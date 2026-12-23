@@ -25,10 +25,10 @@ from vidhi.core.run_record import read_run_records
 from vidhi.core.screens import ScreensCheck, screens_check
 from vidhi.core.spec_approval import counting_approvals
 from vidhi.core.spec_pr import SPEC_REVIEW, is_spec_pr, open_blocking_findings
-from vidhi.core.steps import MAX_FIX_ROUNDS, PLAN_CHALLENGE
+from vidhi.core.steps import MAX_FIX_ROUNDS, PAGE_STATUS, PLAN_CHALLENGE
 from vidhi.services.owner_commands import load_ledger
 from vidhi.services.plan import current_standing, plan_review_needed, waiting_revisions
-from vidhi.services.qa_gate import review_not_clean
+from vidhi.services.qa_gate import not_clean
 
 
 @dataclass(frozen=True)
@@ -193,8 +193,9 @@ def _not_a_spec_pr(gate: GateInput) -> str | None:
 
 
 def _code_reviewed(gate: GateInput) -> str | None:
-    """QA waits for a clean review of the current code."""
-    return review_not_clean(gate.context, gate.pr, gate.comments)
+    """QA waits for a clean review of the current code, and the page status for both."""
+    steps = ("review",) if gate.step == "qa" else ("review", "qa")
+    return not_clean(gate.context, gate.pr, gate.comments, steps)
 
 
 def _bug_triaged(gate: GateInput) -> str | None:
@@ -270,6 +271,7 @@ GATES: dict[str, tuple[Gate, ...]] = {
     "implement": (_no_open_blocking_tests,),
     "review": (_not_a_spec_pr,),
     "qa": (_code_reviewed,),
+    PAGE_STATUS: (_code_reviewed,),
     "fix": (_no_open_disputes, _within_fix_round_cap),
 }
 

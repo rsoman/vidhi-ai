@@ -25,7 +25,7 @@ from vidhi.core.run_record import (
     seconds_between,
     step_rules_hash,
 )
-from vidhi.core.steps import FREEZE_STEPS, ISSUE_STEPS, STEP_ROLES
+from vidhi.core.steps import FREEZE_STEPS, ISSUE_STEPS, PAGE_STATUS, STEP_ROLES
 from vidhi.services import plugin_check
 from vidhi.services.around_step import (
     answer_after,
@@ -35,6 +35,7 @@ from vidhi.services.around_step import (
 )
 from vidhi.services.gates import GateInput, open_blocking_tests
 from vidhi.services.owner_commands import apply_owner_commands
+from vidhi.services.page_status import run_page_status
 from vidhi.services.team_env import team_env
 
 # The run record's transcript pointer when a run on GitHub keeps none: the repository is public, and
@@ -93,6 +94,8 @@ def run_step(
     refusal = pass_gates(gate)
     if refusal:
         return _stop(outcome, 1, refusal)
+    if step == PAGE_STATUS:
+        return run_page_status(context, pr, outcome, round_number=round_number)
 
     # Plugin skills are namespaced by the plugin's name, so the step's skill is /vidhi:<step>.
     prompt = " ".join((f"/vidhi:{step} {pr}", *run.arguments))

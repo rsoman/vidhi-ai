@@ -23,7 +23,9 @@ from vidhi.core.steps import STEP_ROLES
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
 ROLES = ("product-owner", "designer", "engineer", "lead-engineer", "qa")
-COMMANDS = (*sorted(STEP_ROLES), "run")
+# The harness runs one step itself, so it has no skill.
+TEAM_STEPS = sorted(set(STEP_ROLES) - {"page-status"})
+COMMANDS = (*TEAM_STEPS, "run")
 MERGE = re.compile(r"gh pr merge|/merge\b|merge_method|auto_?merge|mergePullRequest", re.IGNORECASE)
 # Vaikhari paths and names that must not survive the port (ADR 0001 section 2).
 VAIKHARI = re.compile(
@@ -88,7 +90,7 @@ def test_each_command_has_a_skill(command: str) -> None:
     assert "disable-model-invocation: true" in text, "only harness-step or the owner starts it"
 
 
-@pytest.mark.parametrize("step", sorted(STEP_ROLES))
+@pytest.mark.parametrize("step", TEAM_STEPS)
 def test_each_step_skill_first_checks_its_role_and_loads_its_rules(step: str) -> None:
     """Spec 001 AC29: the skill refuses without the role, even if the hook did not fire."""
     role = STEP_ROLES[step]

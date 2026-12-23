@@ -191,10 +191,8 @@ def test_the_reviews_judge_a_page_criterion_pr_against_it() -> None:
         assert "page criterion" in text, skill
 
 
-@pytest.mark.spec041_AC10
 @pytest.mark.spec041_AC11
-def test_the_fix_updates_the_page_and_a_later_spec_names_the_criterion() -> None:
-    assert "`built`" in _folded("skills", "page-status", "SKILL.md")
+def test_a_later_spec_names_the_criterion() -> None:
     assert "keeps the old wording" in _folded("skills", "spec", "SKILL.md")
 
 

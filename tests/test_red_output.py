@@ -79,7 +79,7 @@ def _shown(github: FakeGitHub) -> str:
     return body
 
 
-FEATURE = {"specs/001-example.md": SPEC, "tests/example.feature": SCENARIO}
+FEATURE = {"specs/001-example.md": SPEC, "backend/tests/example.feature": SCENARIO}
 
 
 @pytest.mark.spec049_AC1

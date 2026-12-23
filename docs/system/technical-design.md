@@ -30,7 +30,7 @@ flowchart TD
   tri2 -->|"accepted findings"| fix["/fix"]
   fix -->|"review again, then QA, max 2 rounds"| rev
   tri2 -->|"disputes"| gate["GATE: /uphold or /dismiss"]
-  tri2 -->|"clean"| wt["/walkthrough (hard gate)"]
+  tri2 -->|"clean"| ps["page-status (no Claude run)"] --> wt["/walkthrough (hard gate)"]
   wt -->|"GATE 2"| merge[Owner merges]
 ```
 
@@ -62,7 +62,7 @@ passes a gate.
 | `/vidhi:fix` | engineer | accepted and upheld findings | fixes, system pages if they change |
 | `/vidhi:bug` | lead-engineer | bug issue, specs, product pages of the default branch, code | triage comment naming the spec AC or page criterion (`harness-page-criteria find`), with the simplest fix and how it can fail; a question when the risk was accepted earlier |
 | `/vidhi:bug-repro` | engineer | bug issue, triage comment, spec | failing test on branch `bug-<issue>`, draft PR that closes the issue (refused before a finished triage) |
-| `/vidhi:page-status` | product-owner | bug PR, triage comment, the product page row | after review and QA of a bug PR, the row the bug broke goes from `not yet working` to `built` (one commit that changes only the status; spec 041 AC10) |
+| `page-status` | the harness, no Claude run | product pages on the PR's branch, the PR's specs and bug issue | after a clean review and QA, one commit that changes only status words: `planned` to `built` for the rows of the PR's specs, `not yet working` to `built` for the bug (spec 049) |
 | `/vidhi:walkthrough` | engineer | final diff, spec, plan | walkthrough PR comment, a copy in the owner's local learning folder |
 
 **Requirement interview and cross-spec check (spec 005, plan 005).** Both live only in the
@@ -648,7 +648,7 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
 - Rulings on disputes by comment (spec 006, plan 006): see "Rulings on disputes by comment" below.
 - AC coverage check (spec 007, plan 007): `harness-ac-coverage`. After a clean `tests` step,
   `harness-step` runs it before the red check and posts its result on the PR; a gap fails the step
-  and the red check waits for the next round. `test-guard.yml` runs it on every push
+  and the new tests are then shown but not judged. `test-guard.yml` runs it on every push
   (`--pr N --base SHA`, even after an earlier step failed), once the PR has a `Scenarios:` commit or
   a trusted run record for the tests step; before that it passes, saying nothing is checked yet.
   The spec is the one `specs/NNN-*.md` file the PR adds (else changes). Its criteria are the
@@ -687,6 +687,22 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   skips, passes and other exceptions are bad red. Tests that a changed file had at base (listed
   from a `git worktree` of base) are not judged. The tests run in a team run's minimal
   environment, never with the owner's tokens. Problems are posted on the PR and fail the step.
+- Red output (spec 049): `services.new_tests.show_red_output` keeps one comment per PR
+  (`harness-red-output`, written again by `services.one_comment`) with the failing output of the new
+  tests. It is written after `tests`, after a `triage` that pushed before the code was built, and
+  before `bug-check` when the checkout is on the PR's commit. `core.red_output` masks secrets, breaks
+  hidden harness lines and cuts long text.
+- Explanations (spec 049): `core.explanations` finds Python functions, methods and classes with no
+  docstring (`@overload` forms are skipped). After `tests`, `triage`, `implement` and `fix` the
+  checkout is read, and anything missing leaves the step unfinished. Before `review-tests`,
+  `bug-check` and `review` the PR is read through the API: by hand the step is refused, and in the
+  pipeline `explain_first` sends `triage` or `fix` first. One comment (`harness-explanations`) names
+  each place, and code files in other languages as not checked.
+- Page status (spec 049): `services.page_status`, called by `run_step` in place of Claude, after the
+  gate that review and QA are clean. `core.page_status` picks the rows; `adapters.github_files` writes
+  one commit through GitHub's git data API on top of the PR's head, never forced. A row that also
+  names another spec changes only when a built row, and no planned one, is about that spec alone.
+  What cannot be changed is named in one comment. The run record has the role `harness`.
 - Walkthrough check (spec 002 AC23): `harness-walkthrough-check --pr N` (`vidhi.cli.walkthrough`, `vidhi.services.walkthrough`) and
   the reusable `walkthrough.yml` (inputs `pr`, `approvers`, `agent_slug`; the caller grants
   `statuses: write` and calls it on `pull_request` and `issue_comment`). On `owner:ai` PRs the

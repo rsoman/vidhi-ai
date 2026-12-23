@@ -41,7 +41,8 @@ def finding(finding_id: str, status: str, blocking: bool = True) -> Finding:
 APPROVED = PrState(spec_approved=True, head=HEAD, plan_posted=True, plan_approved=True)
 FROZEN = [run("tests", "h0"), run("review-tests", "h1", freeze="h1")]
 BUILT = replace(APPROVED, records=[*FROZEN, run("implement", "h1")])
-CHECKED = replace(BUILT, records=[*BUILT.records, run("review"), run("qa")])
+CHECKED_RUNS = [*BUILT.records, run("review"), run("qa")]
+CHECKED = replace(BUILT, records=CHECKED_RUNS)
 
 
 @pytest.mark.spec011_AC6
@@ -74,7 +75,8 @@ def test_a_spec_with_screens_stops_for_design() -> None:
         (FROZEN, "implement"),
         ([*FROZEN, run("implement", "h1")], "review"),
         ([*FROZEN, run("implement", "h1"), run("review")], "qa"),
-        ([*FROZEN, run("implement", "h1"), run("review"), run("qa")], "walkthrough"),
+        ([*FROZEN, run("implement", "h1"), run("review"), run("qa")], "page-status"),
+        ([*CHECKED_RUNS, run("page-status")], "walkthrough"),
     ],
 )
 def test_the_steps_follow_in_order(records: list[Marker], step: str) -> None:
@@ -93,7 +95,8 @@ def test_open_findings_are_triaged_after_review_and_qa() -> None:
 
 @pytest.mark.spec011_AC5
 def test_a_clean_pr_with_a_walkthrough_waits_for_the_merge() -> None:
-    move = next_move(replace(CHECKED, walkthrough_heads=frozenset({HEAD})))
+    marked = [*CHECKED_RUNS, run("page-status")]
+    move = next_move(replace(CHECKED, records=marked, walkthrough_heads=frozenset({HEAD})))
     assert move.step is None
     assert move.ready
     assert "merge" in move.message

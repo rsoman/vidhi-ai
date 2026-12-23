@@ -1,17 +1,10 @@
 """The extra GitHub calls the pipeline needs, such as starting its next run."""
 
-import re
 from typing import Any, cast
 
+from vidhi.adapters.github_files import CLOSES
 from vidhi.adapters.github_issues import IssueClient
 from vidhi.core.github import Comment, GitHubError, PullRequest, WorkflowRun
-
-# A line of a PR description that closes an issue. Only a line that starts with the closing word
-# counts, so "this does not fix #12" links nothing.
-CLOSES = re.compile(
-    r"^[ \t]*(?:[-*][ \t]+)?(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?[ \t]+#(\d+)\b",
-    re.IGNORECASE | re.MULTILINE,
-)
 
 
 class PipelineClient(IssueClient):
@@ -25,12 +18,6 @@ class PipelineClient(IssueClient):
             for item in items
             if str(issue) in CLOSES.findall(str(item.get("body") or ""))
         ]
-
-    def issue_closed_by(self, pr: int) -> int | None:
-        """The first issue the PR's description says it closes, or None."""
-        data = cast(dict[str, Any], self.get(f"/repos/{self.repository}/pulls/{pr}"))
-        found = CLOSES.search(str(data.get("body") or ""))
-        return int(found.group(1)) if found else None
 
     def dispatch(self, workflow: str, *, ref: str, inputs: dict[str, str]) -> None:
         """Start a workflow file by hand (workflow_dispatch) on ref with these inputs."""

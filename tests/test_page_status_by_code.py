@@ -206,6 +206,21 @@ def test_a_pr_from_a_fork_is_left_alone(project: Project) -> None:
 
 
 @pytest.mark.spec049_AC4
+def test_a_refused_commit_says_so_and_is_not_recorded_as_done(
+    project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    github = _github(_row("X-1", _link("050"), "planned"))
+
+    def refuse(*_args: object) -> str:
+        raise GitHubError("GitHub answered 422", status=422)
+
+    monkeypatch.setattr(github, "commit_files", refuse)
+    before = len(github.comments(7))
+    assert _step(project, github) == 1
+    assert len(github.comments(7)) == before
+
+
+@pytest.mark.spec049_AC4
 @pytest.mark.spec049_AC8
 def test_the_status_commit_starts_no_new_review() -> None:
     assert next_move(CHECKED).step == "page-status"

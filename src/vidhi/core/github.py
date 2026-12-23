@@ -122,6 +122,18 @@ class GitHub(Protocol):
         """A file's text at one commit, or None when it is not there."""
         ...
 
+    def folder_files(self, folder: str, ref: str) -> list[str]:
+        """The paths of the files in a folder at one commit."""
+        ...
+
+    def commit_files(self, branch: str, parent: str, files: dict[str, str], message: str) -> str:
+        """Add one commit with these files to a branch that is still at parent, and return it."""
+        ...
+
+    def issue_closed_by(self, pr: int) -> int | None:
+        """The issue the PR's description says it closes, or None."""
+        ...
+
 
 class ReviewGitHub(GitHub, Protocol):
     """What the review on GitHub needs beyond GitHub: removing a comment (a ledger a review that did
@@ -149,10 +161,6 @@ class PipelineGitHub(IssueReader, Protocol):
 
     def pulls_closing(self, issue: int) -> list[PullRequest]:
         """Every PR, open or closed, whose description says it closes the issue."""
-        ...
-
-    def issue_closed_by(self, pr: int) -> int | None:
-        """The issue the PR's description says it closes, or None."""
         ...
 
 

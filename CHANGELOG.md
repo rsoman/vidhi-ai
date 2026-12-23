@@ -40,6 +40,14 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
   Upgrade: nothing to change. Review and QA findings are no longer fixed in one round, so the limit
   of two fix rounds can be reached sooner; `/fix` allows one more.
 
+- **The harness does the paperwork** (spec 049, issue #185). It shows the latest failing output of the
+  new tests in one comment, names Python code with no docstring before a reviewer sees it, and marks
+  the product page rows of a finished feature or bug fix as built, with no Claude run.
+
+  Upgrade: the agent App needs write access to the repository's contents, as the setup guide already
+  asks. In an older project the first change to a Python file means explaining every function in it.
+  A PR whose tests were frozen before the upgrade may need `/allow-test-change` for that.
+
 - **Carry on the GitHub pipeline with `/run-next`** (spec 045, issue #177). After answering the
   team's questions or blocking a finding, comment `/run-next` on the issue or PR; answers go on
   the lines below it. vidhi-ai now runs its own pipeline from its default branch.
