@@ -105,14 +105,7 @@ STATES: dict[str, PrState] = {
     "review rounds spent": replace(
         APPROVED, records=[*FROZEN, run("implement", "h1"), *[run("review", "h1")] * 3]
     ),
-    "ready to merge": replace(
-        CHECKED,
-        records=[*CHECKED.records, run("page-status")],
-        walkthrough_heads=frozenset({"h2"}),
-    ),
-    "no walkthrough": replace(
-        CHECKED, records=[*CHECKED.records, run("page-status"), run("walkthrough")]
-    ),
+    "ready to merge": replace(CHECKED, records=[*CHECKED.records, run("page-status")]),
 }
 
 

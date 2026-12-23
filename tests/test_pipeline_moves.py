@@ -76,7 +76,6 @@ def test_a_spec_with_screens_stops_for_design() -> None:
         ([*FROZEN, run("implement", "h1")], "review"),
         ([*FROZEN, run("implement", "h1"), run("review")], "qa"),
         ([*FROZEN, run("implement", "h1"), run("review"), run("qa")], "page-status"),
-        ([*CHECKED_RUNS, run("page-status")], "walkthrough"),
     ],
 )
 def test_the_steps_follow_in_order(records: list[Marker], step: str) -> None:
@@ -94,9 +93,9 @@ def test_open_findings_are_triaged_after_review_and_qa() -> None:
 
 
 @pytest.mark.spec011_AC5
-def test_a_clean_pr_with_a_walkthrough_waits_for_the_merge() -> None:
+def test_a_clean_pr_waits_for_the_merge() -> None:
     marked = [*CHECKED_RUNS, run("page-status")]
-    move = next_move(replace(CHECKED, records=marked, walkthrough_heads=frozenset({HEAD})))
+    move = next_move(replace(CHECKED, records=marked))
     assert move.step is None
     assert move.ready
     assert "**Merge pull request**" in move.message
