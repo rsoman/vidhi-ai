@@ -40,6 +40,11 @@ class FakeGitHub:
     files: list[str] = field(default_factory=list[str])
     # The text of files on the PR's head, by path.
     contents: dict[str, str] = field(default_factory=dict[str, str])
+    # Commits the harness made: (branch, parent, files, message); and the issue the PR closes.
+    commits: list[tuple[str, str, dict[str, str], str]] = field(
+        default_factory=list[tuple[str, str, dict[str, str], str]]
+    )
+    closes: int | None = None
     # When True, every comment edit fails, as when GitHub refuses the save (spec 006 AC13).
     refuse_updates: bool = False
 
@@ -118,6 +123,21 @@ class FakeGitHub:
     def file_text(self, path: str, ref: str) -> str | None:
         """A file's text, or None when the PR does not have it."""
         return self.contents.get(path)
+
+    def folder_files(self, folder: str, ref: str) -> list[str]:
+        """The paths of the stored files in a folder."""
+        return sorted(path for path in self.contents if path.startswith(folder))
+
+    def commit_files(self, branch: str, parent: str, files: dict[str, str], message: str) -> str:
+        """Record a commit, and store its files as the branch's new content."""
+        self.commits.append((branch, parent, files, message))
+        self.contents.update(files)
+        self.head_sha = f"commit{len(self.commits)}"
+        return self.head_sha
+
+    def issue_closed_by(self, pr: int) -> int | None:
+        """The issue the PR closes."""
+        return self.closes
 
     def create_status(self, sha: str, *, state: str, context: str, description: str) -> None:
         """Record a commit status as posted."""

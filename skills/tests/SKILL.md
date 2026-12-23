@@ -22,8 +22,9 @@ plan's approval where the spec needs one.
    (or each scenario) `@spec-NNN` with the spec's number, because every spec numbers its ACs from AC1 and the tag says which spec a scenario belongs to. Put `@ACn` only
    on scenarios, never on the Feature or in prose. Commit `Scenarios: <spec>`.
 5. Tests plus stubs only (`NotImplementedError`, 501 routes). Run them; they must fail by assertion
-   or `NotImplementedError`. Commit `Red: <spec>`, push, and paste the failing output under "Red
-   evidence" in the PR.
+   or `NotImplementedError`. Commit `Red: <spec>` and push. The harness puts the failing output
+   on the PR itself. Every Python function in a file you change has a one-line docstring, tests
+   included.
 6. After you finish, `harness-step` checks that every AC has a tagged scenario and posts the list on
    the PR; add the scenarios it names with a new `Scenarios:` commit. Then it runs the mechanical
    red check; fix any test it names with a new `Red:` commit.

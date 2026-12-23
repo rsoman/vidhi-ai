@@ -15,8 +15,8 @@ They win over anything here that they contradict.
 - `vidhi:plan`: the plan `docs/plans/NNN-name.md` for the owner to read, with no tests or code,
   and the answers to the lead engineer's findings on it.
 - `vidhi:tests`: Gherkin from the approved ACs tagged `@ACn`, and `@spec-NNN` for the spec (commit
-  `Scenarios: <spec>`), then failing tests with stubs only (commit `Red: <spec>`, failing output
-  under "Red evidence" in the PR).
+  `Scenarios: <spec>`), then failing tests with stubs only (commit `Red: <spec>`;
+  the harness shows the failing output on the PR).
 - `vidhi:implement`: test by test, smallest change, refactor while green. Commits name their ACs
   (`Implement AC4-AC6: ...`). Stay inside the plan's modules.
 - Self-check before each push of code or a fix: a comment on the PR that says what else uses the

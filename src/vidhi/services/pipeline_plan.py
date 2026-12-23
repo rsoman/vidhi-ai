@@ -15,11 +15,13 @@ from vidhi.core.design_gate import design_state
 from vidhi.core.github import Issue, PipelineGitHub, PullRequest
 from vidhi.core.markers import read_markers
 from vidhi.core.owner import is_approver_comment
-from vidhi.core.pipeline import Move, PrState, next_move
+from vidhi.core.pipeline import Move, PrState, explain_first, next_move
 from vidhi.core.run_record import read_run_records
 from vidhi.core.screens import screens_check
 from vidhi.core.spec_approval import counting_approvals
 from vidhi.core.spec_pr import is_spec_pr
+from vidhi.core.steps import EXPLAINED_FIRST
+from vidhi.services.explanations import missing_before_review
 from vidhi.services.owner_commands import load_ledger, mark_ready
 from vidhi.services.plan import current_standing, plan_review_needed, waiting_revisions
 
@@ -57,7 +59,10 @@ def plan_feature(context: PrContext[PipelineGitHub], issue: Issue, *, fresh: boo
     if any(path.startswith(SETTINGS_FOLDERS) for path in github.changed_files(pr.number)):
         message = "This PR changes .harness/ or .claude/, so the pipeline will not run it."
         return Plan(Move(None, f"{message} Run its steps by hand."), pr)
-    move = next_move(_state(context, issue, pr), fresh=fresh)
+    state = _state(context, issue, pr)
+    move = next_move(state, fresh=fresh)
+    if move.step in EXPLAINED_FIRST and missing_before_review(context, pr.number):
+        move = explain_first(state, move.step, fresh=fresh)
     if move.ready:
         ready = mark_ready(github, context.project, pr=pr.number, label=True)
         if ready.code:

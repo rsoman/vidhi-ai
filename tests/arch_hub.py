@@ -73,6 +73,18 @@ class Hub:
     def viewer_login(self) -> str:
         return BOT
 
+    def folder_files(self, folder: str, ref: str) -> list[str]:
+        """Not used by the architecture review."""
+        return []
+
+    def commit_files(self, branch: str, parent: str, files: dict[str, str], message: str) -> str:
+        """Not used by the architecture review."""
+        return ""
+
+    def issue_closed_by(self, pr: int) -> int | None:
+        """Not used by the architecture review."""
+        return None
+
     def file_text(self, path: str, ref: str) -> str | None:
         """No file has text here: the architecture review reads none from GitHub."""
         return None

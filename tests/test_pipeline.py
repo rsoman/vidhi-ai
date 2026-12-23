@@ -32,6 +32,7 @@ class Hub:
     bodies: dict[int, str] = field(default_factory=dict[int, str])
     said: dict[int, list[Comment]] = field(default_factory=dict[int, list[Comment]])
     files: list[str] = field(default_factory=list[str])
+    contents: dict[str, str] = field(default_factory=dict[str, str])
     next_id: int = 100
     # Issues no approver ever labelled ready.
     unapproved: set[int] = field(default_factory=set[int])
@@ -66,7 +67,10 @@ class Hub:
         return self.next_id
 
     def update_comment(self, comment_id: int, body: str) -> None:
-        raise AssertionError("not used")
+        for number, comments in self.said.items():
+            self.said[number] = [
+                replace(c, body=body) if c.id == comment_id else c for c in comments
+            ]
 
     def add_labels(self, pr: int, labels: list[str]) -> None:
         self._relabel(pr, lambda old: (*old, *(n for n in labels if n not in old)))
@@ -106,7 +110,14 @@ class Hub:
         return self.files
 
     def file_text(self, path: str, ref: str) -> str | None:
-        return None
+        return self.contents.get(path)
+
+    def folder_files(self, folder: str, ref: str) -> list[str]:
+        return [path for path in self.contents if path.startswith(folder)]
+
+    def commit_files(self, branch: str, parent: str, files: dict[str, str], message: str) -> str:
+        self.contents.update(files)
+        return "h2"
 
     def mark_ready(self, pr: int) -> None:
         return None

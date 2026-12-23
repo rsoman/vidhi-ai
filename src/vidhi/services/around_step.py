@@ -7,13 +7,22 @@ from pathlib import Path
 from vidhi.adapters.git import commit_id
 from vidhi.core.outcome import Outcome
 from vidhi.core.plan_gate import PLAN_STEP
+from vidhi.core.run_record import read_run_records
 from vidhi.core.spec_pr import SPEC_REVIEW
-from vidhi.core.steps import CODE_STEPS, DESIGN_APPROVAL_STEPS, PLAN_APPROVAL_STEPS, PLAN_CHALLENGE
+from vidhi.core.steps import (
+    CODE_STEPS,
+    DESIGN_APPROVAL_STEPS,
+    EXPLAINED_FIRST,
+    PLAN_APPROVAL_STEPS,
+    PLAN_CHALLENGE,
+    PUSH_STEPS,
+)
 from vidhi.services.answer_check import TRIAGE_QUESTIONS, check_answers
 from vidhi.services.design_comments import pin_approved_design, reply_to_empty_approvals
 from vidhi.services.early_spec_approval import answer_early_approvals
+from vidhi.services.explanations import check_pushed, missing_before_review
 from vidhi.services.gates import GateInput, gate_refusal
-from vidhi.services.new_tests import check_new_tests
+from vidhi.services.new_tests import check_new_tests, show_red_output
 from vidhi.services.owner_commands import load_ledger
 from vidhi.services.plan import (
     check_plan,
@@ -37,6 +46,11 @@ def pass_gates(gate: GateInput) -> str | None:
         reply_to_early_approvals(gate.context, pr=gate.pr, comments=gate.comments)
         reply_to_refused_revisions(gate.context, pr=gate.pr, comments=gate.comments)
     refusal = gate_refusal(gate)
+    if refusal is None and gate.step in EXPLAINED_FIRST:
+        missing = missing_before_review(gate.context, gate.pr)
+        if missing:
+            lines = "\n".join(missing)
+            return f"The {gate.step} step waits until the engineer has explained this:\n{lines}"
     if refusal is None and gate.step == "tests":
         pin_approved_design(gate.context, pr=gate.pr, comments=gate.comments)
         pin_approved_plan(gate.context, pr=gate.pr, comments=gate.comments)
@@ -44,10 +58,12 @@ def pass_gates(gate: GateInput) -> str | None:
 
 
 def look_before(gate: GateInput, repo: Path | None) -> Before:
-    """Remember what the checks after the step compare with."""
+    """Remember what the checks after the step compare with. A bug's first test is shown
+    on the PR before it is checked."""
+    _show_first_test(gate, repo)
     if gate.step == PLAN_STEP and repo:
         return Before(commit=commit_id(repo, "HEAD"))
-    if gate.step in CODE_STEPS and repo:
+    if gate.step in CODE_STEPS | {"triage"} and repo:
         return before_code(gate.context, gate.pr, step=gate.step, comments=gate.comments)
     if gate.step == "bug":
         return Before(last_comment=max((c.id for c in gate.comments), default=0))
@@ -57,10 +73,33 @@ def look_before(gate: GateInput, repo: Path | None) -> Before:
     return Before()
 
 
+def _show_first_test(gate: GateInput, repo: Path | None) -> None:
+    """Before a bug's test is checked, show on the PR how it fails."""
+    # By hand, the checkout may still be on another branch, where the test is missing.
+    head = gate.context.github.pull_request(gate.pr).head_sha if gate.step == "bug-check" else ""
+    if head and repo and commit_id(repo, "HEAD") == head:
+        show_red_output(gate.context, gate.pr, repo)
+
+
 def check_after(
     gate: GateInput, repo: Path | None, before: Before, *, finished: bool
 ) -> Outcome | None:
-    """Check what the step left behind; None when there is nothing to check. A plan
+    """Check what the step left behind, and that all the code the engineer pushed is explained.
+    None when there is nothing to report."""
+    checked = _check_step(gate, repo, before, finished=finished)
+    if not finished or repo is None or gate.step not in PUSH_STEPS:
+        return checked
+    explained = check_pushed(gate.context, gate.pr, repo)
+    if checked and explained:
+        checked.include(explained)
+        checked.code = 1
+    return checked or explained
+
+
+def _check_step(
+    gate: GateInput, repo: Path | None, before: Before, *, finished: bool
+) -> Outcome | None:
+    """The step's own check; None when there is nothing to check. A plan
     challenge, a build and a fix can leave something to clean up when Claude did not finish."""
     if gate.step == PLAN_CHALLENGE:
         return close_challenge(gate.context, gate.pr, before=before, finished=finished)
@@ -74,10 +113,22 @@ def check_after(
     if repo is None:
         return None
     if gate.step == "tests":
-        return check_new_tests(gate.context.github, gate.context.project, gate.pr, repo)
+        return check_new_tests(gate.context, gate.pr, repo)
+    if gate.step == "triage" and commit_id(repo, "HEAD") != before.commit:
+        # Once the code is built, its tests pass and there is no failing output to show.
+        if not _is_built(gate):
+            show_red_output(gate.context, gate.pr, repo)
+        return None
     if gate.step == PLAN_STEP:
         return check_plan(gate.context, gate.pr, repo, before=before.commit)
     return None
+
+
+def _is_built(gate: GateInput) -> bool:
+    """Whether the code was already written before this step."""
+    context = gate.context
+    runs = read_run_records(gate.comments, project=context.project.id, trusted=context.trusted)
+    return any(r.fields["step"] == "implement" and r.fields["outcome"] == "ok" for r in runs)
 
 
 def answer_after(gate: GateInput, checked: Outcome | None) -> None:

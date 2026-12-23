@@ -1,6 +1,6 @@
 # 049: The harness does the paperwork
 
-- **Status:** draft
+- **Status:** approved (owner, PR #186); built (issue #185)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #185)
 - **Technical plan:** `docs/plans/049-the-harness-does-the-paperwork.md` (written by the engineer

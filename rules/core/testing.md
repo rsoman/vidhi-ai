@@ -20,8 +20,9 @@ Applies to all code. **B** = blocking, **N** = non-blocking.
 2. **Green.** Write the least code that makes it pass.
 3. **Refactor.** Clean up with the tests still green.
 
-Paste the red output into the PR under "Red evidence". Exempt: pure docs, formatting, dependency
-bumps and config without behaviour; say so in the PR.
+In a run of the harness, it puts the failing output of the new tests on the PR itself. In any other
+PR, paste it in under "Red evidence". Exempt: pure docs, formatting, dependency bumps and config
+without behaviour; say so in the PR.
 
 ## Coverage (B)
 

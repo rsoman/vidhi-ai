@@ -21,6 +21,10 @@ Spec 002 AC14, AC16.
    file when no approval was needed). A difference the PR does not explain is a finding that
    cites the plan. A plan changed during the build is a finding too, saying what changed, so the
    owner can decide whether it stands (spec 012 AC13, AC14).
+   Raise no finding for a row that still says `planned` and names the PR's spec, or that says `not yet
+   working` because of the PR's bug: the harness changes both to `built` after review and QA. Do not
+   look for missing docstrings in Python code: the harness has checked that. Say so when one is
+   misleading.
 4. Finding ids `R1`, `R2`...; file-specific ones also as inline comments. Each has a confidence
    (`low` never blocks). At most 5 non-blocking. Breaking an accepted ADR is blocking; a clearly
    simpler design is a non-blocking suggestion.

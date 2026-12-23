@@ -8,6 +8,7 @@ from urllib.parse import quote
 
 import httpx
 
+from vidhi.adapters.github_files import CLOSES, commit_files, folder_files
 from vidhi.core.github import Comment, GitHubError, LabelEvent, PullRequest
 from vidhi.core.secret_scan import mask
 
@@ -133,6 +134,22 @@ class GitHubClient:
     def file_text(self, path: str, ref: str) -> str | None:
         """A file's text at one commit, or None when it is not there."""
         return self.get_text(f"/repos/{self._repo}/contents/{path}", {"ref": ref})
+
+    def folder_files(self, folder: str, ref: str) -> list[str]:
+        """The paths of the files in a folder at one commit."""
+        return folder_files(self._send, self._repo, folder, ref)
+
+    def commit_files(self, branch: str, parent: str, files: dict[str, str], message: str) -> str:
+        """Add one commit with these files to a branch that is still at parent, and return it."""
+        return commit_files(
+            self._send, self._repo, branch=branch, parent=parent, files=files, message=message
+        )
+
+    def issue_closed_by(self, pr: int) -> int | None:
+        """The first issue the PR's description says it closes, or None."""
+        data = self._send("GET", f"/repos/{self._repo}/pulls/{pr}", None)
+        found = CLOSES.search(str(data.get("body") or ""))
+        return int(found.group(1)) if found else None
 
     def label_events(self, pr: int) -> list[LabelEvent]:
         """Every label added to or removed from the PR, oldest first."""

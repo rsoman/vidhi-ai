@@ -12,7 +12,8 @@ permission for each extra round, and that no fix round starts while a dispute is
    `harness-step`, which sets the role and the guard. Then read
    `${CLAUDE_PLUGIN_ROOT}/agents/engineer.md` and act as the engineer.
 2. `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger show <pr>`; fix findings with status
-   `accepted` or `upheld`.
+   `accepted` or `upheld`. The harness's comment "Explanations in the code" names places with no
+   explanation? Add a one-line docstring to each, also when there is no finding to fix.
 3. A bug finding: first a test that fails before the fix, then the fix.
 4. Update `docs/system/` pages if the fix changes them. Commit `Fix R1: <what>`. Do not push yet.
 5. Self-check, before you push. Post one comment:

@@ -85,7 +85,8 @@ def project(repo: Path) -> Project:
 
 def _github(repo: Path, *findings: Finding) -> FakeGitHub:
     """A PR at the repository's commit, with these findings."""
-    github = FakeGitHub(head_sha=git(repo, "rev-parse", "HEAD"))
+    head = git(repo, "rev-parse", "HEAD")
+    github = FakeGitHub(head_sha=head, base_sha=head)
     save_ledger(github, pr=7, ledger=Ledger(findings), project="example")
     return github
 
@@ -286,7 +287,7 @@ def test_by_hand_qa_waits_for_a_clean_review_of_the_current_code(
     assert "Run the review step first" in _qa_refusal(github, project)
     _record(github, "review", github.head_sha)
     assert _qa_refusal(github, project) == (
-        "Review findings are still open on PR 7: R1. QA starts once each is closed."
+        "Review findings are still open on PR 7: R1. The next step starts once each is closed."
     )
     _set(github, project, "R1", "resolved")
     assert _qa_refusal(github, project) == ""

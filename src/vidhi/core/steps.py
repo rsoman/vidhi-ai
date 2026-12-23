@@ -3,6 +3,12 @@
 # The step in which the lead engineer looks for what is wrong with a plan.
 PLAN_CHALLENGE = "plan-challenge"
 
+# The step in which the harness itself marks product page rows as built, with no Claude run.
+PAGE_STATUS = "page-status"
+
+# The role of a step that no team member runs.
+HARNESS_ROLE = "harness"
+
 STEP_ROLES = {
     "issue": "product-owner",
     "spec": "product-owner",
@@ -24,7 +30,7 @@ STEP_ROLES = {
     "onboard": "product-owner",
     "spec-review": "qa",
     "spec-answer": "product-owner",
-    "page-status": "product-owner",
+    PAGE_STATUS: HARNESS_ROLE,
 }
 
 
@@ -42,6 +48,14 @@ FREEZE_STEPS = {"review-tests", "bug-check"}
 
 # Steps in which the engineer pushes code and checks it first.
 CODE_STEPS = {"implement", "fix"}
+
+
+# Steps in which the engineer may push to a PR, so its code is checked for explanations after them.
+PUSH_STEPS = {"tests", "triage", "implement", "fix"}
+
+
+# Reviews that start only when everything is explained.
+EXPLAINED_FIRST = {"review-tests", "bug-check", "review"}
 
 
 # Steps that report findings for the engineer to triage. One list, so that every step that reports
