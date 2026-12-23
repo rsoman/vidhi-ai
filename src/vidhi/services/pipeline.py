@@ -15,6 +15,7 @@ from vidhi.core.context import PrContext
 from vidhi.core.github import Issue, PipelineGitHub
 from vidhi.core.ledger import LedgerError, parse_ruling
 from vidhi.core.markers import read_markers
+from vidhi.core.next_step import Stop, for_pipeline
 from vidhi.core.outcome import Outcome
 from vidhi.core.owner import is_approver_comment, not_approver_reason
 from vidhi.core.pipeline import READY, Trigger
@@ -30,7 +31,7 @@ from vidhi.services.plan import (
 QUEUED_MARKER = "<!-- harness-pipeline v1 project={project} state=queued -->"
 PIPELINE_OFF = (
     "The pipeline is off, so nothing started. Set the repository variable `VIDHI_PIPELINE` to "
-    "`on`, or run the step by hand."
+    "`on` to start it."
 )
 NOT_STARTED = (
     "The pipeline did not start this, so there is nothing to carry on. To start it, label the "
@@ -96,8 +97,7 @@ def _accept_gate(context: PrContext[PipelineGitHub], trigger: Trigger) -> Accept
         applied = apply_owner_commands(context, pr=pr)
         outcome.include(applied)
         if applied.code:
-            outcome.code = applied.code
-            return Accepted(outcome)
+            return _not_applied(context, pr, applied)
     if not is_approver_comment(trigger.comment, context.approvers):
         return Accepted(outcome)
     if ruling is not None and load_ledger(github, context.project, pr).disputed_ids():
@@ -155,12 +155,12 @@ def _accept_next(
         return Accepted(waiting.outcome, queued=True)
     refused = _apply_commands(context, issue)
     if refused.code:
-        return Accepted(refused)
+        return _not_applied(context, number, refused)
     plan = plan_feature(context, issue, fresh=True)
     if plan.dropped:
-        return _reply(context, number, "Its PR is closed, so there is nothing to carry on.")
-    if not plan.move.step:
         return _reply(context, number, plan.move.message)
+    if not plan.move.step:
+        return _reply(context, plan.pr.number if plan.pr else number, plan.move.message)
     return _enqueue(context, issue)
 
 
@@ -195,6 +195,15 @@ def _reply(context: PrContext[PipelineGitHub], number: int, message: str) -> Acc
     outcome = Outcome()
     outcome.say(message)
     return Accepted(outcome)
+
+
+def _not_applied(context: PrContext[PipelineGitHub], number: int, refused: Outcome) -> Accepted:
+    """Tell the owner that a command could not be saved, and start nothing."""
+    why = "\n".join(line.text for line in refused.lines if line.error)
+    answer = _reply(context, number, for_pipeline(Stop((), why)))
+    answer.outcome.include(refused)
+    answer.outcome.code = refused.code
+    return answer
 
 
 def _enqueue(context: PrContext[PipelineGitHub], issue: Issue) -> Accepted:

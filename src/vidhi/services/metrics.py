@@ -67,7 +67,7 @@ CHECK_STEPS = frozenset({"triage", "review-tests", "review", "qa"})
 TOKEN_FIELDS = ("in", "out", "cache_read", "cache_write")
 PASSING_CHECKS = frozenset({"success", "skipped", "neutral"})
 AC_ITEM = re.compile(r"^\s*-\s+\*\*AC(\d+)\*\*", re.MULTILINE)
-JUDGEMENT = re.compile(r"\A\s*(valid|invalid)\s+([RQ]\d+)\b")
+JUDGEMENT = re.compile(r"\A\s*(valid|invalid)\s+([RQSD]\d+)\b")
 ESCAPED = re.compile(r"Defect from #(\d+)")
 RECURRING_PRS = 3
 FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
@@ -271,7 +271,7 @@ def _finding_counts(
     pr: PrRecord, comments: list[Comment], *, project: str, approvers: frozenset[str]
 ) -> dict[str, str]:
     """Count review and QA findings as valid, invalid or not yet judged."""
-    findings = [f for f in _ledger(comments, project).findings if f.id[0] in "RQ"]
+    findings = [f for f in _ledger(comments, project).findings if f.id[0] in "RQSD"]
     judged = _owner_judgements(pr.comments, approvers)
     names = ("valid", "invalid", "unjudged", "accepted", "rejected", "upheld", "dismissed")
     counts: dict[str, int] = dict.fromkeys(names, 0)

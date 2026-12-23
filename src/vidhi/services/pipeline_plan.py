@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 from vidhi.core.bug_triage import RISK_QUESTION, risk_waiting
-from vidhi.core.commands import FIX, RESTART
+from vidhi.core.commands import FIX, RUN_NEXT
 from vidhi.core.constants import (
     NEEDS_HUMAN_LABEL,
     NEEDS_SPEC_LABEL,
@@ -14,6 +14,7 @@ from vidhi.core.context import PrContext
 from vidhi.core.design_gate import design_state
 from vidhi.core.github import Issue, PipelineGitHub, PullRequest
 from vidhi.core.markers import read_markers
+from vidhi.core.next_step import Stop
 from vidhi.core.owner import is_approver_comment
 from vidhi.core.pipeline import Move, PrState, explain_first, next_move
 from vidhi.core.run_record import read_run_records
@@ -46,28 +47,39 @@ def plan_feature(context: PrContext[PipelineGitHub], issue: Issue, *, fresh: boo
     pr = next((p for p in linked if p.state == "open"), None)
     if pr is None:
         if linked:
-            return Plan(Move(None), dropped=True)
-        return Plan(_first_move(context, issue, fresh))
+            action = "Reopen the PR, or close the issue when you do not want this any more."
+            why = "Its PR is closed, so the pipeline has dropped this."
+            return Plan(Move(None, Stop((action,), why)), dropped=True)
+        return Plan(first_move(context, issue, fresh=fresh))
     github.add_labels(pr.number, [PIPELINE_LABEL])
     if fresh:
         # An earlier stop's marks, which would stop the restarted feature after one step.
         github.remove_label(pr.number, STUCK_LABEL)
         github.remove_label(pr.number, NEEDS_HUMAN_LABEL)
-    if any(path.startswith(SETTINGS_FOLDERS) for path in github.changed_files(pr.number)):
-        message = "This PR changes .harness/ or .claude/, so the pipeline will not run it."
-        return Plan(Move(None, f"{message} Run its steps by hand."), pr)
-    state = _state(context, issue, pr)
-    move = next_move(state, fresh=fresh)
-    if move.step in EXPLAINED_FIRST and missing_before_review(context, pr.number):
-        move = explain_first(state, move.step, fresh=fresh)
+    move = pr_move(context, issue, pr, fresh=fresh)
     if move.ready:
         ready = mark_ready(github, context.project, pr=pr.number, label=True)
         if ready.code:
-            move = Move(None, "The PR could not be marked ready; see the run's log.")
+            move = Move(None, Stop((), "The PR could not be marked ready; see the run's log."))
     return Plan(move, pr)
 
 
-def _first_move(context: PrContext[PipelineGitHub], issue: Issue, fresh: bool) -> Move:
+def pr_move(
+    context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest, *, fresh: bool
+) -> Move:
+    """The next move for a feature with an open PR. Only reads from GitHub."""
+    if any(path.startswith(SETTINGS_FOLDERS) for path in context.github.changed_files(pr.number)):
+        action = "Review this PR yourself, then press **Merge pull request** or **Close**."
+        why = "This PR changes .harness/ or .claude/, so the team does not work on it."
+        return Move(None, Stop((action,), why, then="nothing"))
+    state = _state(context, issue, pr)
+    move = next_move(state, fresh=fresh)
+    if move.step in EXPLAINED_FIRST and missing_before_review(context, pr.number):
+        return explain_first(state, move.step, fresh=fresh)
+    return move
+
+
+def first_move(context: PrContext[PipelineGitHub], issue: Issue, *, fresh: bool = False) -> Move:
     """The step for an issue without a PR: the spec, or for a bug its triage then the test that
     reproduces it. A step that already ran and left no PR is not repeated until a restart."""
     records = read_run_records(
@@ -77,7 +89,7 @@ def _first_move(context: PrContext[PipelineGitHub], issue: Issue, fresh: bool) -
     if "bug" in issue.labels:
         return _bug_move(context, issue, done, fresh)
     if "spec" in done and not fresh:
-        return Move(None, f"The spec step opened no PR. {RESTART}", quiet=True)
+        return Move(None, Stop((), "The spec step opened no PR."), quiet=True)
     return Move("spec")
 
 
@@ -91,11 +103,8 @@ def _bug_move(
         if fresh:
             context.github.remove_label(issue.number, NEEDS_SPEC_LABEL)
             return Move("bug")
-        return Move(
-            None,
-            "No criterion covers this bug, so a spec has to say what is right first. See the "
-            f"triage comment. {RESTART}",
-        )
+        why = "No criterion covers this bug; see the triage comment."
+        return Move(None, Stop((), why, answer="Say what the right behaviour is"))
     comments = context.github.comments(issue.number)
     if risk_waiting(
         comments,
@@ -103,10 +112,13 @@ def _bug_move(
         trusted=context.trusted,
         approvers=context.approvers,
     ):
-        return Move(None, RISK_QUESTION)
+        action = (
+            f"Comment `{RUN_NEXT.word}` to have it fixed anyway, with anything the team should "
+            "know, or close the issue to leave it as it is."
+        )
+        return Move(None, Stop((action,), RISK_QUESTION, then="itself"))
     if "bug-repro" in done and not fresh:
-        message = f"The reproduction step opened no PR. {RESTART}"
-        return Move(None, message, quiet=True)
+        return Move(None, Stop((), "The reproduction step opened no PR."), quiet=True)
     return Move("bug-repro")
 
 

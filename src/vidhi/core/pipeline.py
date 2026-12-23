@@ -1,17 +1,28 @@
 """Works out the pipeline's next step from what is already on the PR."""
 
-from dataclasses import dataclass, field
-
-from vidhi.core.commands import APPROVE_DESIGN, APPROVE_PLAN, APPROVE_SPEC, FIX, REVISE_PLAN
+from vidhi.core.commands import (
+    APPROVE_DESIGN,
+    APPROVE_PLAN,
+    APPROVE_SPEC,
+    DISMISS,
+    FIX,
+    REVISE_PLAN,
+    UPHOLD,
+)
 from vidhi.core.ledger import Finding
-from vidhi.core.markers import Marker
+from vidhi.core.next_step import Stop, named, one_line
+from vidhi.core.pipeline_state import Move, PrState
 from vidhi.core.pipeline_trigger import READY, Trigger, is_gate_comment, read_trigger
 from vidhi.core.reviewed import looked_at, work_began_at
-from vidhi.core.spec_pr import SPEC_REVIEW, open_blocking_findings
+from vidhi.core.spec_pr import (
+    MAX_SPEC_ANSWERS,
+    SPEC_ANSWER,
+    SPEC_REVIEW,
+    open_blocking_findings,
+    spec_answers,
+)
 from vidhi.core.steps import (
     FINDING_STEPS,
-    FREEZE_STEPS,
-    MAX_FIX_ROUNDS,
     PAGE_STATUS,
     PLAN_CHALLENGE,
 )
@@ -22,149 +33,102 @@ __all__ = ["READY", "Move", "PrState", "Trigger", "is_gate_comment", "next_move"
 ANSWERABLE = ("open", "accepted", "upheld")
 
 
-@dataclass(frozen=True)
-class PrState:
-    """What is known about one PR when choosing the next step."""
-
-    spec_approved: bool
-    head: str
-    screens: bool = False
-    design_posted: bool = False
-    design_approved: bool = False
-    bug: bool = False
-    records: list[Marker] = field(default_factory=list[Marker])
-    findings: tuple[Finding, ...] = ()
-    walkthrough_heads: frozenset[str] = frozenset()
-    fixes: int = 0
-    spec_pr: bool = False
-    plan_posted: bool = False
-    plan_approved: bool = False
-    # False when the spec says the owner need not approve the plan.
-    plan_review: bool = True
-    revision_waiting: bool = False
-    # Whether the lead engineer has read the latest plan, and the plan findings by what they need.
-    plan_challenged: bool = False
-    plan_to_answer: tuple[str, ...] = ()
-    plan_unclosed: tuple[str, ...] = ()
-
-    def ok_runs(self, step: str) -> list[Marker]:
-        """The runs of a step that finished, oldest first; a failed run counts as not done."""
-        return [r for r in self.records if r.fields["step"] == step and r.fields["outcome"] == "ok"]
-
-    def ran_here(self, step: str) -> bool:
-        """Whether the step finished on the PR's current commit."""
-        return any(r.fields.get("head") == self.head for r in self.ok_runs(step))
-
-    def with_status(self, *statuses: str) -> list[str]:
-        """The ids of the findings with one of these statuses."""
-        return [f.id for f in self.findings if f.status in statuses]
-
-    def build_findings(self, *statuses: str) -> list[str]:
-        """The ids of the findings with one of these statuses, without those about the plan."""
-        ours = [f.id for f in self.findings if f.step != PLAN_CHALLENGE]
-        return [i for i in self.with_status(*statuses) if i in ours]
-
-    def last_index(self, *steps: str) -> int:
-        """Where in the records the latest finished run of any of these steps is, -1 if none."""
-        found = [
-            i
-            for i, r in enumerate(self.records)
-            if r.fields["step"] in steps and r.fields["outcome"] == "ok"
-        ]
-        return found[-1] if found else -1
-
-    def frozen(self) -> bool:
-        """Whether the tests were reviewed and may no longer change."""
-        return any(
-            r.fields["step"] in FREEZE_STEPS and r.fields.get("freeze") for r in self.records
-        )
-
-    def rounds_spent(self, step: str, extra: int = 0) -> bool:
-        """Whether a step already ran as often as the round cap allows (plus the owner's /fix)."""
-        return len(self.ok_runs(step)) >= MAX_FIX_ROUNDS + extra + self.fixes
-
-    def fix_rounds_spent(self) -> bool:
-        """Whether the engineer had every fix round, those the owner added included."""
-        rounds = [r for r in self.records if r.fields["step"] == "fix"]
-        return len(rounds) >= MAX_FIX_ROUNDS + self.fixes
-
-
-@dataclass(frozen=True)
-class Move:
-    """What comes next: a step to run, or a stop that says what the owner needs to do."""
-
-    step: str | None
-    message: str = ""
-    ready: bool = False
-    # Whether the step before this stop may have left no word for the owner.
-    quiet: bool = False
-
-
-def _gate(message: str) -> Move:
+def _gate(stop: Stop) -> Move:
     """A stop that waits for the owner."""
-    return Move(None, message)
+    return Move(None, stop)
 
 
-def _stuck(what: str) -> Move:
+def _stuck(why: str) -> Move:
     """A stop at a round cap, naming the command that allows one more round."""
-    return _gate(f"{what} Comment `{FIX.word}` for one more round, take the PR over, or close it.")
+    action = f"Comment `{FIX.word}` to allow one more round, or close the PR to end the work."
+    return _gate(Stop((action,), why, then="itself"))
 
 
-def _spec_review(state: PrState) -> Move | None:
-    """QA reviews a spec PR on each new commit; the product owner answers the open findings."""
+def _rulings(disputed: list[Finding]) -> Move:
+    """A stop until the owner has ruled on each disputed finding."""
+    actions = tuple(
+        f"Comment `{UPHOLD.word} {f.id}` to have it fixed or `{DISMISS.word} {f.id}` to close it "
+        f"({one_line(f)})."
+        for f in disputed
+    )
+    why = "The team disputes what the review found, and you decide."
+    return _gate(Stop(actions, why, then="itself"))
+
+
+def _spec_review(state: PrState, fresh: bool) -> Move | None:
+    """QA reviews a spec PR on each new commit; the product owner answers the open findings, and
+    tries once more when the owner carries on."""
     if state.spec_pr and not state.ran_here(SPEC_REVIEW):
         if state.rounds_spent(SPEC_REVIEW, extra=1):
-            return _stuck("The spec review round cap was reached.")
+            return _stuck("QA reviewed the spec as often as it may.")
         return Move(SPEC_REVIEW)
-    waiting = [f.id for f in state.findings if f.step == SPEC_REVIEW and f.status in ANSWERABLE]
-    if waiting and state.last_index("spec-answer") < state.last_index(SPEC_REVIEW):
-        return Move("spec-answer")
+    waiting = [f for f in state.findings if f.step == SPEC_REVIEW and f.status in ANSWERABLE]
+    if not waiting or not state.ok_runs(SPEC_REVIEW):
+        return None
+    tries = spec_answers(state.records)
+    if tries == 0 or (tries < MAX_SPEC_ANSWERS and fresh):
+        return Move(SPEC_ANSWER)
     return None
 
 
-def _approvals(state: PrState, _fresh: bool) -> Move | None:
-    """The owner's gates before anything is built: the criteria, the design, the disputes."""
-    review = _spec_review(state)
-    if review:
-        return review
-    blocking = open_blocking_findings(state.findings)
-    if blocking:
-        ids = ", ".join(blocking)
-        disputed = state.with_status("disputed")
-        what = "Rule on the disputed ones with `/uphold <id>` or `/dismiss <id>`."
-        return _gate(
-            f"An approval does not count while blocking spec findings are open ({ids}). "
-            + (what if disputed else "The product owner has to answer them first (spec-answer).")
-        )
-    if not state.bug and not state.spec_approved:
-        return _gate(f"Approve the acceptance criteria: comment `{APPROVE_SPEC.word}`.")
-    if state.screens and not state.design_approved:
-        if not state.design_posted:
-            return _gate(
-                "This spec changes screens. Run the design step in a claude.ai session, then "
-                f"comment `{APPROVE_DESIGN.word}`."
-            )
-        return _gate(f"Approve the design: comment `{APPROVE_DESIGN.word}`.")
-    disputed = state.with_status("disputed")
+def _open_spec_findings(state: PrState) -> Move | None:
+    """A stop while a blocking spec finding is open, because an approval does not count yet."""
+    ids = open_blocking_findings(state.findings)
+    found = [f for f in state.findings if f.id in ids]
+    disputed = [f for f in found if f.status == "disputed"]
     if disputed:
-        return _gate(
-            f"Rule on the disputed findings ({', '.join(disputed)}) with `/uphold <id>` or "
-            "`/dismiss <id>`."
+        return _rulings(disputed)
+    if not found:
+        return None
+    if spec_answers(state.records) < MAX_SPEC_ANSWERS:
+        why = (
+            "An approval does not count while these findings are open. The product owner tries "
+            f"once more:\n{named(found)}"
         )
-    return None
+        return _gate(Stop((), why))
+    actions = tuple(
+        f"Comment `{DISMISS.word} {f.id}` to go on without it ({one_line(f)})." for f in found
+    )
+    needs = "\n".join(f"- {f.id} needs: {f.reply or 'an answer from the team'}" for f in found)
+    return _gate(Stop(actions, f"The team tried twice and could not close it.\n{needs}", "itself"))
+
+
+def _approvals(state: PrState, fresh: bool) -> Move | None:
+    """The owner's gates before anything is built: the criteria, the design, the disputes."""
+    move = _spec_review(state, fresh) or _open_spec_findings(state)
+    if move:
+        return move
+    if not state.bug and not state.spec_approved:
+        action = f"Comment `{APPROVE_SPEC.word}` to approve the acceptance criteria."
+        return _gate(Stop((action,), "The spec is ready for you.", then="itself"))
+    if state.screens and not state.design_approved:
+        return _design(state)
+    disputed = [f for f in state.findings if f.status == "disputed"]
+    return _rulings(disputed) if disputed else None
+
+
+def _design(state: PrState) -> Move:
+    """A stop until the design of the screens is posted and approved."""
+    approve = f"Comment `{APPROVE_DESIGN.word}` to approve the design."
+    if state.design_posted:
+        return _gate(Stop((approve,), "The design is ready for you.", then="itself"))
+    make = "Run the design step in a claude.ai session."
+    return _gate(Stop((make, approve), "This spec changes screens.", then="itself"))
 
 
 def _answer_findings(state: PrState, fresh: bool) -> Move | None:
     """Test findings are triaged as soon as they appear; accepted and upheld ones are fixed."""
     if any(i.startswith("T") for i in state.with_status("open")):
         return _triage(state, fresh)
-    waiting = state.build_findings("accepted", "upheld")
-    if not waiting:
+    ids = state.build_findings("accepted", "upheld")
+    if not ids:
         return None
+    waiting = state.named(ids)
     if state.fix_rounds_spent():
-        return _stuck(f"Fix round cap reached with {', '.join(waiting)} still to fix.")
+        return _stuck(f"The engineer used every fix round. Still to fix:\n{waiting}")
     if state.ran_here("fix") and not fresh:
-        return _gate(f"The fix step changed nothing; {', '.join(waiting)} still to fix.")
+        why = f"The fix step changed nothing. Still to fix:\n{waiting}"
+        return Move(None, Stop((), why), quiet=True)
     return Move("fix")
 
 
@@ -172,7 +136,8 @@ def _triage(state: PrState, fresh: bool) -> Move:
     """Run triage, unless the latest findings were already triaged."""
     answered = state.last_index("triage") > state.last_index(*FINDING_STEPS)
     if answered and not fresh:
-        return _gate("Findings are still open after triage. See the findings on the PR.")
+        found = state.named(state.build_findings("open"))
+        return _gate(Stop((), f"Findings are still open after triage:\n{found}"))
     return Move("triage")
 
 
@@ -183,7 +148,7 @@ def _producing(state: PrState, step: str, fresh: bool) -> Move | None:
     if work_began_at(state.records, step) == state.head:
         if fresh:
             return Move(step)
-        return Move(None, f"The {step} step pushed nothing.", quiet=True)
+        return Move(None, Stop((), f"The {step} step pushed nothing."), quiet=True)
     return None
 
 
@@ -198,20 +163,20 @@ def _plan_first(state: PrState, _fresh: bool) -> Move | None:
         return None
     if state.plan_to_answer:
         if state.rounds_spent(PLAN_CHALLENGE, extra=1):
-            ids = ", ".join(state.plan_to_answer)
-            return _stuck(f"Plan challenge round cap reached with {ids} still open.")
+            found = state.named(state.plan_to_answer)
+            return _stuck(f"The plan was challenged as often as it may. Still open:\n{found}")
         return Move("plan")
     if not state.plan_challenged:
         return Move(PLAN_CHALLENGE)
     if state.plan_unclosed:
-        return _gate(
-            f"Plan findings are still open ({', '.join(state.plan_unclosed)}). Comment "
-            f"`{REVISE_PLAN.word}` to have the engineer answer them."
-        )
-    return _gate(
-        "Read the plan and the lead engineer's challenge of it, then approve the plan: comment "
-        f"`{APPROVE_PLAN.word}`."
+        action = f"Comment `{REVISE_PLAN.word}` to have the engineer answer the open findings."
+        why = f"The plan still has open findings:\n{state.named(state.plan_unclosed)}"
+        return _gate(Stop((action,), why, then="itself"))
+    action = (
+        "Read the plan and the lead engineer's challenge of it, then comment "
+        f"`{APPROVE_PLAN.word}` to approve the plan."
     )
+    return _gate(Stop((action,), "The plan is ready for you.", then="itself"))
 
 
 def _freeze_tests(state: PrState, fresh: bool) -> Move | None:
@@ -224,10 +189,14 @@ def _freeze_tests(state: PrState, fresh: bool) -> Move | None:
         if tests:
             return tests
     if state.rounds_spent(check, extra=1):
-        return _stuck("The tests were not frozen within the round cap.")
+        return _stuck(
+            "The tests were reviewed as often as they may and are not good to build on yet."
+        )
     changed_since = state.last_index("triage", "fix") > state.last_index(check)
     if state.ran_here(check) and not changed_since and not fresh:
-        return _gate(f"The {check} step did not freeze the tests. Read its findings on the PR.")
+        found = state.named(state.build_findings("open", "accepted", "upheld"))
+        why = f"The {check} step did not accept the tests."
+        return _gate(Stop((), f"{why} Still open:\n{found}" if found else why))
     return Move(check)
 
 
@@ -240,7 +209,7 @@ def _build(state: PrState, fresh: bool) -> Move | None:
     for step in ("review", "qa"):
         if not looked_at(state.records, step, state.head):
             if step == "review" and state.rounds_spent(step, extra=1):
-                return _stuck("Review round cap reached.")
+                return _stuck("The code was reviewed as often as it may.")
             return Move(step)
         if state.build_findings("open"):
             return _triage(state, fresh)
@@ -252,9 +221,10 @@ def _build(state: PrState, fresh: bool) -> Move | None:
 def _finish(state: PrState, fresh: bool) -> Move:
     """Explain the finished PR, then wait for the owner's merge."""
     if state.head in state.walkthrough_heads:
-        return Move(None, "The PR is ready: read the walkthrough and merge it.", ready=True)
+        action = "Read the walkthrough, then press **Merge pull request**."
+        return Move(None, Stop((action,), "The PR is ready.", then="nothing"), ready=True)
     if state.ran_here("walkthrough") and not fresh:
-        return _gate("The walkthrough step posted no walkthrough for this commit.")
+        return _gate(Stop((), "The walkthrough step posted no walkthrough for this commit."))
     return Move("walkthrough")
 
 
@@ -263,12 +233,15 @@ def explain_first(state: PrState, review: str, fresh: bool = False) -> Move:
     step = "fix" if review == "review" else "triage"
     last = state.records[-1].fields if state.records else {}
     if last.get("step") == step and last.get("outcome") == "ok" and not fresh:
-        return _gate(
+        why = (
             f"Some Python code still has no explanation after the {step} step. The harness's "
             "comment on the PR names it."
         )
+        return _gate(Stop((), why))
     if step == "fix" and state.fix_rounds_spent():
-        return _stuck("Fix round cap reached with some Python code still not explained.")
+        return _stuck(
+            "The engineer used every fix round, and some Python code is still not explained."
+        )
     return Move(step)
 
 

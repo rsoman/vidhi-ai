@@ -19,8 +19,6 @@ class Outcome:
     lines: list[Line] = field(default_factory=list[Line])
     # What the team said last in a run, already safe to show. Empty when the team did not run.
     last_message: str = ""
-    # Whether a comment on GitHub already tells the owner why the step stopped.
-    owner_told: bool = False
 
     def say(self, text: str) -> None:
         """Add a normal line, for stdout."""
@@ -33,7 +31,6 @@ class Outcome:
     def include(self, other: "Outcome") -> None:
         """Add another result's lines after these, keeping this exit code."""
         self.lines.extend(other.lines)
-        self.owner_told = self.owner_told or other.owner_told
 
     @property
     def stdout(self) -> str:

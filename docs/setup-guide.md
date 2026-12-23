@@ -489,9 +489,11 @@ you set the variable; see one feature through by hand first. It runs on your Cla
 
 - Your agent App needs Contents, Issues and Pull requests read and write (step 2).
 - One feature runs at a time. Others wait, and their issue says behind which.
-- When it stops, one comment says what you need to do.
-- To carry on a stopped feature, comment `/run-next` on its issue or PR, with any answers on the
-  lines below it. Use it after answering the team's questions or after `block <id>`. The approval
+- When it stops, one comment that starts "What you do now" lists what to do, in order, with the exact
+  comment to write. It is on the PR when there is one. A step on your computer posts and prints the
+  same message.
+- To carry on a stopped feature, comment `/run-next` on its issue or PR, with any answers behind it
+  or on the lines below it. Use it after answering the team's questions or after `block <id>`. The approval
   and ruling comments above carry on by themselves. Removing the `ready` label from the issue and
   adding it again also restarts.
 - If Claude refuses the token or your limit is reached, the whole pipeline halts until you restart.

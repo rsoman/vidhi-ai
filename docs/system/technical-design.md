@@ -55,9 +55,9 @@ passes a gate.
 | `/vidhi:review-tests` | lead-engineer | ACs, plan, scenarios, red output | AC coverage table, findings `T1`... |
 | `/vidhi:implement` | engineer | spec, plan, frozen tests | code, unit tests, system pages |
 | `/vidhi:review` | lead-engineer | diff, spec, plan, product and system pages, CI | findings `R1`..., including page drift |
-| `/vidhi:spec-review` | qa | a spec PR (specs and product pages only), every other spec and product page, the glossary | findings `Q1`... with `step` spec-review; no file changes (spec 037) |
+| `/vidhi:spec-review` | qa | a spec PR (specs and product pages only), every other spec and product page, the glossary | findings `S1`... with `step` spec-review; no file changes (spec 037) |
 | `/vidhi:spec-answer` | product-owner | the spec review's open findings | a changed spec, or a finding moved to disputed with evidence (spec 037) |
-| `/vidhi:qa` | qa | ACs, test suites, running app when there is one | acceptance sign-off table, findings `Q1`... |
+| `/vidhi:qa` | qa | ACs, test suites, running app when there is one | acceptance sign-off table, findings `D1`... |
 | `/vidhi:triage` | engineer | open findings | accept, accept-and-defer, or reject with evidence, per finding |
 | `/vidhi:fix` | engineer | accepted and upheld findings | fixes, system pages if they change |
 | `/vidhi:bug` | lead-engineer | bug issue, specs, product pages of the default branch, code | triage comment naming the spec AC or page criterion (`harness-page-criteria find`), with the simplest fix and how it can fail; a question when the risk was accepted earlier |
@@ -100,8 +100,11 @@ the team still writes the scenarios and tests. A project with none has no hand-w
 
 ## Findings loop
 
-- Findings carry an id (`T`, `R`, `Q`), severity, confidence and evidence. They live in one ledger
+- Findings carry an id, severity, confidence and evidence. They live in one ledger
   comment per PR, changed only through `harness-ledger`, which validates each status move.
+- The first letter of an id says which step found it: `P` plan challenge, `T` test review and bug check,
+  `R` code review, `S` spec review, `D` QA on the code (`FINDING_LETTERS`). `add` refuses another
+  letter. QA used `Q` before; those findings still work.
 - Evidence check: a blocking finding that cites no rule, AC or ADR, or claims a bug without a
   concrete input or failing test, or has low confidence, is downgraded to non-blocking.
 - The engineer answers every finding. A rejection goes straight to the owner (`ai:disputed`);
@@ -610,14 +613,14 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   is in the ledger, and the refusal names it. Exit 1, nothing posted. `fix` is refused while a
   finding is disputed, then past the round cap without an approver's `/fix`. Each gate is a small
   function taking one `GateInput`; `GATES` lists them per step, in order, and the first refusal
-  wins. The round cap runs last because it is the one gate that writes (the stuck label and a
-  comment).
+  wins. The round cap runs last because it is the one gate that writes (the stuck label).
 - Approver commands: `vidhi.core.commands` lists every command once (`/approve-spec`,
   `/approve-design`, `/approve-plan`, `/revise-plan`, `/fix`, `/uphold`, `/dismiss`, `/root`, `/allow-test-change`,
   `/allow-protected-change`, `block`, `valid`, `invalid`) with what it does. The gates, the ledger,
   the test guard and the export take the spelling from it, and the tool guard's pattern is built
   from it, so a command added there is blocked for every role. Each reader keeps its own matching
-  rule today (whole first line for `/approve-spec`, first word for `/allow-*`, whole comment for
+  rule today (whole first line for `/approve-spec`, first word for `/run-next` and `/revise-plan`,
+  whose answers may follow on the same line, first word for `/allow-*`, whole comment for
   `/fix`, command then ids for the rest).
 - Labels: `vidhi.core.constants` holds `owner:ai`, `owner:human`, `ai:stuck`, `ai:disputed`,
   `ai:ready-to-merge` and `screens`; no module spells a label itself.
@@ -824,7 +827,7 @@ approver's own session Claude posts under that login. Used by the spec gate, `/f
 test guard's permissions, `block R3`, metrics and the export; a refusal says whether a comment
 was "posted by Claude" or "not an approver". The guard's `OWNER_COMMAND` blocks any role command
 that contains `/approve-spec`, `/approve-design`, `/approve-plan`, `/revise-plan`, `/uphold`, `/dismiss`, `/fix`, `/allow-...`,
-`valid R3`, `invalid R3` or `block R3` (T and Q ids too). Known gap: a role can write such text
+`valid R3`, `invalid R3` or `block R3` (every other id too). Known gap: a role can write such text
 into a file with the Write tool and post the file; with team runs posting as the agent App, such a
 comment still never counts.
 
@@ -1089,14 +1092,25 @@ only while the variable `VIDHI_PIPELINE` is `on`.
   harness's own, does not count. A review's hidden line must also name as many findings as it added;
   older findings of that step that are still open may be counted too, and the check is left out when
   the loop was stopped. Otherwise the run is recorded with `outcome=error` and does not freeze the
-  tests, a review's added findings are taken back, and one comment says what is missing, the last
-  message, the pushed branch and how to carry on. `Outcome.owner_told` keeps the pipeline from posting
-  a second one. When a step finished but the next move is to stop because it pushed nothing or opened
-  no PR (`Move.quiet`), the stop shows the last message. A plan revised by an unfinished run counts
+  tests, a review's added findings are taken back, and the outcome says what is missing, the
+  last message and the pushed branch. That becomes the reason in the message to the owner. When a
+  step finished but the next move is to stop because it pushed nothing or opened no PR
+  (`Move.quiet`), the stop shows the last message. A plan revised by an unfinished run counts
   as revised in the next one.
 - Open test findings go to triage unless triage already ran after the latest run of a step that
   reports findings (`FINDING_STEPS` in `vidhi.core.steps`: `review-tests`, `bug-check`, `review`,
   `qa`); then the pipeline stops with "Findings are still open after triage" (spec 023).
+- What the owner does at a stop: a `Move` is a step or a `Stop` (`vidhi.core.next_step`), and a `Stop`
+  cannot be made without something to do. It holds the actions, the reason and what comes after:
+  `run-next` adds "Comment `/run-next` to carry on", `itself` means the last action carries on alone,
+  and `nothing` means the team is finished. Every stop is posted as one comment that starts "What you
+  do now", on the open PR when there is one. No other comment asks for something. A test causes
+  every stop once and fails when the code has one that it does not know.
+- On the owner's computer `harness-step` calls `vidhi.services.tell_owner` after a numbered step. It
+  reads the same next move, changes no label, and posts and prints the message with
+  `/vidhi:run <number>`, but only when the owner has to act. For a PR step this needs a PR labelled
+  `owner:ai` that closes an issue.
+- A review that the pipeline did not start posts its own note when it left no result.
 - Stops: a failed step labels `ai:needs-human`; a refused token or reached limit labels
   `ai:pipeline-halted` and starts nothing until the owner restarts; a PR changing `.harness/` or
   `.claude/` is not run.
@@ -1281,11 +1295,13 @@ empty means no approver; a login ending in `[bot]` raises `ValueError` naming th
 
 ## Finding ledger (built, port PR 3)
 
-`vidhi.core.ledger`. A `Finding` (id `P1`/`R1`/`T1`/`Q1`, step, round, blocking, confidence, rule, file and
+`vidhi.core.ledger`. A `Finding` (id `P1`/`R1`/`T1`/`S1`/`D1`, step, round, blocking, confidence, rule, file and
 lines, evidence, bug, security, repro, status, reply, note) is validated field by field on the way
 in, from agents or from the PR comment. A `Ledger` is an immutable tuple of findings; `add` refuses
 a duplicate id, `move` allows only the status moves in `MOVES` (`open` to `accepted`, `deferred` or
-`disputed`; `disputed` to `upheld` or `dismissed`; `accepted` and `upheld` to `resolved`), refuses
+`disputed`; `disputed` to `upheld` or `dismissed`; `accepted` and `upheld` to `resolved`). A spec
+finding the product owner could not close in two answers to one review (`given_up`) may also be
+dismissed by an approver. `move` refuses
 deferring a blocking finding or a plan finding, and resolves a bug only after the regression check. Lines must make
 sense: `line_start` from 1, `line_end` not before it, and no `line_end` without a start. An unknown
 id is answered with the ids still open to a move. The ledger lives

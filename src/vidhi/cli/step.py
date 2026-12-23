@@ -22,6 +22,7 @@ from vidhi.core.steps import LINE_STEPS
 from vidhi.services.interactive_step import InteractiveRun, run_interactive_step
 from vidhi.services.run_by import ran_by_from_sign_in
 from vidhi.services.run_step import ClaudeRun, RunPlace, run_step
+from vidhi.services.tell_owner import tell_owner
 
 
 def main() -> None:
@@ -44,10 +45,12 @@ def main() -> None:
             github = client_for(project)
         except MissingTokenError as error:
             fail(error, 2)
+        step, number = sys.argv[1], int(sys.argv[2])
+        context = PrContext(project, github, approvers(project), trusted_accounts(project))
         outcome = run_step(
-            sys.argv[1],
-            int(sys.argv[2]),
-            PrContext(project, github, approvers(project), trusted_accounts(project)),
+            step,
+            number,
+            context,
             ClaudeRun(
                 run_claude,
                 generic_dir=rules_dir,
@@ -56,6 +59,7 @@ def main() -> None:
                 place=RunPlace(ran_by=ran_by_from_sign_in(github)),
             ),
         )
+        tell_owner(context, step, number, outcome)
     except (ProjectConfigError, GitHubError, AppTokenError, ValueError) as error:
         fail(error, 1)
     finish(outcome)

@@ -11,7 +11,8 @@ The product owner's answers to QA's spec review (spec 037).
    `harness-step`, which sets the role and the guard. Then read
    `${CLAUDE_PLUGIN_ROOT}/agents/product-owner.md` and act as the product-owner.
 2. `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger show <pr>`; work on the spec review's
-   findings (step `spec-review`) with status `open` or `upheld`.
+   findings (step `spec-review`) with status `open`, `accepted` or `upheld`. An `accepted` one was not
+   closed the last time: read the owner's comments since then, they may hold the answer.
 3. For each finding, either:
    - accept it: change the spec, with the criterion's row in the proof table (and the product page if
      needed) on the PR's branch, run the spec check, commit and push, then `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger move <pr>
@@ -19,6 +20,8 @@ The product owner's answers to QA's spec review (spec 037).
    - reject it with evidence from a spec, an approved criterion, the glossary or the issue:
      `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger move <pr> <id> disputed --reply "..."`.
      A rejected finding goes to the owner, who rules with `/uphold <id>` or `/dismiss <id>`.
+   An `accepted` or `upheld` finding cannot be rejected any more. When you cannot close it, leave it
+   as it is and say in a comment on the PR what is missing: the owner decides next.
 4. A non-blocking finding may be deferred instead: `... move <pr> <id> deferred --reply "..."`.
 5. Never approve the spec or post an owner command, and never change an approved spec; change only
    the spec the PR adds.

@@ -36,7 +36,7 @@ engineer's review on a PR that only changes specs and product pages.
    no way to cause the case, or leaves out the text of a message), and for each term that is used and not
    defined in the spec or the glossary. A spec written before the proof table has none; do not ask for
    it.
-6. Findings `Q1`, `Q2`... with the spec criterion or rule they rest on (for example `spec 018`),
+6. Findings `S1`, `S2`... with the spec criterion or rule they rest on (for example `spec 018`),
    the exact spec line, and a confidence (`low` never blocks; at most 5 non-blocking). A finding
    that stops the spec being built right is blocking. You change no file.
 7. Round 2 and later (an earlier spec review run exists): look only at the lines changed since the

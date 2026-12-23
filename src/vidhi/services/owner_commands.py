@@ -18,6 +18,7 @@ from vidhi.core.ledger import (
     Ledger,
     LedgerError,
     Ruling,
+    check_letter,
     parse_ruling,
     save_ledger,
 )
@@ -28,6 +29,7 @@ from vidhi.core.project import Project
 from vidhi.core.root_line import with_root_line
 from vidhi.core.root_steps import BY_REVIEWER, parse_root
 from vidhi.core.run_record import read_run_records
+from vidhi.core.spec_pr import given_up
 from vidhi.core.steps import PLAN_CHALLENGE
 from vidhi.services.fix_loop import check_regression, matches_resolved
 from vidhi.services.root_commands import latest_roots, root_reply
@@ -64,6 +66,7 @@ def add_findings(
             if not isinstance(item, dict):
                 raise LedgerError("Each finding must be a JSON object")
             finding = with_root_line(Finding.from_dict(cast(dict[str, Any], item)))
+            check_letter(finding)
             # The round comes from the run records, not from the agent's own claim.
             round_number = 1 + sum(1 for r in records if r.fields["step"] == finding.step)
             # Two problems with one promise look alike; the plan has its own limit on rounds.
@@ -71,9 +74,7 @@ def add_findings(
             repeat = None if planned else matches_resolved(ledger, finding)
             if repeat:
                 github.add_labels(pr, [STUCK_LABEL])
-                github.create_comment(
-                    pr, f"Loop stopped: {repeat} Owner: `/fix` for one more round."
-                )
+                github.create_comment(pr, f"Loop stopped: {repeat}")
                 return Outcome(code=1)
             admitted = admit(finding, round_number=round_number, changed=changed)
             ledger = ledger.add(replace(admitted, round=round_number, root_set_by=BY_REVIEWER))
@@ -154,12 +155,17 @@ def apply_owner_commands(context: PrContext[GitHub], *, pr: int) -> Outcome:
         for marker in read_markers(comment.body, kind="command", project=project.id)
     }
     waiting = [comment for comment in comments if comment.id not in answered]
-    latest = _latest_rulings(waiting, approvers)
-    latest_root = latest_roots(waiting, approvers)
+    records = read_run_records(comments, project=project.id, trusted=trusted)
+    known = Known(
+        approvers,
+        _latest_rulings(waiting, approvers),
+        latest_roots(waiting, approvers),
+        given_up(ledger.findings, records),
+    )
     before = ledger
     replies: list[str] = []
     for comment in waiting:
-        answer = _answer(ledger, comment, approvers, latest, latest_root)
+        answer = _answer(ledger, comment, known)
         if answer is None:
             continue
         ledger, text = answer
@@ -179,23 +185,28 @@ def apply_owner_commands(context: PrContext[GitHub], *, pr: int) -> Outcome:
     return outcome
 
 
-def _answer(
-    ledger: Ledger,
-    comment: Comment,
-    approvers: frozenset[str],
-    latest: dict[str, int],
-    latest_root: dict[str, int],
-) -> tuple[Ledger, str] | None:
+@dataclass(frozen=True)
+class Known:
+    """What answering a command needs: the approvers, the newest ruling and root comment for each
+    finding, and the findings the team could not close."""
+
+    approvers: frozenset[str]
+    latest: dict[str, int]
+    latest_root: dict[str, int]
+    given_up: frozenset[str]
+
+
+def _answer(ledger: Ledger, comment: Comment, known: Known) -> tuple[Ledger, str] | None:
     """The ledger and the reply for a comment that holds a command, or None for any other."""
     block = BLOCK_COMMAND.match(comment.body)
     if block is not None:
-        return _block_reply(ledger, comment, block.group(1), approvers)
+        return _block_reply(ledger, comment, block.group(1), known.approvers)
     ruling = parse_ruling(comment.body)
     if ruling is not None:
-        return _ruling_reply(ledger, comment, ruling, approvers, latest)
+        return _ruling_reply(ledger, comment, ruling, known)
     root = parse_root(comment.body)
     if root is not None:
-        return root_reply(ledger, comment, root, approvers, latest_root)
+        return root_reply(ledger, comment, root, known.approvers, known.latest_root)
     return None
 
 
@@ -235,12 +246,11 @@ def _ruling_reply(
     ledger: Ledger,
     comment: Comment,
     ruling: Ruling,
-    approvers: frozenset[str],
-    latest: dict[str, int],
+    known: Known,
 ) -> tuple[Ledger, str]:
     """Apply one /uphold or /dismiss comment and write the reply, one line per finding."""
     command = "/uphold" if ruling.status == "upheld" else "/dismiss"
-    if not is_approver_comment(comment, approvers):
+    if not is_approver_comment(comment, known.approvers):
         return ledger, (
             f"Ignored `{command}` from {comment.author} ({not_approver_reason(comment)}): "
             "only an approver can rule on a disputed finding."
@@ -250,15 +260,15 @@ def _ruling_reply(
             ledger,
             f"`{command}` changed nothing: name the findings, for example `{command} R3`.",
         )
-    known = {finding.id for finding in ledger.findings}
+    before = {finding.id: finding.status for finding in ledger.findings}
     lines: list[str] = []
     for finding_id in ruling.ids:
-        if latest.get(finding_id, comment.id) != comment.id:
+        if known.latest.get(finding_id, comment.id) != comment.id:
             lines.append(
                 f"- {finding_id}: changed nothing. A later ruling (comment "
-                f"{latest[finding_id]}) replaced this one."
+                f"{known.latest[finding_id]}) replaced this one."
             )
-        elif finding_id not in known:
+        elif finding_id not in before:
             open_ids = ", ".join(ledger.disputed_ids()) or "none"
             lines.append(
                 f"- {finding_id}: changed nothing. This PR has no finding {finding_id}. "
@@ -267,9 +277,13 @@ def _ruling_reply(
         else:
             try:
                 ledger = ledger.rule(
-                    finding_id, ruling.status, by=comment.author, reason=ruling.reason
+                    finding_id,
+                    ruling.status,
+                    by=comment.author,
+                    reason=ruling.reason,
+                    given_up=finding_id in known.given_up,
                 )
-                lines.append(f"- {finding_id}: disputed, now {ruling.status}.")
+                lines.append(f"- {finding_id}: {before[finding_id]}, now {ruling.status}.")
             except LedgerError as error:
                 lines.append(f"- {finding_id}: changed nothing. {error}")
     return ledger, f"Ruling by {comment.author}:\n" + "\n".join(lines)

@@ -99,7 +99,7 @@ def test_a_clean_pr_with_a_walkthrough_waits_for_the_merge() -> None:
     move = next_move(replace(CHECKED, records=marked, walkthrough_heads=frozenset({HEAD})))
     assert move.step is None
     assert move.ready
-    assert "merge" in move.message
+    assert "**Merge pull request**" in move.message
 
 
 @pytest.mark.spec011_AC3

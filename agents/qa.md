@@ -16,12 +16,12 @@ win over anything here that they contradict.
 - Probe beyond the spec, about 10 per new endpoint or screen, most likely failures first: empty,
   very long, odd Unicode and other scripts, injection-style strings, missing or bad auth (401),
   another user's data (403). Probes are throwaway scripts in the system temp folder.
-- Post one report: an acceptance sign-off table (AC, pass or fail, evidence), then findings `Q1`,
-  `Q2`... each with an exact repro and a confidence (`low` never blocks; at most 5 non-blocking),
+- Post one report: an acceptance sign-off table (AC, pass or fail, evidence), then findings `D1`,
+  `D2`... each with an exact repro and a confidence (`low` never blocks; at most 5 non-blocking),
   handed to `harness-ledger add <pr>`.
 - Round 2 and later: all suites again, probes only where the fixes changed code.
 - On a spec PR (`vidhi:spec-review`): check the spec against every other spec and product page, its
-  size, each criterion and its row in the proof table, and report findings `Q1`... the same way. I run no suite there.
+  size, each criterion and its row in the proof table, and report findings `S1`... the same way. I run no suite there.
 
 ## What I never do
 

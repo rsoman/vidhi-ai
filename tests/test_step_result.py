@@ -19,10 +19,11 @@ from vidhi.services import run_step as run_step_module
 from vidhi.services.owner_commands import add_findings, load_ledger
 from vidhi.services.pipeline import accept
 from vidhi.services.run_step import ClaudeRun, run_step
+from vidhi.services.tell_owner import tell_owner
 
 ROOT = Path(__file__).resolve().parent.parent
 ISSUE, PR = 1, 2
-RESTART = "To carry on, write a comment that starts with `/run-next`, with any answers below it."
+RESTART = "Comment `/run-next` to carry on."
 # Each review step with the name in its comment's hidden line.
 REVIEWS = {
     "spec-review": "spec-review",
@@ -130,8 +131,9 @@ def _post(hub: Hub, number: int, text: str) -> None:
 def by_hand(
     context: PrContext[Hub], name: str, number: int, team: Claude, repo: Path | None = None
 ) -> tuple[int, str]:
-    """Run one step; return its exit code and what it printed."""
+    """Run one step as the command does; return its exit code and what it printed."""
     outcome = run_step(name, number, context, ClaudeRun(team, repo=repo))
+    tell_owner(context, name, number, outcome)
     return outcome.code, "\n".join(line.text for line in outcome.lines)
 
 
@@ -238,6 +240,7 @@ def test_a_review_that_names_another_number_of_findings_is_not_finished(
     hub: Hub, context: PrContext[Hub], named: int, added: int
 ) -> None:
     hub.add_pr(PR, ISSUE)
+    hub.add_labels(PR, ["owner:ai"])
 
     def act() -> None:
         """Post a review that names one number and add another."""
@@ -297,8 +300,9 @@ def test_one_comment_says_what_is_missing_and_how_to_carry_on(
     step(context, Team(text="I could not open the PR."), [])
     told = [c.body for c in hub.comments(ISSUE) if "did not finish" in c.body]
     assert told == [
-        "The spec step did not finish: no PR closes issue 1.\n\n"
-        f"The team's last message:\nI could not open the PR.\n\n{RESTART}"
+        f"What you do now\n\n{RESTART}\n\nWhy: The spec step stopped. "
+        "The spec step did not finish: no PR closes issue 1.\n"
+        "The team's last message:\nI could not open the PR."
     ]
     assert sum("/run-next" in c.body for c in hub.comments(ISSUE)) == 1
 
@@ -456,6 +460,6 @@ def test_a_step_that_asks_for_the_owner_shows_its_last_message(
 
     step(context, Team(ask, text="I asked one question."), [])
     last = hub.comments(ISSUE)[-1].body
-    assert last.startswith("The team asks for you.")
+    assert last.startswith("What you do now\n\nAnswer the team's questions")
     assert "I asked one question." in last
-    assert RESTART in last
+    assert "in one comment that starts with `/run-next`." in last

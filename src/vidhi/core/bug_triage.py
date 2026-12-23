@@ -6,9 +6,7 @@ from vidhi.core.markers import read_markers
 from vidhi.core.owner import is_approver_comment
 
 RISK_QUESTION = (
-    "An approved spec or plan accepted this as a risk; the triage comment quotes the line. To have "
-    f"it fixed anyway, write a comment that starts with `{RUN_NEXT.word}`, with anything the team "
-    "should know below it. To leave it as it is, close the issue."
+    "An approved spec or plan accepted this as a risk; the triage comment quotes the line."
 )
 
 

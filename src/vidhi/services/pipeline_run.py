@@ -4,21 +4,20 @@ time.
 
 import re
 from collections.abc import Callable
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 
 from vidhi.adapters.claude_cli import Claude, ClaudeOutput, result_message
-from vidhi.core.commands import RESTART
 from vidhi.core.constants import (
     HALTED_LABEL,
     NEEDS_HUMAN_LABEL,
     PIPELINE_LABEL,
     QUEUED_LABEL,
     RUNNING_LABEL,
-    STUCK_LABEL,
 )
 from vidhi.core.context import PrContext
 from vidhi.core.github import GitHubError, Issue, PipelineGitHub
 from vidhi.core.ledger import LedgerError
+from vidhi.core.next_step import Stop, for_pipeline, team_asks, unreadable
 from vidhi.core.outcome import Outcome
 from vidhi.core.pipeline import Move
 from vidhi.core.run_record import outcome_of
@@ -82,19 +81,19 @@ def claim(  # noqa: PLR0913
     try:
         plan = plan_feature(context, issue, fresh=feature == 0)
     except (GitHubError, LedgerError) as error:
-        message = f"The pipeline could not read this feature: {error}\n\n{RESTART}"
-        _stop(context, issue.number, None, Move(None, message), dispatch)
+        broken = isinstance(error, LedgerError)
+        why = f"GitHub did not answer: {error}"
+        stop = unreadable(error) if broken else Stop((), why)
+        _stop(context, issue.number, None, Move(None, stop), dispatch)
         raise
     if plan.dropped:
-        github.create_comment(
-            issue.number, "Its PR is closed, so the pipeline has dropped this feature."
-        )
+        github.create_comment(issue.number, plan.move.message)
         _release(context, issue.number, dispatch)
         return _nothing(f"Feature {issue.number}: its PR is closed; dropped.")
     pr = plan.pr.number if plan.pr else None
     move = plan.move
     if move.step and hops >= MAX_HOPS:
-        move = Move(None, f"Stopped after {MAX_HOPS} runs in a row. {RESTART}")
+        move = Move(None, Stop((), f"The pipeline stops after {MAX_HOPS} runs in a row."))
     if not move.step:
         _stop(context, issue.number, pr, move, dispatch)
         return _nothing(f"Feature {issue.number}: {move.message}")
@@ -114,7 +113,9 @@ def _nothing(reason: str) -> Claim:
 def _interrupt(context: PrContext[PipelineGitHub], number: int) -> None:
     """Free a running feature because the pipeline is off or halted, and say so on its issue."""
     github = context.github
-    github.create_comment(number, f"The pipeline is off or halted, so this stopped. {RESTART}")
+    switch = "Set the variable `VIDHI_PIPELINE` to `on` in the repository's settings, if it is off."
+    stop = Stop((switch,), "The pipeline was switched off or halted while this was running.")
+    github.create_comment(_open_pr(context, number) or number, for_pipeline(stop))
     github.add_labels(number, [NEEDS_HUMAN_LABEL])
     github.remove_label(number, RUNNING_LABEL)
     _hand_back(context, number)
@@ -123,9 +124,13 @@ def _interrupt(context: PrContext[PipelineGitHub], number: int) -> None:
 def _hand_back(context: PrContext[PipelineGitHub], number: int) -> None:
     """Take the pipeline's label off the feature's PRs, so the automatic review covers them
     again."""
-    for pr in context.github.pulls_closing(number):
-        if pr.head_repo == pr.base_repo:
-            context.github.remove_label(pr.number, PIPELINE_LABEL)
+    try:
+        for pr in context.github.pulls_closing(number):
+            if pr.head_repo == pr.base_repo:
+                context.github.remove_label(pr.number, PIPELINE_LABEL)
+    except GitHubError:
+        # The feature must still be freed, or the queue waits for it for ever.
+        return
 
 
 def _pick(context: PrContext[PipelineGitHub], running: list[Issue], feature: int) -> Issue | None:
@@ -148,17 +153,20 @@ def run_claimed(
         github.add_labels(number, [HALTED_LABEL])
         github.remove_label(number, RUNNING_LABEL)
         _hand_back(context, number)
-        github.create_comment(
-            target,
-            f"The pipeline is halted: Claude refused the {taken.step} step (the subscription "
-            f"token or limit). Nothing else starts until you fix it and restart. {RESTART}",
+        action = (
+            "Wait until your Claude limit is back, or put a new token in the secret "
+            "`CLAUDE_CODE_OAUTH_TOKEN` in the repository's settings."
         )
+        why = f"Claude refused the {taken.step} step, so the pipeline is halted for every issue."
+        github.create_comment(target, for_pipeline(Stop((action,), why)))
         return outcome
     if outcome.code:
         why = "\n".join(line.text for line in outcome.lines if line.error)
-        message = f"The {taken.step} step stopped. {why}\n\n{RESTART}".replace("\n\n\n", "\n\n")
-        move = Move(None, "" if outcome.owner_told else message)
-        _stop(context, number, taken.pr, move, dispatch)
+        labels = github.issue(number).labels
+        if taken.pr:
+            labels = (*labels, *github.pull_request(taken.pr).labels)
+        stop = team_asks(labels, why) or Stop((), f"The {taken.step} step stopped. {why}")
+        _stop(context, number, taken.pr, Move(None, stop), dispatch)
         return outcome
     _carry_on(context, taken, dispatch, outcome.last_message)
     return outcome
@@ -189,19 +197,25 @@ def _carry_on(
         return
     plan = plan_feature(context, issue, fresh=False)
     pr = plan.pr.number if plan.pr else None
-    labels = set(issue.labels) | set(plan.pr.labels if plan.pr else ())
+    asked = team_asks((*issue.labels, *(plan.pr.labels if plan.pr else ())), last)
     if plan.dropped:
         _release(context, number, dispatch)
-    elif labels & {NEEDS_HUMAN_LABEL, STUCK_LABEL}:
-        message = f"The team asks for you.\n\n{last}\n\n{RESTART}"
-        _stop(context, number, pr, Move(None, message), dispatch)
+    elif asked:
+        _stop(context, number, pr, Move(None, asked), dispatch)
     elif plan.move.step:
         dispatch(number, taken.hops + 1)
     else:
-        move = plan.move
-        if move.quiet:
-            move = replace(move, message=f"{move.message}\n\n{last}")
-        _stop(context, number, pr, move, dispatch)
+        _stop(context, number, pr, plan.move.with_last(last), dispatch)
+
+
+def _open_pr(context: PrContext[PipelineGitHub], number: int) -> int | None:
+    """The feature's open PR, or None when there is none or GitHub cannot be read."""
+    try:
+        linked = context.github.pulls_closing(number)
+    except GitHubError:
+        return None
+    own = (pr.number for pr in linked if pr.state == "open" and pr.head_repo == pr.base_repo)
+    return next(own, None)
 
 
 def _stop(
@@ -211,11 +225,9 @@ def _stop(
     move: Move,
     dispatch: Dispatch,
 ) -> None:
-    """Stop a feature, say what the owner needs to do and free the slot. A move without a message
-    was already explained on GitHub."""
+    """Stop a feature, say what the owner needs to do and free the slot."""
     github = context.github
-    if move.message:
-        github.create_comment(pr or number, move.message)
+    github.create_comment(pr or _open_pr(context, number) or number, move.message)
     if not move.ready:
         github.add_labels(number, [NEEDS_HUMAN_LABEL])
         _hand_back(context, number)
@@ -233,5 +245,5 @@ def _release(context: PrContext[PipelineGitHub], number: int, dispatch: Dispatch
 def abort(context: PrContext[PipelineGitHub], feature: int, *, dispatch: Dispatch) -> None:
     """Release a feature whose run died part way, so the queue does not wait for it for ever."""
     if any(i.number == feature for i in context.github.labeled_issues(RUNNING_LABEL)):
-        message = f"The pipeline's run stopped before it finished; see the Actions log. {RESTART}"
-        _stop(context, feature, None, Move(None, message), dispatch)
+        stop = Stop((), "The pipeline's run stopped before it finished; see the Actions log.")
+        _stop(context, feature, None, Move(None, stop), dispatch)
