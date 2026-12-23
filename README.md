@@ -29,7 +29,7 @@ flowchart TD
   pc -->|no open finding| g1c{{"GATE 1c: /approve-plan"}}
   g1c --> tests["Failing tests<br/>engineer"]
   tests --> rt["Review tests<br/>lead-engineer"] --> impl["Implement<br/>engineer"]
-  impl --> rq["Review and QA<br/>lead-engineer, qa"] --> tri["Triage, fix<br/>engineer"]
+  impl --> rq["Review, then QA<br/>lead-engineer, qa"] --> tri["Triage, fix<br/>engineer"]
   tri -->|"fix, at most 2 rounds"| rq
   tri -->|rejected finding| gd{{"GATE: owner rules on dispute"}}
   tri -->|no blocking finding| wt["Walkthrough<br/>CI requires it"] --> g2{{"GATE 2: owner merges"}}

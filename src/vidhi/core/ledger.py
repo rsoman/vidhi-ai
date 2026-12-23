@@ -100,6 +100,8 @@ class Finding:
     # approver). A finding saved before these existed reads as unknown, named by the reviewer.
     root_step: str = "unknown"
     root_set_by: str = BY_REVIEWER
+    # The file and line of the spec or plan that could have prevented it, "" for any other step.
+    root_line: str = ""
 
     @staticmethod
     def from_dict(data: dict[str, Any]) -> "Finding":
@@ -147,6 +149,7 @@ FIELD_TYPES: dict[str, tuple[type, ...]] = {
     "history": (tuple,),
     "root_step": (str,),
     "root_set_by": (str,),
+    "root_line": (str,),
 }
 
 
@@ -311,7 +314,7 @@ class Ledger:
         finding = self.get(finding_id)
         if step not in ROOT_STEPS:
             raise LedgerError(f"{step} is not a root step. Steps: {', '.join(ROOT_STEPS)}")
-        changed = replace(finding, root_step=step, root_set_by=by)
+        changed = replace(finding, root_step=step, root_set_by=by, root_line="")
         return Ledger(tuple(changed if item.id == finding_id else item for item in self.findings))
 
     def disputed_ids(self) -> list[str]:

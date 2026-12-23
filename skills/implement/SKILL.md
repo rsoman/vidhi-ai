@@ -18,6 +18,19 @@ Spec 002 AC12, AC13. `harness-step` has already checked that no blocking `T` fin
 5. A frozen test looks wrong? Post a test dispute (which test, why, the proposed change), stop.
 6. Update the `docs/system/` pages the plan names. Run the project's checks and 80% changed-lines
    coverage. Fill in the PR template.
-7. Over about 400 changed lines with no reason given: post a proposed stacked split, do not mark
+7. Self-check, before you push. Search the project for everything that uses what you changed, and run
+   or read it to see that it still works. Try inputs that must still be accepted as well as those
+   that must be refused. Post one comment:
+
+   ## Self-check
+
+   ### What else uses this
+
+   Each place that uses the changed code, and what you did to make sure it still works. Nothing uses
+   it? Say how you looked.
+
+   A problem you find is fixed now, with a test, before the push. The step is not finished without
+   this comment.
+8. Over about 400 changed lines with no reason given: post a proposed stacked split, do not mark
    ready. Otherwise push and mark the PR ready with `uvx --from "${CLAUDE_PLUGIN_ROOT}"
    harness-ledger ready <pr>`; it refuses while a dispute is open, then report that and stop.

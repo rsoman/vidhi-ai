@@ -28,6 +28,7 @@ from vidhi.core.spec_pr import SPEC_REVIEW, is_spec_pr, open_blocking_findings
 from vidhi.core.steps import MAX_FIX_ROUNDS, PLAN_CHALLENGE
 from vidhi.services.owner_commands import load_ledger
 from vidhi.services.plan import current_standing, plan_review_needed, waiting_revisions
+from vidhi.services.qa_gate import review_not_clean
 
 
 @dataclass(frozen=True)
@@ -191,6 +192,11 @@ def _not_a_spec_pr(gate: GateInput) -> str | None:
     return None
 
 
+def _code_reviewed(gate: GateInput) -> str | None:
+    """QA waits for a clean review of the current code."""
+    return review_not_clean(gate.context, gate.pr, gate.comments)
+
+
 def _bug_triaged(gate: GateInput) -> str | None:
     """The reproduction of a bug waits until its triage has finished, so the test is written for
     a named criterion."""
@@ -263,6 +269,7 @@ GATES: dict[str, tuple[Gate, ...]] = {
     "bug-repro": (_bug_triaged, _risk_answered),
     "implement": (_no_open_blocking_tests,),
     "review": (_not_a_spec_pr,),
+    "qa": (_code_reviewed,),
     "fix": (_no_open_disputes, _within_fix_round_cap),
 }
 

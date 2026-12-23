@@ -8,7 +8,7 @@ from vidhi.adapters.git import commit_id
 from vidhi.core.outcome import Outcome
 from vidhi.core.plan_gate import PLAN_STEP
 from vidhi.core.spec_pr import SPEC_REVIEW
-from vidhi.core.steps import DESIGN_APPROVAL_STEPS, PLAN_APPROVAL_STEPS, PLAN_CHALLENGE
+from vidhi.core.steps import CODE_STEPS, DESIGN_APPROVAL_STEPS, PLAN_APPROVAL_STEPS, PLAN_CHALLENGE
 from vidhi.services.answer_check import TRIAGE_QUESTIONS, check_answers
 from vidhi.services.design_comments import pin_approved_design, reply_to_empty_approvals
 from vidhi.services.early_spec_approval import answer_early_approvals
@@ -25,6 +25,7 @@ from vidhi.services.plan import (
     waiting_revisions,
 )
 from vidhi.services.plan_challenge import Before, close_challenge
+from vidhi.services.self_check import before_code, check_self_check
 
 
 def pass_gates(gate: GateInput) -> str | None:
@@ -43,9 +44,11 @@ def pass_gates(gate: GateInput) -> str | None:
 
 
 def look_before(gate: GateInput, repo: Path | None) -> Before:
-    """Remember what the checks after a plan, a plan challenge or a triage compare with."""
+    """Remember what the checks after the step compare with."""
     if gate.step == PLAN_STEP and repo:
         return Before(commit=commit_id(repo, "HEAD"))
+    if gate.step in CODE_STEPS and repo:
+        return before_code(gate.context, gate.pr, step=gate.step, comments=gate.comments)
     if gate.step == "bug":
         return Before(last_comment=max((c.id for c in gate.comments), default=0))
     if gate.step == PLAN_CHALLENGE:
@@ -57,10 +60,12 @@ def look_before(gate: GateInput, repo: Path | None) -> Before:
 def check_after(
     gate: GateInput, repo: Path | None, before: Before, *, finished: bool
 ) -> Outcome | None:
-    """Check what the step left behind; None when there is nothing to check. Only a plan challenge
-    has something to clean up when Claude did not finish."""
+    """Check what the step left behind; None when there is nothing to check. A plan
+    challenge, a build and a fix can leave something to clean up when Claude did not finish."""
     if gate.step == PLAN_CHALLENGE:
         return close_challenge(gate.context, gate.pr, before=before, finished=finished)
+    if gate.step in CODE_STEPS and repo:
+        return check_self_check(gate.context, gate.pr, repo, before=before, finished=finished)
     if not finished:
         return None
     if gate.step == "bug":

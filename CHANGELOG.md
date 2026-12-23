@@ -32,6 +32,14 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
   `specs/_template.md` copies that section from `templates/spec.md`. Specs already on the default
   branch need nothing.
 
+- **The engineer checks a change before it is reviewed** (spec 048, issue #185). A build or fix is
+  finished only with a self-check on the PR: what else uses the change and, per fixed finding, the
+  other forms tried. QA now waits until the review has nothing open, small findings included. Each
+  finding names the earliest step that could have prevented it, with the line of the spec or plan.
+
+  Upgrade: nothing to change. Review and QA findings are no longer fixed in one round, so the limit
+  of two fix rounds can be reached sooner; `/fix` allows one more.
+
 - **Carry on the GitHub pipeline with `/run-next`** (spec 045, issue #177). After answering the
   team's questions or blocking a finding, comment `/run-next` on the issue or PR; answers go on
   the lines below it. vidhi-ai now runs its own pipeline from its default branch.

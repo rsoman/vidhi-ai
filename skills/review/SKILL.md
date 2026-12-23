@@ -28,4 +28,8 @@ Spec 002 AC14, AC16.
    whether it is resolved.
 6. End the summary with `<!-- harness-review v1 project=<id> blocking=<n> nonblocking=<m> -->`, and
    hand the findings to `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger add <pr>`.
-   Give each finding a `root_step`: the step where the mistake behind it was made (`spec`, `design`, `plan`, `tests` or `code`, and `unknown` when you cannot tell).
+   Give each finding a `root_step`: the earliest step that could have
+   prevented it, which is often not the step you are reviewing (`spec`, `design`, `plan`, `tests` or
+   `code`, and `unknown` when you cannot tell). For `spec` or `plan` add `root_line`: the line that is
+   wrong, or the one after which the missing words belong, such as `docs/plans/012-name.md:31`.
+   Without it the step is recorded as unknown.

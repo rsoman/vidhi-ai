@@ -40,6 +40,10 @@ PLAN_APPROVAL_STEPS = {"plan", PLAN_CHALLENGE, "tests"}
 FREEZE_STEPS = {"review-tests", "bug-check"}
 
 
+# Steps in which the engineer pushes code and checks it first.
+CODE_STEPS = {"implement", "fix"}
+
+
 # Steps that report findings for the engineer to triage. One list, so that every step that reports
 # findings is also a step that triage is measured against: a step left out here would have its
 # later findings taken as already triaged, and the pipeline would stop with nothing to decide.

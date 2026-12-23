@@ -25,6 +25,8 @@ OWNER = "the-owner"
 APPROVERS = frozenset({OWNER})
 TRUSTED = frozenset({BOT, OWNER})
 STEPS = ("spec", "design", "plan", "tests", "code", "unknown")
+# A spec or plan step is kept only with the line it points to.
+LINES = {"spec": "specs/012-name.md:4", "plan": "docs/plans/012-name.md:31"}
 SKILLS = ("review", "review-tests", "bug-check", "qa", "spec-review")
 
 
@@ -75,7 +77,7 @@ def test_a_finding_keeps_the_root_step_its_reviewer_names(step: str, example_rep
     outcome = add_findings(
         _context(github, example_repo),
         pr=7,
-        findings_json=json.dumps([_data(root_step=step)]),
+        findings_json=json.dumps([_data(root_step=step, root_line=LINES.get(step, ""))]),
         changed={},
     )
     finding = load_ledger(github, load_project(example_repo), 7).get("R1")

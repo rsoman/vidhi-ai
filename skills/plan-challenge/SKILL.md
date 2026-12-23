@@ -43,6 +43,8 @@ The lead engineer reads the plan before the owner does (spec 046).
    leave it and say in the comment what is missing. Do not raise it again.
 7. Last, hand the new findings to `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger add <pr>` as a
    JSON list on stdin (id, step, round, blocking, confidence, rule, file, line_start, line_end,
-   evidence, root_step). Each has `"step": "plan-challenge"`. `root_step` is where the mistake was
-   made: `spec` when the spec itself is wrong or silent, else `plan`. Never set `bug`.
+   evidence, root_step, root_line). Each has `"step": "plan-challenge"`. `root_step` is the earliest step
+   that could have prevented it: `spec` when the spec itself is wrong or silent, else `plan`. For
+   `spec`, `root_line` is the line there, such as `specs/012-name.md:31`; without it the step is
+   recorded as unknown. Never set `bug`.
 8. You change no file (`git status` shows nothing), rule on no dispute and post no owner command.
