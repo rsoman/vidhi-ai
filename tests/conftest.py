@@ -105,7 +105,7 @@ def pytest_configure(config: pytest.Config) -> None:
     """Register the @ACn tags from feature files, so each test is traceable to its spec AC."""
     config.addinivalue_line("markers", "spec-044: scenarios of spec 044")
     for number in range(1, 200):
-        for spec in ("051", "052"):
+        for spec in ("051", "052", "053"):
             config.addinivalue_line(
                 "markers", f"spec{spec}_AC{number}: spec {spec} acceptance criterion {number}"
             )

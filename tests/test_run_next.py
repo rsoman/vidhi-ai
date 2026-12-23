@@ -101,8 +101,8 @@ def test_the_comment_is_read_on_an_issue_and_on_a_pr(on_pr: bool) -> None:
 
 
 @pytest.mark.spec045_AC1
-@pytest.mark.parametrize("body", ["please /run-next", "/run-next now", "yes"])
-def test_only_the_exact_first_line_counts(body: str) -> None:
+@pytest.mark.parametrize("body", ["please /run-next", "/run-nextnow", "yes", "1 yes\n/run-next"])
+def test_only_a_first_line_that_starts_with_it_counts(body: str) -> None:
     assert read_trigger("issue_comment", _event(body, on_pr=False)) is None
 
 
