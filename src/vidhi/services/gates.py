@@ -19,14 +19,13 @@ from vidhi.core.design_gate import design_state
 from vidhi.core.github import Comment, GitHub
 from vidhi.core.ledger import Ledger
 from vidhi.core.owner import is_approver_comment, not_approver_reason
-from vidhi.core.plan_gate import plan_state
 from vidhi.core.project import Project
 from vidhi.core.run_record import read_run_records
 from vidhi.core.screens import ScreensCheck, screens_check
 from vidhi.core.spec_pr import SPEC_REVIEW, is_spec_pr, open_blocking_findings
-from vidhi.core.steps import MAX_FIX_ROUNDS
+from vidhi.core.steps import MAX_FIX_ROUNDS, PLAN_CHALLENGE
 from vidhi.services.owner_commands import load_ledger
-from vidhi.services.plan import plan_review_needed, waiting_revisions
+from vidhi.services.plan import current_standing, plan_review_needed, waiting_revisions
 
 
 @dataclass(frozen=True)
@@ -120,15 +119,10 @@ def _design_approved(gate: GateInput) -> str | None:
 
 
 def _plan_approved(gate: GateInput) -> str | None:
-    """The tests step waits for a finished plan, approved by an approver unless every spec on the
-    PR says no plan review is needed."""
+    """The tests step waits for a finished plan. Unless every spec on the PR says no plan review is
+    needed, the lead engineer has challenged it and an approver approved it after that."""
     context = gate.context
-    state = plan_state(
-        gate.comments,
-        project=context.project.id,
-        trusted=context.trusted,
-        approvers=context.approvers,
-    )
+    state = current_standing(context, pr=gate.pr, comments=gate.comments)
     if state.version is None:
         return (
             f"No plan has been written yet on PR {gate.pr}, so the tests wait. Run the plan step."
@@ -138,13 +132,38 @@ def _plan_approved(gate: GateInput) -> str | None:
             f"A {REVISE_PLAN.word} request is waiting on PR {gate.pr}, so no approval counts and "
             "the tests wait. Run the plan step to answer it."
         )
-    if state.approval is not None or not plan_review_needed(context.github, gate.pr):
+    if state.approved or not plan_review_needed(context.github, gate.pr):
         return None
+    if not state.challenged:
+        return (
+            f"The lead engineer has not read the latest plan on PR {gate.pr}, so no approval "
+            f"counts. Run the {PLAN_CHALLENGE} step."
+        )
+    if state.unclosed:
+        return (
+            f"Plan findings are still open on PR {gate.pr}: {', '.join(state.unclosed)}. No "
+            f"{APPROVE_PLAN.word} counts until each is closed."
+        )
     ignored = "".join(f" ({reason})" for reason in state.ignored)
     return (
         f"Waiting for an approver's {APPROVE_PLAN.word} on the latest plan on PR {gate.pr}."
         f"{ignored}"
     )
+
+
+def _plan_to_challenge(gate: GateInput) -> str | None:
+    """The plan challenge waits for a finished plan that the lead engineer has not read yet."""
+    context = gate.context
+    state = current_standing(context, pr=gate.pr, comments=gate.comments)
+    if state.version is None:
+        return f"No plan has been written yet on PR {gate.pr}. Run the plan step first."
+    if state.to_answer or waiting_revisions(context, gate.comments).waiting:
+        return f"The engineer has the plan on PR {gate.pr} to answer first. Run the plan step."
+    if state.challenged:
+        return f"The lead engineer has already read the latest plan on PR {gate.pr}."
+    if not plan_review_needed(context.github, gate.pr):
+        return f"The spec on PR {gate.pr} needs no plan review, so its plan is not challenged."
+    return None
 
 
 def _not_a_spec_pr(gate: GateInput) -> str | None:
@@ -212,6 +231,7 @@ def _within_fix_round_cap(gate: GateInput) -> str | None:
 GATES: dict[str, tuple[Gate, ...]] = {
     "design": (_spec_approved, _changes_screens),
     "plan": (_spec_approved, _design_approved),
+    PLAN_CHALLENGE: (_plan_to_challenge,),
     "tests": (_spec_approved, _design_approved, _plan_approved),
     "bug-repro": (_bug_triaged,),
     "implement": (_no_open_blocking_tests,),

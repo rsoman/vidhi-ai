@@ -96,8 +96,9 @@ OWNER_COMMANDS: tuple[OwnerCommand, ...] = (
     INVALID,
 )
 
-# A finding id: R for review, T for test review, Q for QA, then its number.
-FINDING_ID = r"[RTQ]\d+"
+# A finding id: P for the plan challenge, R for review, T for test review or Q for QA, then its
+# number.
+FINDING_ID = r"[PRTQ]\d+"
 
 
 def is_command(body: str, command: str) -> bool:

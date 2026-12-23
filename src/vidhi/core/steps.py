@@ -1,10 +1,14 @@
 """The team's steps: which role runs each one, and their limits."""
 
+# The step in which the lead engineer looks for what is wrong with a plan.
+PLAN_CHALLENGE = "plan-challenge"
+
 STEP_ROLES = {
     "issue": "product-owner",
     "spec": "product-owner",
     "design": "designer",
     "plan": "engineer",
+    PLAN_CHALLENGE: "lead-engineer",
     "tests": "engineer",
     "review-tests": "lead-engineer",
     "implement": "engineer",
@@ -29,7 +33,7 @@ DESIGN_APPROVAL_STEPS = {"design", "tests"}
 
 
 # Steps around the plan gate: each answers an /approve-plan that counted for nothing.
-PLAN_APPROVAL_STEPS = {"plan", "tests"}
+PLAN_APPROVAL_STEPS = {"plan", PLAN_CHALLENGE, "tests"}
 
 
 # Steps whose clean run sets the test freeze point.

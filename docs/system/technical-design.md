@@ -21,7 +21,8 @@ flowchart TD
   design -->|"owner comments, /design revises"| design
   design -->|"GATE 1b: /approve-design"| plan["/plan"]
   plan -->|"owner asks, /plan revises"| plan
-  plan -->|"GATE 1c: /approve-plan"| tests
+  plan --> pc["/plan-challenge"] -->|"findings, max 3 challenges"| plan
+  pc -->|"GATE 1c: /approve-plan"| tests
   tests --> rt["/review-tests"] --> tri1["/triage"]
   tri1 -->|"fix tests, max 2 rounds"| rt
   tri1 --> impl["/implement"] --> rev["/review"] --> qa["/qa"] --> tri2["/triage"]
@@ -47,7 +48,8 @@ passes a gate.
 | `/vidhi:onboard` (interactive, or by comments on GitHub) | product-owner, with the engineer and product-owner helpers | one area of the code, specs, product pages, the owner's answers | product pages only, as page criteria marked existing behaviour, one PR with the gap report (specs 036, 040, 041) |
 | `/vidhi:spec` | product-owner | the issue and its comments, specs, product pages, design records, ADRs | cross-spec questions on the issue, or a spec with numbered ACs, product pages, draft PR with a cross-spec check section |
 | `/vidhi:design` (screens only) | designer | approved ACs, the project's design system (`[design] system`), the existing screens the spec touches, design canvas | artboards in the canvas, the approved version in the spec |
-| `/vidhi:plan` | engineer | approved spec (and design), the code, the owner's comments | `docs/plans/NNN-name.md`, a summary comment; no tests or code |
+| `/vidhi:plan` | engineer | approved spec (and design), the code, the owner's comments | `docs/plans/NNN-name.md`, a summary comment, an answer to each plan finding; no tests or code |
+| `/vidhi:plan-challenge` | lead-engineer | approved spec, plan, the code it touches, ADRs | a comment with two answers (how it can fail, a simpler approach), findings `P1`...; no file changes (spec 046) |
 | `/vidhi:tests` | engineer | approved spec and plan, system pages | Gherkin scenarios tagged `@spec-NNN` and `@ACn`, failing tests |
 | `/vidhi:review-tests` | lead-engineer | ACs, plan, scenarios, red output | AC coverage table, findings `T1`... |
 | `/vidhi:implement` | engineer | spec, plan, frozen tests | code, unit tests, system pages |
@@ -130,23 +132,55 @@ under an approver's sign-in.
 `harness-step plan` waits for `/approve-spec` and, on a screen change, the approved design. After a
 clean run `harness-step` checks the checkout (`vidhi.services.plan.check_plan`): nothing outside
 `docs/plans/` changed, and the `## Tests` section of each spec's plan names every criterion not
-marked as untestable. A problem is posted on the PR and the run record says error.
+marked as untestable and every number under `## Promises`. An open plan finding, or an accepted or
+upheld one with an unchanged plan, fails the check too. A problem is posted on the PR and the run record says error.
 
 `harness-step tests` then needs a finished plan run and, unless every spec the PR changes says
-`- **Plan review:** not needed`, an approver's `/approve-plan` with a higher comment id than the
-latest plan run of any outcome (`vidhi.core.plan_gate`, sharing `vidhi.core.step_approval` with the
-design gate). The specs are read at the PR's head through GitHub. For the `plan` and `tests` steps,
-an approval written before any plan gets one reply. When the tests gate passes it posts
+`- **Plan review:** not needed`, a plan the lead engineer challenged and an approver's
+`/approve-plan` after that (see the next section; `vidhi.core.step_approval` is shared with the
+design gate). The specs are read at the PR's head through GitHub. For the `plan`, `plan-challenge`
+and `tests` steps, an approval written before any plan gets one reply. When the tests gate passes it posts
 `Plan approved: ...` with a `harness-plan-pin` marker, once for each approval. The review compares
 the code with that plan.
 
-The pipeline runs `plan` before `tests` and stops for the approval. An approver's `/revise-plan`
+The pipeline runs `plan` and `plan-challenge` before `tests` and stops for the approval. An approver's `/revise-plan`
 comment (spec 043) starts another plan run. It is waiting until a trusted `harness-command` marker
 names it: while it waits, the tests step refuses and the pipeline's next step is `plan`. A plan run
 that finishes ok marks the requests that were waiting when it started. A request from anyone else,
 before any finished plan or after the tests gets one reply and starts nothing
 (`vidhi.core.plan_gate.revision_requests`). Other comments start no run. Not run on a real project
 yet.
+
+### The plan challenge (spec 046, plan 046)
+
+`vidhi.core.plan_standing.plan_standing` is the one place that says where a plan stands, from the
+PR's comments and findings. The tests gate, the gate of `plan-challenge`, the pipeline, the replies
+and the pin all use it (through `services.plan.current_standing`):
+
+- **challenged**: the last `ok` `plan-challenge` run came after every plan run, or its record's `head`
+  is the PR's head. So a plan run that only rejected findings needs no new challenge.
+- **unclosed**: findings with `step` plan-challenge that are not resolved or dismissed.
+- **to answer**: the unclosed ones, except disputed, that the last finished plan run came before: it
+  is older than the last challenge or, for an upheld one, than the owner's ruling.
+- **approved**: challenged, nothing unclosed, and an `/approve-plan` with a higher comment id than the
+  last plan run, the last challenge and the last ruling on a plan finding.
+
+`_plan_first` in `vidhi.core.pipeline` is a stage of its own, before findings are answered: `plan`
+when there is none, a revision waits or something is to answer; `plan-challenge` when the plan is not
+challenged; else the approval gate. The cap is `MAX_FIX_ROUNDS` + 1 finished challenges plus one per
+`/fix`, and stops only the answering, so a clean plan that is revised is always challenged. `triage`
+and `fix` never see a plan finding (`PrState.build_findings`).
+
+`early_approval` gives the reason an approval did not count when it was written. `harness-pipeline
+accept` posts it at once; the steps by hand post it at the next plan, challenge or tests run.
+
+After `plan-challenge`, `services.plan_challenge.close_challenge` checks that a team comment newer
+than the start has both headings with text under them (`vidhi.core.written_answers`). A run that did
+not finish, or lacks an answer, puts the ledger back as it was before the run and says so on the PR.
+A plan finding names a promise or criterion in `rule`, is never a bug, cannot be deferred, and is
+closed by the lead engineer in a later challenge, not by the engineer. Code can check that the answers are
+there, not that they are good. If GitHub kills the job itself, nothing puts the ledger back; the next
+challenge reads what was recorded. Not run on a real project yet.
 
 ### The design step's gates (spec 009, plan 009)
 
@@ -1150,12 +1184,12 @@ empty means no approver; a login ending in `[bot]` raises `ValueError` naming th
 
 ## Finding ledger (built, port PR 3)
 
-`vidhi.core.ledger`. A `Finding` (id `R1`/`T1`/`Q1`, step, round, blocking, confidence, rule, file and
+`vidhi.core.ledger`. A `Finding` (id `P1`/`R1`/`T1`/`Q1`, step, round, blocking, confidence, rule, file and
 lines, evidence, bug, security, repro, status, reply, note) is validated field by field on the way
 in, from agents or from the PR comment. A `Ledger` is an immutable tuple of findings; `add` refuses
 a duplicate id, `move` allows only the status moves in `MOVES` (`open` to `accepted`, `deferred` or
 `disputed`; `disputed` to `upheld` or `dismissed`; `accepted` and `upheld` to `resolved`), refuses
-deferring a blocking finding, and resolves a bug only after the regression check. Lines must make
+deferring a blocking finding or a plan finding, and resolves a bug only after the regression check. Lines must make
 sense: `line_start` from 1, `line_end` not before it, and no `line_end` without a start. An unknown
 id is answered with the ids still open to a move. The ledger lives
 as one JSON block in one PR comment per project (`<!-- harness-ledger v1 project=<id> -->`);

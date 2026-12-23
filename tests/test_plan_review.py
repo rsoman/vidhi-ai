@@ -42,7 +42,10 @@ SPEC_TEXT = """# 001: Greeting
 - **AC3** The wording is friendly. Not testable by a scenario: judged in review.
 """
 SMALL = SPEC_TEXT.replace("**Plan review:** needed", "**Plan review:** not needed")
-PLAN_TEXT = "# Plan 001\n\n## Tests\n\n- AC1: greets by name.\n- AC2: rejects an empty name.\n"
+PLAN_TEXT = (
+    "# Plan 001\n\n## Promises\n\n1. One function greets.\n\n"
+    "## Tests\n\n- AC1, Promise 1: greets by name.\n- AC2: rejects an empty name.\n"
+)
 
 
 def _record(step: str = "plan", outcome: str = "ok") -> str:
@@ -51,6 +54,11 @@ def _record(step: str = "plan", outcome: str = "ok") -> str:
         f"<!-- harness-run v1 project=example role=engineer step={step} round=1 "
         f"outcome={outcome} -->"
     )
+
+
+def _challenge() -> str:
+    """The run record of the lead engineer's reading of the plan."""
+    return _record("plan-challenge")
 
 
 def _github(*comments: tuple[str, str], spec: str | None = SPEC_TEXT) -> FakeGitHub:
@@ -119,13 +127,13 @@ def test_tests_wait_for_a_plan(project: Project) -> None:
 
 @pytest.mark.spec012_AC7
 def test_tests_wait_for_the_plan_approval(project: Project) -> None:
-    refusal = str(_refusal("tests", _github((BOT, _record())), project))
+    refusal = str(_refusal("tests", _github((BOT, _record()), (BOT, _challenge())), project))
     assert APPROVE in refusal
 
 
 @pytest.mark.spec012_AC7
 def test_tests_start_once_the_plan_is_approved(project: Project) -> None:
-    github = _github((BOT, _record()), (OWNER, APPROVE))
+    github = _github((BOT, _record()), (BOT, _challenge()), (OWNER, APPROVE))
     assert _refusal("tests", github, project) is None
 
 
@@ -141,7 +149,9 @@ def test_tests_start_once_the_plan_is_approved(project: Project) -> None:
 def test_an_approval_that_does_not_count_is_named(
     project: Project, author: str, body: str, reason: str
 ) -> None:
-    refusal = str(_refusal("tests", _github((BOT, _record()), (author, body)), project))
+    refusal = str(
+        _refusal("tests", _github((BOT, _record()), (BOT, _challenge()), (author, body)), project)
+    )
     assert f"ignored {APPROVE} from {author}: {reason}" in refusal
 
 
@@ -158,7 +168,13 @@ def test_no_role_may_post_the_approval(example_repo: Path) -> None:
 
 @pytest.mark.spec012_AC9
 def test_a_revised_plan_needs_a_new_approval(project: Project) -> None:
-    github = _github((BOT, _record()), (OWNER, APPROVE), (BOT, _record()))
+    github = _github(
+        (BOT, _record()),
+        (BOT, _challenge()),
+        (OWNER, APPROVE),
+        (BOT, _record()),
+        (BOT, _challenge()),
+    )
     assert APPROVE in str(_refusal("tests", github, project))
 
 
@@ -217,12 +233,12 @@ def test_an_approval_with_no_plan_gets_one_reply(project: Project) -> None:
 
 @pytest.mark.spec012_AC15
 def test_the_approved_plan_is_pinned_once(project: Project) -> None:
-    github = _github((BOT, _record()), (OWNER, APPROVE))
+    github = _github((BOT, _record()), (BOT, _challenge()), (OWNER, APPROVE))
     context = PrContext(project, github, APPROVERS, TRUSTED)
     run_step("tests", 7, context, ClaudeRun(_claude()))
     run_step("tests", 7, context, ClaudeRun(_claude()))
     assert _bodies(github).count("harness-plan-pin v1 project=example") == 1
-    assert "plan=2 approval=3" in _bodies(github)
+    assert "plan=2 approval=4" in _bodies(github)
 
 
 # AC3 and AC4: what the plan step may leave behind ------------------------------------------------
@@ -307,7 +323,7 @@ def test_the_pipeline_plans_before_the_tests() -> None:
 
 @pytest.mark.spec012_AC7
 def test_the_pipeline_stops_for_the_plan_approval() -> None:
-    move = next_move(PrState(spec_approved=True, head="h", plan_posted=True))
+    move = next_move(PrState(spec_approved=True, head="h", plan_posted=True, plan_challenged=True))
     assert move.step is None
     assert APPROVE in move.message
 

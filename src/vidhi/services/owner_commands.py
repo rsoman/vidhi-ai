@@ -27,6 +27,7 @@ from vidhi.core.owner import is_approver_comment, not_approver_reason
 from vidhi.core.project import Project
 from vidhi.core.root_steps import BY_REVIEWER, parse_root
 from vidhi.core.run_record import read_run_records
+from vidhi.core.steps import PLAN_CHALLENGE
 from vidhi.services.fix_loop import check_regression, matches_resolved
 from vidhi.services.root_commands import latest_roots, root_reply
 
@@ -64,7 +65,9 @@ def add_findings(
             finding = Finding.from_dict(cast(dict[str, Any], item))
             # The round comes from the run records, not from the agent's own claim.
             round_number = 1 + sum(1 for r in records if r.fields["step"] == finding.step)
-            repeat = matches_resolved(ledger, finding)
+            # Two problems with one promise look alike; the plan has its own limit on rounds.
+            planned = finding.step == PLAN_CHALLENGE
+            repeat = None if planned else matches_resolved(ledger, finding)
             if repeat:
                 github.add_labels(pr, [STUCK_LABEL])
                 github.create_comment(
@@ -107,6 +110,8 @@ def move_finding(
         if move.status in OWNER_MOVES:
             _require_owner(github, move.status, role=role, approvers=context.approvers)
         finding = ledger.get(move.finding_id)
+        if role == "engineer" and move.status == "resolved" and finding.step == PLAN_CHALLENGE:
+            raise LedgerError(f"The lead engineer closes {move.finding_id} in the next challenge")
         if move.status == "resolved" and finding.bug:
             if repo is None or move.fix_sha is None or move.test_path is None:
                 raise LedgerError(f"{move.finding_id} is a bug: give --fix SHA and --test PATH")

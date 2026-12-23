@@ -52,6 +52,7 @@ implement = 60
 # Optional: a model for some steps; every step not named here runs on [project] model. Stronger
 # models such as opus use the shared subscription limits faster, so name them only where they pay
 # off. A key must be a step name (harness-doctor lists them if one is wrong). For example:
+# plan-challenge = "opus"
 # review = "opus"
 # review-tests = "opus"
 

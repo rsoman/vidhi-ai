@@ -15,12 +15,11 @@ from vidhi.core.github import Issue, PipelineGitHub, PullRequest
 from vidhi.core.markers import read_markers
 from vidhi.core.owner import is_approver_comment
 from vidhi.core.pipeline import Move, PrState, next_move
-from vidhi.core.plan_gate import plan_state
 from vidhi.core.run_record import read_run_records
 from vidhi.core.screens import screens_check
 from vidhi.core.spec_pr import is_spec_pr
 from vidhi.services.owner_commands import load_ledger, mark_ready
-from vidhi.services.plan import plan_review_needed, waiting_revisions
+from vidhi.services.plan import current_standing, plan_review_needed, waiting_revisions
 
 # Folders a PR may not change and still be run by the pipeline: they set what the run may do.
 SETTINGS_FOLDERS = (".harness/", ".claude/")
@@ -106,9 +105,9 @@ def _state(context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest) ->
     design = design_state(
         comments, project=project.id, trusted=context.trusted, approvers=approvers
     )
-    plan = plan_state(comments, project=project.id, trusted=context.trusted, approvers=approvers)
+    plan = current_standing(context, pr=pr.number, comments=comments)
     # The specs are read only when the answer matters: a plan is waiting for an approval.
-    waiting = plan.version is not None and plan.approval is None
+    waiting = plan.version is not None and not plan.approved
     own = [c for c in comments if is_approver_comment(c, approvers)]
     screens = screens_check(pr.labels, github.label_events(pr.number), approvers)
     walkthroughs = frozenset(
@@ -125,7 +124,10 @@ def _state(context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest) ->
         design_posted=design.version is not None,
         design_approved=design.approval is not None,
         plan_posted=plan.version is not None,
-        plan_approved=plan.approval is not None,
+        plan_approved=plan.approved,
+        plan_challenged=plan.challenged,
+        plan_to_answer=plan.to_answer,
+        plan_unclosed=plan.unclosed,
         plan_review=not waiting or plan_review_needed(github, pr.number),
         revision_waiting=bool(waiting_revisions(context, comments).waiting),
         bug=bug,

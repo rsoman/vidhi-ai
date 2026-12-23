@@ -9,6 +9,7 @@ from vidhi.core.ac_coverage import SPEC_FILE
 from vidhi.core.commands import APPROVE_PLAN, REVISE_PLAN
 from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, GitHub
+from vidhi.core.ledger import Finding
 from vidhi.core.markers import read_markers
 from vidhi.core.outcome import Outcome
 from vidhi.core.plan_gate import (
@@ -16,12 +17,15 @@ from vidhi.core.plan_gate import (
     Revisions,
     acs_without_test,
     pin_text,
-    plan_state,
+    promise_problems,
     review_needed,
     revision_requests,
 )
+from vidhi.core.plan_standing import PlanStanding, early_approval, plan_standing
 from vidhi.core.step_approval import first_finished
+from vidhi.core.steps import PLAN_CHALLENGE
 from vidhi.services.design_comments import unanswered_approvals
+from vidhi.services.owner_commands import load_ledger
 
 PLANS_FOLDER = "docs/plans/"
 
@@ -31,6 +35,42 @@ def plan_review_needed(github: GitHub, pr: int) -> bool:
     head = github.pull_request(pr).head_sha
     specs = [path for path in github.changed_files(pr) if SPEC_FILE.match(path)]
     return review_needed([github.file_text(path, head) for path in specs])
+
+
+def current_standing(
+    context: PrContext[GitHub], *, pr: int, comments: list[Comment]
+) -> PlanStanding:
+    """Where the plan stands after these comments, with the PR's findings as they are now."""
+    return plan_standing(
+        comments,
+        load_ledger(context.github, context.project, pr).findings,
+        head=context.github.pull_request(pr).head_sha,
+        project=context.project.id,
+        trusted=context.trusted,
+        approvers=context.approvers,
+    )
+
+
+def reply_to_early_approvals(
+    context: PrContext[GitHub], *, pr: int, comments: list[Comment]
+) -> set[int]:
+    """Answer, once, each approval written before the lead engineer read the plan or while a plan
+    finding was open. Returns the ids of the comments answered here."""
+    waiting = unanswered_approvals(context, comments=comments, command=APPROVE_PLAN)
+    if not waiting or not plan_review_needed(context.github, pr):
+        return set()
+    now = current_standing(context, pr=pr, comments=comments)
+    answered: set[int] = set()
+    for comment in waiting:
+        up_to_it = [c for c in comments if c.id <= comment.id]
+        then = current_standing(context, pr=pr, comments=up_to_it)
+        reason = early_approval(comment, then, now)
+        if reason:
+            context.github.create_comment(
+                pr, f"{reason}\n{_answered_marker(context.project.id, comment)}"
+            )
+            answered.add(comment.id)
+    return answered
 
 
 def reply_to_empty_plan_approvals(
@@ -92,9 +132,7 @@ def _answered_marker(project: str, comment: Comment) -> str:
 def pin_approved_plan(context: PrContext[GitHub], *, pr: int, comments: list[Comment]) -> None:
     """Record on the PR which plan was approved, once for each approval."""
     project = context.project.id
-    state = plan_state(
-        comments, project=project, trusted=context.trusted, approvers=context.approvers
-    )
+    state = current_standing(context, pr=pr, comments=comments)
     if state.version is None or state.approval is None:
         return
     pinned = {
@@ -118,8 +156,10 @@ def pin_approved_plan(context: PrContext[GitHub], *, pr: int, comments: list[Com
     context.github.create_comment(pr, text)
 
 
-def check_plan(github: GitHub, pr: int, repo: Path, *, before: str) -> Outcome:
-    """Check the plan step changed only plans and planned a test for every criterion."""
+def check_plan(context: PrContext[GitHub], pr: int, repo: Path, *, before: str) -> Outcome:
+    """Check the plan step changed only plans, planned a test for every criterion and promise, and
+    answered every plan finding."""
+    github = context.github
     changed = run_git(repo, "diff", "--name-only", "-z", before).split("\0")
     problems = [
         f"The plan step may only change plans, but it changed {path}."
@@ -129,6 +169,8 @@ def check_plan(github: GitHub, pr: int, repo: Path, *, before: str) -> Outcome:
     specs = [path for path in github.changed_files(pr) if SPEC_FILE.match(path)]
     for spec in specs:
         problems += _test_list_problems(repo, spec)
+    findings = load_ledger(github, context.project, pr).findings
+    problems += _answer_problems(findings, revised=any(changed))
     if not problems:
         return Outcome()
     message = "The plan is not ready for review:\n\n" + "\n".join(f"- {p}" for p in problems)
@@ -138,6 +180,23 @@ def check_plan(github: GitHub, pr: int, repo: Path, *, before: str) -> Outcome:
     return outcome
 
 
+def _answer_problems(findings: tuple[Finding, ...], *, revised: bool) -> list[str]:
+    """The plan findings the engineer left without an answer, or accepted without a change."""
+    ours = [f for f in findings if f.step == PLAN_CHALLENGE]
+    problems = [
+        f"{f.id} has no answer: revise the plan, or reject it with evidence."
+        for f in ours
+        if f.status == "open"
+    ]
+    if not revised:
+        problems += [
+            f"{f.id} was {f.status}, but the plan did not change."
+            for f in ours
+            if f.status in ("accepted", "upheld")
+        ]
+    return problems
+
+
 def _test_list_problems(repo: Path, spec: str) -> list[str]:
     """What is wrong with the test list of this spec's plan."""
     found = SPEC_FILE.match(spec)
@@ -145,10 +204,10 @@ def _test_list_problems(repo: Path, spec: str) -> list[str]:
     plans = sorted((repo / PLANS_FOLDER).glob(f"{number}-*.md"))
     if not plans or not (repo / spec).is_file():
         return [f"There is no plan for {spec} in {PLANS_FOLDER}."]
-    missing = acs_without_test(
-        (repo / spec).read_text(encoding="utf-8"), plans[0].read_text(encoding="utf-8")
-    )
-    if not missing:
-        return []
-    names = ", ".join(f"AC{n}" for n in missing)
-    return [f"{plans[0].name} has no planned test: {names}."]
+    plan = plans[0].read_text(encoding="utf-8")
+    problems = promise_problems(plan)
+    missing = acs_without_test((repo / spec).read_text(encoding="utf-8"), plan)
+    if missing:
+        names = ", ".join(f"AC{n}" for n in missing)
+        problems.append(f"{plans[0].name} has no planned test: {names}.")
+    return problems

@@ -37,7 +37,7 @@ def _github(*comments: tuple[str, str]) -> FakeGitHub:
     return github
 
 
-PLANNED = ((BOT, _record()), (OWNER, "/approve-plan"))
+PLANNED = ((BOT, _record()), (BOT, _record("plan-challenge")), (OWNER, "/approve-plan"))
 
 
 @pytest.fixture
@@ -119,6 +119,7 @@ def test_tests_wait_while_a_request_is_unanswered(project: Project) -> None:
 def test_a_revision_needs_a_new_approval(project: Project) -> None:
     github = _github(*PLANNED, (OWNER, ASK))
     assert _run("plan", github, project) == 0
+    github.post_as(BOT, _record("plan-challenge"))
     assert "/approve-plan" in str(_refusal("tests", github, project))
     github.post_as(OWNER, "/approve-plan")
     assert _refusal("tests", github, project) is None

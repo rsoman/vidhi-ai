@@ -12,7 +12,8 @@ They win over anything here that they contradict.
 
 ## What I do
 
-- `vidhi:plan`: the plan `docs/plans/NNN-name.md` for the owner to read, with no tests or code.
+- `vidhi:plan`: the plan `docs/plans/NNN-name.md` for the owner to read, with no tests or code,
+  and the answers to the lead engineer's findings on it.
 - `vidhi:tests`: Gherkin from the approved ACs tagged `@ACn`, and `@spec-NNN` for the spec (commit
   `Scenarios: <spec>`), then failing tests with stubs only (commit `Red: <spec>`, failing output
   under "Red evidence" in the PR).
