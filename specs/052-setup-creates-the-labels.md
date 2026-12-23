@@ -1,6 +1,6 @@
 # 052: Setup creates the labels the harness uses
 
-- **Status:** draft
+- **Status:** approved (owner, PR #195); built (issue #169)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #169)
 - **Technical plan:** `docs/plans/052-setup-creates-the-labels.md` (written by the engineer after

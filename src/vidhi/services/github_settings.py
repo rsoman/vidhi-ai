@@ -64,6 +64,8 @@ class Change:
     body: dict[str, Any] = field(default_factory=dict[str, Any])
     then: tuple[tuple[str, str, dict[str, Any] | None], ...] = ()
     blocked: str = ""
+    # Make every call, also after GitHub refused one.
+    try_all: bool = False
 
 
 class GitHubUnreachable(Exception):
@@ -231,14 +233,18 @@ def ruleset_id(gh: Gh, repository: str, name: str) -> int | None:
 
 def apply(gh: Gh, change: Change) -> str | None:
     """Make one change, its calls in order; None when GitHub took them all, else the reason it
-    refused the first one it did not (masked). A blocked change makes no call."""
+    refused the first one it did not (masked), or with try_all each refused name with its reason.
+    A blocked change makes no call."""
     if change.blocked:
         return change.blocked
+    refused: list[str] = []
     for method, path, body in ((change.method, change.path, change.body), *change.then):
         result = gh.api(method, path, body)
-        if not result.ok:
+        if not result.ok and not change.try_all:
             return reason(result)
-    return None
+        if not result.ok:
+            refused.append(f"{(body or {}).get('name')}: {reason(result)}")
+    return "; ".join(refused) or None
 
 
 # Reading the protection (shared by the command and the doctor) ----------------------------------

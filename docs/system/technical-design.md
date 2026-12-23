@@ -785,6 +785,13 @@ starts each step through `harness-step`.
 tool call. Without a role, unreadable input is allowed (a person's own session is never limited);
 with a role it blocks.
 
+**The guard's sign.** `team_env` names a file in the run's temporary folder (`VIDHI_GUARD_SIGN`). The
+hook creates it on every UserPromptExpansion and PreToolUse of a team run, so already when Claude Code
+reads the step's own command. After the run, `run_step` and `interactive_step` ask
+`vidhi.services.guard_sign` for it. Without it the run is recorded with `outcome=error`, its result is
+not looked at, and the first line of the message says that the guard did not start. SessionStart leaves
+no sign, because that hook runs through `uvx` before the guard is installed.
+
 **Launcher** (`vidhi.adapters.launcher`, owner decision 2026-12-14). Through `uvx`, a cached hook call
 takes about 0.67 s on Windows (4.34 s the first time; the owner's measurement, 2026-12-07) and
 0.06 s on Linux. The SessionStart hook installs vidhi once per version into
@@ -792,7 +799,11 @@ takes about 0.67 s on Windows (4.34 s the first time; the owner's measurement, 2
 hooks call `venv-X.Y.Z/Scripts/harness-hook.exe` directly: on Windows that is the real entry
 point; on Linux and macOS a relative link there points at `bin/harness-hook`, so one path in
 hooks.json works on every OS. A guard call through it took 0.09 s on Linux. A done mark is written
-last; a venv without it is removed and rebuilt. A lock file created with `O_EXCL` keeps two
+last and holds a fingerprint of the plugin's Python files; a venv without it, or with the fingerprint
+of other files, is removed and rebuilt. So a checkout of vidhi-ai whose code changed gets a new guard
+at the next session start; a session that is open during that rebuild has its calls blocked for those
+seconds. `[tool.uv] cache-keys` in `pyproject.toml` does the same for the commands started with
+`uvx --from <plugin folder>`, which otherwise keep running the old code of the same version. A lock file created with `O_EXCL` keeps two
 sessions from installing together; a lock older than ten minutes is taken over. The venv is built
 in place, never moved, because its scripts name its Python by absolute path. The version in the
 hooks.json path is stamped like the workflows' (port PR 8 checks it).
@@ -903,7 +914,10 @@ name. The setup command asks for those names (`--checks`; default: the check run
 branch's latest commit, read by `found_check_names`) and reads them back from the settings file
 before the GitHub part, so a settings file kept as it was is the one that counts. Then the metrics branch's
 ruleset and environment (`vidhi.services.metrics_settings`); an existing environment keeps its wait
-timer and reviewers. A setting
+timer and reviewers. Last the labels (`vidhi.services.label_settings`, from the one list in
+`vidhi.core.labels`): read page by page, compared without regard to case, one change with one
+`POST labels` per missing label. `Change.try_all` makes it go on after a refusal and name each refused
+label. Labels that cannot be read block the change. A setting
 already in place is not asked. The protection counts as in place when the branch's active rules
 (`GET rules/branches/<b>`), from rulesets that only the admin may bypass, include the PR rule, both
 harness checks and every project check. Classic branch protection is not read.
@@ -918,7 +932,8 @@ read, or when a listed check is not required, all named in one line), and the ag
 the App with the owner's local key (`apptoken.installed_app_slug`: installation lookup and
 `GET /app`, no token minted) and compares the slug with the variable. In a project with the metrics caller
 it also checks that branch's rules (including that deploy keys may bypass every rule that would refuse the push), the environment
-(default branch only, no required reviewer) and the secret's name. A read that fails or is
+(default branch only, no required reviewer) and the secret's name. One line names every missing label.
+A read that fails or is
 refused is `not checked`, which fails the run. `ok` lines go to stdout, the rest to stderr.
 
 Known limits: the check name `test-guard / test-guard` follows GitHub's `<caller job> / <called

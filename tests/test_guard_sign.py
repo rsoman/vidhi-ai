@@ -116,6 +116,7 @@ def test_the_guard_leaves_its_sign_when_it_is_called(
 
 
 @pytest.mark.spec052_AC9
+@pytest.mark.usefixtures("guard_really_checked")
 def test_the_sign_is_found_where_the_run_looks_for_it(tmp_path: Path) -> None:
     env = {GUARD_SIGN_VARIABLE: str(tmp_path / "sign")}
     assert not guard_sign.was_called(env)

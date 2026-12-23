@@ -306,7 +306,7 @@ def test_c7_a_branch_that_moved_is_not_overwritten(
     run(project_repo, Source(record(1)))
     other: list[str] = []
 
-    def moving(repo: Path, *args: str) -> str:
+    def moving(repo: Path, *args: str, **options: dict[str, str]) -> str:
         """Git as usual, but the branch gains a commit on origin just before the push."""
         if args[0] == "push":
             tree = on_branch(project_repo, "rev-parse", f"{BRANCH}^{{tree}}")
@@ -314,7 +314,7 @@ def test_c7_a_branch_that_moved_is_not_overwritten(
             commit = (*identity, "commit-tree", tree, "-p", BRANCH, "-m", "other")
             other.append(on_branch(project_repo, *commit))
             on_branch(project_repo, "update-ref", f"refs/heads/{BRANCH}", other[0])
-        return run_git(repo, *args)
+        return run_git(repo, *args, **options)
 
     monkeypatch.setattr("vidhi.adapters.git_branch.run_git", moving)
     outcome = run(project_repo, Source(record(1), record(2)))

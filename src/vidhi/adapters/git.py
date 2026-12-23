@@ -1,5 +1,6 @@
 """Runs git and reads its diffs, the same way everywhere."""
 
+import os
 import re
 import shutil
 import subprocess
@@ -55,15 +56,16 @@ class Hunk:
     count: int
 
 
-def run_git(repo: Path, *args: str) -> str:
-    """Run one git command and return its output. A git failure raises, so it never looks like
-    "nothing changed".
+def run_git(repo: Path, *args: str, added_env: dict[str, str] | None = None) -> str:
+    """Run one git command, with these environment variables added, and return its output. A git
+    failure raises, so it never looks like "nothing changed".
     """
     command = ["git", "-C", str(repo), *args]
     result = subprocess.run(  # noqa: S603 (fixed git arguments, no shell)
         command,
         check=False,
         capture_output=True,
+        env={**os.environ, **(added_env or {})},
     )
     # Read as UTF-8, not the Windows default. Bytes that are not valid are kept, so no two files
     # read as equal.

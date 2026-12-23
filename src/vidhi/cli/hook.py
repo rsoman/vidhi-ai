@@ -9,12 +9,13 @@ import io
 import json
 import os
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, TextIO, cast
 
 from vidhi.adapters import launcher
 from vidhi.config.env import generic_dir, in_terminal_interview
+from vidhi.core.constants import GUARD_SIGN_VARIABLE
 from vidhi.core.guard import decide
 from vidhi.core.project import ProjectConfigError, load_project
 from vidhi.core.rules import RulesError, resolve_rule
@@ -84,6 +85,7 @@ def run_event(  # noqa: PLR0913
     rules_dir: Path | None,
     ensure_launcher: Callable[[], str | None] = lambda: None,
     interview: bool = False,
+    sign: Callable[[], None] = lambda: None,
 ) -> int:
     """Handle one hook event: a tool call, a typed command or the start of a session."""
     raw = stdin.read()
@@ -98,6 +100,9 @@ def run_event(  # noqa: PLR0913
         return BLOCK
     event = cast(dict[str, Any], payload)
     name = event.get("hook_event_name")
+    if role is not None and name != "SessionStart":
+        # Not at the start of a session: that hook runs before the guard is installed.
+        sign()
     if name == "UserPromptExpansion":
         return _expansion(event, stderr, role=role)
     if name == "SessionStart":
@@ -160,6 +165,13 @@ def _session_start(
     return ALLOW
 
 
+def leave_sign(environ: Mapping[str, str]) -> None:
+    """Leave the file that tells harness-step that the guard was called in this run."""
+    place = environ.get(GUARD_SIGN_VARIABLE)
+    if place:
+        Path(place).touch()
+
+
 def _installed_launcher() -> str | None:
     """Install the hook launcher if needed. None when ready, else why not."""
     root = os.environ.get("CLAUDE_PLUGIN_ROOT")
@@ -193,6 +205,7 @@ def main() -> None:
             rules_dir=generic_dir(),
             ensure_launcher=_installed_launcher,
             interview=in_terminal_interview(),
+            sign=lambda: leave_sign(os.environ),
         )
     except Exception as error:  # fail closed on anything unexpected
         sys.stderr.write(f"Harness guard failed ({error}); blocked.\n")

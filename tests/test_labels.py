@@ -4,7 +4,6 @@ import re
 from pathlib import Path
 
 import pytest
-from vidhi.core.labels import LABELS
 
 from tests.ghfake import FakeGh
 from tests.test_doctor_github import _good_gh, _installed
@@ -13,6 +12,7 @@ from tests.test_setup_command import NOW, Script, _run
 from tests.test_setup_command import repo as repo
 from vidhi.core import constants
 from vidhi.core.interview import INTERVIEW
+from vidhi.core.labels import LABELS
 from vidhi.core.onboarding import ONBOARDING
 from vidhi.core.pipeline_trigger import READY
 from vidhi.services.doctor import diagnose

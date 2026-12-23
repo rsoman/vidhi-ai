@@ -246,6 +246,39 @@ harness does not run the project's full test suite, and the test guard does not 
 Rulesets on a private repository need a paid GitHub plan, and limiting an environment to one
 branch may need one too.
 
+### Labels this version needs
+
+The setup command shows the missing ones as one change named `labels` and creates them when you say
+yes. It never changes or removes a label that exists, so you may give them your own colors and
+descriptions. If GitHub refuses one, the command names it, creates the others and ends with an error;
+run it again to finish. `harness-doctor --github` fails while a label is missing and names all of them.
+
+| Label | What it means | Who sets it |
+|---|---|---|
+| `ready` | An approver starts the pipeline on this issue | an approver |
+| `interview` | An approver asks the product owner to write an issue from this rough line | an approver |
+| `onboarding` | An approver asks for a description of the existing code of one area | an approver |
+| `screens` | An approver says that this spec changes screens, so it needs a design | an approver |
+| `re-review` | Someone asks for a new review; the harness takes the label off again | any person who may label, never the agent App |
+| `feature` | The issue asks for something new | the product owner, or the issue form |
+| `bug` | The issue reports something that does not work | the product owner, the engineer, or the issue form |
+| `follow-up` | The issue holds work that was left over from a pull request | the engineer |
+| `owner:ai` | The team wrote this pull request | the team |
+| `owner:human` | A person wrote this pull request; the metrics count it apart | you |
+| `ai:spec-review` | The spec in this pull request waits for the owner's approval | the product owner |
+| `ai:needs-human` | The harness stopped and waits for the owner | the harness or the team |
+| `ai:needs-spec` | No criterion covers this bug, so a spec has to say first what is right | the lead engineer |
+| `ai:stuck` | The harness tried the same thing too often and waits for the owner | the harness |
+| `ai:disputed` | A finding is disputed and waits for an approver's ruling | the harness |
+| `ai:ready-to-merge` | All steps are done; the owner can review and merge | the harness, after your `/vidhi:run` |
+| `ai:pipeline` | The pipeline started this work | the harness |
+| `ai:queued` | The pipeline starts this issue when the one before it is done | the harness |
+| `ai:running` | The pipeline is running a step for this issue | the harness |
+| `ai:pipeline-halted` | Claude refused all work, so the pipeline waits | the harness |
+| `ai:architecture-review` | The report of an architecture review | the harness |
+
+By hand: **Issues > Labels > New label**, once for each label above.
+
 ### A public repository: allow the automatic review
 
 Since 2 December 2026 GitHub blocks the `pull_request_target` event in every public repository
@@ -352,7 +385,9 @@ from version 0.3.0.
    argument of a newer one: `...@v0.3.0 harness-move 0.2.0`.
 2. Read the changes and what the release notes ask of the project, then answer `y`. The command
    writes the files and runs the health check. It needs `gh` signed in, to read the releases.
-3. Do what the release notes ask, open one PR with all the changes, and merge it.
+3. Do what the release notes ask. Coming from a version before 0.3.0, run `harness-init` of the new
+   version once: it creates the labels the harness uses. Then open one PR with all the changes, and
+   merge it.
 4. Move every other project on this computer to the same version, set `VIDHI_VERSION` to it, open
    a new terminal and restart Claude Code.
 

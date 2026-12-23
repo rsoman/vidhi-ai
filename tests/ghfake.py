@@ -9,9 +9,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from vidhi.core.labels import LABELS
-
 from vidhi.adapters.github_cli import GhResult
+from vidhi.core.labels import LABELS
 
 ADMIN_BYPASS = [{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}]
 

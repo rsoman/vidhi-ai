@@ -1,5 +1,6 @@
 """Installs vidhi once per version, so the guard starts fast before every tool call."""
 
+import hashlib
 import os
 import shutil
 import subprocess
@@ -39,23 +40,24 @@ def ensure_launcher(  # noqa: PLR0913
     windows: bool,
     wait: float = 300,
 ) -> Path:
-    """Install this version's launcher if needed, and return its path. A lock stops two sessions
-    from installing at once.
+    """Install this version's launcher if needed, and return its path. It is installed again when
+    the plugin's files changed. A lock stops two sessions from installing at once.
     """
     venv = _venv(data_dir, version)
-    if (venv / DONE_MARK).is_file():
+    files = _fingerprint(plugin_root)
+    if _is_installed(venv, files):
         return launcher_path(data_dir, version)
     data_dir.mkdir(parents=True, exist_ok=True)
     lock = data_dir / f"venv-{version}.lock"
-    if not _take_lock(lock, venv, wait):
-        if (venv / DONE_MARK).is_file():
+    if not _take_lock(lock, venv, files, wait):
+        if _is_installed(venv, files):
             return launcher_path(data_dir, version)
         raise LauncherError(
             f"another session is installing vidhi {version} into {venv}; wait for it to finish "
             f"and start again, or delete {lock} if no session is running."
         )
     try:
-        _install(plugin_root, venv, run=run, windows=windows)
+        _install(plugin_root, venv, files, run=run, windows=windows)
     except LauncherError:
         shutil.rmtree(venv, ignore_errors=True)
         raise
@@ -69,7 +71,23 @@ def _venv(data_dir: Path, version: str) -> Path:
     return data_dir / f"venv-{version}"
 
 
-def _take_lock(lock: Path, venv: Path, wait: float) -> bool:
+def _fingerprint(plugin_root: Path) -> str:
+    """A short text that changes whenever one of the plugin's Python files does."""
+    source = plugin_root / "src"
+    digest = hashlib.sha256()
+    for path in sorted(source.rglob("*.py")):
+        content = hashlib.sha256(path.read_bytes()).hexdigest()
+        digest.update(f"{path.relative_to(source).as_posix()} {content}\n".encode())
+    return digest.hexdigest()
+
+
+def _is_installed(venv: Path, files: str) -> bool:
+    """Whether an install from these files finished."""
+    mark = venv / DONE_MARK
+    return mark.is_file() and mark.read_text(encoding="utf-8") == files
+
+
+def _take_lock(lock: Path, venv: Path, files: str, wait: float) -> bool:
     """Create the lock file. True once this session holds it, False if it gave up waiting."""
     deadline = time.monotonic() + wait
     while True:
@@ -78,7 +96,7 @@ def _take_lock(lock: Path, venv: Path, wait: float) -> bool:
             return True
         except FileExistsError:
             pass
-        if (venv / DONE_MARK).is_file():
+        if _is_installed(venv, files):
             return False
         if _is_stale(lock):
             lock.unlink(missing_ok=True)
@@ -97,7 +115,7 @@ def _is_stale(lock: Path) -> bool:
     return age > STALE_LOCK_SECONDS
 
 
-def _install(plugin_root: Path, venv: Path, *, run: Runner, windows: bool) -> None:
+def _install(plugin_root: Path, venv: Path, files: str, *, run: Runner, windows: bool) -> None:
     """Install vidhi where it will run, because a moved install does not work."""
     shutil.rmtree(venv, ignore_errors=True)
     _run_step(run, ["uv", "venv", "--quiet", str(venv)], "uv venv")
@@ -114,7 +132,7 @@ def _install(plugin_root: Path, venv: Path, *, run: Runner, windows: bool) -> No
         (scripts / "harness-hook.exe").symlink_to(Path("..") / "bin" / "harness-hook")
     if not (venv / "Scripts" / "harness-hook.exe").exists():
         raise LauncherError(f"uv pip install did not create {venv / 'Scripts'}/harness-hook.exe.")
-    (venv / DONE_MARK).write_text("", encoding="utf-8")
+    (venv / DONE_MARK).write_text(files, encoding="utf-8")
 
 
 def _run_step(run: Runner, command: list[str], name: str) -> None:
