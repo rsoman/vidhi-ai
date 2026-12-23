@@ -232,9 +232,12 @@ which hold whatever the hook answers. The guard refuses the same list first, so 
 In a terminal interview (`VIDHI_ISSUE_ACCOUNT` is set) the guard also refuses every other way of
 creating an issue than `harness-issue create` (`gh issue create`, with or without options before
 `create`; a `gh api` write to `repos/.../issues`, also with the repository in a variable; the
-GraphQL `createIssue`, also from a heredoc; a connected tool that creates issues), in Bash and
-PowerShell, and any command that names the variable (`vidhi.core.interview_guard`). It reads command
-text, so a script the agent wrote can still get past.
+GraphQL `createIssue`; a connected tool that creates issues), in Bash and PowerShell, and any
+command that names the variable (`vidhi.core.interview_guard`). A command that runs `gh api graphql`
+is refused when `createIssue` appears anywhere in it, so a query fed by a pipe, a here-string or a
+heredoc is caught, also when the call sits inside an inner shell or `eval`, or a variable stands
+for `gh` in front of `api`. It reads command text, so a query read from a file, or a script the
+agent wrote, can still get past.
 
 Floor, protected in every project: `.harness/`, `.claude/`, `.github/`, `CLAUDE.md`, `.env*`.
 Shell commands are checked best effort; command substitution is always blocked. Inline code is

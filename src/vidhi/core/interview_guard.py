@@ -22,6 +22,8 @@ ISSUE_LIST = re.compile(r"(?:^|/)repos/(?:[^/\s]+/[^/\s]+|[^/\s]*\$[^/\s]*)/issu
 # Options of `gh issue` whose value is the next word.
 REPOSITORY_OPTIONS = ("-R", "--repo")
 CREATE_QUERY = re.compile(r"\bcreateIssue\b")
+# The GraphQL address: the word "graphql", alone or at the end of a path or web address.
+GRAPHQL = re.compile(r"(?:^|/)graphql/?$")
 # Options of `gh api` that send data, which makes the request a write unless a method says not.
 SENDS_DATA = re.compile(r"(?:-[fF]|--field|--raw-field|--input)(?:=|$)|-[fF].+")
 METHOD = re.compile(r"(?:-X|--method)=?(.*)")
@@ -41,20 +43,17 @@ def interview_refusal(tool_name: str, tool_input: dict[str, Any]) -> str | None:
     lines, text = (command, "") if split is None else split
     if ACCOUNT_VARIABLE.lower() in re.sub(r"[\\'\"`]", "", lines).lower():
         return ACCOUNT_REASON
-    creates = _creates_issue(lines) or _sends_create_query(lines, text)
-    return USE_COMMAND if creates else None
+    return USE_COMMAND if _creates_issue(lines, text) else None
 
 
-def _creates_issue(script: str) -> bool:
-    """Whether any command in the script opens an issue without the harness's command."""
-    return any(_words_create_issue(words) for words in _commands(script))
-
-
-def _sends_create_query(script: str, text: str) -> bool:
-    """Whether a text block asking to create an issue can be fed to `gh api graphql`."""
-    if not CREATE_QUERY.search(text):
-        return False
-    return any("api" in words and "graphql" in words for words in _commands(script))
+def _creates_issue(script: str, text: str = "") -> bool:
+    """Whether the script, with its text blocks, opens an issue without the harness's command."""
+    calls = _gh_calls(script)
+    # The query can reach `gh api graphql` from another command, so look everywhere for it.
+    asks_to_create = CREATE_QUERY.search(script) or CREATE_QUERY.search(text)
+    if asks_to_create and any(_calls_graphql(arguments) for arguments in calls):
+        return True
+    return any(_gh_creates_issue(arguments) for arguments in calls)
 
 
 def _commands(script: str) -> list[list[str]]:
@@ -78,17 +77,44 @@ def _commands(script: str) -> list[list[str]]:
     return commands
 
 
-def _words_create_issue(words: list[str]) -> bool:
-    """Whether one command opens an issue, directly or inside a shell's inline code."""
-    for index, word in enumerate(words):
-        family = interpreter(word)
-        if family in SHELLS:
-            code, _unreadable = inline_code(family, words[index:])
-            if code is not None and _creates_issue(code):
-                return True
-        if Path(word).name.lower().removesuffix(".exe") == "gh":
-            return _gh_creates_issue(words[index + 1 :])
-    return False
+def _gh_calls(script: str) -> list[list[str]]:
+    """The words after each `gh` in the script, also in code that the script hands to a shell."""
+    calls: list[list[str]] = []
+    for words in _commands(script):
+        for index, word in enumerate(words):
+            if word == "eval":
+                # `eval` runs all the words after it, so reading its code covers the rest.
+                calls += _gh_calls(" ".join(words[index + 1 :]))
+                break
+            code = _shell_code(words, index)
+            if code is not None:
+                calls += _gh_calls(code)
+            if _is_gh(words, index):
+                calls.append(words[index + 1 :])
+                break
+    return calls
+
+
+def _shell_code(words: list[str], index: int) -> str | None:
+    """The code handed to a shell when the word at `index` starts one, or None."""
+    family = interpreter(words[index])
+    if family not in SHELLS:
+        return None
+    code, _unreadable = inline_code(family, words[index:])
+    return code
+
+
+def _is_gh(words: list[str], index: int) -> bool:
+    """Whether the word at `index` runs gh, by its name or as a variable in front of `api`."""
+    word = words[index]
+    if Path(word).name.lower().removesuffix(".exe") == "gh":
+        return True
+    return word.startswith("$") and words[index + 1 : index + 2] == ["api"]
+
+
+def _calls_graphql(arguments: list[str]) -> bool:
+    """Whether the words after `gh` call the GraphQL address."""
+    return "api" in arguments and any(GRAPHQL.search(word) for word in arguments)
 
 
 def _gh_creates_issue(arguments: list[str]) -> bool:
