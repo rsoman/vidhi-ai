@@ -156,7 +156,7 @@ def _state(context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest) ->
     )
     disputes = disputes_of(context, comments)
     return PrState(
-        disputed_tests=tuple(f"{t.test}: {t.change}" for t in disputes.waiting),
+        disputed_tests=tuple(f"{t.test} in {t.file}: {t.change}" for t in disputes.waiting),
         resume=disputes.resume,
         returned_rounds=disputes.returned,
         spec_approved=spec.approved,

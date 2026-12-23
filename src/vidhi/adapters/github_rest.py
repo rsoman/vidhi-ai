@@ -131,6 +131,11 @@ class GitHubClient:
         items = self._pages(f"/repos/{self._repo}/pulls/{pr}/files")
         return [str(item["filename"]) for item in items]
 
+    def merge_base(self, base: str, head: str) -> str:
+        """The commit where the branch at head left the branch at base."""
+        data = self._send("GET", f"/repos/{self._repo}/compare/{base}...{head}", None)
+        return str(data["merge_base_commit"]["sha"])
+
     def file_text(self, path: str, ref: str) -> str | None:
         """A file's text at one commit, or None when it is not there."""
         return self.get_text(f"/repos/{self._repo}/contents/{path}", {"ref": ref})

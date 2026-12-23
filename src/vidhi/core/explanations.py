@@ -1,6 +1,7 @@
 """Finds Python functions, methods and classes that nobody explained."""
 
 import ast
+import textwrap
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import PurePosixPath
@@ -103,12 +104,13 @@ def _definitions(tree: ast.AST, inside: str = "") -> Iterator[tuple[str, Definit
 
 
 def _own_lines(node: Definition, lines: list[str]) -> str:
-    """The text of this definition without the definitions inside it, and without spacing."""
+    """The text of this definition without the definitions inside it and without blank lines,
+    shifted to the left edge."""
     mine = set(range(_first_line(node), (node.end_lineno or node.lineno) + 1))
     for _, inner in _definitions(node):
         mine -= set(range(_first_line(inner), (inner.end_lineno or inner.lineno) + 1))
-    kept = (lines[number - 1].strip() for number in sorted(mine))
-    return "\n".join(line for line in kept if line)
+    kept = (lines[number - 1].rstrip() for number in sorted(mine))
+    return textwrap.dedent("\n".join(line for line in kept if line))
 
 
 def _first_line(node: Definition) -> int:

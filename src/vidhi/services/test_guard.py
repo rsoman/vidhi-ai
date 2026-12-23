@@ -65,40 +65,52 @@ def check_tests(  # noqa: PLR0913
         freeze, head = commit_id(repo, freeze), commit_id(repo, head)
     except ValueError as error:
         return GuardResult(False, f"Freeze point unusable: {error}.")
-    merged = _merge_of(repo, freeze, head, base) if base else ""
-    broken: list[str] = []
-    for status, path in _changes(repo, freeze, head):
-        if not matches(path, project.tests) or status == "A" or path in excused:
-            continue
-        if status == "M" and _only_appended(repo, freeze, head, path):
-            continue
-        if merged and _as_merged(repo, merged, head, path):
-            continue
-        broken.append(path)
+    broken = _broken(repo, project, freeze, head)
+    if base:
+        # The reviewed commit and the default branch together are what the files should be. Where
+        # the two conflict, only the reviewed commit counts.
+        merged, conflicts = _merge_of(repo, freeze, head, base)
+        clean = [p for p in _broken(repo, project, merged, head) if p not in conflicts]
+        broken = [*clean, *(p for p in broken if p in conflicts)]
+    broken = [path for path in broken if path not in excused]
     if broken:
         return GuardResult(False, "Frozen tests changed or deleted: " + ", ".join(broken))
     return GuardResult(True, "No frozen test changed.")
 
 
-def _merge_of(repo: Path, freeze: str, head: str, base: str) -> str:
-    """The files git makes of the reviewed commit and the default branch as far as the PR has
-    merged it, as a tree. A conflict leaves marks in its file, which then matches nothing."""
+def _broken(repo: Path, project: Project, before: str, head: str) -> list[str]:
+    """The test files that changed or went since this commit or tree, tests added at the end
+    aside."""
+    return [
+        path
+        for status, path in _changes(repo, before, head)
+        if matches(path, project.tests)
+        and status != "A"
+        and not (status == "M" and _only_appended(repo, before, head, path))
+    ]
+
+
+def _merge_of(repo: Path, freeze: str, head: str, base: str) -> tuple[str, frozenset[str]]:
+    """What git makes of the reviewed commit and the default branch as far as the PR has merged
+    it: the files as a tree, and the paths that conflict."""
     taken = run_git(repo, "merge-base", head, commit_id(repo, base)).strip()
     try:
-        out = run_git(repo, "merge-tree", "--write-tree", freeze, taken)
+        out = run_git(
+            repo,
+            "merge-tree",
+            "--write-tree",
+            "--name-only",
+            "--no-messages",
+            "-z",
+            freeze,
+            taken,
+        )
     except subprocess.CalledProcessError as error:
         if error.returncode != 1:
             raise
         out = str(error.output)
-    return out.split("\n", 1)[0].strip()
-
-
-def _as_merged(repo: Path, merged: str, head: str, path: str) -> bool:
-    """Whether the file is what the merge gives, maybe with tests added at the end."""
-    expected, actual = (run_git(repo, "ls-tree", tree, "--", path) for tree in (merged, head))
-    if expected == actual:
-        return True
-    return bool(expected and actual) and _only_appended(repo, merged, head, path)
+    tree, *conflicts = [part for part in out.split("\0") if part]
+    return tree, frozenset(conflicts)
 
 
 def _changes(repo: Path, freeze: str, head: str) -> list[tuple[str, str]]:

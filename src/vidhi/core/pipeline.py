@@ -139,16 +139,16 @@ def _design(state: PrState) -> Move:
     return _gate(Stop((make, approve), "This spec changes screens.", then="itself"))
 
 
-def _test_dispute(state: PrState, fresh: bool) -> Move | None:
-    """A stop while the owner has not answered a test dispute; once allowed, its step again."""
+def _test_dispute(state: PrState, _fresh: bool) -> Move | None:
+    """A stop while the owner has not answered a test dispute; once answered, its step again."""
     if state.resume:
         return Move(state.resume)
-    if not state.disputed_tests or fresh:
+    if not state.disputed_tests:
         return None
     tests = "; ".join(state.disputed_tests)
     actions = (
         f"Comment `{ALLOW_TEST_CHANGE.word}` to let the team change {tests.rstrip('.')}.",
-        f"Comment `{RUN_NEXT.word}` with another idea for the engineer.",
+        f"Comment `{RUN_NEXT.word}` on the PR with another idea for the engineer.",
     )
     why = "The engineer says that a frozen test is wrong, and only you can change it."
     return _gate(Stop(actions, why, then="itself"))

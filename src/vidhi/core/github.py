@@ -118,6 +118,10 @@ class GitHub(Protocol):
         """The paths the PR changes."""
         ...
 
+    def merge_base(self, base: str, head: str) -> str:
+        """The commit where the branch at head left the branch at base."""
+        ...
+
     def file_text(self, path: str, ref: str) -> str | None:
         """A file's text at one commit, or None when it is not there."""
         ...

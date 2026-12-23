@@ -124,9 +124,17 @@ def test_conflict_marks_are_not_a_merge(repo: Path, project: Project) -> None:
     path.write_text(FROZEN.replace("assert 1", "assert 3", 1), encoding="utf-8")
     _commit(repo, "Theirs")
     git(repo, "checkout", "-q", "work")
-    subprocess.run(["git", "-C", str(repo), "merge", "-q", "main"], check=False)  # noqa: S603,S607
-    tree = subprocess.run(  # noqa: S603
-        ["git", "-C", str(repo), "merge-tree", "--write-tree", git(repo, "rev-parse", "freeze"), git(repo, "rev-parse", "main")],  # noqa: S607
+    subprocess.run(["git", "-C", str(repo), "merge", "-q", "main"], check=False)
+    tree = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "merge-tree",
+            "--write-tree",
+            git(repo, "rev-parse", "freeze"),
+            git(repo, "rev-parse", "main"),
+        ],
         capture_output=True,
         encoding="utf-8",
         check=False,

@@ -46,7 +46,10 @@ def _check_commit(context: PrContext[GitHub], pr: int, commit: str) -> Explained
     github = context.github
     base = github.pull_request(pr).base_sha
     paths = [path for path in github.changed_files(pr) if is_code(path)]
-    before = {path: text for path in paths if (text := github.file_text(path, base)) is not None}
+    # Compared with where the PR left the default branch, so that what changed there since does not
+    # count as the PR's own change.
+    start = github.merge_base(base, commit)
+    before = {path: text for path in paths if (text := github.file_text(path, start)) is not None}
     # A file the PR removes has no text.
     texts = ((path, text) for path in paths if (text := github.file_text(path, commit)) is not None)
     return check_explanations(texts, before)

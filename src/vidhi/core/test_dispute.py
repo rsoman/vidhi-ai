@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Any, cast
 from urllib.parse import quote, unquote
 
-from vidhi.core.commands import ALLOW_TEST_CHANGE
+from vidhi.core.commands import ALLOW_TEST_CHANGE, RUN_NEXT, is_command
 from vidhi.core.github import Comment
 from vidhi.core.markers import read_markers
 from vidhi.core.owner import is_approver_comment
@@ -30,9 +30,9 @@ class DisputedTest:
 class Standing:
     """Where the disputes of one PR stand."""
 
-    # The tests of a dispute the owner has not answered.
+    # The tests of every dispute the owner has not answered.
     waiting: tuple[DisputedTest, ...] = ()
-    # The step to run again because the owner just allowed its dispute.
+    # The step to run again because the owner just answered its dispute.
     resume: str = ""
     # Fix rounds that went to a dispute the owner allowed, so they are given back.
     returned: int = 0
@@ -47,7 +47,8 @@ class _Dispute:
 
     tests: tuple[DisputedTest, ...]
     runs: list[tuple[str, str]]
-    allowed: bool = False
+    # "" while the owner has not answered, then "allowed" or "turned down".
+    answer: str = ""
 
 
 def read_disputed(text: str) -> tuple[DisputedTest, ...]:
@@ -84,22 +85,31 @@ def dispute_comment(tests: Iterable[DisputedTest], *, project: str) -> str:
 def dispute_standing(
     comments: list[Comment], *, project: str, trusted: frozenset[str], by: frozenset[str]
 ) -> Standing:
-    """Read the disputes, the engineer's runs after them and the owner's permissions."""
+    """Read the disputes, the engineer's runs after them and the owner's answers. The permission
+    allows every dispute still unanswered, and /run-next turns those down."""
     disputes: list[_Dispute] = []
     all_allowed = False
     for comment in comments:
-        if is_approver_comment(comment, by) and _allows(comment.body):
-            all_allowed = all_allowed or not disputes
-            for dispute in disputes:
-                dispute.allowed = True
+        if is_approver_comment(comment, by):
+            if _allows(comment.body):
+                all_allowed = all_allowed or not disputes
+                _answer(disputes, "allowed")
+            elif is_command(comment.body, RUN_NEXT.word):
+                _answer(disputes, "turned down")
         elif comment.author in trusted:
             disputes += _read(comment.body, project)
-            runs = read_run_records([comment], project=project, trusted=trusted)
-            for run in runs:
+            for run in read_run_records([comment], project=project, trusted=trusted):
                 step, outcome = str(run.fields["step"]), str(run.fields["outcome"])
-                if disputes and step in RAISING_STEPS:
-                    disputes[-1].runs.append((step, outcome))
+                if step in RAISING_STEPS:
+                    for dispute in disputes:
+                        dispute.runs.append((step, outcome))
     return _standing(disputes, all_allowed)
+
+
+def _answer(disputes: list[_Dispute], answer: str) -> None:
+    """Give this answer to every dispute that has none."""
+    for dispute in disputes:
+        dispute.answer = dispute.answer or answer
 
 
 def _allows(body: str) -> bool:
@@ -120,15 +130,14 @@ def _read(body: str, project: str) -> list[_Dispute]:
 
 
 def _standing(disputes: list[_Dispute], all_allowed: bool) -> Standing:
-    """Sum up the disputes. Only the latest can still wait or need its step run again."""
-    excused = frozenset(t.file for d in disputes if d.allowed for t in d.tests)
-    returned = sum(1 for d in disputes if d.allowed and d.runs[:1] and d.runs[0][0] == "fix")
-    latest = disputes[-1] if disputes else None
-    waiting: tuple[DisputedTest, ...] = ()
-    resume = ""
+    """Sum up the disputes. Only the latest can need its step run again."""
+    allowed = [d for d in disputes if d.answer == "allowed"]
+    excused = frozenset(t.file for d in allowed for t in d.tests)
     # The first run after a dispute is the one that raised it.
-    if latest and not latest.allowed and len(latest.runs) <= 1:
-        waiting = latest.tests
-    if latest and latest.allowed and not any(o == "ok" for _, o in latest.runs[1:]):
+    returned = len({id(d) for d in allowed if d.runs[:1] and d.runs[0][0] == "fix"})
+    waiting = tuple(t for d in disputes if not d.answer for t in d.tests)
+    latest = disputes[-1] if disputes else None
+    resume = ""
+    if latest and latest.answer and not any(o == "ok" for _, o in latest.runs[1:]):
         resume = latest.runs[0][0] if latest.runs else "fix"
     return Standing(waiting, resume, returned, excused, all_allowed)
