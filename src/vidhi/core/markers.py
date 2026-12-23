@@ -26,6 +26,8 @@ SCHEMAS: dict[str, dict[str, type]] = {
     "architecture-review": {"state": str},
     # The answer to /raise for one finding.
     "architecture-raised": {"finding": str, "issue": int},
+    # Triage's question about a risk that was accepted earlier: its presence is all that counts.
+    "accepted-risk": {},
     # The product owner's draft in an interview on GitHub: its presence is all that counts.
     "interview-draft": {},
     # How many questions the issue step or the spec step asked about an issue.

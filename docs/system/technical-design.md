@@ -59,7 +59,7 @@ passes a gate.
 | `/vidhi:qa` | qa | ACs, test suites, running app when there is one | acceptance sign-off table, findings `Q1`... |
 | `/vidhi:triage` | engineer | open findings | accept, accept-and-defer, or reject with evidence, per finding |
 | `/vidhi:fix` | engineer | accepted and upheld findings | fixes, system pages if they change |
-| `/vidhi:bug` | lead-engineer | bug issue, specs, product pages of the default branch, code | triage comment naming the spec AC or page criterion (`harness-page-criteria find`) |
+| `/vidhi:bug` | lead-engineer | bug issue, specs, product pages of the default branch, code | triage comment naming the spec AC or page criterion (`harness-page-criteria find`), with the simplest fix and how it can fail; a question when the risk was accepted earlier |
 | `/vidhi:bug-repro` | engineer | bug issue, triage comment, spec | failing test on branch `bug-<issue>`, draft PR that closes the issue (refused before a finished triage) |
 | `/vidhi:page-status` | product-owner | bug PR, triage comment, the product page row | after review and QA of a bug PR, the row the bug broke goes from `not yet working` to `built` (one commit that changes only the status; spec 041 AC10) |
 | `/vidhi:walkthrough` | engineer | final diff, spec, plan | walkthrough PR comment, a copy in the owner's local learning folder |
@@ -175,12 +175,22 @@ and `fix` never see a plan finding (`PrState.build_findings`).
 accept` posts it at once; the steps by hand post it at the next plan, challenge or tests run.
 
 After `plan-challenge`, `services.plan_challenge.close_challenge` checks that a team comment newer
-than the start has both headings with text under them (`vidhi.core.written_answers`). A run that did
+than the start has both headings with text under them (`services.answer_check`, `vidhi.core.written_answers`). A run that did
 not finish, or lacks an answer, puts the ledger back as it was before the run and says so on the PR.
 A plan finding names a promise or criterion in `rule`, is never a bug, cannot be deferred, and is
 closed by the lead engineer in a later challenge, not by the engineer. Code can check that the answers are
 there, not that they are good. If GitHub kills the job itself, nothing puts the ledger back; the next
 challenge reads what was recorded. Not run on a real project yet.
+
+### Triage answers two questions (spec 046, plan 046)
+
+After a `bug` run that finished, `services.answer_check.check_answers` looks for a team comment newer
+than the start with text under `### Simplest fix` and `### How it can fail`. Without both the run
+record says error, so the reproduction does not start. When an approved spec or plan accepted the
+behaviour as a risk, the triage comment carries a `harness-accepted-risk` marker.
+`vidhi.core.bug_triage.risk_waiting` is true until an approver's `/run-next` has a higher comment id.
+While it is, the `bug-repro` gate refuses and the pipeline stops with the question. Code cannot tell
+when the lead engineer missed an accepted risk.
 
 ### The design step's gates (spec 009, plan 009)
 

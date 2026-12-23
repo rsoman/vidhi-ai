@@ -16,6 +16,12 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
   Upgrade: a feature with an approved plan but no tests yet needs `harness-step plan-challenge <pr>`
   and a new `/approve-plan`.
 
+- **Triage thinks before a bug is fixed** (spec 046, issue #184). The triage comment says the simplest
+  fix for the whole kind of problem and how it can fail. When an approved spec or plan already
+  accepted the behaviour as a risk, the owner is asked first and answers with `/run-next`.
+
+  Upgrade: nothing to change.
+
 - **Carry on the GitHub pipeline with `/run-next`** (spec 045, issue #177). After answering the
   team's questions or blocking a finding, comment `/run-next` on the issue or PR; answers go on
   the lines below it. vidhi-ai now runs its own pipeline from its default branch.

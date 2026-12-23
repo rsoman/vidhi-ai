@@ -5,6 +5,7 @@ first that fails wins.
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from vidhi.core.bug_triage import RISK_QUESTION, risk_waiting
 from vidhi.core.commands import (
     APPROVE_DESIGN,
     APPROVE_PLAN,
@@ -187,6 +188,18 @@ def _bug_triaged(gate: GateInput) -> str | None:
     return f"Bug {gate.pr} has not been triaged yet. Run the bug step first."
 
 
+def _risk_answered(gate: GateInput) -> str | None:
+    """The reproduction of a bug waits while triage's question about an accepted risk is open."""
+    context = gate.context
+    waiting = risk_waiting(
+        gate.comments,
+        project=context.project.id,
+        trusted=context.trusted,
+        approvers=context.approvers,
+    )
+    return RISK_QUESTION if waiting else None
+
+
 def _no_open_blocking_tests(gate: GateInput) -> str | None:
     """The implement step waits while the ledger has an open blocking test finding (T...)."""
     open_ids = open_blocking_tests(gate.context.github, gate.context.project, gate.pr)
@@ -233,7 +246,7 @@ GATES: dict[str, tuple[Gate, ...]] = {
     "plan": (_spec_approved, _design_approved),
     PLAN_CHALLENGE: (_plan_to_challenge,),
     "tests": (_spec_approved, _design_approved, _plan_approved),
-    "bug-repro": (_bug_triaged,),
+    "bug-repro": (_bug_triaged, _risk_answered),
     "implement": (_no_open_blocking_tests,),
     "review": (_not_a_spec_pr,),
     "fix": (_no_open_disputes, _within_fix_round_cap),
