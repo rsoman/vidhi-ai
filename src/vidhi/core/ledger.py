@@ -314,7 +314,7 @@ class Ledger:
         finding = self.get(finding_id)
         if step not in ROOT_STEPS:
             raise LedgerError(f"{step} is not a root step. Steps: {', '.join(ROOT_STEPS)}")
-        changed = replace(finding, root_step=step, root_set_by=by)
+        changed = replace(finding, root_step=step, root_set_by=by, root_line="")
         return Ledger(tuple(changed if item.id == finding_id else item for item in self.findings))
 
     def disputed_ids(self) -> list[str]:

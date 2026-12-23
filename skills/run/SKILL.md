@@ -17,8 +17,8 @@ in a terminal with `harness-step issue "<rough line>"` (through the setup guide'
 3. Issue with no PR: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-step spec <issue>`. A bug (labelled
    `bug`): `bug`, then `bug-repro`, which opens the PR; then `bug-check`.
 4. PR: pick the next step from the pipeline (`spec-review` and `spec-answer` on a spec PR, then
-   `plan`, `plan-challenge`, `tests`, `review-tests`, `triage`, `implement`, `review`, `qa`, `triage`, `fix`, `walkthrough`) and run it with `uvx --from
-   "${CLAUDE_PLUGIN_ROOT}" harness-step <step> <pr>`. Repeat until a gate.
+   `plan`, `plan-challenge`, `tests`, `review-tests`, `triage`, `implement`, `review`, `triage`, `fix`, `qa`, `triage`, `fix`, `walkthrough`; `qa` waits
+   until the review has nothing open) and run it with `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-step <step> <pr>`. Repeat until a gate.
 5. Gates stop the run: the spec approval (and the design approval for screens), the plan approval (after the
    lead engineer has read the plan), disputes (the
    owner rules with `/uphold <id>` or `/dismiss <id>`; the next step applies them), `ai:stuck`

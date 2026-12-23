@@ -25,6 +25,7 @@ from vidhi.core.markers import read_markers
 from vidhi.core.outcome import Outcome
 from vidhi.core.owner import is_approver_comment, not_approver_reason
 from vidhi.core.project import Project
+from vidhi.core.root_line import with_root_line
 from vidhi.core.root_steps import BY_REVIEWER, parse_root
 from vidhi.core.run_record import read_run_records
 from vidhi.core.steps import PLAN_CHALLENGE
@@ -62,7 +63,7 @@ def add_findings(
         for item in cast(list[Any], items):
             if not isinstance(item, dict):
                 raise LedgerError("Each finding must be a JSON object")
-            finding = Finding.from_dict(cast(dict[str, Any], item))
+            finding = with_root_line(Finding.from_dict(cast(dict[str, Any], item)))
             # The round comes from the run records, not from the agent's own claim.
             round_number = 1 + sum(1 for r in records if r.fields["step"] == finding.step)
             # Two problems with one promise look alike; the plan has its own limit on rounds.

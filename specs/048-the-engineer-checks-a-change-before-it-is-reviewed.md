@@ -1,6 +1,6 @@
 # 048: The engineer checks a change before it is reviewed
 
-- **Status:** draft
+- **Status:** approved (owner, PR #186); built (issue #185)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #185)
 - **Technical plan:** `docs/plans/048-the-engineer-checks-a-change-before-it-is-reviewed.md`

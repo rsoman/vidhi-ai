@@ -15,4 +15,8 @@ Spec 002 AC26.
 3. It must fail, and for the reason the issue reports (the failing assertion matches the actual
    behaviour). Post a short comment with the failing output and your verdict.
 4. If it passes, or fails for another reason, raise a blocking finding `T1` with `uvx --from
-   "${CLAUDE_PLUGIN_ROOT}" harness-ledger add <pr>` saying why. Give each finding a `root_step`: the step where the mistake behind it was made (`spec`, `design`, `plan`, `tests` or `code`, and `unknown` when you cannot tell).
+   "${CLAUDE_PLUGIN_ROOT}" harness-ledger add <pr>` saying why. Give each finding a `root_step`: the earliest step that could have
+   prevented it, which is often not the step you are reviewing (`spec`, `design`, `plan`, `tests` or
+   `code`, and `unknown` when you cannot tell). For `spec` or `plan` add `root_line`: the line that is
+   wrong, or the one after which the missing words belong, such as `docs/plans/012-name.md:31`.
+   Without it the step is recorded as unknown.

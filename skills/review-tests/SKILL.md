@@ -23,4 +23,8 @@ Spec 002 AC11.
 5. Hand the findings to the ledger: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger add <pr>`
    with a JSON list on stdin (the fields of a finding: id, step, round, blocking, confidence, rule,
    file, line_start, line_end, evidence, bug, repro).
-   Also give each finding a `root_step`: the step where the mistake behind it was made (`spec`, `design`, `plan`, `tests` or `code`, and `unknown` when you cannot tell).
+   Also give each finding a `root_step`: the earliest step that could have
+   prevented it, which is often not the step you are reviewing (`spec`, `design`, `plan`, `tests` or
+   `code`, and `unknown` when you cannot tell). For `spec` or `plan` add `root_line`: the line that is
+   wrong, or the one after which the missing words belong, such as `docs/plans/012-name.md:31`.
+   Without it the step is recorded as unknown.

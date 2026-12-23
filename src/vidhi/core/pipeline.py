@@ -6,6 +6,7 @@ from vidhi.core.commands import APPROVE_DESIGN, APPROVE_PLAN, APPROVE_SPEC, FIX,
 from vidhi.core.ledger import Finding
 from vidhi.core.markers import Marker
 from vidhi.core.pipeline_trigger import READY, Trigger, is_gate_comment, read_trigger
+from vidhi.core.reviewed import looked_at, work_began_at
 from vidhi.core.spec_pr import SPEC_REVIEW, open_blocking_findings
 from vidhi.core.steps import FINDING_STEPS, FREEZE_STEPS, MAX_FIX_ROUNDS, PLAN_CHALLENGE
 
@@ -166,7 +167,7 @@ def _producing(state: PrState, step: str, fresh: bool) -> Move | None:
     """Run a step that writes commits once. It is not repeated unless the owner restarts it."""
     if not state.ok_runs(step):
         return Move(step)
-    if state.ran_here(step):
+    if work_began_at(state.records, step) == state.head:
         if fresh:
             return Move(step)
         return _gate(f"The {step} step pushed nothing. Read its comment on the PR.")
@@ -222,28 +223,17 @@ def _build(state: PrState, fresh: bool) -> Move | None:
     code = _producing(state, "implement", fresh)
     if code:
         return code
+    # QA reads only code whose review has nothing open.
     for step in ("review", "qa"):
-        if not _checked(state, step):
+        if not looked_at(state.records, step, state.head):
             if step == "review" and state.rounds_spent(step, extra=1):
                 return _stuck("Review round cap reached.")
             return Move(step)
-    if state.build_findings("open"):
-        return _triage(state, fresh)
+        if state.build_findings("open"):
+            return _triage(state, fresh)
     if state.bug and not state.ok_runs("page-status"):
         return Move("page-status")
     return None
-
-
-def _checked(state: PrState, step: str) -> bool:
-    """Whether review or QA has looked at the PR as it is now."""
-    # A bug PR's last commit may only change a product page, which needs no second review.
-    if state.ran_here(step):
-        return True
-    pages = state.last_index("page-status")
-    if pages < 0 or state.last_index("fix", "implement") > pages:
-        return False
-    started_from = state.records[pages].fields.get("head")
-    return any(r.fields.get("head") == started_from for r in state.ok_runs(step))
 
 
 def _finish(state: PrState, fresh: bool) -> Move:

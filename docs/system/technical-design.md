@@ -25,9 +25,10 @@ flowchart TD
   pc -->|"GATE 1c: /approve-plan"| tests
   tests --> rt["/review-tests"] --> tri1["/triage"]
   tri1 -->|"fix tests, max 2 rounds"| rt
-  tri1 --> impl["/implement"] --> rev["/review"] --> qa["/qa"] --> tri2["/triage"]
+  tri1 --> impl["/implement"] --> rev["/review"] -->|"findings"| tri2["/triage"]
+  rev -->|"nothing open"| qa["/qa"] --> tri2
   tri2 -->|"accepted findings"| fix["/fix"]
-  fix -->|"review and QA again, max 2 rounds"| rev
+  fix -->|"review again, then QA, max 2 rounds"| rev
   tri2 -->|"disputes"| gate["GATE: /uphold or /dismiss"]
   tri2 -->|"clean"| wt["/walkthrough (hard gate)"]
   wt -->|"GATE 2"| merge[Owner merges]
@@ -624,14 +625,17 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   reply is never applied again; a reply from anyone else does not count. The ledger is saved
   before the replies are posted, so a failed save leaves every command unanswered.
 - Root step per finding (spec 038, plan 038): a finding has `root_step` (`spec`, `design`, `plan`,
-  `tests`, `code` or `unknown`) and `root_set_by` (`reviewer` or `approver`). The reviewer writes
+  `tests`, `code` or `unknown`), `root_line` and `root_set_by` (`reviewer` or `approver`). The root
+  step is the earliest one that could have prevented the finding. A new finding that says `spec` or
+  `plan` names a line in `specs/` or `docs/plans/`, or is itself about one, else it is saved as
+  `unknown` (`vidhi.core.root_line`); findings already saved and `/root` need no line. The reviewer writes
   `root_step` in the JSON given to `harness-ledger add`; a missing or unlisted value is saved as
   `unknown`, and `add` always saves `reviewer` as who set it. A finding saved before this reads as
   unknown. An approver's `/root <id> <step>` (`vidhi.core.root_steps.parse_root`) is applied by
   `apply_owner_commands` like `block` and the rulings: answered once, the latest on a finding
   wins, anyone but an approver writing themselves changes nothing, a wrong id or step changes
   nothing and the reply lists the ids and steps (`vidhi.services.root_commands`). `Ledger.set_root`
-  changes only those two fields, in any status. The weekly metrics have a column per step,
+  changes only those fields, in any status. The weekly metrics have a column per step,
   `findings_root_<step>`, without dismissed findings (`vidhi.services.metrics_roots`); the export
   writes both fields as part of the finding.
 - Question counts (spec 039, plan 039): the issue step and the spec step comment a hidden
@@ -1029,6 +1033,17 @@ only while the variable `VIDHI_PIPELINE` is `on`.
   non-approver; the label, or an approver's own comment, starts one run; any other comment starts
   nothing. A run is `run_step("onboard", N)` with `--comments`, so the run record lands on the
   issue. The job's secrets are the agent App's key and the Claude token, nothing else.
+- Review findings, blocking or not, are triaged and fixed before `qa` runs. By hand, `harness-step qa`
+  is refused until the review has seen the current code and has nothing open
+  (`vidhi.services.qa_gate`). Both use `vidhi.core.reviewed.looked_at`, which allows a later commit
+  by `page-status` only.
+- Self-check: after `implement` or `fix`, `vidhi.services.self_check` compares the checkout's commit
+  with the PR's commit when the work began, which is the first of the unfinished runs before it. When
+  code was pushed, one of the team's comments from this run needs an answer under
+  "What else uses this" and one under the id of each finding the run resolved
+  (`vidhi.core.self_check`). What is missing is posted, the run is recorded with `outcome=error`, and
+  each finding left out gets back its status from before the run, so `fix` runs again. A run cut off
+  by its turn cap gets the same clean-up. A fix run that is not finished still counts as a round.
 - Open test findings go to triage unless triage already ran after the latest run of a step that
   reports findings (`FINDING_STEPS` in `vidhi.core.steps`: `review-tests`, `bug-check`, `review`,
   `qa`); then the pipeline stops with "Findings are still open after triage" (spec 023).

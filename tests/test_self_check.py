@@ -325,9 +325,10 @@ def test_the_record_keeps_the_step_and_its_line(project: Project, step: str, lin
 @pytest.mark.spec048_AC7
 def test_a_finding_about_the_plan_itself_already_points_to_its_line(project: Project) -> None:
     plan = "docs/plans/012-name.md"
-    found = _add(FakeGitHub(), project, root_step="plan", file=plan, line_start=8)
+    about = {"file": plan, "line_start": 8, "line_end": 8}
+    found = _add(FakeGitHub(), project, root_step="plan", **about)
     assert (found.root_step, found.root_line) == ("plan", f"{plan}:8")
-    other = _add(FakeGitHub(), project, root_step="spec", file=plan, line_start=8)
+    other = _add(FakeGitHub(), project, root_step="spec", **about)
     assert other.root_step == "unknown"
 
 

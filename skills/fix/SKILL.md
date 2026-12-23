@@ -13,7 +13,27 @@ permission for each extra round, and that no fix round starts while a dispute is
    `${CLAUDE_PLUGIN_ROOT}/agents/engineer.md` and act as the engineer.
 2. `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger show <pr>`; fix findings with status
    `accepted` or `upheld`.
-3. A bug finding: first a test that fails before the fix, then the fix. Resolve it with `uvx --from
-   "${CLAUDE_PLUGIN_ROOT}" harness-ledger move <pr> <id> resolved --fix <sha> --test <path>`; the
-   harness runs the test on both commits.
-4. Update `docs/system/` pages if the fix changes them. Commit `Fix R1: <what>`, push.
+3. A bug finding: first a test that fails before the fix, then the fix.
+4. Update `docs/system/` pages if the fix changes them. Commit `Fix R1: <what>`. Do not push yet.
+5. Self-check, before you push. Post one comment:
+
+   ## Self-check
+
+   ### What else uses this
+
+   Each place in the project that uses what you changed, and what you did to make sure it still
+   works. Nothing uses it? Say how you looked.
+
+   ### R1
+
+   One heading per finding you fixed, with its id: the other forms of the reviewer's example that you
+   tried, and what happened with each. Include harmless forms that the fix must still accept.
+
+   A problem you find is fixed now, with a test, before the push. The step is not finished without
+   this comment.
+6. Push, then resolve each finding you fixed, so that the ledger never calls a fix done that is not on
+   the PR. A bug finding: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger move <pr> <id> resolved
+   --fix <sha> --test <path>`; the harness runs the test on both commits. Any other: the same
+   without `--fix` and `--test`.
+7. If the harness says an earlier self-check left out a finding, its code may be fixed already:
+   check that finding now, post the self-check for it and resolve it again.
