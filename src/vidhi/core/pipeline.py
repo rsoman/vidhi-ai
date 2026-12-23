@@ -35,6 +35,10 @@ class PrState:
     # False when the spec says the owner need not approve the plan.
     plan_review: bool = True
     revision_waiting: bool = False
+    # Whether the lead engineer has read the latest plan, and the plan findings by what they need.
+    plan_challenged: bool = False
+    plan_to_answer: tuple[str, ...] = ()
+    plan_unclosed: tuple[str, ...] = ()
 
     def ok_runs(self, step: str) -> list[Marker]:
         """The runs of a step that finished, oldest first; a failed run counts as not done."""

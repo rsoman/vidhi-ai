@@ -109,3 +109,8 @@ def revision_requests(
         else:
             waiting.append(comment)
     return Revisions(tuple(waiting), tuple(refused))
+
+
+def promise_problems(plan_text: str) -> list[str]:
+    """What is wrong with the plan's numbered promises and their planned tests."""
+    return []

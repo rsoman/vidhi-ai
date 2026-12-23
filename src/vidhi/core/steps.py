@@ -1,5 +1,8 @@
 """The team's steps: which role runs each one, and their limits."""
 
+# The step in which the lead engineer looks for what is wrong with a plan.
+PLAN_CHALLENGE = "plan-challenge"
+
 STEP_ROLES = {
     "issue": "product-owner",
     "spec": "product-owner",
