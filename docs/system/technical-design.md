@@ -352,14 +352,15 @@ may not hold them (`Usage.holds_numbers`): the usage is not known, or another is
 numbers. No reader takes a value from these words.
 
 **Which issues are the interview's own (spec 044, plan 044).** The harness opens an account, a
-temporary file of JSON lines (`vidhi.adapters.issue_account`, one writer at a time through a lock
-file beside it, because processes adding at once can lose a line on Windows), and names it in
+temporary file of JSON lines (`vidhi.adapters.issue_account`, one writer at a time through a system
+lock on a file beside it, because processes adding at once can lose a line on Windows; CI runs
+these tests on Windows too), and names it in
 `VIDHI_ISSUE_ACCOUNT`. `harness-issue create` (`vidhi.cli.issue`, `vidhi.services.create_issue`)
 notes `asked` before the request to GitHub and `created` with the number after it. After the run,
 `vidhi.core.issue_account` reads it: the `created` numbers are the known own issues. The interview
 is unsure when a request has no number (any 4XX or 5XX, a dropped connection) or the account is
 missing or damaged. A request refused before it is sent writes nothing. An account that cannot be
-written is removed, and the issue is still created. The lowest known issue is the only holder of the
+written is removed, or marked incomplete when it cannot be, and the issue is still created. The lowest known issue is the only holder of the
 tokens and cost, even when its record cannot be posted.
 
 **The interview's tokens and cost (spec 042, plan 042).** An interactive session gives the harness
