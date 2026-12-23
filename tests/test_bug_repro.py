@@ -14,6 +14,7 @@ from vidhi.services.run_step import ClaudeRun, run_step
 
 from .conftest import write_settings
 from .fakes import BOT
+from .test_bug_triage import TRIAGE, Triage
 from .test_pipeline import OWNER, Claude, Hub, ready, said, step
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -57,7 +58,7 @@ def test_the_pipeline_goes_from_triage_to_the_reproduction(
     hub: Hub, context: PrContext[Hub]
 ) -> None:
     accept(context, ready())
-    claude, sent = Claude(), []
+    claude, sent = Triage(hub, TRIAGE), []
     step(context, claude, sent)
     assert sent == [(1, 1)]
     step(context, claude, sent, feature=1)
@@ -66,13 +67,13 @@ def test_the_pipeline_goes_from_triage_to_the_reproduction(
 
 @pytest.mark.spec011_AC6
 def test_a_bug_no_criterion_covers_stops_after_triage(hub: Hub, context: PrContext[Hub]) -> None:
-    class Triage(Claude):
+    class NoCriterion(Triage):
         def __call__(self, command: list[str], env: dict[str, str]) -> str:
             hub.add_labels(1, ["ai:needs-spec"])
             return super().__call__(command, env)
 
     accept(context, ready())
-    claude, sent = Triage(), []
+    claude, sent = NoCriterion(hub, TRIAGE), []
     step(context, claude, sent)
     assert sent == []
     assert "spec" in said(hub, 1)
@@ -87,7 +88,7 @@ def test_a_reproduction_that_opened_no_pr_stops_until_restarted(
     hub: Hub, context: PrContext[Hub]
 ) -> None:
     accept(context, ready())
-    claude, sent = Claude(), []
+    claude, sent = Triage(hub, TRIAGE), []
     step(context, claude, sent)
     step(context, claude, sent, feature=1)
     assert "no PR" in said(hub, 1)

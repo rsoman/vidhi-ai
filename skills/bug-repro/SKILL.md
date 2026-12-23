@@ -10,7 +10,7 @@ Spec 002 AC26, spec 041. `harness-step` has already checked that the bug was tri
    engineer --step`. If it fails, stop and report its message: this step runs only inside
    `harness-step`, which sets the role and the guard. Then read
    `${CLAUDE_PLUGIN_ROOT}/agents/engineer.md` and act as the engineer.
-2. Read the bug issue, the triage comment, and the spec AC or page criterion it names. The issue
+2. Read the bug issue, the triage comment, an approver's answer to it (the lines under `/run-next`), and the spec AC or page criterion it names. The issue
    labelled `ai:needs-spec`? Nothing covers the bug: say so on the issue and stop.
 3. Branch `bug-<issue>` from the default branch; if it already exists, continue on it.
 4. Write the smallest test that shows the bug as the issue reports it, at the level the triage

@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from vidhi.core.bug_triage import RISK_QUESTION, risk_waiting
 from vidhi.core.commands import APPROVE_SPEC, FIX, RUN_NEXT, is_command
 from vidhi.core.constants import (
     NEEDS_HUMAN_LABEL,
@@ -92,6 +93,14 @@ def _bug_move(
             "No criterion covers this bug, so a spec has to say what is right first. See the "
             f"triage comment. {RESTART}",
         )
+    comments = context.github.comments(issue.number)
+    if risk_waiting(
+        comments,
+        project=context.project.id,
+        trusted=context.trusted,
+        approvers=context.approvers,
+    ):
+        return Move(None, RISK_QUESTION)
     if "bug-repro" in done and not fresh:
         return Move(None, f"The reproduction step opened no PR. Read its comment here. {RESTART}")
     return Move("bug-repro")

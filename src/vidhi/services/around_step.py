@@ -8,6 +8,7 @@ from vidhi.adapters.git import commit_id
 from vidhi.core.outcome import Outcome
 from vidhi.core.plan_gate import PLAN_STEP
 from vidhi.core.steps import DESIGN_APPROVAL_STEPS, PLAN_APPROVAL_STEPS, PLAN_CHALLENGE
+from vidhi.services.answer_check import TRIAGE_QUESTIONS, check_answers
 from vidhi.services.design_comments import pin_approved_design, reply_to_empty_approvals
 from vidhi.services.gates import GateInput, gate_refusal
 from vidhi.services.new_tests import check_new_tests
@@ -40,9 +41,11 @@ def pass_gates(gate: GateInput) -> str | None:
 
 
 def look_before(gate: GateInput, repo: Path | None) -> Before:
-    """Remember what the checks after a plan or a plan challenge compare with."""
+    """Remember what the checks after a plan, a plan challenge or a triage compare with."""
     if gate.step == PLAN_STEP and repo:
         return Before(commit=commit_id(repo, "HEAD"))
+    if gate.step == "bug":
+        return Before(last_comment=max((c.id for c in gate.comments), default=0))
     if gate.step == PLAN_CHALLENGE:
         findings = load_ledger(gate.context.github, gate.context.project, gate.pr)
         return Before(findings=findings, last_comment=max(c.id for c in gate.comments))
@@ -56,7 +59,12 @@ def check_after(
     has something to clean up when Claude did not finish."""
     if gate.step == PLAN_CHALLENGE:
         return close_challenge(gate.context, gate.pr, before=before, finished=finished)
-    if repo is None or not finished:
+    if not finished:
+        return None
+    if gate.step == "bug":
+        last = before.last_comment
+        return check_answers(gate.context, gate.pr, TRIAGE_QUESTIONS, last_comment=last)
+    if repo is None:
         return None
     if gate.step == "tests":
         return check_new_tests(gate.context.github, gate.context.project, gate.pr, repo)

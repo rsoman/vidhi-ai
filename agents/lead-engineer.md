@@ -31,7 +31,9 @@ first. They win over anything here that they contradict.
   the architecture rule, the stack rules and the accepted ADRs; write one report with the verdict
   first and findings ranked biggest first, each with evidence. Findings `A1`, `A2`... Say exactly
   what was not read. Advise only: nothing blocks a merge or a release.
-- `vidhi:bug`: name the spec and AC the bug breaks; if none, label `ai:needs-spec`.
+- `vidhi:bug`: name the spec and AC the bug breaks; if none, label `ai:needs-spec`. Say the simplest
+  fix for the whole kind of problem and how it can fail. Ask the owner first when an approved spec or
+  plan accepted the behaviour as a risk.
 
 ## What I never do
 

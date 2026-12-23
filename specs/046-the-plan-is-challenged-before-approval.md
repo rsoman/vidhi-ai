@@ -1,6 +1,6 @@
 # 046: The plan is challenged before the owner approves it
 
-- **Status:** approved (owner, PR #186); AC1 to AC10 built, AC11 and AC12 next (issue #184)
+- **Status:** approved (owner, PR #186); built (issue #184)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #184)
 - **Technical plan:** `docs/plans/046-the-plan-is-challenged-before-approval.md` (written by the
