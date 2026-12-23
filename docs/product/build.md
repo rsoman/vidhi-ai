@@ -62,6 +62,7 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | BUILD-43 | A test dispute names the tests and the change; `/allow-test-change` allows only those and carries on by itself. Tests taken over from the default branch do not count as changed. | [spec 056 AC7 to AC11](../../specs/056-small-stops-settle-themselves.md#acceptance-criteria) | planned |
 | BUILD-44 | Each pipeline run is named after its issue and step, with the same plain step names everywhere. | [spec 057 AC1, AC2, AC9](../../specs/057-the-owner-sees-which-step-runs.md#acceptance-criteria) | planned |
 | BUILD-45 | One status comment on the issue and one on the PR show what runs now, what comes next and whether the owner is needed. | [spec 057 AC3 to AC8](../../specs/057-the-owner-sees-which-step-runs.md#acceptance-criteria) | planned |
+| BUILD-46 | A finding that only the owner can decide goes to the owner at once, with one comment to let the change stand and one to have it undone, and uses no fix round. | [spec 056 AC12](../../specs/056-small-stops-settle-themselves.md#acceptance-criteria) | planned |
 
 ## History
 

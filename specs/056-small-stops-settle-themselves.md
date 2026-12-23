@@ -60,12 +60,18 @@ right by itself.
 - **AC10** Allowing a test dispute allows changes only to the tests it names. (safety)
 - **AC11** In a project whose PRs have no test guard check, the reply to an allow comment says that the
   permission is recorded, and does not ask to run that check again. (PR 192)
+- **AC12** A finding that only the owner can decide uses no fix round: the message to the owner gives
+  `/dismiss <id>` to let the change stand and `/uphold <id>` to have it undone, and the work goes on
+  after that comment. (R2 on PR 192)
 
 ## Decisions
 
 - AC1 trusts the text of the criteria, because that is what the owner approves. Wording around them can
   change without a new approval.
 - AC10 narrows what the comment allows today, which is every frozen test for the rest of the PR.
+
+- AC12 opens `/dismiss` and `/uphold` for a finding that nobody disputed, but only when the finding asks
+  for the owner's decision. On PR 192 the team spent three fix rounds on one that needed no fix.
 
 ## Proof
 
@@ -82,3 +88,4 @@ right by itself.
 | AC9 | That comment | The fix step runs, with no `/run-next` |
 | AC10 | After it, the engineer changes another frozen test | The test guard fails and names that test |
 | AC11 | `/allow-test-change` in a project without the test guard's workflow file | "Recorded. This project does not run the test guard, so there is no check to repeat." |
+| AC12 | The engineer corrects a file name in the approved plan and the review asks the owner whether that stands | No fix step runs for it. "Comment `/dismiss R2` to let it stand or `/uphold R2` to have it undone (R2: <what changed>)."; after `/dismiss R2` it is closed and the next step runs |
