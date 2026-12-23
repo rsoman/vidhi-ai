@@ -45,7 +45,7 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | MET-30 | A finding's root step is the earliest step that could have prevented it, with the line of the spec or plan when it is one of those; without the line it is recorded as unknown. Changes MET-20. | [spec 048 AC7, AC8](../../specs/048-the-engineer-checks-a-change-before-it-is-reviewed.md#acceptance-criteria) | built |
 | MET-31 | A run record shows its time, turns and estimated cost on one visible line, such as `42 s, 16 turns, estimated cost $0.26`, the same on GitHub and on the owner's computer, including for a run that did not finish. | [spec 050 AC1 to AC5, AC8, AC9](../../specs/050-run-record-shows-time-turns-and-cost.md#acceptance-criteria) | planned |
 | MET-32 | A figure that is not known or is zero is left out of the line, and with none known there is no line. A terminal interview's line has no turns, and its cost only on the record that holds it. | [spec 050 AC6, AC7, AC10](../../specs/050-run-record-shows-time-turns-and-cost.md#acceptance-criteria) | planned |
-| MET-33 | The line changes nothing in the hidden part of a run record, and everything that reads run records reads them with or without it. | [spec 050 AC11, AC12](../../specs/050-run-record-shows-time-turns-and-cost.md#acceptance-criteria) | planned |
+| MET-33 | The line changes nothing in the hidden part of a run record, and everything that reads run records reads them with or without it. An earlier version does not read records with the line, and the release notes say so for an owner going back. | [spec 050 AC11 to AC13](../../specs/050-run-record-shows-time-turns-and-cost.md#acceptance-criteria) | planned |
 
 ## History
 

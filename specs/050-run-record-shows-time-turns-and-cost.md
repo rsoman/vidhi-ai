@@ -38,6 +38,10 @@ cost, by reading its run record, without opening the comment source.
   reads as zero.
 - A figure that is reported as zero is treated as not known, and left out.
 - The harness has no new setting, input or access for this.
+- Known limit of going back (spec 013 AC8): an earlier version does not read a run record that has
+  the figures line. To it those runs did not happen: round numbers and the limit on fix rounds start
+  again, and a check that needs an earlier run finds none. The owner merges or closes the open work
+  the harness ran on before moving back. The line stays on its own, as issue #181 asks.
 
 ## Acceptance criteria
 
@@ -61,18 +65,26 @@ cost, by reading its run record, without opening the comment source.
   limit, sees every figure that was reported for it. (issue #181)
 - **AC9** The reader sees the line written the same way on the record of a run on GitHub and of a
   run on the owner's computer. (issue #181)
-- **AC10** The reader of a terminal interview's records sees no turns, sees the cost only on the
-  record that holds it, and sees the time on each. (issue #181; spec 044 AC3)
+- **AC10** The reader of a terminal interview's records sees the cost only on the record that holds
+  it. (issue #181; spec 044 AC3)
 - **AC11** The hidden part of a run record holds the same fields and values as before this change.
   (issue #181)
 - **AC12** The weekly metrics, the export and every check that reads run records give the same
   result for a record with the line as for the same record without it, so records posted before
   this change still count. (issue #181; upgrade case)
+- **AC13** An owner who moves a project from the version that adds this line to an earlier one reads,
+  in the release notes the move shows, that the earlier version does not read run records that have
+  the line, and to merge or close open work first. (spec 013 AC8; edge case)
 
 ## Decisions
 
 - Builds on spec 002 AC31 (what a run records), spec 032 AC7 (time and turns cover the whole run)
   and spec 042 AC1 and AC4 (the terminal interview's cost, or unknown). None of them changes.
+- **Owner decision, through approval of this spec:** the figures have a line of their own (issue
+  #181), with the limit on going back stated under Assumptions and in AC13. The other choice is to
+  write the figures on the first line, which earlier versions can still read.
+- The spec has 13 criteria and stays whole: AC13 is the upgrade limit of the same one line, not a
+  second goal.
 
 ## Proof
 
@@ -83,10 +95,11 @@ cost, by reading its run record, without opening the comment source.
 | AC3 | Runs that report 1 turn and 16 turns | `1 turn`, `16 turns` |
 | AC4 | A run reports a cost of 1.5 | `estimated cost $1.50` |
 | AC5 | A run reports a cost of 0.004 | `estimated cost less than $0.01` |
-| AC6 | A 42 second run reports 16 turns and no cost | `42 s, 16 turns` |
+| AC6 | A 42 second run reports 16 turns and no cost; a run reports 0 seconds, 16 turns and a cost of 0.26; a terminal interview of 90 seconds leaves a record that holds no cost | `42 s, 16 turns`; `16 turns, estimated cost $0.26`; `1 min 30 s` |
 | AC7 | The harness marks page rows as built; a step stops because the plugin did not load | The record has no figures line |
 | AC8 | A run reaches its turn limit after 300 seconds, 60 turns and a cost of 2 | `5 min 0 s, 60 turns, estimated cost $2.00` |
 | AC9 | The same figures from a run on GitHub and one on the computer | The same line on both records |
-| AC10 | A terminal interview of 90 seconds, costing 0.30, creates issues 41 and 42 | On 41: `1 min 30 s, estimated cost $0.30`. On 42: `1 min 30 s` |
+| AC10 | A terminal interview of 90 seconds, costing 0.30, creates issues 41 and 42 | The cost is on 41 only: `1 min 30 s, estimated cost $0.30` |
 | AC11 | Compare the hidden part of a record before and after the change for the same run | No difference |
-| AC12 | Run the weekly metrics, the export and a step's earlier-run check over records with and without the line | The same rows, export lines and round numbers |
+| AC12 | Over the same PRs and issues, once with records that have the line and once without: run the weekly metrics and the export; start a step again; add findings; start the bug reproduction, a fix and QA; ask for the design and plan approvals to be judged; run the pipeline's next step; run the frozen tests check and the criteria coverage check | The same rows, export lines, round numbers and fix limit; each step starts or is refused the same way; approvals count or not the same way; the pipeline picks the same step; both checks give the same result |
+| AC13 | After the release, run the command that moves a project from that version to the one before it | The release notes shown say the earlier version does not read run records with the line, and to merge or close open work first |
