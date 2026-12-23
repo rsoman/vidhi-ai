@@ -756,13 +756,15 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   What cannot be changed is named in one comment. The run record has the role `harness`.
 - Walkthrough on request (spec 054): an approver's `/walkthrough` comment is read by
   `read_trigger` and decided by `vidhi.services.ask_walkthrough`. It refuses, with one reply, a
-  comment that is not an approver's, a switched-off pipeline, an issue, a closed PR, a PR the team
-  did not build and a PR that changes `.harness/` or `.claude/` (the run works in the PR's own
-  checkout). In `step.yml` the job `walkthrough` runs `harness-pipeline walkthrough` on the PR's
-  latest commit, in the pipeline's own concurrency group, with read-only contents; it claims no
-  feature, changes no label and starts no run. `walkthrough-cleanup` says on the PR that a failed
-  or cancelled run did not finish. The pipeline leaves walkthrough run records out when it chooses
-  the next move, and the gates do not apply to the step.
+  comment that is not an approver's, a switched-off pipeline, an issue, a closed PR and a PR the
+  team did not build. In `step.yml` the job `walkthrough` runs `harness-pipeline walkthrough` on
+  the PR's latest commit, in the pipeline's own concurrency group, with read-only contents. The
+  command first puts the default branch's `.harness/`, `.claude/` and workflows over the PR's. The
+  job claims no feature, changes no label and starts no run. `walkthrough-cleanup` says on the PR
+  that a failed or cancelled run did not finish. The pipeline leaves walkthrough run records out
+  when it chooses the next move, and the gates do not apply to the step.
+- Every headless team run passes `--strict-mcp-config`, so no `.mcp.json` in a checkout starts a
+  server.
 - Old walkthrough check: `harness-walkthrough-check --pr N` and the reusable `walkthrough.yml` stay
   for projects that still require `harness/walkthrough`; the status is now always `success`. The
   project template has no caller, setup asks for no such check, and `doctor` adds a note (never a
@@ -1090,8 +1092,7 @@ only while the variable `VIDHI_PIPELINE` is `on`.
   caller, `vidhi-pipeline.yml`, passes its own commit, so it runs the default branch's harness.
 - **run** (`vidhi.services.pipeline_run`): one job at a time per repository (`queue: max`). `claim`
   takes the running feature named by a dispatch, or the next queued one, and works out the next
-  step with `vidhi.core.pipeline.next_move` from run records, ledger, gate comments and
-  walkthrough markers. `run` runs that one step through `run_step`, then stops with one comment or
+  step with `vidhi.core.pipeline.next_move` from run records, ledger and gate comments. `run` runs that one step through `run_step`, then stops with one comment or
   asks for the next run, which a later workflow step dispatches (the step running Claude holds no
   token that may start runs). At most 20 runs follow one another.
 - **cleanup**: releases a feature whose run job failed or was cancelled.

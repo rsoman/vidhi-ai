@@ -13,6 +13,7 @@ harness-pipeline walkthrough-failed  say on the PR that a walkthrough did not fi
 
 import argparse
 import json
+import os
 from pathlib import Path
 from typing import Any, cast
 
@@ -33,7 +34,13 @@ from vidhi.core.outcome import Outcome
 from vidhi.core.pipeline import Trigger, read_trigger
 from vidhi.core.project import ProjectConfigError, load_project
 from vidhi.core.run_record import vidhi_version
-from vidhi.services.ask_walkthrough import ask_walkthrough, report_unfinished, run_walkthrough
+from vidhi.services.ask_walkthrough import (
+    ask_walkthrough,
+    report_blocked,
+    report_unfinished,
+    run_walkthrough,
+    take_default_branch_settings,
+)
 from vidhi.services.doctor import check_project
 from vidhi.services.interview import run_interview
 from vidhi.services.onboarding import run_onboarding
@@ -123,9 +130,11 @@ def _ask_walkthrough(trigger: Trigger, *, enabled: bool) -> Outcome:
 def _cmd_walkthrough(args: argparse.Namespace) -> Outcome:
     """`walkthrough`: run the walkthrough step on the PR."""
     root = Path.cwd()
+    take_default_branch_settings(root, f"origin/{os.environ['VIDHI_DEFAULT_BRANCH']}")
     problems = check_project(root, generic_dir=generic_dir(), running_version=vidhi_version())
     if problems:
-        fail("The walkthrough did not start: " + " ".join(problems), 1)
+        report_blocked(_context(), args.pr, problems)
+        return Outcome()
     return run_walkthrough(_context(), args.pr, claude_run_from_environment(root))
 
 

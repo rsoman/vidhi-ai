@@ -493,8 +493,8 @@ you set the variable; see one feature through by hand first. It runs on your Cla
   comment to write. It is on the PR when there is one. A step on your computer posts and prints the
   same message.
 - A finished PR is ready to merge. To have the change explained first, comment `/walkthrough` on the
-  PR, at any point; nothing waits for it. A project set up with an earlier version can delete
-  `.github/workflows/vidhi-walkthrough.yml` and remove `harness/walkthrough` from its required checks.
+  PR, at any point; nothing waits for it. A project set up with an earlier version can remove `harness/walkthrough`
+  from its required checks and then delete `.github/workflows/vidhi-walkthrough.yml`, in that order.
 - To carry on a stopped feature, comment `/run-next` on its issue or PR, with any answers behind it
   or on the lines below it. Use it after answering the team's questions or after `block <id>`. The approval
   and ruling comments above carry on by themselves. Removing the `ready` label from the issue and

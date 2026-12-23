@@ -32,7 +32,8 @@ flowchart TD
   impl --> rq["Review, then QA<br/>lead-engineer, qa"] --> tri["Triage, fix<br/>engineer"]
   tri -->|"fix, at most 2 rounds"| rq
   tri -->|rejected finding| gd{{"GATE: owner rules on dispute"}}
-  tri -->|nothing open| ps["Page status<br/>the harness"] --> wt["Walkthrough<br/>CI requires it"] --> g2{{"GATE 2: owner merges"}}
+  tri -->|nothing open| ps["Page status<br/>the harness"] --> g2{{"GATE 2: owner merges"}}
+  g2 -.- wt["Walkthrough<br/>when the owner asks"]
 ```
 
 The owner rules on a dispute with a PR comment, `/uphold R3` or `/dismiss R3: reason`. Each step

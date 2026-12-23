@@ -191,8 +191,8 @@ def _old_walkthrough(root: Path, required: frozenset[str]) -> list[str]:
     if not (root / OLD_WALKTHROUGH).is_file() and OLD_CHECK not in required:
         return []
     return [
-        f"Note: the walkthrough check is not needed any more. Delete {OLD_WALKTHROUGH.as_posix()} "
-        f"and take `{OLD_CHECK}` out of the required checks in your branch rules."
+        f"Note: the walkthrough check is not needed any more. First take `{OLD_CHECK}` out of "
+        f"the required checks in your branch rules, then delete {OLD_WALKTHROUGH.as_posix()}."
     ]
 
 

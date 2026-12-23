@@ -276,7 +276,7 @@ jobs:
           permission-contents: read
           permission-pull-requests: write
           permission-issues: write
-      # The PR's latest commit. accept has refused a PR that changes the harness's settings.
+      # The PR's latest commit. The command puts the default branch's settings over the PR's.
       - uses: actions/checkout@v7
         with:
           ref: refs/pull/${{ needs.accept.outputs.walkthrough }}/head
@@ -298,10 +298,12 @@ jobs:
           VIDHI_TRANSCRIPTS_DIR: ${{ runner.temp }}/vidhi-transcripts
           VIDHI_REPO_PRIVATE: ${{ github.event.repository.private }}
           VIDHI_STEP_TIMEOUT_MIN: "45"
+          VIDHI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           PR_NUMBER: ${{ needs.accept.outputs.walkthrough }}
         run: uvx --from "$RUNNER_TEMP/vidhi" harness-pipeline walkthrough --pr "$PR_NUMBER"
       - name: Keep the transcript
         if: always() && github.event.repository.private
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: vidhi-transcript-${{ github.run_id }}-walkthrough

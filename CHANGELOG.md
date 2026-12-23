@@ -8,12 +8,17 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **Team runs load no tool servers from the checkout.** A `.mcp.json` file in a branch could start
+  a program that sees the run's secrets. Every team run now ignores such files.
+
+  Upgrade: nothing to do, unless a team run relied on a server from `.mcp.json`; it no longer does.
+
 - **The walkthrough is optional** (spec 054, issue #183). A PR with a clean review and QA is ready to
   merge. An approver's `/walkthrough` comment asks for an explanation of the latest commit at any
   point. `harness/walkthrough` is no longer asked for, and the old check always passes.
 
-  Upgrade: you may delete `.github/workflows/vidhi-walkthrough.yml` and remove `harness/walkthrough`
-  from the required checks. `harness-doctor` reminds you.
+  Upgrade: you may remove `harness/walkthrough` from the required checks and then delete
+  `.github/workflows/vidhi-walkthrough.yml`, in that order. `harness-doctor` reminds you.
 
 - **A run record shows time, turns and estimated cost** (spec 050, issue #181). The first line of
   each record says how long the run took, its turns and its estimated cost, where they are known.
