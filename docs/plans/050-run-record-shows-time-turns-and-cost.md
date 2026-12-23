@@ -46,7 +46,9 @@ What the spec leaves open, and what this plan does:
 
 - A part of a time that is zero stays: `1 min 0 s`, `1 h 0 min 0 s`. The rule that leaves out zero is
   about a whole figure.
-- Cents are rounded with Python's two-decimal format. No thousands separator.
+- A cost is below one cent when the number itself is under 0.01, checked before it is rounded, so
+  0.007 reads `less than $0.01` and not `$0.01`. Other costs are rounded with Python's two-decimal
+  format. No thousands separator.
 - On a plugin that did not load, the note stays at the end of the first line. That record has no
   figures.
 
@@ -57,8 +59,7 @@ What the spec leaves open, and what this plan does:
 3. The hidden part is the same, character for character, as before.
 4. The record stays one visible line and the hidden part, which version 0.2.0's pattern accepts.
 5. With no figure to show, the first line is exactly as before.
-6. Run records are read only through `read_run_records`, so no reader depends on the words of the
-   first line.
+6. No reader's result changes with the figures in the first line.
 
 ## Tests
 
@@ -69,7 +70,7 @@ New file `tests/test_run_figures.py`, no network and fixed times.
 - AC2: 59, 60, 3599, 3600 and 3725 seconds.
 - AC3: 1 turn and 16 turns.
 - AC4: a cost of 1.5 reads `estimated cost $1.50`.
-- AC5: costs of 0.004 and 0.00001 read `estimated cost less than $0.01`; 0.01 reads `$0.01`.
+- AC5: costs of 0.007, 0.004 and 0.00001 read `estimated cost less than $0.01`; 0.01 reads `$0.01`.
 - AC6, Promise 2: no cost; 0 seconds; 0 turns; turns None; usage not known; a record whose numbers
   are on another issue, with a cost passed in.
 - AC7, Promise 5: the page status step and a step stopped because the plugin did not load leave the
@@ -82,21 +83,19 @@ New file `tests/test_run_figures.py`, no network and fixed times.
   only; with unknown usage, both show the time only.
 - AC11, Promise 3: the hidden line equals a written-out expected line for a counted run, a run with
   unknown usage and a record whose numbers are on another issue.
-- AC12: the same records with and without the figures give equal markers from `read_run_records`,
-  equal export lines, equal metrics rows, and the same next round number and fix round limit in
-  `run_step`. The other checks the spec lists get run records only as those markers (Promise 6), so
-  equal markers give them the same result.
+- AC12, Promise 6: the same records with and without the figures give equal markers from
+  `read_run_records`, equal export lines, equal metrics rows, and the same next round number and fix
+  round limit in `run_step`. The export also matches a whole record comment itself, to report one
+  that cannot be read, so a damaged record with figures is reported like one without. The other
+  checks the spec lists get run records as those markers (from reading the code; there is no test
+  for each check).
 - AC12, Promise 4: version 0.2.0's pattern, copied into the test, matches a record with figures from
   a GitHub run with no transcript kept.
-- Promise 6: a test reads the source files and fails when a module other than `core/run_record.py`
-  asks `read_markers` for the `run` kind by name. The modules that pass the kind as a variable
-  (`services/metrics.py`, `services/one_comment.py`) pass other kinds today, which was checked by
-  reading them; the test does not cover that.
 
 ## Risks
 
-- A later reader that reads run markers through a variable kind would not be caught by the test for
-  Promise 6. The review is the check there.
+- A later reader that matches the words of the first line would not be caught by a test. The review
+  is the check there.
 - GitHub reads text between two dollar signs as a formula. The line has one dollar sign, and the run
   link has none.
 
@@ -106,6 +105,8 @@ New file `tests/test_run_figures.py`, no network and fixed times.
   rule would be easy to miss.
 - Read the figures back from the hidden fields just written: nothing could differ, but the
   four-decimal cost loses very small costs, and parsing our own text is harder to read.
+- A test that scans the source files for readers of the `run` kind: a reader using a constant, a
+  variable or its own pattern would pass it. The tests with and without figures check the behaviour.
 - Put the code in `core/run_record.py` and list the file as too long: the list is meant to shrink.
 
 ## Non-behavioural criteria
