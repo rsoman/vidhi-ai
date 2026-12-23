@@ -85,7 +85,7 @@ cost, by reading its run record, without opening the comment source.
 
 | AC | How to cause it | What is seen |
 |---|---|---|
-| AC1 | A run reports 42 seconds, 16 turns and a cost of 0.2612 | The first line holds "ok. 42 s, 16 turns, estimated cost $0.26." and then the link to the run |
+| AC1 | A run on GitHub reports 42 seconds, 16 turns and a cost of 0.2612 | The first line holds "ok. 42 s, 16 turns, estimated cost $0.26." and then the link to the run |
 | AC2 | Runs that take 59, 60 and 3725 seconds | `59 s`, `1 min 0 s`, `1 h 2 min 5 s` |
 | AC3 | Runs that report 1 turn and 16 turns | `1 turn`, `16 turns` |
 | AC4 | A run reports a cost of 1.5 | `estimated cost $1.50` |
