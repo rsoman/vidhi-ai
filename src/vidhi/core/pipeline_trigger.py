@@ -10,6 +10,7 @@ from vidhi.core.commands import (
     APPROVE_SPEC,
     FIX,
     REVISE_PLAN,
+    RUN_NEXT,
     is_command,
 )
 from vidhi.core.github import Comment
@@ -21,12 +22,14 @@ READY = "ready"
 
 @dataclass(frozen=True)
 class Trigger:
-    """An event that may start work: "ready" (an issue was labelled) or "gate" (a gate comment on
-    a PR), the issue or PR number, and the comment. For a label, comment holds only who did it."""
+    """An event that may start work: "ready" (an issue was labelled), "gate" (a gate comment on a
+    PR) or "next" (a request to carry on, on an issue or a PR), with the number and the comment.
+    For a label, comment holds only who did it."""
 
     kind: str
     number: int
     comment: Comment
+    on_pr: bool = False
 
 
 def is_gate_comment(body: str) -> bool:
@@ -49,12 +52,17 @@ def read_trigger(event_name: str, event: Mapping[str, Any]) -> Trigger | None:
         sender = cast(dict[str, Any], event.get("sender") or {})
         who = Comment(0, "", str(sender.get("login", "")))
         return Trigger("ready", int(issue["number"]), who)
-    if event_name == "issue_comment" and action == "created" and "pull_request" in issue:
-        data = cast(dict[str, Any], event.get("comment") or {})
-        body = str(data.get("body") or "")
-        if not is_gate_comment(body):
-            return None
-        user = cast(dict[str, Any], data.get("user") or {})
-        comment = Comment(int(data["id"]), body, str(user.get("login", "")))
-        return Trigger("gate", int(issue["number"]), comment)
-    return None
+    if event_name != "issue_comment" or action != "created":
+        return None
+    data = cast(dict[str, Any], event.get("comment") or {})
+    body = str(data.get("body") or "")
+    on_pr = "pull_request" in issue
+    if is_command(body, RUN_NEXT.word):
+        kind = "next"
+    elif on_pr and is_gate_comment(body):
+        kind = "gate"
+    else:
+        return None
+    user = cast(dict[str, Any], data.get("user") or {})
+    comment = Comment(int(data["id"]), body, str(user.get("login", "")))
+    return Trigger(kind, int(issue["number"]), comment, on_pr)

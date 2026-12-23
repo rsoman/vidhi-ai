@@ -1,6 +1,6 @@
 # 045: Carry on the GitHub pipeline with one comment
 
-- **Status:** draft
+- **Status:** approved (owner, PR #178); built (issue #177)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #177)
 - **Technical plan:** `docs/plans/045-run-next-on-the-github-pipeline.md` (written by the engineer after the ACs are approved)

@@ -33,8 +33,14 @@ write = ["specs/", "docs/product/"]
 [roles.designer]
 write = []
 
+# The engineer also writes the team's instructions and packaging here, because vidhi-ai's own
+# changes need them. The harness that runs is the default branch's, and the owner merges.
 [roles.engineer]
-write = ["src/", "tests/", "docs/plans/", "docs/system/"]
+write = [
+    "src/", "tests/", "docs/plans/", "docs/system/",
+    "skills/", "agents/", "project-template/", "pyproject.toml", "docs/setup-guide.md",
+    "CHANGELOG.md",
+]
 
 [roles.lead-engineer]
 write = []

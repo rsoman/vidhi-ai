@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from vidhi.core.commands import APPROVE_SPEC, FIX, is_command
+from vidhi.core.commands import APPROVE_SPEC, FIX, RUN_NEXT, is_command
 from vidhi.core.constants import (
     NEEDS_HUMAN_LABEL,
     NEEDS_SPEC_LABEL,
@@ -24,7 +24,9 @@ from vidhi.services.plan import plan_review_needed, waiting_revisions
 
 # Folders a PR may not change and still be run by the pipeline: they set what the run may do.
 SETTINGS_FOLDERS = (".harness/", ".claude/")
-RESTART = "To restart, remove the ready label from the issue and add it again."
+RESTART = (
+    f"To carry on, write a comment that starts with `{RUN_NEXT.word}`, with any answers below it."
+)
 
 
 @dataclass(frozen=True)

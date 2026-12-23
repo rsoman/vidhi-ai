@@ -96,7 +96,8 @@ def _cmd_accept(_args: argparse.Namespace) -> Outcome:
         outcome = Outcome()
         outcome.say("This event starts nothing.")
         return outcome
-    accepted = accept(_context(), trigger)
+    enabled = env.get("VIDHI_PIPELINE", "") == "on"
+    accepted = accept(_context(), trigger, enabled=enabled)
     _write_outputs({"queued": "true" if accepted.queued else "false"})
     return accepted.outcome
 

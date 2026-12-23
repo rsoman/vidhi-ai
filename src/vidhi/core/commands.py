@@ -33,6 +33,11 @@ REVISE_PLAN = OwnerCommand(
     False,
     "Asks the engineer to answer the lines below it and revise the plan (the pipeline).",
 )
+RUN_NEXT = OwnerCommand(
+    "/run-next",
+    False,
+    "Carries on a stopped pipeline, reading the lines below it as answers (the pipeline).",
+)
 FIX = OwnerCommand(
     "/fix", False, "Allows one more fix round after the loop hit its round cap (the gates)."
 )
@@ -77,6 +82,7 @@ OWNER_COMMANDS: tuple[OwnerCommand, ...] = (
     APPROVE_DESIGN,
     APPROVE_PLAN,
     REVISE_PLAN,
+    RUN_NEXT,
     FIX,
     UPHOLD,
     DISMISS,
