@@ -55,6 +55,8 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | BUILD-36 | When review and QA are clean, the harness marks the product page rows of the feature or bug as built, changing nothing else and starting no new review. | [spec 049 AC4 to AC9](../../specs/049-the-harness-does-the-paperwork.md#acceptance-criteria) | built |
 | BUILD-37 | A step is ok only when its result is on GitHub: the PR, the plan, the review with all its findings, or the walkthrough. Without it nothing carries on. | [spec 051 AC1 to AC3, AC12](../../specs/051-a-step-says-ok-only-when-its-result-is-there.md#acceptance-criteria) | planned |
 | BUILD-38 | When a step's result is missing, one comment says what is missing, what the team said last and how to carry on, and running it again goes on from the pushed work. | [spec 051 AC4 to AC7](../../specs/051-a-step-says-ok-only-when-its-result-is-there.md#acceptance-criteria) | planned |
+| BUILD-39 | When the team stops for the owner, one comment that starts "What you do now" lists each action in order, with the exact comment to write; it never asks for a harness command, a description edit or a label, except the one command that carries on a run on the owner's computer. | [spec 053 AC1 to AC4, AC9](../../specs/053-the-owner-is-told-what-to-do-next.md#acceptance-criteria) | planned |
+| BUILD-40 | Questions to the owner have plain numbers, a recommended answer and an example reply; answered ones are struck out and only the others are asked again. | [spec 053 AC5, AC6](../../specs/053-the-owner-is-told-what-to-do-next.md#acceptance-criteria) | planned |
 
 ## History
 
