@@ -100,6 +100,8 @@ class Finding:
     # approver). A finding saved before these existed reads as unknown, named by the reviewer.
     root_step: str = "unknown"
     root_set_by: str = BY_REVIEWER
+    # The file and line of the spec or plan that could have prevented it, "" for any other step.
+    root_line: str = ""
 
     @staticmethod
     def from_dict(data: dict[str, Any]) -> "Finding":
@@ -147,6 +149,7 @@ FIELD_TYPES: dict[str, tuple[type, ...]] = {
     "history": (tuple,),
     "root_step": (str,),
     "root_set_by": (str,),
+    "root_line": (str,),
 }
 
 
