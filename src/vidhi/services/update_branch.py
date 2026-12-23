@@ -15,6 +15,11 @@ from vidhi.core.paths import matches
 # GitHub works out whether a PR can merge after a push, so an unknown answer is asked again.
 ASKS = 3
 WAIT_SECONDS = 2.0
+# git wants a name to start a merge, though nothing is committed by it.
+MERGE_NAME = {
+    "GIT_COMMITTER_NAME": "vidhi",
+    "GIT_COMMITTER_EMAIL": "vidhi@users.noreply.github.com",
+}
 
 
 @dataclass(frozen=True)
@@ -23,6 +28,7 @@ class Merge:
     could not start."""
 
     before: str = ""
+    branch: str = ""
     files: tuple[str, ...] = ()
     refusal: str = ""
 
@@ -42,18 +48,19 @@ def start_merge(context: PrContext[GitHub], pr: int, repo: Path, env: dict[str, 
     """Merge the default branch into the checkout without committing, so the engineer finishes it.
     env is the run's own, which holds the sign-in for the fetch."""
     pull = context.github.pull_request(pr)
-    if run_git(repo, "status", "--porcelain", "--untracked-files=no"):
-        return Merge(refusal="The checkout has uncommitted changes; commit or stash them first.")
+    # New files count too, so that undoing the merge can never delete one of the owner's.
+    if run_git(repo, "status", "--porcelain"):
+        return Merge(refusal="The checkout has uncommitted files; commit or stash them first.")
     head = run_git(repo, "rev-parse", "HEAD").strip()
     if head != pull.head_sha:
         return Merge(refusal=f"Check out the branch of PR {pr} at its latest commit first.")
     try:
         run_git(repo, "fetch", "-q", "origin", pull.base_ref, added_env=env)
-        _merge_fetched(repo, env)
+        _merge_fetched(repo, {**MERGE_NAME, **env})
     except subprocess.CalledProcessError as error:
         return Merge(refusal=f"The default branch could not be merged: {error.stderr}")
     files = tuple(p for p in _diff(repo, "--diff-filter=U") if p)
-    merge = Merge(before=head, files=files)
+    merge = Merge(before=head, branch=_branch(repo), files=files)
     refusal = _refuse_protected(context, files)
     if refusal:
         _undo(context, pr, repo, merge)
@@ -68,6 +75,11 @@ def _merge_fetched(repo: Path, env: dict[str, str]) -> None:
     except subprocess.CalledProcessError as error:
         if error.returncode != 1:
             raise
+
+
+def _branch(repo: Path) -> str:
+    """The name of the branch the checkout is on."""
+    return run_git(repo, "rev-parse", "--abbrev-ref", "HEAD").strip()
 
 
 def _diff(repo: Path, *args: str) -> list[str]:
@@ -107,15 +119,30 @@ def check_merge(
 
 def _problem(context: PrContext[GitHub], pr: int, repo: Path, merge: Merge) -> str:
     """What is wrong with the merge, or "" when it is complete."""
+    if _branch(repo) != merge.branch:
+        return (
+            f"The checkout is no longer on {merge.branch}, so nothing was undone. Check the "
+            "checkout yourself."
+        )
     head = run_git(repo, "rev-parse", "HEAD").strip()
     if _half_done(repo) or head == merge.before:
         return "The default branch is not merged: the merge was not committed."
-    if context.github.pull_request(pr).head_sha != head:
+    if not _pushed(context, pr, head):
         return "The default branch is not merged on the PR: the merge was not pushed."
     marked = [path for path in merge.files if _has_marks(repo, path)]
     if marked:
         return f"A conflict mark is left in: {', '.join(marked)}."
     return ""
+
+
+def _pushed(context: PrContext[GitHub], pr: int, head: str) -> bool:
+    """Whether the PR is at this commit. GitHub can be a moment late, so it is asked again."""
+    for attempt in range(ASKS):
+        if attempt:
+            time.sleep(WAIT_SECONDS)
+        if context.github.pull_request(pr).head_sha == head:
+            return True
+    return False
 
 
 def _half_done(repo: Path) -> bool:
@@ -132,9 +159,11 @@ def _has_marks(repo: Path, path: str) -> bool:
 
 
 def _undo(context: PrContext[GitHub], pr: int, repo: Path, merge: Merge) -> None:
-    """Put the checkout back as it was, unless the merge already reached the PR."""
-    if _half_done(repo):
-        run_git(repo, "merge", "--abort")
+    """Put the checkout back as it was, unless the merge already reached the PR. Another branch is
+    never touched. Everything was committed when the merge started, so nothing of the owner's is
+    lost."""
+    if _branch(repo) != merge.branch:
+        return
     head = run_git(repo, "rev-parse", "HEAD").strip()
-    if head != merge.before and context.github.pull_request(pr).head_sha != head:
-        run_git(repo, "reset", "-q", "--keep", merge.before)
+    if head == merge.before or context.github.pull_request(pr).head_sha != head:
+        run_git(repo, "reset", "-q", "--hard", merge.before)

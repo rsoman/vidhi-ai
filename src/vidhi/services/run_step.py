@@ -1,7 +1,9 @@
 """Runs one team step as its role and posts a record of the run."""
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any, cast
 
@@ -104,8 +106,9 @@ def run_step(
     command = claude_command(
         prompt, model=model.name, max_turns=project.caps.get(step), plugin_dir=plugin_dir
     )
-    source = with_agent_token(dict(environment()), project)
-    with team_env(source, project, role=role, model=model.name) as env:
+    with team_env(
+        with_agent_token(dict(environment()), project), project, role=role, model=model.name
+    ) as env:
         # Never let the team work without its rules and guard.
         problem = plugin_check.plugin_problem(
             step, model=model.name, plugin_dir=plugin_dir, env=env
@@ -117,7 +120,8 @@ def run_step(
         if before.merge and before.merge.refusal:
             return _stop(outcome, 1, before.merge.refusal)
         started = utc_now()
-        output = claude(command, env)
+        undo = partial(check_after, gate, run.repo, before, Ended(finished=False))
+        output = _ask(partial(claude, command, env), undo if before.merge else None)
         ended = utc_now()
         guarded = guard_sign.was_called(env)
     known = tuple(env[name] for name in ("GH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN") if name in env)
@@ -173,6 +177,16 @@ def run_step(
     outcome.warn(f"Step '{step}' did not finish (outcome: {claude_ended}).")
     _explain_refused_model(outcome, result, model)
     return _stop(outcome, 1, outcome.last_message)
+
+
+def _ask[Said](ask: Callable[[], Said], undo: Callable[[], object] | None) -> Said:
+    """Run Claude. When it is cut off, a merge the step started is undone first."""
+    try:
+        return ask()
+    except BaseException:
+        if undo:
+            undo()
+        raise
 
 
 def _claude_ended(outcome: Outcome, result: dict[str, Any], *, guarded: bool) -> str:

@@ -13,7 +13,7 @@ from vidhi.core.owner import is_approver_comment
 from vidhi.core.run_record import read_run_records
 
 # The steps in which the engineer may find a frozen test wrong.
-RAISING_STEPS = ("implement", "fix", "triage")
+RAISING_STEPS = ("implement", "fix", "triage", "update")
 FIELDS = ("test", "file", "change")
 
 
@@ -145,4 +145,6 @@ def _standing(disputes: list[_Dispute], all_allowed: bool) -> Standing:
     resume = ""
     if latest and latest.answer and not any(o == "ok" for _, o in latest.runs[1:]):
         resume = latest.runs[0][0] if latest.runs else "fix"
+        # The merge is pushed by then, so the change to the test is made by a fix.
+        resume = "fix" if resume == "update" else resume
     return Standing(waiting, resume, returned, excused, all_allowed)
