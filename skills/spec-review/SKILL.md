@@ -49,4 +49,7 @@ engineer's review on a PR that only changes specs and product pages.
    `code`, and `unknown` when you cannot tell). For `spec` or `plan` add `root_line`: the line that is
    wrong, or the one after which the missing words belong, such as `docs/plans/012-name.md:31`.
    Without it the step is recorded as unknown.
+   Set `"owner_decides": true` on a finding when only the owner can say whether the change is right, for
+   example a choice between two meanings of the request. The owner is asked at once, and the product owner
+   does not touch it. Use it for that only, never to save work.
    Leave the tree clean (`git status` shows nothing).

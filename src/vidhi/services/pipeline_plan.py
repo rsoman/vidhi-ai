@@ -19,12 +19,12 @@ from vidhi.core.owner import is_approver_comment
 from vidhi.core.pipeline import Move, PrState, explain_first, next_move
 from vidhi.core.run_record import read_run_records
 from vidhi.core.screens import screens_check
-from vidhi.core.spec_approval import counting_approvals
 from vidhi.core.spec_pr import is_spec_pr
 from vidhi.core.steps import EXPLAINED_FIRST
 from vidhi.services.explanations import missing_before_review
 from vidhi.services.owner_commands import load_ledger, mark_ready
 from vidhi.services.plan import current_standing, plan_review_needed, waiting_revisions
+from vidhi.services.spec_standing import note_spec_approval, spec_standing
 
 # Folders a PR may not change and still be run by the pipeline: they set what the run may do.
 SETTINGS_FOLDERS = (".harness/", ".claude/")
@@ -56,6 +56,7 @@ def plan_feature(context: PrContext[PipelineGitHub], issue: Issue, *, fresh: boo
         # An earlier stop's marks, which would stop the restarted feature after one step.
         github.remove_label(pr.number, STUCK_LABEL)
         github.remove_label(pr.number, NEEDS_HUMAN_LABEL)
+    note_spec_approval(context, pr=pr.number, comments=github.comments(pr.number))
     move = pr_move(context, issue, pr, fresh=fresh)
     if move.ready:
         ready = mark_ready(github, context.project, pr=pr.number, label=True)
@@ -130,6 +131,7 @@ def _state(context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest) ->
     design = design_state(
         comments, project=project.id, trusted=context.trusted, approvers=approvers
     )
+    spec = spec_standing(context, pr=pr.number, comments=comments)
     plan = current_standing(context, pr=pr.number, comments=comments)
     # The specs are read only when the answer matters: a plan is waiting for an approval.
     waiting = plan.version is not None and not plan.approved
@@ -142,11 +144,8 @@ def _state(context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest) ->
         for marker in read_markers(c.body, kind="walkthrough", project=project.id)
     )
     return PrState(
-        spec_approved=bool(
-            counting_approvals(
-                comments, project=project.id, trusted=context.trusted, approvers=approvers
-            )
-        ),
+        spec_approved=spec.approved,
+        spec_changes=spec.changes,
         head=pr.head_sha,
         # A label someone else changed still blocks: the gates refuse it, so design is waited for.
         screens=screens.changes_screens or bool(screens.overridden),

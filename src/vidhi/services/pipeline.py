@@ -26,6 +26,7 @@ from vidhi.services.plan import (
     reply_to_early_approvals,
     reply_to_refused_revisions,
 )
+from vidhi.services.spec_standing import note_spec_approval
 
 # Marks the harness's "queued" comment; {project} is the project's id.
 QUEUED_MARKER = "<!-- harness-pipeline v1 project={project} state=queued -->"
@@ -100,8 +101,10 @@ def _accept_gate(context: PrContext[PipelineGitHub], trigger: Trigger) -> Accept
             return _not_applied(context, pr, applied)
     if not is_approver_comment(trigger.comment, context.approvers):
         return Accepted(outcome)
-    if ruling is not None and load_ledger(github, context.project, pr).disputed_ids():
-        outcome.say("Disputes are still open; the fix round waits for all of them.")
+    # Noted now, because the team may push to the PR before the next step starts.
+    note_spec_approval(context, pr=pr, comments=github.comments(pr))
+    if ruling is not None and load_ledger(github, context.project, pr).undecided():
+        outcome.say("The owner still has findings to decide; the work waits for all of them.")
         return Accepted(outcome)
     github.remove_label(pr, STUCK_LABEL)
     accepted = _enqueue(context, issue)

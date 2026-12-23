@@ -94,6 +94,12 @@ def found(hub: Hub, *findings: Finding) -> None:
     save_ledger(hub, pr=PR, ledger=Ledger(findings), project="example")
 
 
+def closed(finding_id: str, status: str = "resolved", *, blocking: bool = False) -> Finding:
+    """A finding of the spec review that is no longer open."""
+    base = spec_finding(finding_id, status, blocking)
+    return replace(base, history=("open", "accepted"))
+
+
 def move(context: PrContext[Hub]) -> Move:
     """What the pipeline does next."""
     return plan_feature(context, context.github.issue(ISSUE), fresh=False).move
@@ -118,12 +124,12 @@ def test_an_approval_stands_while_a_small_finding_is_answered(
     assert move(context).step == "spec-answer"
     record(hub, "spec-answer", "product-owner")
     push(hub, "h2", FIRST, goal="Greet each owner.")
-    found(hub, spec_finding("S5", "resolved", blocking=False))
+    found(hub, closed("S5"))
     assert move(context).step == "spec-review"
     # The second review finds something small too, after the approval was posted.
     reviewed(hub, 2)
     later = replace(spec_finding("S6", "open", blocking=False), round=2)
-    found(hub, spec_finding("S5", "resolved", blocking=False), later)
+    found(hub, closed("S5"), later)
     answer_early_approvals(context, pr=PR)
     record(hub, "spec-answer", "product-owner", 2)
     found(hub, replace(later, status="resolved", history=("open", "accepted")))
@@ -144,7 +150,7 @@ def test_an_approval_before_the_first_review_ended_is_still_answered(
     answer_early_approvals(context, pr=PR)
     assert "Your approval came before QA's review finished, and S1 is open." in said(hub, PR)
     assert NOTED not in said(hub, PR)
-    found(hub, spec_finding("S1", "resolved", blocking=False))
+    found(hub, closed("S1"))
     assert move(context).step is None
 
 
@@ -157,7 +163,7 @@ def test_an_approval_during_a_blocking_finding_counts_once_it_is_closed(
     approve(context)
     record(hub, "spec-answer", "product-owner")
     assert move(context).step is None
-    found(hub, spec_finding("S1", "dismissed"))
+    found(hub, closed("S1", "dismissed", blocking=True))
     assert move(context).step == "plan"
 
 

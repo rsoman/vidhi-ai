@@ -1,6 +1,6 @@
 # 054: The walkthrough is optional
 
-- **Status:** draft
+- **Status:** approved (owner, PR #202)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #183)
 - **Technical plan:** `docs/plans/054-the-walkthrough-is-optional.md` (written by the engineer

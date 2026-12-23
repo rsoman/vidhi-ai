@@ -1,6 +1,6 @@
 # 057: The owner sees which step runs
 
-- **Status:** draft
+- **Status:** approved (owner, PR #202)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #182)
 - **Technical plan:** `docs/plans/057-the-owner-sees-which-step-runs.md` (written by the engineer

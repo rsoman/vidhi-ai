@@ -12,7 +12,8 @@ The product owner's answers to QA's spec review (spec 037).
    `${CLAUDE_PLUGIN_ROOT}/agents/product-owner.md` and act as the product-owner.
 2. `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger show <pr>`; work on the spec review's
    findings (step `spec-review`) with status `open`, `accepted` or `upheld`. An `accepted` one was not
-   closed the last time: read the owner's comments since then, they may hold the answer.
+   closed the last time: read the owner's comments since then, they may hold the answer. Leave an
+   `open` one with `owner_decides` alone: the owner answers it.
 3. For each finding, either:
    - accept it: change the spec, with the criterion's row in the proof table (and the product page if
      needed) on the PR's branch, run the spec check, commit and push, then `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger move <pr>

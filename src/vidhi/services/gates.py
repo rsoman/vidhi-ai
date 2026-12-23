@@ -29,6 +29,7 @@ from vidhi.core.steps import MAX_FIX_ROUNDS, PAGE_STATUS, PLAN_CHALLENGE
 from vidhi.services.owner_commands import load_ledger
 from vidhi.services.plan import current_standing, plan_review_needed, waiting_revisions
 from vidhi.services.qa_gate import not_clean
+from vidhi.services.ruling_gate import open_dispute, open_question
 
 
 @dataclass(frozen=True)
@@ -229,16 +230,14 @@ def _no_open_blocking_tests(gate: GateInput) -> str | None:
     return None
 
 
+def _nothing_to_decide(gate: GateInput) -> str | None:
+    """Triage and the fix step wait for the owner's answer to a reviewer's question."""
+    return open_question(gate.context, gate.pr)
+
+
 def _no_open_disputes(gate: GateInput) -> str | None:
     """The fix step waits while any finding is disputed."""
-    disputed = load_ledger(gate.context.github, gate.context.project, gate.pr).disputed_ids()
-    if not disputed:
-        return None
-    return (
-        f"Disputes still open on PR {gate.pr}: {', '.join(disputed)}. The fix round waits until "
-        "an approver rules on each (/uphold <id> or /dismiss <id>), so every upheld "
-        "finding is fixed in one round."
-    )
+    return open_dispute(gate.context, gate.pr)
 
 
 def _within_fix_round_cap(gate: GateInput) -> str | None:
@@ -267,7 +266,8 @@ GATES: dict[str, tuple[Gate, ...]] = {
     "review": (_not_a_spec_pr,),
     "qa": (_code_reviewed,),
     PAGE_STATUS: (_code_reviewed,),
-    "fix": (_no_open_disputes, _within_fix_round_cap),
+    "triage": (_nothing_to_decide,),
+    "fix": (_nothing_to_decide, _no_open_disputes, _within_fix_round_cap),
 }
 
 

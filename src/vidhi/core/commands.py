@@ -42,10 +42,12 @@ FIX = OwnerCommand(
     "/fix", False, "Allows one more fix round after the loop hit its round cap (the gates)."
 )
 UPHOLD = OwnerCommand(
-    "/uphold", True, "Rules a disputed finding valid, so it is fixed (the ledger)."
+    "/uphold",
+    True,
+    "Rules a finding valid that is disputed or asks the owner, so it is fixed (the ledger).",
 )
 DISMISS = OwnerCommand(
-    "/dismiss", True, "Rules a disputed finding invalid, so it is closed (the ledger)."
+    "/dismiss", True, "Closes a finding that is disputed or asks the owner (the ledger)."
 )
 ALLOW_TEST_CHANGE = OwnerCommand(
     "/allow-test-change", False, "Lets an AI-built PR change frozen tests (the test guard)."

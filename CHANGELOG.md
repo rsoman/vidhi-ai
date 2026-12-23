@@ -80,6 +80,14 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
   Upgrade: nothing to change. Findings with a `Q` id still work.
 
+- **Small stops settle themselves** (spec 056, issue #200). A spec approval stands until the text of a
+  criterion changes; then you see the old and the new text and approve again. A QA round that only
+  checks answers to small spec findings does not use up the rounds. A finding that only you can
+  decide comes to you at once, with `/dismiss` to let the change stand and `/uphold` to have it
+  undone.
+
+  Upgrade: nothing to change. An approval on an open PR is noted for the spec as it is at the next step.
+
 - **Carry on the GitHub pipeline with `/run-next`** (spec 045, issue #177). After answering the
   team's questions or blocking a finding, comment `/run-next` on the issue or PR; answers go on
   the lines below it. vidhi-ai now runs its own pipeline from its default branch.
