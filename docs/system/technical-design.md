@@ -352,7 +352,8 @@ may not hold them (`Usage.holds_numbers`): the usage is not known, or another is
 numbers. No reader takes a value from these words.
 
 **Which issues are the interview's own (spec 044, plan 044).** The harness opens an account, a
-temporary file of JSON lines (`vidhi.adapters.issue_account`), and names it in
+temporary file of JSON lines (`vidhi.adapters.issue_account`, one writer at a time through a lock
+file beside it, because processes adding at once can lose a line on Windows), and names it in
 `VIDHI_ISSUE_ACCOUNT`. `harness-issue create` (`vidhi.cli.issue`, `vidhi.services.create_issue`)
 notes `asked` before the request to GitHub and `created` with the number after it. After the run,
 `vidhi.core.issue_account` reads it: the `created` numbers are the known own issues. The interview
