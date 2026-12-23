@@ -77,8 +77,7 @@ RAISE = OwnerCommand(
 CREATE = OwnerCommand(
     "/create",
     False,
-    "Creates the issue from the draft of an interview on GitHub, and closes the interview issue "
-    "(the interview).",
+    "Puts the draft of an interview on GitHub onto the interview issue (the interview).",
 )
 ROOT = OwnerCommand(
     "/root",

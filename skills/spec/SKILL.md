@@ -14,6 +14,8 @@ Spec 002 AC3 to AC5, with the cross-spec check of spec 005 AC9 to AC16, criteria
 2. Read the issue and its comments (earlier answers, including the interview's decisions), the
    roadmap if the project has one, `docs/adr/`, any design records, existing `specs/` and
    `docs/product/`.
+   The issue's body is the requirement: after an interview on GitHub it holds the approved draft,
+   and it holds where an earlier comment differs.
 3. Owner-only work (`[paths] owner_only` in `.harness/project.toml`)? Comment why, label the issue
    `ai:needs-human`, stop.
 4. Cross-spec check. Compare the requirement with every existing spec in `specs/` and every product

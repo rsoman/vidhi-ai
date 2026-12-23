@@ -68,6 +68,8 @@ class LabelEvent:
     action: str
     label: str
     actor: str
+    # When it happened (ISO 8601), "" when unknown.
+    created_at: str = ""
 
 
 class GitHub(Protocol):
@@ -207,8 +209,36 @@ class CommentReader(GitHub, Protocol):
 
 
 class InterviewGitHub(IssueReader, CommentReader, Protocol):
-    """What the issue interview on GitHub needs: the issue, its comments and label changes, and
-    one comment by its id."""
+    """What the interviews on GitHub need: the issue, its comments and label changes, and one
+    comment by its id."""
+
+
+class DraftGitHub(InterviewGitHub, Protocol):
+    """What the issue interview needs beyond that: writing its draft onto the issue."""
+
+    def create_issue(
+        self, title: str, body: str, labels: list[str], milestone: int | None = None
+    ) -> int:
+        """Open an issue and return its number."""
+        ...
+
+    def edit_issue(
+        self, number: int, *, title: str, body: str, milestone: int | None = None
+    ) -> None:
+        """Replace an issue's title and body, and set its milestone when one is given."""
+        ...
+
+    def label_names(self) -> list[str]:
+        """The names of the repository's labels."""
+        ...
+
+    def open_milestones(self) -> dict[str, int]:
+        """The number of each open milestone, by its name."""
+        ...
+
+    def issues_by(self, login: str) -> list[Issue]:
+        """The issues this account opened, open and closed."""
+        ...
 
 
 class ArchitectureGitHub(IssueReader, ReviewGitHub, Protocol):

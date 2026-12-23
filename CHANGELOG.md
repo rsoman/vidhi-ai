@@ -8,6 +8,9 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **The GitHub interview keeps one issue** (spec 059, issue #215). `/create` now writes the draft
+  onto the interview issue instead of opening a new one, and starts no Claude run. The weekly
+  metrics now count interviews run on GitHub.
 - **You see which step runs** (spec 057, issue #182). Each run of the pipeline is named after the
   issue and the step, and the issue and its PR show one "Team status" comment. A step now runs in a
   run of its own, which the comment or label run starts. To get the run names, copy the new

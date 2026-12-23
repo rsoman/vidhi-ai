@@ -6,6 +6,7 @@ harness-pipeline run         run that step, then ask for the next run or stop
 harness-pipeline dispatch    start the next run
 harness-pipeline abort       release a feature whose run died
 harness-pipeline interview   act on an interview issue
+harness-pipeline interview-failed   say what a failed interview run left undone
 harness-pipeline onboard     act on an onboarding issue
 harness-pipeline walkthrough         explain a PR an approver asked about
 harness-pipeline walkthrough-failed  say on the PR that a walkthrough did not finish
@@ -43,6 +44,7 @@ from vidhi.services.ask_walkthrough import (
 )
 from vidhi.services.doctor import check_project
 from vidhi.services.interview import run_interview
+from vidhi.services.interview_failed import report_failed
 from vidhi.services.onboarding import run_onboarding
 from vidhi.services.pipeline import accept
 from vidhi.services.pipeline_run import Claim, Dispatch, abort, claim, run_claimed
@@ -203,6 +205,19 @@ def _cmd_interview(args: argparse.Namespace) -> Outcome:
         args.issue,
         comment_id=args.comment or None,
         run=claude_run_from_environment(root),
+        label=args.label,
+    )
+
+
+def _cmd_interview_failed(args: argparse.Namespace) -> Outcome:
+    """Say what a failed or cancelled interview job left undone."""
+    return report_failed(
+        _app_context(),
+        args.issue,
+        comment_id=args.comment or None,
+        run_url=_run_url(),
+        label=args.label,
+        ran=args.ran,
     )
 
 
@@ -252,6 +267,7 @@ def main() -> None:
         "dispatch": _cmd_dispatch,
         "abort": _cmd_abort,
         "interview": _cmd_interview,
+        "interview-failed": _cmd_interview_failed,
         "onboard": _cmd_onboard,
         "walkthrough": _cmd_walkthrough,
         "walkthrough-failed": _cmd_walkthrough_failed,
@@ -266,6 +282,8 @@ def main() -> None:
     parser.add_argument("--hops", type=int, default=0)
     parser.add_argument("--issue", type=int, default=0)
     parser.add_argument("--comment", type=int, default=0)
+    parser.add_argument("--label", default="")
+    parser.add_argument("--ran", default="failure")
     args = parser.parse_args()
     try:
         outcome = commands[args.command](args)

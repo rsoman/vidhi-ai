@@ -18,6 +18,7 @@ from vidhi.core.constants import (
     READY_TO_MERGE_LABEL,
     RUNNING_LABEL,
 )
+from vidhi.core.interview_draft import DRAFT_KIND
 from vidhi.core.interview_guard import interview_refusal
 from vidhi.core.paths import matches
 from vidhi.core.pipeline import READY
@@ -71,6 +72,8 @@ ROLE_CHANGE = re.compile(
 # anywhere in a command, because in an approver's own session Claude posts under the approver's
 # login (vidhi.core.owner).
 OWNER_COMMAND = owner_command_pattern()
+DRAFT_LINE = re.compile(rf"<!--\s*harness-{DRAFT_KIND}")
+DRAFT_REASON = "Only the harness posts an interview draft; write the draft file instead."
 OWNER_COMMAND_REASON = (
     "No role may post an owner command such as /approve-spec, valid R3 or block R3: they are the "
     "approvers' alone. Name it without the slash or the id instead."
@@ -328,6 +331,8 @@ def _check_command(role: str, command: str, project: Project) -> Decision:  # no
         return Decision(False, f"Commands may not touch {ROLE_VARIABLE}: the role is fixed.")
     if OWNER_COMMAND.search(command):
         return Decision(False, OWNER_COMMAND_REASON)
+    if DRAFT_LINE.search(command):
+        return Decision(False, DRAFT_REASON)
     try:
         reading = read_command(command)
     except UnreadableCommand as error:

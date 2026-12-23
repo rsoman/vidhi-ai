@@ -13,6 +13,7 @@ from vidhi.core.constants import (
 )
 from vidhi.core.context import PrContext
 from vidhi.core.github import Issue, PipelineGitHub
+from vidhi.core.interview import INTERVIEW
 from vidhi.core.ledger import LedgerError, parse_defer, parse_ruling
 from vidhi.core.markers import read_markers
 from vidhi.core.next_step import Stop, for_pipeline
@@ -69,6 +70,10 @@ def _accept_ready(context: PrContext[PipelineGitHub], trigger: Trigger) -> Accep
     outcome = Outcome()
     if issue.state != "open":
         outcome.say(f"Issue {issue.number} is closed.")
+        return Accepted(outcome)
+    if INTERVIEW in issue.labels:
+        # The interview's own run takes the label off and says why.
+        outcome.say(f"Issue {issue.number} is still in its interview.")
         return Accepted(outcome)
     if login not in context.approvers:
         github.create_comment(

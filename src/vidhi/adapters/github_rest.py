@@ -174,7 +174,12 @@ class GitHubClient:
                 label = cast(dict[str, Any], item.get("label") or {})
                 actor = cast(dict[str, Any], item.get("actor") or {})
                 events.append(
-                    LabelEvent(action, str(label.get("name", "")), str(actor.get("login", "")))
+                    LabelEvent(
+                        action,
+                        str(label.get("name", "")),
+                        str(actor.get("login", "")),
+                        str(item.get("created_at") or ""),
+                    )
                 )
         return events
 

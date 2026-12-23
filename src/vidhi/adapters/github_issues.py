@@ -46,6 +46,34 @@ class IssueClient(GitHubClient):
             payload.update({"state": "closed", "state_reason": "not_planned"})
         self._send("PATCH", f"/repos/{self.repository}/issues/{number}", payload)
 
+    def edit_issue(
+        self, number: int, *, title: str, body: str, milestone: int | None = None
+    ) -> None:
+        """Replace an issue's title and body (masked like every post), and set its milestone when
+        one is given.
+        """
+        payload: dict[str, Any] = {
+            "title": mask(title, known=(self._token,)),
+            "body": mask(body, known=(self._token,)),
+        }
+        if milestone is not None:
+            payload["milestone"] = milestone
+        self._send("PATCH", f"/repos/{self.repository}/issues/{number}", payload)
+
+    def label_names(self) -> list[str]:
+        """The names of the repository's labels."""
+        return [str(item["name"]) for item in self.pages(f"/repos/{self.repository}/labels")]
+
+    def open_milestones(self) -> dict[str, int]:
+        """The number of each open milestone, by its name."""
+        found = self.pages(f"/repos/{self.repository}/milestones", {"state": "open"})
+        return {str(item["title"]): int(item["number"]) for item in found}
+
+    def issues_by(self, login: str) -> list[Issue]:
+        """The issues this account opened, open and closed, without pull requests."""
+        items = self.pages(f"/repos/{self.repository}/issues", {"state": "all", "creator": login})
+        return [_issue(item) for item in items if "pull_request" not in item]
+
 
 def _issue(data: Any) -> Issue:
     """An Issue from GitHub's answer; a deleted author shows as the empty login."""

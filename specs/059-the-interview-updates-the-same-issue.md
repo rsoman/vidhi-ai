@@ -103,6 +103,6 @@ answers and cost are all in one place.
 | AC7 | With a split line, fail after the new issue is opened, comment a change, then `/create` | The change comment changes nothing; one new issue, linked; one copy of the first text |
 | AC8 | Add `ready` while `interview` is on; add `interview` to a ready issue; add it to an issue already running | The added or old label is taken off and one comment says why; no step starts, or the running work goes on |
 | AC9 | An approver labels another person's issue `interview`; comment after an update | The comment `The interview runs only on an issue an approver opened. Open a new issue with your line.`; no run |
-| AC10 | Merge a change that closes an issue interviewed on GitHub, run the weekly metrics; repeat with one run record deleted | The change's row includes the runs' tokens and cost and no run time; then unknown |
+| AC10 | Merge a change that closes an issue interviewed on GitHub, run the weekly metrics; repeat with a run that was cut off | The change's row includes the runs' tokens and cost and no run time; then `runs_usage_unknown` counts the cut off run |
 | AC11 | Comment `/create` twice after AC6 | One hidden questions line, on this issue |
 | AC12 | Read the setup guide and the issue step's help | Both say the interview issue is updated and stays open |

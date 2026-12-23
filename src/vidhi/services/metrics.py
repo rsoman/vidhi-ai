@@ -21,7 +21,7 @@ from vidhi.core.project import Project
 from vidhi.core.run_record import read_run_records
 from vidhi.services.metrics_interview import (
     interview_records,
-    is_terminal_interview,
+    is_interview,
     repeated_closers,
 )
 from vidhi.services.metrics_questions import QUESTION_COLUMNS, question_columns
@@ -375,7 +375,7 @@ def _run_columns(records: list[Marker]) -> dict[str, str]:
 
 def _team_seconds(record: Marker) -> int:
     """How long the team ran. An interview's time is mostly the owner typing, so it counts as 0."""
-    return 0 if is_terminal_interview(record) else int(record.fields.get("duration_s", 0))
+    return 0 if is_interview(record) else int(record.fields.get("duration_s", 0))
 
 
 def _ran_by(records: list[Marker]) -> str:
