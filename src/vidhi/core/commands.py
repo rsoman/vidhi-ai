@@ -50,7 +50,10 @@ DISMISS = OwnerCommand(
     "/dismiss", True, "Closes a finding that is disputed or asks the owner (the ledger)."
 )
 ALLOW_TEST_CHANGE = OwnerCommand(
-    "/allow-test-change", False, "Lets an AI-built PR change frozen tests (the test guard)."
+    "/allow-test-change",
+    False,
+    "Lets an AI-built PR change frozen tests (the test guard). After a test dispute it covers "
+    "the disputed files; add the word all for every frozen test.",
 )
 ALLOW_PROTECTED_CHANGE = OwnerCommand(
     "/allow-protected-change",

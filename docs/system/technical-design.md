@@ -739,7 +739,7 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   pipeline stops and names all their tests. `/allow-test-change` allows them all, `/run-next` turns
   them all down, and either way the step that raised the dispute runs again; a fix round used by an
   allowed one is given back. The permission covers the allowed files; a comment with no dispute
-  before it covers every frozen test. The
+  before it covers every frozen test, and so does `/allow-test-change all` at any time. The
   pipeline's `accept` job takes `/allow-test-change`, and ignores it when no dispute waits for it.
 - Page status (spec 049): `services.page_status`, called by `run_step` in place of Claude, after the
   gate that review and QA are clean. `core.page_status` picks the rows; `adapters.github_files` writes
