@@ -88,6 +88,7 @@ def plugin_loads(monkeypatch: pytest.MonkeyPatch) -> None:
 def pytest_configure(config: pytest.Config) -> None:
     """Register the @ACn tags from feature files, so each test is traceable to its spec AC."""
     config.addinivalue_line("markers", "spec-044: scenarios of spec 044")
+    config.addinivalue_line("markers", "spec-050: scenarios of spec 050")
     for number in range(1, 200):
         config.addinivalue_line(
             "markers", f"spec044_AC{number}: spec 044 acceptance criterion {number}"

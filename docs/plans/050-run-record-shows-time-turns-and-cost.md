@@ -63,7 +63,8 @@ What the spec leaves open, and what this plan does:
 
 ## Tests
 
-New file `tests/test_run_figures.py`, no network and fixed times.
+Scenarios in `tests/features/run_record_figures.feature`, steps in
+`tests/bdd/test_run_figures_feature.py`, no network and fixed times.
 
 - AC1: a GitHub record with 42 s, 16 turns and 0.2612 has
   `ok. 42 s, 16 turns, estimated cost $0.26.` followed by the text with the run link.
