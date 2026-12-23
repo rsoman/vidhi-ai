@@ -47,7 +47,13 @@ class Hub:
 
     def add_pr(self, number: int, issue: int) -> None:
         self.prs[number] = PullRequest(
-            number, "h1", (), head_repo="acme/example", base_repo="acme/example", head_ref="b"
+            number,
+            "h1",
+            (),
+            base_sha="base0",
+            head_repo="acme/example",
+            base_repo="acme/example",
+            head_ref="b",
         )
         self.bodies[number] = f"Closes #{issue}"
 
@@ -110,6 +116,8 @@ class Hub:
         return self.files
 
     def file_text(self, path: str, ref: str) -> str | None:
+        if ref == "base0":
+            return self.contents.get(f"{ref}:{path}")
         return self.contents.get(f"{ref}:{path}", self.contents.get(path))
 
     def folder_files(self, folder: str, ref: str) -> list[str]:

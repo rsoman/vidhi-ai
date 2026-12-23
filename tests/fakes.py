@@ -122,7 +122,10 @@ class FakeGitHub:
         return list(self.files)
 
     def file_text(self, path: str, ref: str) -> str | None:
-        """A file's text, or None when the commit does not have it."""
+        """A file's text, or None when the commit does not have it. A file is new in the PR unless
+        "<base commit>:path" holds its earlier text."""
+        if ref == self.base_sha and ref != self.head_sha:
+            return self.contents.get(f"{ref}:{path}")
         return self.contents.get(f"{ref}:{path}", self.contents.get(path))
 
     def folder_files(self, folder: str, ref: str) -> list[str]:
