@@ -17,6 +17,7 @@ from vidhi.cli.hook import run_hook
 from vidhi.core.context import PrContext
 from vidhi.core.guard import also_writes, decide
 from vidhi.core.project import Project, load_project
+from vidhi.core.test_dispute import DisputedTest, dispute_comment, dispute_standing
 from vidhi.services import update_branch
 from vidhi.services.pipeline_plan import plan_feature
 from vidhi.services.run_step import ClaudeRun, run_step
@@ -256,3 +257,103 @@ def test_the_guard_reads_the_conflicting_files_from_the_run(
     assert blocked() == 2
     monkeypatch.setenv("VIDHI_CONFLICTS", PAGE)
     assert blocked() == 0
+
+
+def _half_merged(work: Path) -> bool:
+    """Whether a merge is still waiting in the checkout."""
+    return (work / ".git" / "MERGE_HEAD").exists()
+
+
+@pytest.mark.spec056_AC6
+def test_the_step_does_not_start_beside_untracked_files(work: Path, project: Project) -> None:
+    github = _conflict(work)
+    _write(work, "owner-notes.txt", "Mine.\n")
+    code, said = _update(project, github, lambda env: git(work, "add", "-A"))
+    assert code == 1
+    assert "uncommitted" in said
+    assert (work / "owner-notes.txt").read_text("utf-8") == "Mine.\n"
+
+
+@pytest.mark.spec056_AC6
+def test_an_edit_outside_the_conflict_is_undone_too(work: Path, project: Project) -> None:
+    git(work, "checkout", "-q", "main")
+    _write(work, "backend/app.py", "a = 1\n")
+    _commit(work, "Code")
+    git(work, "push", "-q", "origin", "main")
+    git(work, "checkout", "-q", "feature")
+    git(work, "merge", "-q", "main")
+    github = _conflict(work)
+    head = github.head_sha
+
+    def half(env: dict[str, str]) -> None:
+        _write(work, PAGE, "Both.\n")
+        git(work, "add", PAGE)
+        _write(work, "backend/app.py", "a = 2\n")
+
+    code, said = _update(project, github, half)
+    assert code == 1
+    assert "not merged" in said
+    assert _clean(work, head)
+
+
+@pytest.mark.spec056_AC6
+def test_another_branch_is_never_moved(work: Path, project: Project) -> None:
+    github = _conflict(work)
+    main = git(work, "rev-parse", "main")
+
+    def wander(env: dict[str, str]) -> None:
+        git(work, "merge", "--abort")
+        git(work, "checkout", "-q", "main")
+
+    code, said = _update(project, github, wander)
+    assert code == 1
+    assert git(work, "rev-parse", "main") == main
+    assert "feature" in said
+
+
+@pytest.mark.spec056_AC6
+@pytest.mark.parametrize("error", [KeyboardInterrupt, RuntimeError])
+def test_a_run_that_is_cut_off_is_undone(
+    work: Path, project: Project, error: type[BaseException]
+) -> None:
+    github = _conflict(work)
+    head = github.head_sha
+
+    def cut(env: dict[str, str]) -> None:
+        raise error
+
+    with pytest.raises(error):
+        _update(project, github, cut)
+    assert not _half_merged(work)
+    assert _clean(work, head)
+
+
+@pytest.mark.spec056_AC6
+def test_a_merge_does_not_need_the_owners_git_identity(work: Path, project: Project) -> None:
+    github = _conflict(work)
+    git(work, "config", "--unset", "user.name")
+    git(work, "config", "--unset", "user.email")
+    seen: list[bool] = []
+    _update(project, github, lambda env: seen.append(_half_merged(work)))
+    assert seen == [True]
+
+
+@pytest.mark.spec056_AC6
+def test_a_dispute_raised_while_merging_is_fixed_once_allowed() -> None:
+    hub = Hub()
+    hub.create_comment(2, "/approve-spec", OWNER)
+    project = "example"
+    tests = [DisputedTest("test_a", "backend/tests/test_a.py", "Expect 2.")]
+    hub.create_comment(2, dispute_comment(tests, project=project))
+    fields = f"project={project} role=engineer step=update round=1 outcome=ok head=h1"
+    hub.create_comment(2, f"<!-- harness-run v1 {fields} -->")
+    hub.create_comment(2, "/allow-test-change", OWNER)
+    standing = dispute_standing(hub.comments(2), project=project, trusted=TRUSTED, by=APPROVERS)
+    assert standing.resume == "fix"
+
+
+def test_the_update_skill_keeps_the_merge_when_a_test_is_disputed() -> None:
+    skill = Path(__file__).parent.parent / "skills" / "update" / "SKILL.md"
+    text = skill.read_text(encoding="utf-8")
+    assert "do not stop" in text
+    assert "at the end" in text
