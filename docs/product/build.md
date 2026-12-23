@@ -57,6 +57,11 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | BUILD-38 | When a step's result is missing, one comment says what is missing, what the team said last and how to carry on, and running it again goes on from the pushed work. | [spec 051 AC4 to AC7](../../specs/051-a-step-says-ok-only-when-its-result-is-there.md#acceptance-criteria) | built |
 | BUILD-39 | When the team stops for the owner, one comment that starts "What you do now" lists each action in order, with the exact comment to write; it never asks for a harness command, a description edit or a label, except the one command that carries on a run on the owner's computer. | [spec 053 AC1 to AC4, AC9](../../specs/053-the-owner-is-told-what-to-do-next.md#acceptance-criteria) | planned |
 | BUILD-40 | Questions to the owner have plain numbers, a recommended answer and an example reply; answered ones are struck out and only the others are asked again. | [spec 053 AC5, AC6](../../specs/053-the-owner-is-told-what-to-do-next.md#acceptance-criteria) | planned |
+| BUILD-41 | A spec approval stands while only small findings are open and no criterion changes; a changed criterion is shown and approved again. | [spec 056 AC1 to AC3](../../specs/056-small-stops-settle-themselves.md#acceptance-criteria) | planned |
+| BUILD-42 | The team adds missing explanations of the code it changed, and brings a conflicting PR up to date before the review, without the owner. | [spec 056 AC4 to AC6](../../specs/056-small-stops-settle-themselves.md#acceptance-criteria) | planned |
+| BUILD-43 | A test dispute names the tests and the change; `/allow-test-change` allows only those and carries on by itself. Tests taken over from the default branch do not count as changed. | [spec 056 AC7 to AC11](../../specs/056-small-stops-settle-themselves.md#acceptance-criteria) | planned |
+| BUILD-44 | Each pipeline run is named after its issue and step, with the same plain step names everywhere. | [spec 057 AC1, AC2, AC9](../../specs/057-the-owner-sees-which-step-runs.md#acceptance-criteria) | planned |
+| BUILD-45 | One status comment on the issue and one on the PR show what runs now, what comes next and whether the owner is needed. | [spec 057 AC3 to AC8](../../specs/057-the-owner-sees-which-step-runs.md#acceptance-criteria) | planned |
 
 ## History
 
