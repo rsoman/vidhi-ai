@@ -60,6 +60,7 @@ The project owner, who sets the harness up in the project, approves at the gates
 | ADOPT-40 | The setup guide says that the harness does not run the project's full test suite, and the release notes mark the new list as a breaking change. | [spec 035 AC11, AC12](../../specs/035-the-project-names-its-required-checks.md#acceptance-criteria) | built |
 | ADOPT-41 | The setup command creates the labels the harness uses, on the owner's yes, and never changes one that exists. | [spec 052 AC1 to AC6, AC10](../../specs/052-setup-creates-the-labels.md#acceptance-criteria) | built |
 | ADOPT-42 | The health check that looks at GitHub fails when labels of the harness are missing, names them all and says which command creates them. | [spec 052 AC7, AC8](../../specs/052-setup-creates-the-labels.md#acceptance-criteria) | built |
+| ADOPT-43 | Saying no to the proposed files still leads to the GitHub settings, and setup says what was left out. | [spec 058 AC1 to AC3](../../specs/058-setup-goes-on-without-the-files.md#acceptance-criteria) | planned |
 
 ## History
 

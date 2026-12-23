@@ -14,6 +14,7 @@ from vidhi.core.github import Comment
 from vidhi.core.markers import Marker, read_markers
 from vidhi.core.project import Project
 from vidhi.core.rules import resolve_rules, rules_hash
+from vidhi.core.run_figures import run_figures
 from vidhi.core.steps import STEP_ROLES
 
 # How run records write times: 2026-12-07T13:20:00Z.
@@ -47,6 +48,19 @@ class Usage:
     counted: bool = True
     # The issue whose record already holds these numbers; this one then holds none.
     usage_on: int = 0
+
+    @property
+    def holds_numbers(self) -> bool:
+        """Whether this record may hold the turns, tokens and cost of the run."""
+        return not self.usage_on and self.counted
+
+    def figures(self) -> str:
+        """The time, turns and estimated cost that the record's first line shows."""
+        return run_figures(
+            duration_s=self.duration_s,
+            turns=self.turns if self.holds_numbers else None,
+            cost_usd=self.est_usd if self.holds_numbers else None,
+        )
 
     @staticmethod
     def from_result(result: dict[str, Any]) -> "Usage":
@@ -194,6 +208,9 @@ def format_record(  # noqa: PLR0913
     if freeze:
         parts.append(f"freeze={freeze}")
     summary = f"Run record: `{step}` round {round_number} by {role}, {outcome}."
+    figures = usage.figures()
+    if figures:
+        summary += f" {figures}."
     if details is not None:
         summary += details.summary()
     return f"{summary}\n<!-- harness-run v1 {' '.join(parts)} -->"
@@ -202,10 +219,9 @@ def format_record(  # noqa: PLR0913
 def _usage_fields(usage: Usage) -> list[str]:
     """The marker fields for what a run cost. Only its time is written when the numbers are on
     another issue or not known."""
-    if usage.usage_on:
-        return [f"duration_s={usage.duration_s}", f"usage_on={usage.usage_on}"]
-    if not usage.counted:
-        return [f"duration_s={usage.duration_s}", "usage=unknown"]
+    if not usage.holds_numbers:
+        why = f"usage_on={usage.usage_on}" if usage.usage_on else "usage=unknown"
+        return [f"duration_s={usage.duration_s}", why]
     turns = [] if usage.turns is None else [f"turns={usage.turns}"]
     return [
         *turns,
