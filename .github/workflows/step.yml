@@ -431,6 +431,8 @@ jobs:
     if: >-
       inputs.pipeline == 'on' && !github.event.issue.pull_request &&
       ((github.event_name == 'issues' && github.event.label.name == 'interview') ||
+      (github.event_name == 'issues' && github.event.label.name == 'ready' &&
+      contains(github.event.issue.labels.*.name, 'interview')) ||
       (github.event_name == 'issue_comment' && github.event.comment.user.type != 'Bot' &&
       contains(github.event.issue.labels.*.name, 'interview')))
     runs-on: ubuntu-latest
@@ -484,8 +486,21 @@ jobs:
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           # Empty for the label event.
           COMMENT_ID: ${{ github.event.comment.id }}
+          # Empty for a comment.
+          LABEL: ${{ github.event.label.name }}
         run: >-
           uvx --from "$RUNNER_TEMP/vidhi" harness-pipeline interview
+          --issue "$ISSUE_NUMBER" --comment "${COMMENT_ID:-0}" --label "$LABEL"
+      - name: Say what was left undone
+        if: failure() || cancelled()
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          VIDHI_AGENT_SLUG: ${{ steps.token.outputs.app-slug }}
+          HARNESS_OWNER: ${{ inputs.approvers }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+        run: >-
+          uvx --from "$RUNNER_TEMP/vidhi" harness-pipeline interview-failed
           --issue "$ISSUE_NUMBER" --comment "${COMMENT_ID:-0}"
       # The masked transcript, kept 90 days, only for a private repository.
       - name: Keep the transcript

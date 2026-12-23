@@ -374,9 +374,9 @@ read. The record holds `in`, `out`, `cache_read`, `cache_write`, `est_usd` and `
 `turns`. It says `usage=unknown`, and the terminal why, when the server cannot start, tokens or
 cost never arrive, or any report cannot be read. A company's managed settings can send telemetry
 elsewhere; the interview then reads as unknown. With several own issues the lowest holds the numbers
-and each other record says `usage_on=<issue>`. `harness-metrics` adds the terminal interview's
-record (step `issue`, no `ran_on`, no `usage_on`) on the issue a merged PR closes to that PR's row,
-once, without its time (`vidhi.services.metrics_interview`).
+and each other record says `usage_on=<issue>`. `harness-metrics` adds the interview records (step
+`issue`, no `usage_on`, from the terminal or GitHub) on the issue a merged PR closes to that PR's
+row, once, without their time (`vidhi.services.metrics_interview`).
 
 `harness-metrics` reads every PR through the GitHub API and writes `.harness/metrics/prs.csv` in
 the project, one row per PR: lead time, review and QA results, findings judged valid or invalid,
@@ -1126,21 +1126,31 @@ only while the variable `VIDHI_PIPELINE` is `on`.
   switch, because it runs no Claude, needs no other job, checks out only the default branch and
   vidhi, and keeps one run per PR (`cancel-in-progress: true`). `harness-doctor` names a missing
   `vidhi-pipeline.yml` in any project but vidhi-ai itself, since this job lives there (spec 024).
-- **interview** (`vidhi.services.interview`, spec 026): on an issue with the `interview` label (not
-  a PR), the label event and every comment not by a bot run `harness-pipeline interview --issue N
-  --comment ID` (0 for the label), while the pipeline is on. Runs on one issue take turns
-  (`vidhi-interview-<repo>-<issue>`, `queue: max`) and each reads the issue afresh.
-  `vidhi.core.interview.next_interview_move` decides on plain data: nothing on a closed or
-  unlabelled issue or a label last put on by a non-approver; the label starts the first question;
-  only an approver's own comment counts; `/create` (in the approver command table, so the guard
-  blocks it for every role) creates only when the team's latest comment, run records and command
-  replies skipped, carries the `harness-interview-draft` marker, otherwise it gets a "the draft
-  comes first" reply with a `harness-command` marker and no run. A question or create runs
-  `run_step("issue", N)` with `ClaudeRun.arguments` (`--comments`, plus `--short` when the body
-  starts with it, or `--create`), so the run record lands on the interview issue. The skill posts
-  exactly one comment per run and, on `--create`, creates the issue, links it and closes the
-  interview issue. The job checks out the default branch and vidhi, and its App token has
-  `contents: read` and `issues: write`.
+- **interview** (`vidhi.services.interview`, specs 026 and 059): on an issue with the `interview`
+  label (not a PR), the label event, every comment not by a bot and a `ready` label run
+  `harness-pipeline interview --issue N --comment ID --label NAME` (0 for a label), while the
+  pipeline is on. Runs on one issue take turns (`vidhi-interview-<repo>-<issue>`, `queue: max`) and
+  each reads the issue afresh.
+  - **Labels.** Only an approver's label on an approver's own issue starts it. It takes `interview`
+    off an issue with `ai:pipeline`, `ai:queued` or `ai:running`, and takes `ready` off an
+    interview issue. `accept` queues nothing with `interview` on, so only this job removes labels.
+  - **Questions.** `run_step("issue", N)` with `--comments [--short] --draft <file>`. The product
+    owner posts one question, or writes the draft file in a temporary folder.
+  - **Draft.** After a run that ended well the harness checks the file and posts it as one comment
+    (`vidhi.core.interview_draft`). The visible text is the data: a hidden line holds titles,
+    labels, milestone, the question count, the length of each body and a check sum. Harness hidden
+    lines inside the text are spoilt. The guard refuses a team command that holds the draft line,
+    and a draft line a run posted itself is spoilt.
+  - **`/create`** starts no Claude run (`vidhi.services.interview_create`). It copies the title and
+    body to comments, opens an issue for each further requirement (found again by a hidden line
+    among the App's issues), edits the title, body, labels and milestone, records the question
+    count, and takes `interview` off. A copy newer than the last `interview` label means a create
+    is under way: then only `/create` acts, with the same draft, and finished parts are skipped.
+  - **Failure.** A refused part is named in a comment. A failed or cancelled job runs
+    `harness-pipeline interview-failed`: it says a `/create` did not finish, or posts a run record
+    with unknown usage when the run left none.
+  - The job checks out the default branch and vidhi, and its App token has `contents: read` and
+    `issues: write`.
 - **onboarding** (`vidhi.services.onboarding`, spec 040): on an issue with the `onboarding` label
   (not a PR), the label event and every comment not by a bot run `harness-pipeline onboard --issue
   N --comment ID` (0 for the label), while the pipeline is on. Runs on one issue take turns

@@ -5,7 +5,9 @@ from dataclasses import dataclass
 from enum import Enum
 
 from vidhi.core.commands import CREATE
+from vidhi.core.constants import PIPELINE_LABEL, QUEUED_LABEL, RUNNING_LABEL
 from vidhi.core.github import Comment, Issue, LabelEvent
+from vidhi.core.interview_draft import DRAFT_KIND, ORIGINAL_KIND
 from vidhi.core.markers import MARKER, PAIR, read_markers
 from vidhi.core.owner import is_approver_comment, labeled_by
 
@@ -15,14 +17,17 @@ INTERVIEW = "interview"
 # The first word of the issue's body that asks for the short Q&A instead of the deep interview.
 SHORT_MARKER = "--short"
 
-# The hidden marker the product owner puts on its draft comment, so the code can tell that the
-# draft was shown. Only markers from the team's own accounts count.
-DRAFT_KIND = "interview-draft"
+# The hidden marker kinds of what the harness says about an interview, and of a finished one.
+NOTE_KIND = "interview-note"
+DONE_KIND = "interview-done"
 
 # The marker kinds of the harness's own bookkeeping comments on an issue: a run record after every
-# run, and the reply to an approver command. Neither is part of the conversation, so they are
-# skipped when looking for the last thing the product owner said.
-BOOKKEEPING_KINDS = ("run", "command")
+# run, the reply to an approver command, and what the create command posts. None is part of the
+# conversation, so they are skipped when looking for the last thing the product owner said.
+BOOKKEEPING_KINDS = ("run", "command", ORIGINAL_KIND, NOTE_KIND, DONE_KIND)
+
+# The labels that say work on an issue has started.
+STARTED_LABELS = (PIPELINE_LABEL, QUEUED_LABEL, RUNNING_LABEL)
 
 __all__ = ["CREATE", "DRAFT_KIND", "INTERVIEW", "SHORT_MARKER"]
 
@@ -46,8 +51,57 @@ class InterviewEvent:
 
 
 def draft_marker(project: str) -> str:
-    """The hidden marker the product owner writes at the end of its draft comment."""
+    """The hidden marker that says a comment is a draft."""
     return f"<!-- harness-{DRAFT_KIND} v1 project={project} -->"
+
+
+def is_create(comment: Comment) -> bool:
+    """Whether the comment's first line is the create command."""
+    first_line = comment.body.strip().splitlines()[:1]
+    return bool(first_line) and first_line[0].strip() == CREATE.word
+
+
+def interview_is_on(
+    issue: Issue, *, label_events: Iterable[LabelEvent], approvers: frozenset[str]
+) -> bool:
+    """Whether the issue is open with the interview label, put on by an approver."""
+    return (
+        issue.state == "open"
+        and INTERVIEW in issue.labels
+        and labeled_by(label_events, INTERVIEW) in approvers
+    )
+
+
+def _labelled_at(label_events: Iterable[LabelEvent]) -> str:
+    """When the interview label was last put on, "" when unknown."""
+    times = [e.created_at for e in label_events if e.action == "labeled" and e.label == INTERVIEW]
+    return times[-1] if times else ""
+
+
+def draft_in_use(
+    comments: list[Comment],
+    *,
+    label_events: Iterable[LabelEvent],
+    team: frozenset[str],
+    project: str,
+) -> Comment | None:
+    """The draft a create has already started to use, or None. Only a create started in this
+    interview, that is since the label was last put on, counts.
+    """
+    since = _labelled_at(label_events)
+    drafts = {
+        c.id: c
+        for c in comments
+        if c.author in team and read_markers(c.body, kind=DRAFT_KIND, project=project)
+    }
+    for comment in reversed(comments):
+        if comment.author not in team or (since and comment.created_at <= since):
+            continue
+        for marker in read_markers(comment.body, kind=ORIGINAL_KIND, project=project):
+            found = drafts.get(int(marker.fields.get("draft", "0")))
+            if found:
+                return found
+    return None
 
 
 def is_short(issue: Issue) -> bool:
@@ -69,35 +123,47 @@ def next_interview_move(  # noqa: PLR0913 (each argument is one fact the rule ne
     """What this event starts. Only an approver's label and comments count, and /create works only
     just after a draft.
     """
-    if issue.state != "open" or INTERVIEW not in issue.labels:
+    events = list(label_events)
+    if not interview_is_on(issue, label_events=events, approvers=approvers):
         return Move.NOTHING
-    if labeled_by(label_events, INTERVIEW) not in approvers:
+    if event.comment is not None and not is_approver_comment(event.comment, approvers):
         return Move.NOTHING
+    if draft_in_use(comments, label_events=events, team=team, project=project):
+        # A create that is under way is finished before anything else is said.
+        return Move.CREATE if event.comment and is_create(event.comment) else Move.NOTHING
     if event.comment is None:
         return Move.ASK
-    if not is_approver_comment(event.comment, approvers):
-        return Move.NOTHING
-    first_line = event.comment.body.strip().splitlines()[:1]
-    if first_line and first_line[0].strip() == CREATE.word:
-        return Move.CREATE if _draft_shown(comments, team, project) else Move.TOO_EARLY
-    return Move.ASK
+    if not is_create(event.comment):
+        return Move.ASK
+    draft = shown_draft(comments, team, project)
+    if draft is None or not _in_order(_labelled_at(events), draft, event.comment):
+        return Move.TOO_EARLY
+    return Move.CREATE
 
 
-def _draft_shown(comments: list[Comment], team: frozenset[str], project: str) -> bool:
-    """Whether the last thing the team said is the draft, so that an old draft is never turned into
-    an issue.
-    """
+def _in_order(labelled: str, draft: Comment, command: Comment) -> bool:
+    """Whether the draft was shown in this interview, before the command was written."""
+    if not draft.created_at:
+        return True
+    after_label = not labelled or draft.created_at > labelled
+    return after_label and (not command.created_at or command.created_at >= draft.created_at)
+
+
+def shown_draft(comments: list[Comment], team: frozenset[str], project: str) -> Comment | None:
+    """The draft, when it is the last thing the team said, so that an old draft is never used."""
     for comment in reversed(comments):
-        if comment.author not in team:
+        if comment.author not in team or _is_bookkeeping(comment.body, project):
             continue
-        if _is_bookkeeping(comment.body, project):
-            continue
-        return bool(read_markers(comment.body, kind=DRAFT_KIND, project=project))
-    return False
+        return comment if read_markers(comment.body, kind=DRAFT_KIND, project=project) else None
+    return None
 
 
 def _is_bookkeeping(body: str, project: str) -> bool:
-    """Whether the comment is a run record or a reply to a command, not something the team said."""
+    """Whether the comment is a run record or something the harness said about the interview, not
+    something the product owner said.
+    """
+    if read_markers(body, kind=DRAFT_KIND, project=project):
+        return False
     for match in MARKER.finditer(body):
         pairs = dict(PAIR.findall(match.group(2)))
         if match.group(1) in BOOKKEEPING_KINDS and pairs.get("project") == project:

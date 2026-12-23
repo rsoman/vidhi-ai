@@ -12,7 +12,9 @@ from vidhi.services.metrics_interview import interview_records, is_interview
 
 def _record(extra: str) -> Comment:
     """A run record of an interview run, as a whole comment."""
-    marker = f"<!-- harness-run v1 project=example role=product-owner step=issue round=1 {extra} -->"
+    marker = (
+        f"<!-- harness-run v1 project=example role=product-owner step=issue round=1 {extra} -->"
+    )
     return Comment(1, f"Run record: interview.\n{marker}", BOT)
 
 

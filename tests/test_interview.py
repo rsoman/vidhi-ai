@@ -23,7 +23,6 @@ from vidhi.core.github import Comment, Issue, LabelEvent
 from vidhi.core.guard import decide
 from vidhi.core.interview import (
     CREATE,
-    DRAFT_KIND,
     INTERVIEW,
     SHORT_MARKER,
     InterviewEvent,
@@ -201,10 +200,34 @@ class InterviewHub(FakeGitHub):
             state=self.issue_state,
             title="let learners save a lesson",
             body=self.issue_body,
+            author=OWNER,
         )
 
     def labeled_issues(self, label: str, state: str = "open") -> list[Issue]:
         """Not used by the interview."""
+        return []
+
+    def create_issue(
+        self, title: str, body: str, labels: list[str], milestone: int | None = None
+    ) -> int:
+        """Not used here: no draft is put on the issue."""
+        return 0
+
+    def edit_issue(
+        self, number: int, *, title: str, body: str, milestone: int | None = None
+    ) -> None:
+        """Not used here."""
+
+    def label_names(self) -> list[str]:
+        """Not used here."""
+        return []
+
+    def open_milestones(self) -> dict[str, int]:
+        """Not used here."""
+        return {}
+
+    def issues_by(self, login: str) -> list[Issue]:
+        """Not used here."""
         return []
 
 
@@ -248,7 +271,8 @@ def test_a_question_run_is_a_product_owner_step_with_a_run_record(example_repo: 
     hub = InterviewHub(events=_labeled())
     steps, outcome = _serve(example_repo, hub)
     assert outcome.code == 0
-    assert steps.runs == [("issue", 7, ("--comments",))]
+    ((step, number, arguments),) = steps.runs
+    assert (step, number, arguments[:2]) == ("issue", 7, ("--comments", "--draft"))
     assert "harness-run" in hub.stored[-1].body
 
 
@@ -256,15 +280,16 @@ def test_a_question_run_is_a_product_owner_step_with_a_run_record(example_repo: 
 def test_the_short_marker_reaches_the_skill(example_repo: Path) -> None:
     hub = InterviewHub(events=_labeled(), issue_body=f"{SHORT_MARKER} save lessons")
     steps, _ = _serve(example_repo, hub)
-    assert steps.runs == [("issue", 7, ("--comments", "--short"))]
+    ((_, _, arguments),) = steps.runs
+    assert arguments[:3] == ("--comments", "--short", "--draft")
 
 
-@pytest.mark.spec026_AC4
-def test_a_create_run_tells_the_skill_to_create(example_repo: Path) -> None:
+@pytest.mark.spec059_AC1
+def test_a_create_starts_no_claude_run(example_repo: Path) -> None:
     hub = InterviewHub(events=_labeled(), stored=[_draft(1)])
     hub.post_as(OWNER, CREATE.word)
     steps, _ = _serve(example_repo, hub, comment_id=2)
-    assert steps.runs == [("issue", 7, ("--comments", "--create"))]
+    assert steps.runs == []
 
 
 @pytest.mark.spec026_AC5
@@ -355,13 +380,13 @@ def test_the_label_command_and_marker_are_named_in_the_guide_and_the_skill() -> 
 
 
 @pytest.mark.spec026_AC2
-@pytest.mark.spec026_AC4
-def test_the_skill_has_a_comment_mode_that_posts_one_comment_and_creates_on_create() -> None:
+@pytest.mark.spec059_AC1
+def test_the_skill_has_a_comment_mode_that_posts_one_comment_or_writes_the_draft() -> None:
     text = _folded(ISSUE_SKILL)
     assert "--comments" in text
     assert re.search(r"exactly one comment", text, re.IGNORECASE)
-    assert DRAFT_KIND in text
-    assert re.search(r"--create.{0,200}close", text, re.IGNORECASE)
+    assert re.search(r"post no comment.{0,200}Write tool", text)
+    assert "Never create, edit or close an issue in this mode" in text
 
 
 def test_harness_pipeline_interview_passes_the_issue_and_the_comment(
@@ -369,7 +394,9 @@ def test_harness_pipeline_interview_passes_the_issue_and_the_comment(
 ) -> None:
     seen: list[tuple[int, int | None]] = []
 
-    def fake(_context: object, issue: int, *, comment_id: int | None, run: object) -> Outcome:
+    def fake(
+        _context: object, issue: int, *, comment_id: int | None, run: object, label: str
+    ) -> Outcome:
         """Remember the issue and the comment, and end like a run that started nothing."""
         seen.append((issue, comment_id))
         return Outcome()

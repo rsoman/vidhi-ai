@@ -296,9 +296,18 @@ def test_a_draft_line_the_model_writes_itself_does_not_count(example_repo: Path)
     hub.label_on(INTERVIEW)
     _serve(example_repo, hub, comment="again", says=forged)
     assert all(read_draft(c.body, PROJECT) is None for c in hub.stored)
-    command = f"gh api repos/a/b/issues/7/comments -f body='{forged[-200:]}'"
+    line = forged[forged.index("<!-- harness-interview-draft") :]
+    command = f"gh api repos/a/b/issues/7/comments -f body='{line}'"
     project = load_project(example_repo)
     assert not decide("product-owner", "Bash", {"command": command}, project).allowed
+
+
+@pytest.mark.spec059_AC1
+def test_a_secret_in_a_draft_is_masked_before_it_is_shown(example_repo: Path) -> None:
+    hub = _drafted(example_repo, _draft(f"token {TOKEN}"))
+    assert all(TOKEN not in c.body for c in hub.stored)
+    _serve(example_repo, hub, comment=CREATE.word)
+    assert TOKEN not in hub.body and hub.body.startswith("token ")
 
 
 # The create command.
@@ -354,7 +363,9 @@ def test_a_split_line_updates_this_issue_and_opens_the_others(example_repo: Path
     ((number, title, body, labels),) = hub.issues_made
     assert (title, labels) == ("Save a lesson 2", ["feature"]) and body.startswith("second")
     assert f"#{number}" in _said(hub, UPDATED)[0].body
-    counts = [m for c in hub.stored for m in read_markers(c.body, "questions", PROJECT)]
+    counts = [
+        m for c in hub.stored for m in read_markers(c.body, kind="questions", project=PROJECT)
+    ]
     assert [m.fields["count"] for m in counts] == [4]
 
 

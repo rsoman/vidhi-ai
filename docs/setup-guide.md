@@ -424,12 +424,15 @@ and the pipeline switched on (see "The pipeline on GitHub"):
    already knows and its first question.
 3. Answer each question in a comment. Each answer starts one run, which comments the next question,
    or the decisions and the draft at the end.
-4. Comment `/create` once the draft is shown. The issue is created under your agent App, its link
-   is commented on the interview issue, and the interview issue is closed. A `/create` before the
-   draft only gets a reply saying the draft comes first.
+4. Comment `/create` once the draft is shown. The interview issue is updated: it gets the draft's
+   title, body, labels and milestone, and a comment keeps what it said before. Further requirements
+   from the same line open new issues. A `/create` before the draft only gets a reply saying the
+   draft comes first. If a part fails, a comment names it; comment `/create` again.
+5. Add the `ready` label to start the work. While the `interview` label is on, `ready` is taken off.
 
-Close the interview issue or take the label off to stop; nothing is created. Only an approver's
-label and comments start anything. Each comment costs one Claude run that reads the whole issue,
+Close the interview issue or take the label off to stop; nothing is created. The interview runs
+only on an issue an approver opened, and only an approver's label and comments start anything.
+Each answer costs one Claude run that reads the whole issue,
 so the terminal is the cheaper way when you are at your computer.
 
 ## Describe a project that already has code

@@ -1,5 +1,5 @@
-"""The weekly metrics' count of the interview in the terminal, whose record is on the issue that
-a PR closes rather than on the PR.
+"""The weekly metrics' count of the issue interview, whose records are on the issue that a PR
+closes rather than on the PR.
 """
 
 from collections.abc import Iterable
@@ -15,12 +15,12 @@ def interview_records(pr: PrRecord, *, project: str, trusted: frozenset[str]) ->
     if pr.state != "merged":
         return []
     records = read_run_records(list(pr.issue_comments), project=project, trusted=trusted)
-    return [r for r in records if is_terminal_interview(r) and "usage_on" not in r.fields]
+    return [r for r in records if is_interview(r) and "usage_on" not in r.fields]
 
 
-def is_terminal_interview(record: Marker) -> bool:
-    """Whether a record is of an interview on the owner's computer."""
-    return record.fields["step"] == "issue" and "ran_on" not in record.fields
+def is_interview(record: Marker) -> bool:
+    """Whether a record is of an issue interview, on the owner's computer or on GitHub."""
+    return record.fields["step"] == "issue"
 
 
 def repeated_closers(prs: Iterable[PrRecord]) -> set[int]:

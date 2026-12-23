@@ -1,6 +1,6 @@
 ---
 name: issue
-description: Turn the owner's rough line into a GitHub issue through a deep requirement interview, one question at a time, checking for duplicates first. Usage /vidhi:issue [--short] <rough line> in the terminal, or /vidhi:issue <issue> --comments [--short|--create] on GitHub; --short asks a few questions at a time instead.
+description: Turn the owner's rough line into a GitHub issue through a deep requirement interview, one question at a time, checking for duplicates first. Usage /vidhi:issue [--short] <rough line> in the terminal, or /vidhi:issue <issue> --comments [--short] --draft <file> on GitHub; --short asks a few questions at a time instead.
 disable-model-invocation: true
 ---
 
@@ -13,10 +13,11 @@ setup guide's shell function, `vidhi harness-step issue "<rough line>"`). That o
 the owner's terminal as the product owner, so the owner answers each question here.
 
 On GitHub the same interview runs by comments: an approver puts the `interview` label on an issue
-whose title or body is the rough line (a body starting with `--short` asks for the short Q&A), and
-answers each question in a comment. The approver comments the create command, `/create` with its
-slash, once the draft is shown. Each event starts one run of this step as
-`/vidhi:issue <issue> --comments`, with `--short` or `--create` added when they apply; see
+they opened, whose title or body is the rough line (a body starting with `--short` asks for the short
+Q&A), and answers each question in a comment. Once the draft is shown, the approver's create command,
+`/create`, puts it onto that issue. The harness does that itself; each other comment starts one run
+of this step as `/vidhi:issue <issue> --comments --draft <file>`, with `--short` added when it
+applies; see
 "Comment mode" at the end.
 
 1. Check the role and load your rules: run `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-rules show
@@ -82,29 +83,36 @@ slash, once the draft is shown. Each event starts one run of this step as
 
 ## Comment mode (`--comments`)
 
-When the arguments are `<issue> --comments`, the interview runs on that issue on GitHub, and no one
-is in this session to answer. Step 1 applies as written. Then:
+When the arguments are `<issue> --comments [--short] --draft <file>`, the interview runs on that issue
+on GitHub, and no one is in this session to answer. Step 1 applies as written. Then:
 
 - Read the whole issue: `gh api repos/<repository>/issues/<issue>` and its comments
   (`gh api repos/<repository>/issues/<issue>/comments --paginate`). The title and body are the rough
   line; the approver's comments are the answers, and the product owner's earlier comments (the
   agent App's) are your earlier questions. Run records and harness replies are bookkeeping, not
   part of the conversation.
-- Post exactly one comment on the issue per run, with `gh api repos/<repository>/issues/<issue>/comments
-  -f body=...`, then stop. Which one, from where the conversation stands:
+- While a question is still open, post exactly one comment on the issue per run, with
+  `gh api repos/<repository>/issues/<issue>/comments -f body=...`, then stop:
   - no earlier question of yours: the opening of step 4 (duplicates, what you know, the number of
     open decisions) and your first question;
   - otherwise the next single question of step 7 (with `--short`, a few questions at once, as in
-    step 2), each with its recommended answer and reason;
-  - when no decision is left, or the approver said that is enough: the decisions of step 8 and the
-    full draft of step 9 in one comment, ending with the hidden line
-    `<!-- harness-interview-draft v1 project=<id> -->`, the project id from `.harness/project.toml`.
-    Only a comment with this line counts as the draft. Say that the approver creates the issue
-    with the create command, and write the command's name without its slash (the guard blocks a
-    role from writing any approver command).
-- With `--create`: create the issue from your latest draft as shown
-  (`gh api repos/<repository>/issues -f title=... -f body=...`), then comment the new issue's link on the interview issue and close
-  it (`gh api -X PATCH repos/<repository>/issues/<issue> -f state=closed`). Then, as step 11,
-  comment the hidden questions line on the new issue (the first one only, when you create several),
-  with the number of questions you asked in your comments on the interview issue. Never create an
-  issue without `--create`, and never write the create command yourself.
+    step 2), each with its recommended answer and reason.
+- When no decision is left, or the approver said that is enough, post no comment. Write the draft to
+  `<file>` with the Write tool (not with a shell command) and stop. The harness shows it on the
+  issue. The file is JSON:
+  ```json
+  {"questions": 4, "issues": [{"title": "...", "body": "...", "labels": ["feature"], "milestone": ""}]}
+  ```
+  - `body`: the form's layout, with the decisions of step 8 in "Decisions from the interview".
+  - `labels`: exactly one of `feature` or `bug`, and an area label if one fits. No other label of
+    the harness.
+  - `milestone`: the name of an open milestone, or "" to leave the issue's own.
+  - `questions`: the number of questions you asked in your comments on the issue, counted as in
+    step 11.
+  - A line with several requirements gets one entry each, in order. The first goes onto this issue;
+    each other one opens a new issue. They are all shown and created together, so ask the owner
+    about all of them before you write the file.
+- When the approver asks for a change, write the file again.
+- Never create, edit or close an issue in this mode, never post a draft yourself, and never write an
+  approver command. The approver's create command is carried out by the harness, not by you. Steps 9
+  to 11 are for the terminal only.
