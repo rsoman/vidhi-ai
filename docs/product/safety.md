@@ -61,6 +61,7 @@ list) instead.
 | SAFE-38 | Every team run carries a base list that Claude Code itself refuses whatever the guard says (network tools other than the GitHub command, running as another user, changing the harness's protected files), and says so when it refuses; the owner's own sessions are unchanged. | [spec 028 AC4 to AC6](../../specs/028-team-runs-may-use-their-tools.md#acceptance-criteria) | built |
 | SAFE-39 | Text handed to a command through a heredoc is never read as commands, so prose with apostrophes or quotes goes through; it is still checked for secrets and command substitution, and commands after it are checked as before. | [spec 029 AC1, AC2, AC5](../../specs/029-guard-reads-heredoc-text-as-text.md#acceptance-criteria) | built |
 | SAFE-40 | A shell or interpreter handed a heredoc as input, or a heredoc that never ends, is blocked as code the guard cannot read. | [spec 029 AC3, AC4](../../specs/029-guard-reads-heredoc-text-as-text.md#acceptance-criteria) | built |
+| SAFE-41 | Text in single quotes, or in a heredoc whose marker is in quotes, goes through whatever it holds; command substitution the shell would run stays blocked, with a reason that says how to pass the text. Changes SAFE-39. | [spec 051 AC8 to AC11](../../specs/051-a-step-says-ok-only-when-its-result-is-there.md#acceptance-criteria) | planned |
 
 ## History
 

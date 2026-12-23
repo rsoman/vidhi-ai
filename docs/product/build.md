@@ -53,6 +53,8 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | BUILD-34 | Before pushing, the engineer posts a self-check: what else uses the change, and for each fixed finding the other forms of the example it tried. Without it the step is not finished. | [spec 048 AC1 to AC4](../../specs/048-the-engineer-checks-a-change-before-it-is-reviewed.md#acceptance-criteria) | built |
 | BUILD-35 | The harness itself puts the latest failing test output on the PR and names Python code with no explanation before a reviewer sees it. | [spec 049 AC1 to AC3](../../specs/049-the-harness-does-the-paperwork.md#acceptance-criteria) | built |
 | BUILD-36 | When review and QA are clean, the harness marks the product page rows of the feature or bug as built, changing nothing else and starting no new review. | [spec 049 AC4 to AC9](../../specs/049-the-harness-does-the-paperwork.md#acceptance-criteria) | built |
+| BUILD-37 | A step is ok only when its result is on GitHub: the PR, the plan, the review with all its findings, or the walkthrough. Without it nothing carries on. | [spec 051 AC1 to AC3, AC12](../../specs/051-a-step-says-ok-only-when-its-result-is-there.md#acceptance-criteria) | planned |
+| BUILD-38 | When a step's result is missing, one comment says what is missing, what the team said last and how to carry on, and running it again goes on from the pushed work. | [spec 051 AC4 to AC7](../../specs/051-a-step-says-ok-only-when-its-result-is-there.md#acceptance-criteria) | planned |
 
 ## History
 
