@@ -21,6 +21,8 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | BUG-5 | A bug is tied to a spec AC or a page criterion, both named where one comes from the other; one that breaks neither goes back to the product owner. Changes BUG-1. | [spec 041 AC2 to AC4](../../specs/041-a-bug-can-break-a-product-page-criterion.md#acceptance-criteria) | built |
 | BUG-6 | Only a page criterion already on the default branch counts, including one marked not yet working with a bug issue; one never built does not. | [spec 041 AC5 to AC7](../../specs/041-a-bug-can-break-a-product-page-criterion.md#acceptance-criteria) | built |
 | BUG-7 | A bug PR tied to a page criterion needs no spec, is reviewed against that criterion, and the merged fix shows it as built. | [spec 041 AC8 to AC10](../../specs/041-a-bug-can-break-a-product-page-criterion.md#acceptance-criteria) | built |
+| BUG-8 | Triage says the simplest fix for the whole kind of problem and how that fix can fail, before a test is written. Extends BUG-5. | [spec 046 AC11](../../specs/046-the-plan-is-challenged-before-approval.md#acceptance-criteria) | planned |
+| BUG-9 | When an approved spec or plan already accepted the behaviour as a risk, triage quotes it and asks the owner before any work is done. | [spec 046 AC12](../../specs/046-the-plan-is-challenged-before-approval.md#acceptance-criteria) | planned |
 
 ## History
 
