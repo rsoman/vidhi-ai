@@ -27,7 +27,12 @@ from vidhi.core.run_record import (
 )
 from vidhi.core.steps import FREEZE_STEPS, ISSUE_STEPS, STEP_ROLES
 from vidhi.services import plugin_check
-from vidhi.services.around_step import answer_after, check_after, commit_before, pass_gates
+from vidhi.services.around_step import (
+    answer_after,
+    check_after,
+    look_before,
+    pass_gates,
+)
 from vidhi.services.gates import GateInput, open_blocking_tests
 from vidhi.services.owner_commands import apply_owner_commands
 from vidhi.services.team_env import team_env
@@ -104,7 +109,7 @@ def run_step(
         if problem:
             _post_record_without_plugin(context, pr, step, round_number, place.ran_by)
             return _stop(outcome, 1, problem)
-        before = commit_before(step, run.repo)
+        before = look_before(gate, run.repo)
         started = utc_now()
         output = claude(command, env)
         ended = utc_now()
@@ -115,6 +120,7 @@ def run_step(
     transcript = _keep_transcript(place, name, output, known)
     result = result_message(output)
     if result is None:
+        check_after(gate, run.repo, before, finished=False)
         outcome.warn("Claude produced no result message; no run record posted.")
         return _stop(outcome, 1, outcome.last_message)
 
@@ -136,9 +142,7 @@ def run_step(
     if step in FREEZE_STEPS and outcome_of(result) == "ok":
         # Any open blocking test finding keeps the tests unfrozen.
         freeze = None if open_blocking_tests(github, project, pr) else head
-    checked = None
-    if outcome_of(result) == "ok":
-        checked = check_after(step, context, pr, run.repo, before)
+    checked = check_after(gate, run.repo, before, finished=outcome_of(result) == "ok")
     record = format_record(
         project,
         role=role,

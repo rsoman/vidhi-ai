@@ -17,6 +17,11 @@ PLAN_STEP = "plan"
 SKIPS_REVIEW = re.compile(r"^-\s+\*\*Plan review:\*\*\s+not needed\b(?!\s*\|)", re.MULTILINE)
 # The plan's list of planned tests: from its heading to the next heading.
 TEST_LIST = re.compile(r"^##\s+Tests\s*$(.*?)(?=^##\s|\Z)", re.MULTILINE | re.DOTALL)
+# The plan's numbered promises: from their heading to the next heading, and one promise's number.
+PROMISES = re.compile(r"^##\s+Promises\s*$(.*?)(?=^##\s|\Z)", re.MULTILINE | re.DOTALL)
+PROMISE_NUMBER = re.compile(r"^(\d+)\.\s", re.MULTILINE)
+# A line of the test list: what it is for, a colon, then the test or the reason there is none.
+TEST_LINE = re.compile(r"^\s*[-*]\s+([^:\n]+):[ \t]*\S", re.MULTILINE)
 
 
 def plan_state(
@@ -25,13 +30,16 @@ def plan_state(
     project: str,
     trusted: frozenset[str],
     approvers: frozenset[str],
+    after: int = 0,
 ) -> Approval:
-    """The latest plan that finished and its approval, from the PR's comments, oldest first."""
+    """The latest plan that finished and its approval, from the PR's comments, oldest first. An
+    approval must also come after the comment with the id `after`."""
     return approval_state(
         comments,
         runs=step_runs(comments, step=PLAN_STEP, project=project, trusted=trusted),
         command=APPROVE_PLAN,
         approvers=approvers,
+        after=after,
     )
 
 
@@ -113,4 +121,14 @@ def revision_requests(
 
 def promise_problems(plan_text: str) -> list[str]:
     """What is wrong with the plan's numbered promises and their planned tests."""
-    return []
+    section = PROMISES.search(plan_text)
+    numbers = PROMISE_NUMBER.findall(section.group(1)) if section else []
+    if not numbers:
+        return ["The plan has no numbered promises under `## Promises`."]
+    found = TEST_LIST.search(plan_text)
+    tested = " ".join(TEST_LINE.findall(found.group(1))) if found else ""
+    return [
+        f"The plan has no planned test for promise {number}. Add one, or say why none is possible."
+        for number in numbers
+        if not re.search(rf"\bpromise {number}\b", tested, re.IGNORECASE)
+    ]

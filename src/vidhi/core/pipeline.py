@@ -2,12 +2,12 @@
 
 from dataclasses import dataclass, field
 
-from vidhi.core.commands import APPROVE_DESIGN, APPROVE_PLAN, APPROVE_SPEC, FIX
+from vidhi.core.commands import APPROVE_DESIGN, APPROVE_PLAN, APPROVE_SPEC, FIX, REVISE_PLAN
 from vidhi.core.ledger import Finding
 from vidhi.core.markers import Marker
 from vidhi.core.pipeline_trigger import READY, Trigger, is_gate_comment, read_trigger
 from vidhi.core.spec_pr import SPEC_REVIEW, open_blocking_findings
-from vidhi.core.steps import FINDING_STEPS, FREEZE_STEPS, MAX_FIX_ROUNDS
+from vidhi.core.steps import FINDING_STEPS, FREEZE_STEPS, MAX_FIX_ROUNDS, PLAN_CHALLENGE
 
 __all__ = ["READY", "Move", "PrState", "Trigger", "is_gate_comment", "next_move", "read_trigger"]
 
@@ -52,6 +52,11 @@ class PrState:
         """The ids of the findings with one of these statuses."""
         return [f.id for f in self.findings if f.status in statuses]
 
+    def build_findings(self, *statuses: str) -> list[str]:
+        """The ids of the findings with one of these statuses, without those about the plan."""
+        ours = [f.id for f in self.findings if f.step != PLAN_CHALLENGE]
+        return [i for i in self.with_status(*statuses) if i in ours]
+
     def last_index(self, *steps: str) -> int:
         """Where in the records the latest finished run of any of these steps is, -1 if none."""
         found = [
@@ -60,6 +65,12 @@ class PrState:
             if r.fields["step"] in steps and r.fields["outcome"] == "ok"
         ]
         return found[-1] if found else -1
+
+    def frozen(self) -> bool:
+        """Whether the tests were reviewed and may no longer change."""
+        return any(
+            r.fields["step"] in FREEZE_STEPS and r.fields.get("freeze") for r in self.records
+        )
 
     def rounds_spent(self, step: str, extra: int = 0) -> bool:
         """Whether a step already ran as often as the round cap allows (plus the owner's /fix)."""
@@ -133,7 +144,7 @@ def _answer_findings(state: PrState, fresh: bool) -> Move | None:
     """Test findings are triaged as soon as they appear; accepted and upheld ones are fixed."""
     if any(i.startswith("T") for i in state.with_status("open")):
         return _triage(state, fresh)
-    waiting = state.with_status("accepted", "upheld")
+    waiting = state.build_findings("accepted", "upheld")
     if not waiting:
         return None
     if len([r for r in state.records if r.fields["step"] == "fix"]) >= MAX_FIX_ROUNDS + state.fixes:
@@ -162,25 +173,39 @@ def _producing(state: PrState, step: str, fresh: bool) -> Move | None:
     return None
 
 
-def _plan_first(state: PrState) -> Move | None:
-    """Before the tests, the plan is written and, unless the spec says not, approved."""
+def _plan_first(state: PrState, _fresh: bool) -> Move | None:
+    """Before the tests, the plan is written and, unless the spec says not, challenged by the lead
+    engineer and approved by the owner."""
+    if state.bug or state.frozen() or state.ok_runs("tests"):
+        return None
     if not state.plan_posted or state.revision_waiting:
         return Move("plan")
-    if state.plan_review and not state.plan_approved:
-        return _gate(f"Read the plan, then approve it: comment `{APPROVE_PLAN.word}`.")
-    return None
+    if not state.plan_review or state.plan_approved:
+        return None
+    if state.plan_to_answer:
+        if state.rounds_spent(PLAN_CHALLENGE, extra=1):
+            ids = ", ".join(state.plan_to_answer)
+            return _stuck(f"Plan challenge round cap reached with {ids} still open.")
+        return Move("plan")
+    if not state.plan_challenged:
+        return Move(PLAN_CHALLENGE)
+    if state.plan_unclosed:
+        return _gate(
+            f"Plan findings are still open ({', '.join(state.plan_unclosed)}). Comment "
+            f"`{REVISE_PLAN.word}` to have the engineer answer them."
+        )
+    return _gate(
+        "Read the plan and the lead engineer's challenge of it, then approve the plan: comment "
+        f"`{APPROVE_PLAN.word}`."
+    )
 
 
 def _freeze_tests(state: PrState, fresh: bool) -> Move | None:
     """Before any code, the tests are written, then reviewed until they are frozen."""
-    frozen = any(r.fields["step"] in FREEZE_STEPS and r.fields.get("freeze") for r in state.records)
-    if frozen:
+    if state.frozen():
         return None
     check = "bug-check" if state.bug else "review-tests"
     if not state.bug:
-        plan = None if state.ok_runs("tests") else _plan_first(state)
-        if plan:
-            return plan
         tests = _producing(state, "tests", fresh)
         if tests:
             return tests
@@ -202,7 +227,7 @@ def _build(state: PrState, fresh: bool) -> Move | None:
             if step == "review" and state.rounds_spent(step, extra=1):
                 return _stuck("Review round cap reached.")
             return Move(step)
-    if state.with_status("open"):
+    if state.build_findings("open"):
         return _triage(state, fresh)
     if state.bug and not state.ok_runs("page-status"):
         return Move("page-status")
@@ -231,7 +256,7 @@ def _finish(state: PrState, fresh: bool) -> Move:
 
 
 # The stages in order; the first one with something to say decides.
-STAGES = (_approvals, _answer_findings, _freeze_tests, _build)
+STAGES = (_approvals, _plan_first, _answer_findings, _freeze_tests, _build)
 
 
 def next_move(state: PrState, fresh: bool = False) -> Move:

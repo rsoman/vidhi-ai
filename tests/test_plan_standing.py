@@ -24,6 +24,17 @@ PLAN = _run("plan", "h0")
 CHALLENGE = _run("plan-challenge")
 
 
+# How a finding got to a status, as the findings record keeps it.
+EARLIER = {
+    "open": [],
+    "accepted": ["open"],
+    "disputed": ["open"],
+    "upheld": ["open", "disputed"],
+    "dismissed": ["open", "disputed"],
+    "resolved": ["open", "accepted"],
+}
+
+
 def plan_finding(finding_id: str = "P1", status: str = "open", rule: str = "promise 3") -> Finding:
     """A finding of the plan challenge with this status."""
     return Finding.from_dict(
@@ -39,6 +50,7 @@ def plan_finding(finding_id: str = "P1", status: str = "open", rule: str = "prom
             "line_end": None,
             "evidence": "Commands are parsed by text.",
             "status": status,
+            "history": EARLIER[status],
         }
     )
 
@@ -93,6 +105,8 @@ def test_a_plan_is_challenged_when_the_lead_engineer_read_it(
         ([PLAN, CHALLENGE, APPROVE], "resolved", True),
         ([PLAN, CHALLENGE, APPROVE, "/dismiss P1"], "dismissed", False),
         ([PLAN, CHALLENGE, "/dismiss P1", APPROVE], "dismissed", True),
+        # A ruling that changed nothing takes nothing back.
+        ([PLAN, CHALLENGE, APPROVE, "/dismiss P1"], "resolved", True),
         ([PLAN, CHALLENGE, APPROVE, PLAN], None, False),
         ([PLAN, CHALLENGE, APPROVE, PLAN, CHALLENGE], None, False),
     ],

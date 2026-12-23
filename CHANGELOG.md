@@ -8,6 +8,14 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **The lead engineer challenges the plan before you approve it** (spec 046, issue #184). A new
+  `plan-challenge` step says how the plan can fail and whether a simpler approach exists. The engineer
+  answers every finding. Each plan now numbers its promises, and each needs a planned test or a
+  reason. A spec that says `Plan review: not needed` skips the challenge.
+
+  Upgrade: a feature with an approved plan but no tests yet needs `harness-step plan-challenge <pr>`
+  and a new `/approve-plan`.
+
 - **Carry on the GitHub pipeline with `/run-next`** (spec 045, issue #177). After answering the
   team's questions or blocking a finding, comment `/run-next` on the issue or PR; answers go on
   the lines below it. vidhi-ai now runs its own pipeline from its default branch.

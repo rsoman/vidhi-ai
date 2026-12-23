@@ -25,14 +25,15 @@ def approval_state(
     runs: list[tuple[Comment, object]],
     command: OwnerCommand,
     approvers: frozenset[str],
+    after: int = 0,
 ) -> Approval:
     """The latest finished run of a step and its approval. The approval must come after every run of
-    that step.
+    that step, and after the comment with the id `after`.
     """
     finished = [comment for comment, outcome in runs if outcome == "ok"]
     if not finished:
         return Approval(None)
-    last_run = max(comment.id for comment, _ in runs)
+    last_run = max(after, *(comment.id for comment, _ in runs))
     later = [c for c in comments if c.id > last_run and is_command(c.body, command.word)]
     approvals = [c for c in later if is_approver_comment(c, approvers)]
     ignored = tuple(

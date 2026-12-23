@@ -216,8 +216,9 @@ def test_approving_the_acs_queues_the_feature_and_runs_the_tests(
     hub.add_labels(1, ["ai:pipeline"])
     hub.add_pr(2, 1)
     hub.create_comment(2, "/approve-spec", OWNER)
-    plan = "<!-- harness-run v1 project=example role=engineer step=plan round=1 outcome=ok -->"
-    hub.create_comment(2, plan, BOT)
+    for done in ("plan", "plan-challenge"):
+        record = f"project=example role=engineer step={done} round=1 outcome=ok"
+        hub.create_comment(2, f"<!-- harness-run v1 {record} -->", BOT)
     hub.create_comment(2, "/approve-plan", OWNER)
     accept(context, Trigger("gate", 2, hub.comments(2)[0]))
     marked: list[bool] = []

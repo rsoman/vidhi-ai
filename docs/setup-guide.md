@@ -513,7 +513,7 @@ review = "opus"
 review-tests = "opus"
 ```
 
-- A key is a step name: `issue`, `spec`, `design`, `tests`, `review-tests`, `implement`, `review`,
+- A key is a step name: `issue`, `spec`, `design`, `plan`, `plan-challenge`, `tests`, `review-tests`, `implement`, `review`,
   `qa`, `triage`, `fix`, `bug`, `bug-repro`, `bug-check`, `page-status` or `walkthrough`. A value is any model name Claude Code
   accepts, such as `sonnet`, `opus`, `haiku` or a full model id.
 - The step runs on that model wherever it runs, on your computer or in the review on GitHub, and
@@ -564,11 +564,17 @@ approved.
 ## Approving the plan
 
 Before any test is written, run `harness-step plan <pr>` (the pipeline does it for you). The
-engineer writes the plan in `docs/plans/` and stops. To ask a question or request a change, write a
+engineer writes the plan in `docs/plans/` and stops. Then run `harness-step plan-challenge <pr>`: the
+lead engineer looks for how the plan can fail and for a simpler approach. If it has findings, run
+`harness-step plan <pr>` again, and the engineer answers each one. A finding the engineer rejects waits
+for your `/uphold` or `/dismiss`. An approval counts only after the lead engineer has read the latest
+plan and no plan finding is open; an earlier one gets a reply that says why.
+
+To ask a question or request a change, write a
 comment with `/revise-plan` on the first line and your questions below: the pipeline runs the step
 again and answers. Without the pipeline, comment your questions and run the step again. When you are happy, comment `/approve-plan`. A plan revised
-afterwards needs a new approval. A spec that says `**Plan review:** not needed` still gets a plan,
-but the tests start without your approval.
+afterwards needs a new challenge and approval. A spec that says `**Plan review:** not needed` still gets a
+plan, but no challenge, and the tests start without your approval.
 
 ## When something goes wrong
 

@@ -4,6 +4,17 @@ Technical plan for `specs/NNN-name.md`, written by the engineer in `vidhi:plan` 
 The spec says what and why; this plan says how, and does not restate it. Keep it short. Engineer
 voice.
 
+## How this can fail
+
+The ways the approach itself can turn out wrong, and the simplest approach that would remove the
+whole kind of problem. If you do not take it, say why.
+
+## Promises
+
+Each thing this plan says the build will do, change or answer, numbered from 1.
+
+1. The first promise.
+
 ## Contract
 
 Endpoints, request and response shapes, error codes. For owner-only areas (LLM output schemas),
@@ -16,7 +27,8 @@ dependencies with a one-line reason. A new architecture decision stops here for 
 
 ## Tests
 
-One line per AC, at least: `- AC1: what the test does`. Every AC needs one.
+One line per AC and per promise, at least: `- AC1, Promise 1: what the test does`. Every AC and every
+promise needs one. When a promise cannot be tested: `- Promise 2: no test, because ...`.
 
 ## Risks
 

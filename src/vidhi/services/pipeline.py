@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from vidhi.core.commands import REVISE_PLAN, RUN_NEXT, is_command
+from vidhi.core.commands import APPROVE_PLAN, REVISE_PLAN, RUN_NEXT, is_command
 from vidhi.core.constants import (
     HALTED_LABEL,
     NEEDS_HUMAN_LABEL,
@@ -13,14 +13,18 @@ from vidhi.core.constants import (
 )
 from vidhi.core.context import PrContext
 from vidhi.core.github import Issue, PipelineGitHub
-from vidhi.core.ledger import parse_ruling
+from vidhi.core.ledger import LedgerError, parse_ruling
 from vidhi.core.markers import read_markers
 from vidhi.core.outcome import Outcome
 from vidhi.core.owner import is_approver_comment, not_approver_reason
 from vidhi.core.pipeline import READY, Trigger
 from vidhi.services.owner_commands import apply_owner_commands, load_ledger
 from vidhi.services.pipeline_plan import plan_feature
-from vidhi.services.plan import reply_to_refused_revisions
+from vidhi.services.plan import (
+    current_standing,
+    reply_to_early_approvals,
+    reply_to_refused_revisions,
+)
 
 # Marks the harness's "queued" comment; {project} is the project's id.
 QUEUED_MARKER = "<!-- harness-pipeline v1 project={project} state=queued -->"
@@ -85,10 +89,8 @@ def _accept_gate(context: PrContext[PipelineGitHub], trigger: Trigger) -> Accept
     if issue.state != "open" or PIPELINE_LABEL not in issue.labels:
         outcome.say(f"PR {pr} is not the pipeline's.")
         return Accepted(outcome)
-    if is_command(trigger.comment.body, REVISE_PLAN.word):
-        revisions = reply_to_refused_revisions(context, pr=pr, comments=github.comments(pr))
-        if trigger.comment.id not in {comment.id for comment in revisions.waiting}:
-            return Accepted(outcome)
+    if _refused_plan_comment(context, trigger):
+        return Accepted(outcome)
     ruling = parse_ruling(trigger.comment.body)
     if ruling is not None:
         applied = apply_owner_commands(context, pr=pr)
@@ -105,6 +107,28 @@ def _accept_gate(context: PrContext[PipelineGitHub], trigger: Trigger) -> Accept
     accepted = _enqueue(context, issue)
     outcome.include(accepted.outcome)
     return Accepted(outcome, accepted.queued)
+
+
+def _refused_plan_comment(context: PrContext[PipelineGitHub], trigger: Trigger) -> bool:
+    """Reply to a plan approval or a request to revise that does not count. True when it starts
+    nothing."""
+    pr, comment = trigger.number, trigger.comment
+    comments = context.github.comments(pr)
+    if is_command(comment.body, REVISE_PLAN.word):
+        revisions = reply_to_refused_revisions(context, pr=pr, comments=comments)
+        return comment.id not in {waiting.id for waiting in revisions.waiting}
+    if is_command(comment.body, APPROVE_PLAN.word):
+        try:
+            early = reply_to_early_approvals(context, pr=pr, comments=comments)
+        except LedgerError:
+            # The next run says on the PR what is wrong with the findings record.
+            return False
+        # Open findings need an answer or a ruling, so nothing starts. A plan nobody has read yet
+        # does carry on, with its challenge.
+        return (
+            comment.id in early and current_standing(context, pr=pr, comments=comments).challenged
+        )
+    return False
 
 
 def _accept_next(

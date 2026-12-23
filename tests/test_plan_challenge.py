@@ -459,6 +459,7 @@ def test_an_unfinished_challenge_records_nothing_and_says_so(project: Project) -
     assert _challenge(project, github, says=ANSWERS, finds=True, ok=False) == 1
     assert load_ledger(github, project, 7).findings == (kept,)
     assert _bodies(github).count(NOT_FINISHED) == 1
+    assert "outcome=stuck" in _bodies(github)
     assert "plan-challenge" in _refusal("tests", github, project)
 
 
@@ -560,6 +561,18 @@ def test_the_pipeline_answers_an_early_approval_at_once(
     replies = [c.body.splitlines()[0] for c in hub.comments(2) if "does not count" in c.body]
     assert replies == ([reply] if reply else [])
     assert accepted.queued is queued
+
+
+@pytest.mark.spec046_AC7
+def test_an_approval_is_queued_when_the_findings_record_cannot_be_read(example_repo: Path) -> None:
+    """The run then says on the PR what is wrong with the record."""
+    hub = ReviewedHub()
+    hub.add_issue(1, "ai:pipeline")
+    hub.add_pr(2, 1)
+    hub.create_comment(2, "<!-- harness-ledger v1 project=example -->\nbroken")
+    hub.create_comment(2, APPROVE, "owner")
+    context = PrContext(load_project(example_repo), hub, frozenset({"owner"}), frozenset({BOT}))
+    assert accept(context, Trigger("gate", 2, hub.comments(2)[-1], on_pr=True)).queued
 
 
 # What the team is told ---------------------------------------------------------------------------

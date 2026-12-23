@@ -11,6 +11,7 @@ from typing import Any, Literal, Protocol, cast
 from vidhi.core.commands import BLOCK, DISMISS, FINDING_ID, UPHOLD
 from vidhi.core.markers import read_ledger
 from vidhi.core.root_steps import BY_APPROVER, BY_REVIEWER, ROOT_STEPS, clean_root_step
+from vidhi.core.steps import PLAN_CHALLENGE
 
 Status = Literal["open", "accepted", "deferred", "disputed", "upheld", "dismissed", "resolved"]
 
@@ -30,12 +31,14 @@ RULING_COMMAND = re.compile(
     rf"\A\s*/({UPHOLD.word[1:]}|{DISMISS.word[1:]})(?![\w-])(.*)\Z", re.DOTALL
 )
 # One finding id at the start of what is left, after any spaces or commas between ids.
-RULING_ID = re.compile(r"[\s,]*([RTQ]\d+)\b")
+RULING_ID = re.compile(rf"[\s,]*({FINDING_ID})\b")
 # What each command does to a disputed finding.
 RULING_STATUS = {UPHOLD.word[1:]: "upheld", DISMISS.word[1:]: "dismissed"}
 # Statuses a finding cannot be made blocking from: closed for good, so the owner raises a new
 # finding instead. deferred is final too, and a deferred finding may not block (move()).
 CLOSED = ("resolved", "dismissed", "deferred")
+# What a plan finding is about: a numbered promise of the plan or a criterion of the spec.
+PLAN_RULE = re.compile(r"\b(?:promise \d+|AC\d+)\b", re.IGNORECASE)
 # The JSON block of a ledger comment. \r?\n because a comment saved from the GitHub web editor
 # can come back with Windows line endings.
 JSON_BLOCK = re.compile(r"```json\r?\n(.*?)\r?\n```", re.DOTALL)
@@ -171,8 +174,8 @@ def _check_types(finding: Finding) -> None:
         wrong_bool = isinstance(value, bool) and bool not in allowed
         if wrong_bool or not isinstance(value, allowed):
             raise LedgerError(f"Finding field {name} has the wrong type: {value!r}")
-    if not re.fullmatch(r"[RTQ]\d+", finding.id):
-        raise LedgerError(f"Finding id must look like R1, T1 or Q1, got {finding.id!r}")
+    if not re.fullmatch(FINDING_ID, finding.id):
+        raise LedgerError(f"Finding id must look like P1, R1, T1 or Q1, got {finding.id!r}")
     if finding.confidence not in ("high", "low"):
         raise LedgerError(f"{finding.id}: confidence must be high or low")
     if finding.status not in (*MOVES, "deferred", "dismissed", "resolved"):
@@ -186,6 +189,19 @@ def _check_types(finding: Finding) -> None:
     if finding.round < 1:
         raise LedgerError(f"{finding.id}: round must be a whole number from 1")
     _check_lines(finding)
+    _check_plan_finding(finding)
+
+
+def _check_plan_finding(finding: Finding) -> None:
+    """Refuse a plan finding that does not say what in the plan it is about."""
+    if finding.id.startswith("P") != (finding.step == PLAN_CHALLENGE):
+        raise LedgerError(f"{finding.id}: ids that start with P are for the {PLAN_CHALLENGE} step")
+    if finding.step != PLAN_CHALLENGE:
+        return
+    if not PLAN_RULE.search(finding.rule or ""):
+        raise LedgerError(f"{finding.id}: name the promise or criterion, as promise 3 or AC2")
+    if finding.bug:
+        raise LedgerError(f"{finding.id}: a plan has no code yet, so its finding is not a bug")
 
 
 def _check_lines(finding: Finding) -> None:
@@ -237,6 +253,11 @@ class Ledger:
         finding = self.get(finding_id)
         if status not in MOVES.get(finding.status, frozenset()):
             raise LedgerError(f"{finding_id} cannot move from {finding.status} to {status}")
+        if status == "deferred" and finding.step == PLAN_CHALLENGE:
+            raise LedgerError(
+                f"{finding_id} is a plan finding, so it cannot be deferred: revise the plan or "
+                "reject the finding with evidence"
+            )
         if status == "deferred" and finding.blocking:
             raise LedgerError(f"Only non-blocking findings can be deferred; {finding_id} blocks")
         if status == "resolved" and finding.bug and not regression_checked:

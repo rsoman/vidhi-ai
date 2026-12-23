@@ -15,10 +15,15 @@ on a screen change.
    If the PR has a `Design approved` comment, the newest one names the screens to build.
 3. Write or revise `docs/plans/NNN-name.md`, NNN being the spec's number, from
    `docs/plans/_template.md` if the project has one, else
-   `${CLAUDE_PLUGIN_ROOT}/templates/plan.md`. Say what the spec leaves open and do not restate the
+   `${CLAUDE_PLUGIN_ROOT}/templates/plan.md`. Start with how your approach can fail and with the
+   simplest approach that removes the whole kind of problem; if you do not take it, say why. Under
+   `## Promises`, number each thing the plan says the build will do, change or answer
+   (`1. ...`). Say what the spec leaves open and do not restate the
    spec: the parts that change and why; new or changed types, functions and data; the tests you
    will write for each AC; the risks; and the options you rejected, each with its reason. Under
-   `## Tests`, name every AC on its own line (`- AC1: ...`).
+   `## Tests`, give every AC and every promise a line (`- AC1: ...`, `- Promise 3: ...`, or
+   `- AC1, Promise 3: ...`) with its test, or with the reason why no test is possible. The step
+   fails when one is missing.
 4. Write no tests and no code: change nothing outside `docs/plans/`. The step fails if you do.
 5. A new architecture decision (ADR) is needed? Comment the question, label `ai:needs-human`,
    stop.
@@ -26,6 +31,15 @@ on a screen change.
    `/revise-plan` command included. Answer each one in a
    reply, revise the plan where the answer changes it, and say what changed. Round after round,
    as often as the owner asks.
-7. Commit `Plan: <spec>`, push, and comment a short summary with a link to the plan. Say that the
-   owner can ask questions, and, when the spec needs a plan review, that the tests wait for an
-   approver's plan approval. Never write the approval command itself.
+7. The lead engineer's findings on the plan (`uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger
+   show <pr>`, step `plan-challenge`): answer every one that is `open`, `accepted` or `upheld`,
+   blocking or not. None can be deferred.
+   - It is right: revise the plan, push, then `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger
+     move <pr> <id> accepted --reply "..."`. Look for the same mistake in the other promises too.
+     An `accepted` or `upheld` one is back because the last revision did not solve it: only revise.
+   - It is wrong: `... move <pr> <id> disputed --reply "..."` with evidence from the spec, the code,
+     a test or an ADR. The owner then rules on it.
+   The lead engineer closes them in the next challenge; you do not.
+8. Commit `Plan: <spec>`, push, and comment a short summary with a link to the plan. Say that the
+   owner can ask questions. When the spec needs a plan review, say that the lead engineer reads the
+   plan next and that the harness asks for the approval after that; do not ask for it yourself. Never write the approval command itself.
