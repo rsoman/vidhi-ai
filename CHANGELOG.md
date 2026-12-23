@@ -8,6 +8,11 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **A run record shows time, turns and estimated cost** (spec 050, issue #181). The first line of
+  each record says how long the run took, its turns and its estimated cost, where they are known.
+
+  Upgrade: nothing to do.
+
 - **The lead engineer challenges the plan before you approve it** (spec 046, issue #184). A new
   `plan-challenge` step says how the plan can fail and whether a simpler approach exists. The engineer
   answers every finding. Each plan now numbers its promises, and each needs a planned test or a

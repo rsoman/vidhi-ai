@@ -60,6 +60,7 @@ def example_repo(tmp_path: Path) -> Path:
 
 
 def git(root: Path, *args: str) -> str:
+    """Run a git command in the folder and return what it prints."""
     result = subprocess.run(
         ["git", "-C", str(root), *args], check=True, capture_output=True, text=True
     )
@@ -104,8 +105,9 @@ def guard_really_checked(guard_starts: None, monkeypatch: pytest.MonkeyPatch) ->
 def pytest_configure(config: pytest.Config) -> None:
     """Register the @ACn tags from feature files, so each test is traceable to its spec AC."""
     config.addinivalue_line("markers", "spec-044: scenarios of spec 044")
+    config.addinivalue_line("markers", "spec-050: scenarios of spec 050")
     for number in range(1, 200):
-        for spec in ("051", "052"):
+        for spec in ("049", "051", "052"):
             config.addinivalue_line(
                 "markers", f"spec{spec}_AC{number}: spec {spec} acceptance criterion {number}"
             )
@@ -126,9 +128,6 @@ def pytest_configure(config: pytest.Config) -> None:
         )
         config.addinivalue_line(
             "markers", f"spec048_AC{number}: spec 048 acceptance criterion {number}"
-        )
-        config.addinivalue_line(
-            "markers", f"spec049_AC{number}: spec 049 acceptance criterion {number}"
         )
         config.addinivalue_line(
             "markers", f"spec012_AC{number}: spec 012 acceptance criterion {number}"

@@ -37,6 +37,7 @@ These words mean one thing each, in every spec, page and decision record of the 
 | **plan promise** | One numbered thing a plan says the build will do, change or answer. | A criterion, which the spec holds. |
 | **proof table** | The last section of a spec: for each criterion, how a tester causes the case and what is then seen. | The tests themselves. |
 | **self-check** | The engineer's written check of its own change before pushing it. | The lead engineer's review. |
+| **run record** | The comment the harness posts after a run, with a part people see and a hidden part the harness reads. | A comment a team member writes. |
 | **step result** | What a step must leave on GitHub to be ok, such as its PR or its review comment. | What the team says it did. |
 | **next-step message** | The comment that says what the owner does now, when the team has stopped. | A run record. |
 | **question** | Something only the owner can answer, with a plain number. | A finding, which the team acts on. |
