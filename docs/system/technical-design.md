@@ -739,7 +739,7 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   pipeline stops and names all their tests. `/allow-test-change` allows them all, `/run-next` turns
   them all down, and either way the step that raised the dispute runs again; a fix round used by an
   allowed one is given back. The permission covers the allowed files; a comment with no dispute
-  before it covers every frozen test. The
+  before it covers every frozen test, and so does `/allow-test-change all` at any time. The
   pipeline's `accept` job takes `/allow-test-change`, and ignores it when no dispute waits for it.
 - Update step (spec 056): when the code review is next and GitHub says the PR cannot be merged
   (`services.update_branch.conflicts`; an unknown answer is asked three times, then means yes it

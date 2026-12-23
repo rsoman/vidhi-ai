@@ -57,7 +57,9 @@ right by itself.
   gives `/allow-test-change` to allow it. (PR 192)
 - **AC9** After an approver's `/allow-test-change` on a stopped test dispute the work goes on by itself.
   (PR 192)
-- **AC10** Allowing a test dispute allows changes only to the tests it names. (safety)
+- **AC10** Allowing a test dispute allows changes only to the tests it names. An approver's
+  `/allow-test-change all` allows every frozen test of the PR. (safety; the second sentence added by
+  the owner, 2026-12-23)
 - **AC11** In a project whose PRs have no test guard check, the reply to an allow comment says that the
   permission is recorded, and does not ask to run that check again. (PR 192)
 - **AC12** A finding that only the owner can decide uses no fix round: the message to the owner gives

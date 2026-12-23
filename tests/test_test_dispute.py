@@ -228,3 +228,21 @@ def test_a_dispute_written_by_someone_else_is_ignored() -> None:
         github.comments(5), project="example", trusted=TRUSTED, by=APPROVERS
     )
     assert standing.waiting == ()
+
+
+@pytest.mark.spec056_AC10
+def test_allow_all_opens_every_frozen_test_after_a_dispute(project: Project) -> None:
+    hub = _feature()
+    _dispute(project, hub, ONE)
+    hub.create_comment(2, ALLOW, OWNER)
+    assert not _standing(hub).all_allowed
+    hub.create_comment(2, f"{ALLOW} all", OWNER)
+    assert _standing(hub).all_allowed
+
+
+@pytest.mark.spec056_AC10
+def test_allow_all_from_someone_else_opens_nothing(project: Project) -> None:
+    hub = _feature()
+    _dispute(project, hub, ONE)
+    hub.create_comment(2, f"{ALLOW} all", "mallory")
+    assert not _standing(hub).all_allowed

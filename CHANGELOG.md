@@ -86,9 +86,10 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
   decide comes to you at once, with `/dismiss` to let the change stand and `/uphold` to have it
   undone. Only code you added or changed needs an explanation, and a missing one sends the engineer
   back once before you are asked. A test dispute names each test and the change, and your
-  `/allow-test-change` covers only those files and carries on by itself. Test files taken over from
-  the default branch no longer fail the test guard. A PR that conflicts with the default branch is
-  brought up to date by a new `update` step before the code review.
+  `/allow-test-change` covers only those files and carries on by itself; `/allow-test-change all`
+  covers every frozen test. Test files taken over from the default branch no longer fail the test
+  guard. A PR that conflicts with the default branch is brought up to date by a new `update` step
+  before the code review.
 
   Upgrade: nothing to change. An approval on an open PR is noted for the spec as it is at the next step.
 

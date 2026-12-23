@@ -92,7 +92,7 @@ def dispute_standing(
     for comment in comments:
         if is_approver_comment(comment, by):
             if _allows(comment.body):
-                all_allowed = all_allowed or not disputes
+                all_allowed = all_allowed or not disputes or _asks_for_all(comment.body)
                 _answer(disputes, "allowed")
             elif is_command(comment.body, RUN_NEXT.word):
                 _answer(disputes, "turned down")
@@ -115,6 +115,11 @@ def _answer(disputes: list[_Dispute], answer: str) -> None:
 def _allows(body: str) -> bool:
     """Whether the first word of a comment is the permission to change tests."""
     return body.split(maxsplit=1)[:1] == [ALLOW_TEST_CHANGE.word]
+
+
+def _asks_for_all(body: str) -> bool:
+    """Whether the permission names every frozen test, as in /allow-test-change all."""
+    return body.split()[1:2] == ["all"]
 
 
 def _read(body: str, project: str) -> list[_Dispute]:
