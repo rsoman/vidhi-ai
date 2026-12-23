@@ -24,7 +24,7 @@ SCHEMAS: dict[str, dict[str, type]] = {
     # The pin of an approved plan names the plan run and the approval by their comment ids.
     "plan-pin": {"plan": int, "approval": int},
     # The commit a spec approval was given for.
-    "spec-pin": {"approval": int, "head": str},
+    "spec-pin": {"approval": int, "head": str, "specs": str},
     # An architecture review's report issue: running, complete or unfinished.
     "architecture-review": {"state": str},
     # The answer to /raise for one finding.

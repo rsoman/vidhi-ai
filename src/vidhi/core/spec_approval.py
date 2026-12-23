@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from vidhi.core.ac_coverage import SPEC_FILE, read_criteria
+from vidhi.core.ac_coverage import SPEC_FILE, criterion_blocks
 from vidhi.core.commands import APPROVE_SPEC, is_command
 from vidhi.core.github import Comment
 from vidhi.core.markers import read_markers
@@ -38,21 +38,32 @@ def too_early(open_ids: list[str]) -> str:
     )
 
 
-def noted(approval: Comment, *, head: str, project: str) -> str:
+@dataclass(frozen=True)
+class Noted:
+    """What an approval was given for: the commit, and the specs the PR changed then."""
+
+    head: str
+    specs: tuple[str, ...]
+
+
+def noted(approval: Comment, what: Noted, *, project: str) -> str:
     """The comment that records the commit an approval was given for."""
     return (
         f"Noted: `{APPROVE_SPEC.word}` from {approval.author} approves the criteria as they are at "
-        f"commit {head}.\n"
-        f"<!-- harness-spec-pin v1 project={project} approval={approval.id} head={head} -->"
+        f"commit {what.head}.\n"
+        f"<!-- harness-spec-pin v1 project={project} approval={approval.id} head={what.head} "
+        f"specs={','.join(what.specs)} -->"
     )
 
 
 def noted_commits(
     comments: list[Comment], *, project: str, trusted: frozenset[str]
-) -> dict[int, str]:
-    """The commit noted for each approval, by the approval's comment id."""
+) -> dict[int, Noted]:
+    """What was noted for each approval, by the approval's comment id."""
     return {
-        int(marker.fields["approval"]): str(marker.fields["head"])
+        int(marker.fields["approval"]): Noted(
+            str(marker.fields["head"]), tuple(str(marker.fields["specs"]).split(","))
+        )
         for comment in comments
         if comment.author in trusted
         for marker in read_markers(comment.body, kind="spec-pin", project=project)
@@ -85,7 +96,7 @@ def criteria_changes(specs: list[SpecVersions]) -> str:
 
 def _criteria(text: str) -> dict[int, str]:
     """Each criterion's words by its number, with single spaces."""
-    return {item.number: " ".join(item.text.split()) for item in read_criteria(text)}
+    return {number: " ".join(words.split()) for number, words in criterion_blocks(text).items()}
 
 
 def _change(name: str, before: str | None, now: str | None) -> str:

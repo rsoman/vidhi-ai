@@ -79,7 +79,11 @@ def _spec_review(state: PrState, fresh: bool) -> Move | None:
     if not waiting or not state.ok_runs(SPEC_REVIEW):
         return None
     tries = spec_answers(state.records)
-    if tries == 0 or (tries < MAX_SPEC_ANSWERS and fresh):
+    # The owner's ruling on a question earns one more answer, whatever was tried before it.
+    ruled = tries == MAX_SPEC_ANSWERS and any(
+        f.owner_decides and f.status == "upheld" for f in waiting
+    )
+    if ruled or tries == 0 or (tries < MAX_SPEC_ANSWERS and fresh):
         return Move(SPEC_ANSWER)
     return None
 

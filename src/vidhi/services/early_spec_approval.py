@@ -4,19 +4,24 @@ from vidhi.core.context import PrContext
 from vidhi.core.github import GitHub
 from vidhi.core.spec_approval import counting_approvals, too_early
 from vidhi.core.spec_pr import SPEC_REVIEW, open_findings
-from vidhi.core.step_approval import first_finished
+from vidhi.core.step_approval import step_runs
 from vidhi.services.owner_commands import load_ledger
 
 
 def answer_early_approvals(context: PrContext[GitHub], *, pr: int) -> None:
-    """After a finished spec review that leaves a finding open, answer each approval posted before
-    the first review finished, once. An answered approval no longer counts."""
+    """When the first finished spec review leaves a finding open, answer each approval posted
+    before it, once. An answered approval no longer counts."""
     project, trusted = context.project, context.trusted
     open_ids = open_findings(load_ledger(context.github, project, pr).findings)
     if not open_ids:
         return
     comments = context.github.comments(pr)
-    first = first_finished(comments, step=SPEC_REVIEW, project=project.id, trusted=trusted)
+    runs = step_runs(comments, step=SPEC_REVIEW, project=project.id, trusted=trusted)
+    finished = [comment.id for comment, outcome in runs if outcome == "ok"]
+    # A later review does not take back an approval that the first one left standing.
+    if len(finished) > 1:
+        return
+    first = finished[0] if finished else None
     for approval in counting_approvals(
         comments, project=project.id, trusted=trusted, approvers=context.approvers
     ):

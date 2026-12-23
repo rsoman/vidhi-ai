@@ -615,17 +615,21 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   function taking one `GateInput`; `GATES` lists them per step, in order, and the first refusal
   wins. The round cap runs last because it is the one gate that writes (the stuck label).
 - What a spec approval was given for (spec 056 AC1, AC2): `services.spec_standing.note_spec_approval`
-  posts one comment per approval with a `harness-spec-pin` marker (approval id and the PR's commit).
+  posts one comment per approval with a `harness-spec-pin` marker (approval id, the PR's commit and
+  its spec files). An approval that arrives while a `harness-step` runs gets the commit that step
+  started from.
   `harness-pipeline accept` does it when the comment arrives, and the pipeline and `harness-step`
   before the next step, so an approval from an older version is noted for the spec of that moment. An
   approval of a spec PR that QA has not read yet is not noted. `spec_standing` compares the criteria
-  of the PR's specs at the noted commit of the latest approval with those at its head; only spaces and
-  line breaks may differ. A difference stops the pipeline (`PrState.spec_changes`) and every
+  of the specs the PR changed then or changes now, at the noted commit of the latest approval and at
+  its head, so a change taken out of the PR is seen. A criterion is all the text up to the next one;
+  only spaces and line breaks may differ. A difference stops the pipeline (`PrState.spec_changes`) and every
   `harness-step` on a PR except `spec-review` and `spec-answer` (`around_step.pass_gates`), with the
   old and new text.
 - Questions only the owner can answer (spec 056 AC12): a reviewer sets `owner_decides` on a finding.
   While it is `open` (`Finding.asks_owner`), `Ledger.move` refuses every move, the pipeline stops
-  before any other step, and the gates of `triage` and `fix` refuse (`services.ruling_gate`).
+  before any other step, every step after the spec refuses (`services.ruling_gate`) and `ready`
+  refuses. An upheld spec question gets one more `spec-answer` even after two tries.
   `/dismiss` and `/uphold` rule on it with no dispute, and the pipeline goes on when nothing waits for
   the owner any more (`Ledger.undecided`). The metrics do not count a dismissed one as an invalid
   finding.
@@ -1024,7 +1028,8 @@ ones instead of asking for the approval; the `design` and `tests` gates refuse t
 finding of the spec review keeps `step` spec-review in the ledger, which is how both tell it from a
 code finding on the same PR later. When a spec review finishes with a finding open, blocking or not,
 `services.early_spec_approval` answers every `/approve-spec` posted before the first finished spec
-review with a `harness-command` marker, and an answered approval never counts. Spec reviews have the
+review with a `harness-command` marker, and an answered approval never counts; only the first review
+does this, so a later round cannot take an approval back. Spec reviews have the
 limit of three plus one per `/fix`, but `spec_pr.counted_reviews` leaves out a review that follows
 one in which nothing blocking was raised, at most three in a row. Unfinished runs go through the same clean-up as any review. The
 spec check prints `find_warnings` after its verdict: more than 12 criteria, and fast, clear, easy

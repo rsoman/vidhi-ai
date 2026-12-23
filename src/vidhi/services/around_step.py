@@ -40,7 +40,7 @@ from vidhi.services.plan import (
 )
 from vidhi.services.plan_challenge import Before, close_challenge
 from vidhi.services.self_check import before_code, check_self_check
-from vidhi.services.spec_standing import note_spec_approval, spec_standing
+from vidhi.services.spec_standing import note_late_approval, note_spec_approval, spec_standing
 from vidhi.services.step_result import Ended, before_result, check_result
 
 
@@ -103,6 +103,8 @@ def check_after(gate: GateInput, repo: Path | None, before: Before, ended: Ended
     """Check what the step left behind, and that all the code the engineer pushed is explained.
     None when there is nothing to report."""
     finished = ended.finished
+    if gate.head:
+        note_late_approval(gate.context, pr=gate.pr, before=gate.comments, head=gate.head)
     if finished and gate.step in RESULT_STEPS:
         missing = check_result(gate, repo, before, ended)
         if missing:

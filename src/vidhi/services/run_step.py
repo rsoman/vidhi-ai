@@ -91,7 +91,7 @@ def run_step(
         if applied.code:
             outcome.code = 1
             return outcome
-    gate = GateInput(step, context, pr, comments, round_number)
+    gate = GateInput(step, context, pr, comments, round_number, head)
     refusal = pass_gates(gate)
     if refusal:
         return _stop(outcome, 1, refusal)

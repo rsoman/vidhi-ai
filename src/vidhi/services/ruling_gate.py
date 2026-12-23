@@ -7,7 +7,7 @@ from vidhi.services.owner_commands import load_ledger
 
 
 def open_question(context: PrContext[GitHub], pr: int) -> str | None:
-    """Why triage and the fix step wait while the reviewer asks the owner to decide something."""
+    """Why a step after the spec waits while the reviewer asks the owner to decide something."""
     findings = load_ledger(context.github, context.project, pr).findings
     asked = [finding.id for finding in findings if finding.asks_owner]
     if not asked:

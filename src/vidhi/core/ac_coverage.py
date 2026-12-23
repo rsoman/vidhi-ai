@@ -61,6 +61,20 @@ def read_criteria(text: str) -> list[Criterion]:
     return criteria
 
 
+def criterion_blocks(text: str) -> dict[int, str]:
+    """Each criterion's whole text by number: its bullet and every line up to the next one."""
+    blocks: dict[int, list[str]] = {}
+    current: list[str] | None = None
+    for line in _section(text):
+        bullet = CRITERION.match(line)
+        if bullet:
+            current = blocks.setdefault(int(bullet.group(1)), [])
+            current.append(bullet.group(2))
+        elif current is not None:
+            current.append(line)
+    return {number: "\n".join(lines) for number, lines in blocks.items()}
+
+
 def _section(text: str) -> list[str]:
     """The lines under the criteria heading, up to the next heading at that level or higher."""
     lines = text.splitlines()
