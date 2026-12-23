@@ -60,6 +60,7 @@ def example_repo(tmp_path: Path) -> Path:
 
 
 def git(root: Path, *args: str) -> str:
+    """Run a git command in the folder and return what it prints."""
     result = subprocess.run(
         ["git", "-C", str(root), *args], check=True, capture_output=True, text=True
     )
