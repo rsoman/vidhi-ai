@@ -11,6 +11,8 @@ network; the real install is checked by hand on each OS.
 """
 
 import os
+import subprocess
+import tomllib
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -132,3 +134,58 @@ def test_a_lock_left_by_a_killed_session_is_taken_over(tmp_path: Path) -> None:
     path = ensure_launcher(tmp_path / "plugin", tmp_path / "data", VERSION, run=uv, windows=True)
     assert path.is_file()
     assert not lock.exists()
+
+
+def _plugin(root: Path, text: str) -> Path:
+    """A plugin folder with one source file."""
+    source = root / "plugin" / "src" / "vidhi" / "guard.py"
+    source.parent.mkdir(parents=True, exist_ok=True)
+    source.write_text(text, encoding="utf-8")
+    return root / "plugin"
+
+
+@pytest.mark.spec052_AC9
+def test_a_guard_from_older_files_of_the_same_version_is_installed_again(tmp_path: Path) -> None:
+    uv = FakeUv(windows=True)
+    data = tmp_path / "data"
+    ensure_launcher(_plugin(tmp_path, "one"), data, VERSION, run=uv, windows=True)
+    ensure_launcher(_plugin(tmp_path, "two"), data, VERSION, run=uv, windows=True)
+    assert [call[1] for call in uv.calls] == ["venv", "pip", "venv", "pip"]
+    ensure_launcher(_plugin(tmp_path, "two"), data, VERSION, run=uv, windows=True)
+    assert len(uv.calls) == 4
+
+
+PROJECT = """[project]
+name = "stale-check"
+version = "0.1.0"
+[project.scripts]
+stale-check = "stale_check:main"
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+"""
+
+
+def _start(folder: Path, says: str) -> subprocess.CompletedProcess[str]:
+    """Write the package so that it prints this, then start it from its folder."""
+    source = folder / "src" / "stale_check" / "__init__.py"
+    source.parent.mkdir(parents=True, exist_ok=True)
+    source.write_text(f"def main():\n    print({says!r})\n", encoding="utf-8")
+    command = ["uvx", "--from", str(folder), "stale-check"]
+    return subprocess.run(command, capture_output=True, text=True, check=False)
+
+
+@pytest.mark.spec052_AC9
+def test_a_command_started_from_a_changed_folder_runs_the_new_code(tmp_path: Path) -> None:
+    """Uses this project's own uv setting, because without it uv runs the old code."""
+    settings = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
+    keys = ", ".join(
+        f'{{ file = "{key["file"]}" }}' for key in settings["tool"]["uv"]["cache-keys"]
+    )
+    text = f"{PROJECT}[tool.uv]\ncache-keys = [{keys}]\n"
+    (tmp_path / "pyproject.toml").write_text(text, encoding="utf-8")
+    first = _start(tmp_path, "one")
+    if first.returncode != 0:
+        pytest.skip(f"uv cannot build a package here: {first.stderr[-200:]}")
+    assert first.stdout.strip() == "one"
+    assert _start(tmp_path, "two").stdout.strip() == "two"

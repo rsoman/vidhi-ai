@@ -162,6 +162,21 @@ def test_c3_publishing_creates_a_branch_with_only_the_two_files(project_repo: Pa
 
 
 @pytest.mark.spec010_AC4
+def test_c3_another_author_in_the_environment_is_not_used(
+    project_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The commit is the bot's, also where git is told to use someone else's name."""
+    for role in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{role}_NAME", "someone")
+        monkeypatch.setenv(f"GIT_{role}_EMAIL", "someone@example.invalid")
+    assert run(project_repo, Source(record(1))).code == 0
+    names = on_branch(project_repo, "log", "-1", "--format=%an|%cn|%ae|%ce", BRANCH)
+    bot = "github-actions[bot]"
+    address = f"41898282+{bot}@users.noreply.github.com"
+    assert names == f"{bot}|{bot}|{address}|{address}"
+
+
+@pytest.mark.spec010_AC4
 def test_c3_a_changed_run_adds_one_commit_on_top(project_repo: Path) -> None:
     """Earlier files stay readable in the history."""
     run(project_repo, Source(record(1)))

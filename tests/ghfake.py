@@ -9,6 +9,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from vidhi.core.labels import LABELS
+
 from vidhi.adapters.github_cli import GhResult
 
 ADMIN_BYPASS = [{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}]
@@ -32,6 +34,10 @@ class FakeGh:
     check_runs: list[str] = field(default_factory=list[str])
     # name -> {"deployment_branch_policy": ..., "policies": {id: {...}}, "secrets": [names]}
     environments: dict[str, dict[str, Any]] = field(default_factory=dict[str, dict[str, Any]])
+    # The repository's labels; by default every label the harness needs.
+    labels: list[str] = field(default_factory=lambda: list(LABELS))
+    # Labels GitHub refuses to create, with the reason.
+    refuse_labels: dict[str, str] = field(default_factory=dict[str, str])
     calls: list[tuple[str, str, Any]] = field(default_factory=list[tuple[str, str, Any]])
 
     def api(self, method: str, path: str, body: dict[str, Any] | None = None) -> GhResult:
@@ -62,6 +68,8 @@ class FakeGh:
         if method == "GET" and path == f"{repo}/actions/secrets":
             names = [{"name": name} for name in self.secrets]
             return _ok({"total_count": len(names), "secrets": names})
+        if path.split("?")[0] == f"{repo}/labels":
+            return self._labels(method, path, body)
         if method == "GET" and path == f"{repo}/rulesets":
             return _ok([{"id": key, "name": value["name"]} for key, value in self.rulesets.items()])
         if method == "GET" and ruleset:
@@ -88,6 +96,19 @@ class FakeGh:
             if answer is not None:
                 return answer
         raise AssertionError(f"unexpected gh api call: {method} {path}")
+
+    def _labels(self, method: str, path: str, body: dict[str, Any] | None) -> GhResult:
+        """List one page of labels, or create one."""
+        if method == "GET":
+            size, page = (int(n) for n in re.findall(r"(?:per_page|page)=(\d+)", path))
+            return _ok([{"name": name} for name in self.labels[size * (page - 1) : size * page]])
+        assert method == "POST"
+        assert body is not None
+        if body["name"] in self.refuse_labels:
+            reason = self.refuse_labels[body["name"]]
+            return GhResult(ok=False, status=403, data=None, error=reason)
+        self.labels.append(body["name"])
+        return _ok({})
 
     def _environment(self, method: str, rest: str, body: dict[str, Any] | None) -> GhResult | None:
         """The environment endpoints, or None for one the harness does not use."""
