@@ -75,6 +75,9 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | REV-55 | QA starts only when the lead engineer's review of the current code has no open finding, and a change made after QA is reviewed before QA looks again. | [spec 048 AC5, AC6](../../specs/048-the-engineer-checks-a-change-before-it-is-reviewed.md#acceptance-criteria) | built |
 | REV-56 | QA's findings on a spec have ids that start with S and those on the code ids that start with D; older Q ids still work. | [spec 053 AC7, AC8](../../specs/053-the-owner-is-told-what-to-do-next.md#acceptance-criteria) | built |
 | REV-57 | A spec finding that was accepted and not closed goes back to the product owner, and the owner can dismiss it when that did not help. | [spec 053 AC10, AC11](../../specs/053-the-owner-is-told-what-to-do-next.md#acceptance-criteria) | built |
+| REV-58 | A PR is marked ready only when every finding is fixed, dismissed by the owner or put off by the owner, small ones included. | [spec 055 AC1 to AC3](../../specs/055-every-finding-is-fixed-before-the-merge.md#acceptance-criteria) | planned |
+| REV-59 | Only an approver's `/defer <id>` puts a finding off, and the harness creates its issue. Changes REV-4. | [spec 055 AC4 to AC6](../../specs/055-every-finding-is-fixed-before-the-merge.md#acceptance-criteria) | planned |
+| REV-60 | Each later review closes the findings it sees fixed, also those fixed by hand; when the rounds are used up the owner is told what is left and can answer below `/fix`. | [spec 055 AC7 to AC9](../../specs/055-every-finding-is-fixed-before-the-merge.md#acceptance-criteria) | planned |
 
 In a public repository, GitHub runs the automatic review (REV-11, REV-12) only after the owner
 allows the review's workflow in the repository's Actions settings; the setup guide says how. A
