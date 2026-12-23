@@ -1,10 +1,9 @@
 # 058: Setup goes on without the files
 
-- **Status:** approved (owner, PR #202)
+- **Status:** built (issue #201)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #201)
-- **Technical plan:** `docs/plans/058-setup-goes-on-without-the-files.md` (written by the engineer
-  after the ACs are approved)
+- **Technical plan:** none (a small change in `cli/setup.py`)
 - **Plan review:** not needed
 - **Source:** issue #201; the owner's setup of vidhi-ai on 2026-12-23 (PR 198). Amends spec 003 for a "no" to the
   files.

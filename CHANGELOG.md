@@ -8,6 +8,8 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **Saying no to the setup files still offers the GitHub settings** (spec 058, issue #201). For
+  example, `harness-init` can then only create the missing labels.
 - **Every finding is fixed before the merge** (spec 055, issue #175). Small findings are fixed in
   the same rounds as blocking ones, and each review and QA round says whether earlier findings are
   fixed. The team no longer puts a finding off; an approver does, with `/defer <id>`, and the harness

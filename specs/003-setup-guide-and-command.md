@@ -98,7 +98,7 @@ issue 2 thread (numbered 1 to 6 below), issue #28.
   repository's name from its GitHub remote, and asks when there is none. (issue #2, answer 3;
   new projects, owner, 2026-12-15)
 - **AC9** Before writing, the command lists every file it will add. It writes nothing unless the
-  owner confirms. Declining leaves the folder exactly as it was. (issue #2 draft criteria,
+  owner confirms. Declining leaves the folder exactly as it was (what follows: [spec 058](058-setup-goes-on-without-the-files.md)). (issue #2 draft criteria,
   answer 3)
 - **AC10** When a file the command needs already exists, it adds the harness's entries to it and
   keeps every entry the project already had, unchanged. It shows the merged file before writing,
