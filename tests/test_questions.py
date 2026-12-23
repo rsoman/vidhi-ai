@@ -107,9 +107,7 @@ def test_all_problems_are_said_together(context: PrContext[Hub]) -> None:
 
 
 @pytest.mark.spec053_AC5
-def test_a_question_of_several_lines_stays_one_question(
-    hub: Hub, context: PrContext[Hub]
-) -> None:
+def test_a_question_of_several_lines_stays_one_question(hub: Hub, context: PrContext[Hub]) -> None:
     text = "Which one?\n1. the first\n2. the second <!-- hidden --> ~~old~~"
     asks(context, {"question": text, "recommended": "1"})
     assert "1. Which one? 1. the first 2. the second hidden old\n" in bodies(hub)[0]
@@ -135,9 +133,7 @@ def test_a_label_that_cannot_be_set_does_not_lose_the_questions(
 
 
 @pytest.mark.spec053_AC5
-def test_the_stop_asks_for_the_answers_with_the_example(
-    hub: Hub, context: PrContext[Hub]
-) -> None:
+def test_the_stop_asks_for_the_answers_with_the_example(hub: Hub, context: PrContext[Hub]) -> None:
     class AsksTwo(Claude):
         """A stand-in for the product owner, who asks two questions."""
 
@@ -159,7 +155,9 @@ def test_on_the_computer_the_example_has_no_run_next(hub: Hub, context: PrContex
     asks(context, SAVE, LIMIT)
     outcome = Outcome()
     tell_owner(context, "spec", ISSUE, outcome)
-    assert "Answer the team's questions in a comment here, for example 1 yes, 2 b." in outcome.stdout
+    assert (
+        "Answer the team's questions in a comment here, for example 1 yes, 2 b." in outcome.stdout
+    )
     assert "/run-next" not in outcome.stdout
 
 

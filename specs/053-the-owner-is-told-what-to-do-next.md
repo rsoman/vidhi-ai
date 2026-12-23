@@ -1,6 +1,6 @@
 # 053: The owner is told what to do next
 
-- **Status:** draft
+- **Status:** approved (owner, PR #195); built (issue #170)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #170)
 - **Technical plan:** `docs/plans/053-the-owner-is-told-what-to-do-next.md` (written by the engineer

@@ -39,16 +39,22 @@ Spec 002 AC3 to AC5, with the cross-spec check of spec 005 AC9 to AC16, criteria
    its Decisions section.
 6. Questions. A split proposed in step 5, contradictions, blind spots and enhancements, together with the gaps the issue leaves
    open and any conflict with an accepted ADR or design record, go out in one round of numbered
-   questions on the issue, each with a recommended answer and naming the spec, AC, ADR or record
-   it concerns. Label the issue `ai:needs-human` and stop. A second round only when the answers open
-   new gaps. Never ask what the issue, its comments or an earlier answer already answer. Nothing
-   to ask: go on. An approver's comment whose first line is `/run-next` holds answers in the lines
-   below it.
-   Count the questions. When you send a round, comment on the issue a hidden line with how many
-   questions it held: `<!-- harness-questions v1 project=<id> step=spec count=<n> -->`, the project
-   id from `.harness/project.toml`. A later round adds its own line, and all the lines of this step
-   make one round. When you ask nothing and the issue has no such line yet, comment the line with
-   `count=0`.
+   questions on the issue, each naming the spec, AC, ADR or record it concerns. Never ask what the
+   issue, its comments or an earlier answer already answer. The harness writes the comment, the
+   numbers, the example answer, the hidden count (a `harness-questions v1` line with `step=spec`) and
+   the label `ai:needs-human`; never write them yourself.
+   - First the answers to an earlier round. An approver's comment that starts with `/run-next` holds
+     answers on that line and below it, such as `1 yes, 3 b`. Strike out every question that is
+     answered or no longer needed: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-questions answered
+     <issue> <number> <number>`. One that is unclear stays open.
+   - Then ask: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-questions ask <issue> --step spec
+     <<'EOF'`, followed by a JSON list and `EOF`:
+     `[{"question": "What is the limit? a) 10 b) 20", "recommended": "b", "why": "it fits one
+     screen"}]`. `recommended` is the short answer the owner can type. Give only new questions: the
+     ones still open are asked again with the numbers they had. A second round only when the
+     answers open new gaps.
+   - It says that it asked the owner? End the run. It says there is nothing to ask? Go on. Run it
+     with an empty list `[]` when you have nothing new, so that the count is kept.
 7. Write `specs/NNN-name.md` with the next free number, from `specs/_template.md` if the project has
    one, else `${CLAUDE_PLUGIN_ROOT}/templates/spec.md`: goal, out of scope, journeys, assumptions
    (possibly empty), ACs with a source each, citing the owner's answers. An enhancement becomes an

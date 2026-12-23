@@ -70,6 +70,8 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
   computer posts and prints it too. QA's findings now start with `S` on a spec and `D` on the code.
   An accepted spec finding goes back to the product owner once, and after that you can `/dismiss`
   it. `/run-next` and `/revise-plan` take answers on the same line.
+  The team's questions are numbered, each with a recommended answer, and only the unanswered ones
+  are asked again.
 
   Upgrade: nothing to change. Findings with a `Q` id still work.
 

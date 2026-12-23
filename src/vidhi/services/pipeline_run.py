@@ -23,6 +23,7 @@ from vidhi.core.pipeline import Move
 from vidhi.core.run_record import outcome_of
 from vidhi.services.pipeline import queue
 from vidhi.services.pipeline_plan import plan_feature
+from vidhi.services.questions import example_answer
 from vidhi.services.run_step import ClaudeRun, run_step
 
 # The most runs that follow one another without the owner doing anything: a last backstop against
@@ -165,7 +166,8 @@ def run_claimed(
         labels = github.issue(number).labels
         if taken.pr:
             labels = (*labels, *github.pull_request(taken.pr).labels)
-        stop = team_asks(labels, why) or Stop((), f"The {taken.step} step stopped. {why}")
+        asked = team_asks(labels, why, lambda: example_answer(context, taken.pr, number))
+        stop = asked or Stop((), f"The {taken.step} step stopped. {why}")
         _stop(context, number, taken.pr, Move(None, stop), dispatch)
         return outcome
     _carry_on(context, taken, dispatch, outcome.last_message)
@@ -197,7 +199,8 @@ def _carry_on(
         return
     plan = plan_feature(context, issue, fresh=False)
     pr = plan.pr.number if plan.pr else None
-    asked = team_asks((*issue.labels, *(plan.pr.labels if plan.pr else ())), last)
+    labels = (*issue.labels, *(plan.pr.labels if plan.pr else ()))
+    asked = team_asks(labels, last, lambda: example_answer(context, pr, number))
     if plan.dropped:
         _release(context, number, dispatch)
     elif asked:

@@ -641,7 +641,7 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   changes only those fields, in any status. The weekly metrics have a column per step,
   `findings_root_<step>`, without dismissed findings (`vidhi.services.metrics_roots`); the export
   writes both fields as part of the finding.
-- Question counts (spec 039, plan 039): the issue step and the spec step comment a hidden
+- Question counts (spec 039, plan 039): the issue step and the spec step (through `harness-questions`) comment a hidden
   `<!-- harness-questions v1 project=<id> step=issue|spec count=<n> -->` on the issue
   (`vidhi.core.question_counts`). The metrics source reads the comments of the issue a PR closes
   (`Closes #n` in its description); the weekly file sums each step's lines into `questions_issue`
@@ -1104,6 +1104,14 @@ only while the variable `VIDHI_PIPELINE` is `on`.
   reads the same next move, changes no label, and posts and prints the message with
   `/vidhi:run <number>`, but only when the owner has to act. For a PR step this needs a PR labelled
   `owner:ai` that closes an issue.
+- Questions to the owner: the spec step (on the issue) and the plan step (on the PR) ask only through
+  `harness-questions` (`vidhi.services.questions`, `vidhi.core.questions`). `ask` reads a JSON list
+  from standard input, refuses a question with no recommended answer, and posts one comment with
+  the questions still open and the new ones, an example answer and the hidden count of the new
+  ones; it sets `ai:needs-human`. `answered` strikes questions out in every comment that asked them.
+  The comments are the only record: a question is open while it is not struck out, numbers go on
+  from the highest one used, and only trusted accounts count. The message at the stop repeats the
+  example.
 - A review that the pipeline did not start posts its own note when it left no result.
 - Stops: a failed step labels `ai:needs-human`; a refused token or reached limit labels
   `ai:pipeline-halted` and starts nothing until the owner restarts; a PR changing `.harness/` or
