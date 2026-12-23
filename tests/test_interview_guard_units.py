@@ -73,6 +73,29 @@ def test_a_create_query_piped_inside_a_shell_is_refused() -> None:
     assert interview_refusal("Bash", {"command": command}) is not None
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "echo 'mutation { createIssue(input: {}) { a } }' | bash -c 'gh api graphql -F query=@-'",
+        "cat <<EOF | bash -c 'gh api graphql -F query=@-'\nmutation { createIssue }\nEOF",
+        "'mutation { createIssue }' | pwsh -Command \"gh api graphql -F query=@-\"",
+        "echo 'mutation { createIssue }' | eval 'gh api graphql -F query=@-'",
+        "echo 'mutation { createIssue }' | gh api /graphql -F query=@-",
+    ],
+    ids=["bash-inline", "heredoc-inline", "pwsh-inline", "eval", "leading-slash"],
+)
+def test_a_create_query_fed_from_outside_is_refused(command: str) -> None:
+    """The query may sit outside the inner shell, and the address may start with a slash."""
+    assert interview_refusal("Bash", {"command": command}) is not None
+
+
+def test_a_search_that_names_the_words_stays_allowed() -> None:
+    """A command that never runs gh cannot open an issue."""
+    command = "grep -rn createIssue api graphql"
+
+    assert interview_refusal("Bash", {"command": command}) is None
+
+
 def test_asking_for_help_says_nothing_failed(tmp_path: Path) -> None:
     """Help ends well, so no line says the issue was not created."""
     outcome = run_issue(
