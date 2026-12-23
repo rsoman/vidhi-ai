@@ -85,6 +85,10 @@ class Hub:
         """Not used by the architecture review."""
         return None
 
+    def pulls_closing(self, issue: int) -> list[PullRequest]:
+        """Not used by the architecture review."""
+        return []
+
     def file_text(self, path: str, ref: str) -> str | None:
         """No file has text here: the architecture review reads none from GitHub."""
         return None

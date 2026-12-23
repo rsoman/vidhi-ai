@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from tests.conftest import git
-from tests.fakes import BOT, FakeGitHub
+from tests.fakes import BOT, FakeGitHub, with_result
 from tests.test_pipeline import Hub
 from tests.test_plan_standing import plan_finding
 from tests.test_review_on_github import _ok
@@ -321,7 +321,7 @@ def _plan_run(
     git(repo, "commit", "-qm", "Spec and plan")
     github = _github(PLANNED, CHALLENGED, findings=findings)
     context = _context(load_project(repo), github)
-    claude = _claude(lambda: during(context))
+    claude = with_result(github, "plan", _claude(lambda: during(context)))
     return github, run_step("plan", 7, context, ClaudeRun(claude, repo=repo)).code
 
 

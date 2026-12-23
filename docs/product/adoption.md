@@ -58,6 +58,8 @@ The project owner, who sets the harness up in the project, approves at the gates
 | ADOPT-38 | A project lists its own required checks in its settings; the health check that looks at GitHub fails when the list is empty or holds only the harness's checks, and names every listed check that is not required. | [spec 035 AC1 to AC6](../../specs/035-the-project-names-its-required-checks.md#acceptance-criteria) | built |
 | ADOPT-39 | The setup command asks for the check names and, on the owner's yes, requires them together with the harness's own. | [spec 035 AC7 to AC10](../../specs/035-the-project-names-its-required-checks.md#acceptance-criteria) | built |
 | ADOPT-40 | The setup guide says that the harness does not run the project's full test suite, and the release notes mark the new list as a breaking change. | [spec 035 AC11, AC12](../../specs/035-the-project-names-its-required-checks.md#acceptance-criteria) | built |
+| ADOPT-41 | The setup command creates the labels the harness uses, on the owner's yes, and never changes one that exists. | [spec 052 AC1 to AC6, AC10](../../specs/052-setup-creates-the-labels.md#acceptance-criteria) | built |
+| ADOPT-42 | The health check that looks at GitHub fails when labels of the harness are missing, names them all and says which command creates them. | [spec 052 AC7, AC8](../../specs/052-setup-creates-the-labels.md#acceptance-criteria) | built |
 
 ## History
 

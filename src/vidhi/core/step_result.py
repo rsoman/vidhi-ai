@@ -1,0 +1,89 @@
+"""What each step must leave on GitHub, and how to say that it is missing."""
+
+import re
+from dataclasses import dataclass
+
+from vidhi.core.ledger import CLOSED, Ledger
+from vidhi.core.markers import MARKER, Marker, read_markers
+
+# Steps that end with an open PR, or with a comment on the issue when there is none yet.
+ISSUE_RESULT_STEPS = {"spec", "bug-repro"}
+# Each review step with the kind of the hidden line that ends its comment.
+REVIEW_KINDS = {
+    "spec-review": "spec-review",
+    "review-tests": "test-review",
+    "bug-check": "bug-check",
+    "review": "review",
+    "qa": "qa",
+}
+RESULT_STEPS = ISSUE_RESULT_STEPS | {"plan", "walkthrough"} | REVIEW_KINDS.keys()
+# Comments the harness writes itself, which say nothing about the team's work.
+HARNESS_KINDS = {"ledger", "run", "command", "pipeline", "design-pin", "plan-pin"}
+# How the harness's own message starts when a review goes in circles.
+LOOP_STOPPED = "Loop stopped:"
+
+
+@dataclass(frozen=True)
+class Left:
+    """What one run left: its comments, the findings before and after it, the PR's latest commit
+    and, for a step on an issue, whether an open PR closes it."""
+
+    comments: tuple[str, ...]
+    before: Ledger
+    after: Ledger
+    head: str = ""
+    has_pr: bool = False
+
+
+def what_is_missing(step: str, number: int, left: Left, *, project: str) -> str:
+    """The sentence that says why the step is not finished, or "" when its result is there."""
+    start = f"The {step} step did not finish"
+    if step in ISSUE_RESULT_STEPS:
+        found = left.has_pr or any(map(_is_teams_comment, left.comments))
+        return "" if found else f"{start}: no PR closes issue {number}."
+    if step == "plan":
+        found = any(map(_is_teams_comment, left.comments))
+        return "" if found else f"{start}: it posted no comment on the PR."
+    if step == "walkthrough":
+        heads = [line.fields["head"] for line in _lines(left, "walkthrough", project)]
+        found = left.head in heads
+        return "" if found else f"{start}: it posted no walkthrough of the latest commit."
+    reviews = _lines(left, REVIEW_KINDS[step], project)
+    if not reviews:
+        return f"{start}: it posted no review comment."
+    wrong = _wrong_count(step, reviews[-1], left)
+    return f"{start}. {wrong}" if wrong else ""
+
+
+def without_added(before: Ledger, after: Ledger) -> Ledger:
+    """The findings without those the run added. Changes to older findings stay."""
+    known = {finding.id for finding in before.findings}
+    return Ledger(tuple(f for f in after.findings if f.id in known))
+
+
+def _is_teams_comment(text: str) -> bool:
+    """Whether the comment has text a reader can see and is not one of the harness's own."""
+    if any(match.group(1) in HARNESS_KINDS for match in MARKER.finditer(text)):
+        return False
+    return bool(re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL).strip())
+
+
+def _lines(left: Left, kind: str, project: str) -> list[Marker]:
+    """The hidden lines of this kind in the run's comments."""
+    return [m for text in left.comments for m in read_markers(text, kind=kind, project=project)]
+
+
+def _wrong_count(step: str, review: Marker, left: Left) -> str:
+    """What does not add up between the review's comment and the findings list, or "". A review
+    may also count older findings that are still open."""
+    # A finding the harness refused because it was fixed before is in the comment, not in the list.
+    if any(text.startswith(LOOP_STOPPED) for text in left.comments):
+        return ""
+    named = int(review.fields["blocking"]) + int(review.fields["nonblocking"])
+    known = {finding.id for finding in left.before.findings}
+    added = len([f for f in left.after.findings if f.id not in known])
+    older = [f for f in left.before.findings if f.step == step and f.status not in CLOSED]
+    if added <= named <= added + len(older):
+        return ""
+    word = "finding" if named == 1 else "findings"
+    return f"The review names {named} {word}, but the findings list got {added}."

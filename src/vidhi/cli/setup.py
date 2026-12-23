@@ -31,6 +31,7 @@ from vidhi.services.github_settings import (
     own_checks,
     planned_changes,
 )
+from vidhi.services.label_settings import label_change
 from vidhi.services.metrics_settings import ENVIRONMENT, SECRET, metrics_changes
 from vidhi.services.setup_files import (
     REPOSITORY,
@@ -376,7 +377,7 @@ def _github_step(  # noqa: PLR0913
         out.write(f"Could not read {repository} on GitHub: {error}\n")
         out.write(f"Nothing changed on GitHub. Run again, or follow the guide: {guide}\n")
         return 1
-    changes += metrics_changes(gh, repository)
+    changes += [*metrics_changes(gh, repository), label_change(gh, repository)]
     made, skipped, refused = _apply_changes(asker, args, gh, changes)
     out.write(
         f"\nMade: {len(made)}{_names(made)}. Skipped: {len(skipped)}{_names(skipped)}. "
@@ -427,7 +428,7 @@ def _apply_changes(
     refused: list[str] = []
     for change in changes:
         if change.done:
-            out.write(f"Already set: {change.name} ({change.today})\n")
+            out.write(f"Already set: {change.name}: {change.today}\n")
             continue
         out.write(f"\n{change.name}\n  today: {change.today}\n  new: {change.new}\n")
         if not asker.confirm(f"Apply: {change.name}", args.yes):

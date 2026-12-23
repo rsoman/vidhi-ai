@@ -53,6 +53,23 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
   asks. In an older project the first change to a Python file means explaining every function in it.
   A PR whose tests were frozen before the upgrade may need `/allow-test-change` for that.
 
+- **A step says ok only when its result is on GitHub** (spec 051, issue #193). When the PR, the review
+  or another result is missing, or a review names more findings than it recorded, the run counts as
+  failed and nothing carries on. One comment says what is missing, what the team said last, where
+  pushed work is and how to carry on. Text in single quotes, or in a heredoc whose marker is in
+  quotes, now goes through the guard whatever it holds, and more ways to hide a blocked command are
+  closed.
+
+  Upgrade: nothing to change.
+
+- **Setup creates the labels the harness uses** (spec 052, issue #169). `harness-init` shows the
+  missing ones as one change and creates them when you say yes; `harness-doctor --github` fails while
+  one is missing. A step in which the harness's guard did not start now counts as failed and says so,
+  and a guard installed from older files of the same version is installed again.
+
+  Upgrade: run `harness-init` of the new version once in each project, choose the GitHub settings, and
+  say yes to the change named `labels`.
+
 - **Carry on the GitHub pipeline with `/run-next`** (spec 045, issue #177). After answering the
   team's questions or blocking a finding, comment `/run-next` on the issue or PR; answers go on
   the lines below it. vidhi-ai now runs its own pipeline from its default branch.

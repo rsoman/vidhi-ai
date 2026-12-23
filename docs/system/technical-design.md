@@ -791,6 +791,13 @@ starts each step through `harness-step`.
 tool call. Without a role, unreadable input is allowed (a person's own session is never limited);
 with a role it blocks.
 
+**The guard's sign.** `team_env` names a file in the run's temporary folder (`VIDHI_GUARD_SIGN`). The
+hook creates it on every UserPromptExpansion and PreToolUse of a team run, so already when Claude Code
+reads the step's own command. After the run, `run_step` and `interactive_step` ask
+`vidhi.services.guard_sign` for it. Without it the run is recorded with `outcome=error`, its result is
+not looked at, and the first line of the message says that the guard did not start. SessionStart leaves
+no sign, because that hook runs through `uvx` before the guard is installed.
+
 **Launcher** (`vidhi.adapters.launcher`, owner decision 2026-12-14). Through `uvx`, a cached hook call
 takes about 0.67 s on Windows (4.34 s the first time; the owner's measurement, 2026-12-07) and
 0.06 s on Linux. The SessionStart hook installs vidhi once per version into
@@ -798,7 +805,11 @@ takes about 0.67 s on Windows (4.34 s the first time; the owner's measurement, 2
 hooks call `venv-X.Y.Z/Scripts/harness-hook.exe` directly: on Windows that is the real entry
 point; on Linux and macOS a relative link there points at `bin/harness-hook`, so one path in
 hooks.json works on every OS. A guard call through it took 0.09 s on Linux. A done mark is written
-last; a venv without it is removed and rebuilt. A lock file created with `O_EXCL` keeps two
+last and holds a fingerprint of the plugin's Python files; a venv without it, or with the fingerprint
+of other files, is removed and rebuilt. So a checkout of vidhi-ai whose code changed gets a new guard
+at the next session start; a session that is open during that rebuild has its calls blocked for those
+seconds. `[tool.uv] cache-keys` in `pyproject.toml` does the same for the commands started with
+`uvx --from <plugin folder>`, which otherwise keep running the old code of the same version. A lock file created with `O_EXCL` keeps two
 sessions from installing together; a lock older than ten minutes is taken over. The venv is built
 in place, never moved, because its scripts name its Python by absolute path. The version in the
 hooks.json path is stamped like the workflows' (port PR 8 checks it).
@@ -909,7 +920,10 @@ name. The setup command asks for those names (`--checks`; default: the check run
 branch's latest commit, read by `found_check_names`) and reads them back from the settings file
 before the GitHub part, so a settings file kept as it was is the one that counts. Then the metrics branch's
 ruleset and environment (`vidhi.services.metrics_settings`); an existing environment keeps its wait
-timer and reviewers. A setting
+timer and reviewers. Last the labels (`vidhi.services.label_settings`, from the one list in
+`vidhi.core.labels`): read page by page, compared without regard to case, one change with one
+`POST labels` per missing label. `Change.try_all` makes it go on after a refusal and name each refused
+label. Labels that cannot be read block the change. A setting
 already in place is not asked. The protection counts as in place when the branch's active rules
 (`GET rules/branches/<b>`), from rulesets that only the admin may bypass, include the PR rule, both
 harness checks and every project check. Classic branch protection is not read.
@@ -924,7 +938,8 @@ read, or when a listed check is not required, all named in one line), and the ag
 the App with the owner's local key (`apptoken.installed_app_slug`: installation lookup and
 `GET /app`, no token minted) and compares the slug with the variable. In a project with the metrics caller
 it also checks that branch's rules (including that deploy keys may bypass every rule that would refuse the push), the environment
-(default branch only, no required reviewer) and the secret's name. A read that fails or is
+(default branch only, no required reviewer) and the secret's name. One line names every missing label.
+A read that fails or is
 refused is `not checked`, which fails the run. `ok` lines go to stdout, the rest to stderr.
 
 Known limits: the check name `test-guard / test-guard` follows GitHub's `<caller job> / <called
@@ -1066,6 +1081,19 @@ only while the variable `VIDHI_PIPELINE` is `on`.
   (`vidhi.core.self_check`). What is missing is posted, the run is recorded with `outcome=error`, and
   each finding left out gets back its status from before the run, so `fix` runs again. A run cut off
   by its turn cap gets the same clean-up. A fix run that is not finished still counts as a round.
+- Step result: after a run that Claude finished, `vidhi.services.step_result` looks only at what the
+  run left: comments of trusted accounts newer than its start, the findings it added, and the PR
+  or commit there now (`vidhi.core.step_result`). `spec` and `bug-repro` need an open PR that closes
+  the issue or a comment on it; `plan` a comment; each review its comment with the hidden line of its
+  kind; `walkthrough` the one of the current commit. A comment with only a hidden line, or one of the
+  harness's own, does not count. A review's hidden line must also name as many findings as it added;
+  older findings of that step that are still open may be counted too, and the check is left out when
+  the loop was stopped. Otherwise the run is recorded with `outcome=error` and does not freeze the
+  tests, a review's added findings are taken back, and one comment says what is missing, the last
+  message, the pushed branch and how to carry on. `Outcome.owner_told` keeps the pipeline from posting
+  a second one. When a step finished but the next move is to stop because it pushed nothing or opened
+  no PR (`Move.quiet`), the stop shows the last message. A plan revised by an unfinished run counts
+  as revised in the next one.
 - Open test findings go to triage unless triage already ran after the latest run of a step that
   reports findings (`FINDING_STEPS` in `vidhi.core.steps`: `review-tests`, `bug-check`, `review`,
   `qa`); then the pipeline stops with "Findings are still open after triage" (spec 023).
@@ -1193,13 +1221,28 @@ Secret reads (spec 001 AC25), checked before anything else for a role:
 
 Known gaps, kept on purpose and pinned by a test where possible: a broad search (`grep -r KEY .`,
 Grep with only a folder path, globs like `*` or `*.*`) can still open a secret inside the folder;
-the minimal environment, the CI secret scan and masking (port 4) are the backstop. Commands are
-split on `;` and newlines before quotes are read, so `python -c "a; b"` is blocked as unparseable.
+the minimal environment, the CI secret scan and masking (port 4) are the backstop. For a program
+that is not on the list below, commands are split on `;` and newlines before quotes are read, so
+`python -c "a; b"` is blocked as unparseable.
 
-Heredocs (`vidhi.core.heredoc`): before the command is split, each heredoc's text, from the line
+Quoted text (`vidhi.core.shell_text`): the guard follows the quotes, comments, redirects and heredocs
+of a command. In single quotes, and in a heredoc whose marker is in quotes, `$(`, backticks and
+separators are text when the program only passes text on: `gh`, `git commit`, `git tag`, the harness's
+own commands, `echo`, `printf` and `cat`. For every other program, and when the quotes cannot be
+followed (an unclosed one, `$'...'`), they count as code. The refusal of a substitution says how to
+pass the text. The code in `eval`, in a git alias (`-c alias.x=`, `git config alias.x`) and in
+`gh alias set` is checked like the code of `bash -c` (`vidhi.core.shell_forms.hidden_code`), and so is a
+command after a bracket, `if`, `for`, `while`, `case`, `!`, a function head, a leading redirect or a
+wrapper such as `timeout`. Known limits: a command held in a variable, `xargs` with a program other
+than a shell that is fed by text, a script the team writes and then runs, and git settings other than
+an alias that name a program (`core.pager`).
+
+Heredocs: before the command is split, each heredoc's text, from the line
 after `<<EOF`, `<<'EOF'`, `<<"EOF"` or `<<-EOF` up to its end line, is set aside and never read as
-commands, so prose with apostrophes goes through. The whole command, heredoc text included, is
-still searched for secret names, `$(`, backticks, owner commands and `HARNESS_ROLE`. The `<<EOF`
+commands, so prose with apostrophes goes through. One starts only where the shell starts one: not in
+quotes, in a comment or after a backslash. The whole command, heredoc text included, is
+still searched for secret names, owner commands and `HARNESS_ROLE`, and unquoted heredoc text for
+`$(` and backticks. The `<<EOF`
 word is replaced by a marker, so a shell or interpreter fed a heredoc with no script named is
 blocked as unreadable code, like one fed by a pipe. A heredoc with no end line is blocked. The base
 list reads the same command lines, so text such as `curl` inside a heredoc is not a command.

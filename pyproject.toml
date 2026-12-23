@@ -46,6 +46,16 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/vidhi"]
 
+# Build again when a file in the package changed. Without this, `uvx --from <folder>` keeps running
+# the old code for as long as the version stays the same.
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "src/**/*" },
+    { file = "rules/**/*" },
+    { file = "project-template/**/*" },
+]
+
 # The generic rules travel inside the package, so harness-rules finds them in any run, even where
 # CLAUDE_PLUGIN_ROOT is not set (vidhi.core.rules.generic_dir).
 # The project template travels the same way, so harness-init finds it when run with

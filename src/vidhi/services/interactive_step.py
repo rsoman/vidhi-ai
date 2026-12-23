@@ -17,7 +17,7 @@ from vidhi.core.issue_account import IssueAccount, read_account
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import Project, ProjectConfigError, load_project
 from vidhi.core.steps import GITHUB_LABELS, OPTIONAL_LINE_STEPS, STEP_ROLES
-from vidhi.services import plugin_check
+from vidhi.services import guard_sign, plugin_check
 from vidhi.services.interview_record import ClientFor, InterviewRun, post_interview_records
 from vidhi.services.run_step import utc_now
 from vidhi.services.team_env import team_env
@@ -72,6 +72,7 @@ def run_interactive_step(step: str, line: str, *, short: bool, run: InteractiveR
             started = utc_now()
             code = run.claude(command, {**env, **added})
             ended = utc_now()
+            guarded = guard_sign.was_called(env)
             noted = read_account(account.read()) if account else IssueAccount()
     outcome = Outcome()
     if code is None:
@@ -80,6 +81,9 @@ def run_interactive_step(step: str, line: str, *, short: bool, run: InteractiveR
     elif code != 0:
         outcome.code = 1
         outcome.warn(f"Claude Code ended with exit code {code}.")
+    elif not guarded:
+        outcome.code = 1
+        outcome.warn(guard_sign.NOT_STARTED)
     if counter is not None and run.client is not None and code is not None:
         interview = InterviewRun(
             project,
@@ -88,7 +92,7 @@ def run_interactive_step(step: str, line: str, *, short: bool, run: InteractiveR
             prompt,
             started,
             ended,
-            code == 0,
+            code == 0 and guarded,
             run.generic_dir,
             counter.usage(),
             noted,

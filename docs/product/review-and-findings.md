@@ -73,6 +73,8 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | REV-53 | QA checks the spec against every spec and product page, its size and focus, and each criterion, and changes no file. | [spec 037 AC4 to AC7](../../specs/037-qa-reviews-each-spec.md#acceptance-criteria) | built |
 | REV-54 | The product owner answers each finding; a spec approval does not count while a blocking one is open; a later review looks only at what changed, and an unfinished one records nothing. | [spec 037 AC8 to AC11](../../specs/037-qa-reviews-each-spec.md#acceptance-criteria) | built |
 | REV-55 | QA starts only when the lead engineer's review of the current code has no open finding, and a change made after QA is reviewed before QA looks again. | [spec 048 AC5, AC6](../../specs/048-the-engineer-checks-a-change-before-it-is-reviewed.md#acceptance-criteria) | built |
+| REV-56 | QA's findings on a spec have ids that start with S and those on the code ids that start with D; older Q ids still work. | [spec 053 AC7, AC8](../../specs/053-the-owner-is-told-what-to-do-next.md#acceptance-criteria) | planned |
+| REV-57 | A spec finding that was accepted and not closed goes back to the product owner, and the owner can dismiss it when that did not help. | [spec 053 AC10, AC11](../../specs/053-the-owner-is-told-what-to-do-next.md#acceptance-criteria) | planned |
 
 In a public repository, GitHub runs the automatic review (REV-11, REV-12) only after the owner
 allows the review's workflow in the repository's Actions settings; the setup guide says how. A

@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from tests.conftest import git
-from tests.fakes import BOT, FakeGitHub
+from tests.fakes import BOT, FakeGitHub, with_result
 from tests.test_review_on_github import _ok
 from vidhi.core.context import PrContext
 from vidhi.core.github import LabelEvent
@@ -271,7 +271,8 @@ def _plan_run(repo: Path, files: dict[str, str]) -> tuple[FakeGitHub, int]:
 
     github = _github()
     context = PrContext(load_project(repo), github, APPROVERS, TRUSTED)
-    outcome = run_step("plan", 7, context, ClaudeRun(_claude(write), repo=repo))
+    claude = with_result(github, "plan", _claude(write))
+    outcome = run_step("plan", 7, context, ClaudeRun(claude, repo=repo))
     return github, outcome.code
 
 

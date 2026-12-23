@@ -26,7 +26,7 @@ from vidhi.core.run_record import (
     step_rules_hash,
 )
 from vidhi.core.steps import FREEZE_STEPS, ISSUE_STEPS, PAGE_STATUS, STEP_ROLES
-from vidhi.services import plugin_check
+from vidhi.services import guard_sign, plugin_check
 from vidhi.services.around_step import (
     answer_after,
     check_after,
@@ -36,6 +36,7 @@ from vidhi.services.around_step import (
 from vidhi.services.gates import GateInput, open_blocking_tests
 from vidhi.services.owner_commands import apply_owner_commands
 from vidhi.services.page_status import run_page_status
+from vidhi.services.step_result import Ended
 from vidhi.services.team_env import team_env
 
 # The run record's transcript pointer when a run on GitHub keeps none: the repository is public, and
@@ -116,6 +117,7 @@ def run_step(
         started = utc_now()
         output = claude(command, env)
         ended = utc_now()
+        guarded = guard_sign.was_called(env)
     known = tuple(env[name] for name in ("GH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN") if name in env)
     outcome.last_message = shown_last_words(last_words(output), known=known)
     # The file name says which run it is; no ":" in the time, which Windows does not allow.
@@ -123,10 +125,11 @@ def run_step(
     transcript = _keep_transcript(place, name, output, known)
     result = result_message(output)
     if result is None:
-        check_after(gate, run.repo, before, finished=False)
+        check_after(gate, run.repo, before, Ended(finished=False))
         outcome.warn("Claude produced no result message; no run record posted.")
         return _stop(outcome, 1, outcome.last_message)
 
+    claude_ended = _claude_ended(outcome, result, guarded=guarded)
     models = tuple(cast(dict[str, Any], result.get("modelUsage") or {}))
     details = RunDetails(
         provider=provider_of(models),
@@ -141,11 +144,9 @@ def run_step(
         model=model.name,
         model_from=model.source,
     )
-    freeze = None
-    if step in FREEZE_STEPS and outcome_of(result) == "ok":
-        # Any open blocking test finding keeps the tests unfrozen.
-        freeze = None if open_blocking_tests(github, project, pr) else head
-    checked = check_after(gate, run.repo, before, finished=outcome_of(result) == "ok")
+    checked = check_after(gate, run.repo, before, Ended(claude_ended == "ok", outcome.last_message))
+    # Work that fails its checks is not done yet, so the run is not ok.
+    ended_as = "error" if checked and checked.code else claude_ended
     record = format_record(
         project,
         role=role,
@@ -155,18 +156,35 @@ def run_step(
         rules=step_rules_hash(project, role=role, generic_dir=run.generic_dir),
         head=head,
         usage=replace(Usage.from_result(result), duration_s=seconds_between(started, ended)),
-        # Work that fails its checks is not done yet, so the run is not ok.
-        outcome="error" if checked and checked.code else outcome_of(result),
-        freeze=freeze,
+        outcome=ended_as,
+        freeze=head if ended_as == "ok" and _freezes_tests(gate) else None,
         details=details,
         ran_by=place.ran_by,
     )
     github.create_comment(pr, record)
-    if outcome_of(result) == "ok":
+    if claude_ended == "ok":
         return _finished(outcome, gate, checked)
-    outcome.warn(f"Step '{step}' did not finish (outcome: {outcome_of(result)}).")
+    outcome.warn(f"Step '{step}' did not finish (outcome: {claude_ended}).")
     _explain_refused_model(outcome, result, model)
     return _stop(outcome, 1, outcome.last_message)
+
+
+def _claude_ended(outcome: Outcome, result: dict[str, Any], *, guarded: bool) -> str:
+    """How the run ended. One in which the guard was never called failed, and the message says so
+    before anything else."""
+    if guarded:
+        return outcome_of(result)
+    outcome.warn(guard_sign.NOT_STARTED)
+    outcome.last_message = f"{guard_sign.NOT_STARTED}\n\n{outcome.last_message}".strip()
+    return "error"
+
+
+def _freezes_tests(gate: GateInput) -> bool:
+    """Whether a clean run of this step freezes the tests: none has an open blocking finding."""
+    context = gate.context
+    return gate.step in FREEZE_STEPS and not open_blocking_tests(
+        context.github, context.project, gate.pr
+    )
 
 
 def _finished(outcome: Outcome, gate: GateInput, checked: Outcome | None) -> Outcome:

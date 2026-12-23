@@ -15,6 +15,7 @@ from vidhi.core.project import SETTINGS_FILE, Project, ProjectConfigError, load_
 from vidhi.core.rules import RulesError, resolve_rule, resolve_rules
 from vidhi.core.version_places import HARNESS_REPOSITORY, USES
 from vidhi.services.github_settings import github_checks
+from vidhi.services.label_settings import label_check
 from vidhi.services.metrics_settings import metrics_checks
 
 # The plugin's marketplace name and its repository.
@@ -168,6 +169,7 @@ def diagnose(
             outcome.code = 1
             return outcome
         checks = github_checks(github, project, app_slug=app_slug or _no_app_check)
+        checks.append(label_check(github, project.repository))
         for check in checks + metrics_checks(github, project):
             if check.state == "ok":
                 outcome.say(check.line())
