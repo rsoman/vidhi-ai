@@ -2,6 +2,7 @@
 pins, and the checks on what the step produced.
 """
 
+from dataclasses import replace
 from pathlib import Path
 
 from vidhi.adapters.git import commit_id
@@ -9,6 +10,7 @@ from vidhi.core.outcome import Outcome
 from vidhi.core.plan_gate import PLAN_STEP
 from vidhi.core.run_record import read_run_records
 from vidhi.core.spec_pr import SPEC_REVIEW
+from vidhi.core.step_result import RESULT_STEPS
 from vidhi.core.steps import (
     CODE_STEPS,
     DESIGN_APPROVAL_STEPS,
@@ -35,6 +37,7 @@ from vidhi.services.plan import (
 )
 from vidhi.services.plan_challenge import Before, close_challenge
 from vidhi.services.self_check import before_code, check_self_check
+from vidhi.services.step_result import Ended, before_result, check_result
 
 
 def pass_gates(gate: GateInput) -> str | None:
@@ -61,8 +64,11 @@ def look_before(gate: GateInput, repo: Path | None) -> Before:
     """Remember what the checks after the step compare with. A bug's first test is shown
     on the PR before it is checked."""
     _show_first_test(gate, repo)
-    if gate.step == PLAN_STEP and repo:
-        return Before(commit=commit_id(repo, "HEAD"))
+    if gate.step in RESULT_STEPS:
+        before = before_result(gate, repo)
+        if gate.step == PLAN_STEP and repo:
+            return replace(before, commit=commit_id(repo, "HEAD"))
+        return before
     if gate.step in CODE_STEPS | {"triage"} and repo:
         return before_code(gate.context, gate.pr, step=gate.step, comments=gate.comments)
     if gate.step == "bug":
@@ -81,11 +87,14 @@ def _show_first_test(gate: GateInput, repo: Path | None) -> None:
         show_red_output(gate.context, gate.pr, repo)
 
 
-def check_after(
-    gate: GateInput, repo: Path | None, before: Before, *, finished: bool
-) -> Outcome | None:
+def check_after(gate: GateInput, repo: Path | None, before: Before, ended: Ended) -> Outcome | None:
     """Check what the step left behind, and that all the code the engineer pushed is explained.
     None when there is nothing to report."""
+    finished = ended.finished
+    if finished and gate.step in RESULT_STEPS:
+        missing = check_result(gate, repo, before, ended)
+        if missing:
+            return missing
     checked = _check_step(gate, repo, before, finished=finished)
     if not finished or repo is None or gate.step not in PUSH_STEPS:
         return checked

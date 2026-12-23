@@ -134,6 +134,10 @@ class GitHub(Protocol):
         """The issue the PR's description says it closes, or None."""
         ...
 
+    def pulls_closing(self, issue: int) -> list[PullRequest]:
+        """Every PR, open or closed, whose description says it closes the issue."""
+        ...
+
 
 class ReviewGitHub(GitHub, Protocol):
     """What the review on GitHub needs beyond GitHub: removing a comment (a ledger a review that did
@@ -157,11 +161,7 @@ class IssueReader(GitHub, Protocol):
 
 
 class PipelineGitHub(IssueReader, Protocol):
-    """What the pipeline needs beyond reading issues: the PRs that close a feature and dispatch."""
-
-    def pulls_closing(self, issue: int) -> list[PullRequest]:
-        """Every PR, open or closed, whose description says it closes the issue."""
-        ...
+    """What the pipeline needs: the issues, and the PRs that close them."""
 
 
 @dataclass(frozen=True)

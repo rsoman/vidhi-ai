@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.fakes import BOT, FakeGitHub
+from tests.fakes import BOT, FakeGitHub, with_result
 from vidhi.core.context import PrContext
 from vidhi.core.project import load_project
 from vidhi.core.run_output import CAP, loaded_plugins, shown_last_words
@@ -207,7 +207,9 @@ def test_a_finished_run_shows_no_extra_message(git_repo: Path) -> None:
     def claude(command: list[str], env: dict[str, str]) -> str:
         return "\n".join((_init("vidhi"), _result("All done.")))
 
-    outcome = run_step("review", 7, _context(git_repo, FakeGitHub()), ClaudeRun(claude))
+    github = FakeGitHub()
+    run = ClaudeRun(with_result(github, "review", claude))
+    outcome = run_step("review", 7, _context(git_repo, github), run)
     assert outcome.code == 0
     assert "last message" not in outcome.stderr
 

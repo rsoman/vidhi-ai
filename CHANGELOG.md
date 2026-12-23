@@ -48,6 +48,15 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
   asks. In an older project the first change to a Python file means explaining every function in it.
   A PR whose tests were frozen before the upgrade may need `/allow-test-change` for that.
 
+- **A step says ok only when its result is on GitHub** (spec 051, issue #193). When the PR, the review
+  or another result is missing, or a review names more findings than it recorded, the run counts as
+  failed and nothing carries on. One comment says what is missing, what the team said last, where
+  pushed work is and how to carry on. Text in single quotes, or in a heredoc whose marker is in
+  quotes, now goes through the guard whatever it holds, and more ways to hide a blocked command are
+  closed.
+
+  Upgrade: nothing to change.
+
 - **Carry on the GitHub pipeline with `/run-next`** (spec 045, issue #177). After answering the
   team's questions or blocking a finding, comment `/run-next` on the issue or PR; answers go on
   the lines below it. vidhi-ai now runs its own pipeline from its default branch.

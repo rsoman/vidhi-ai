@@ -7,9 +7,10 @@ import shlex
 from pathlib import Path
 from typing import Any
 
-from vidhi.core.heredoc import split_heredocs
 from vidhi.core.issue_account import ACCOUNT_VARIABLE
 from vidhi.core.shell_forms import SHELLS, inline_code, interpreter
+from vidhi.core.shell_text import UnreadableCommand, read_command
+from vidhi.core.shell_words import show
 
 SHELL_TOOLS = ("Bash", "PowerShell")
 USE_COMMAND = "In the terminal interview, create issues only with `harness-issue create`."
@@ -38,9 +39,12 @@ def interview_refusal(tool_name: str, tool_input: dict[str, Any]) -> str | None:
     command = tool_input.get("command")
     if tool_name not in SHELL_TOOLS or not isinstance(command, str):
         return None
-    split = split_heredocs(command)
-    # A heredoc's text is what gets written, such as the issue's body, so it is not a command.
-    lines, text = (command, "") if split is None else split
+    try:
+        # A heredoc's text is what gets written, such as the issue's body, so it is not a command.
+        reading = read_command(command)
+        lines, text = show(reading.commands), reading.text
+    except UnreadableCommand:
+        lines, text = command, ""
     if ACCOUNT_VARIABLE.lower() in re.sub(r"[\\'\"`]", "", lines).lower():
         return ACCOUNT_REASON
     return USE_COMMAND if _creates_issue(lines, text) else None

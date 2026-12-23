@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 from vidhi.core.bug_triage import RISK_QUESTION, risk_waiting
-from vidhi.core.commands import FIX, RUN_NEXT
+from vidhi.core.commands import FIX, RESTART
 from vidhi.core.constants import (
     NEEDS_HUMAN_LABEL,
     NEEDS_SPEC_LABEL,
@@ -27,9 +27,6 @@ from vidhi.services.plan import current_standing, plan_review_needed, waiting_re
 
 # Folders a PR may not change and still be run by the pipeline: they set what the run may do.
 SETTINGS_FOLDERS = (".harness/", ".claude/")
-RESTART = (
-    f"To carry on, write a comment that starts with `{RUN_NEXT.word}`, with any answers below it."
-)
 
 
 @dataclass(frozen=True)
@@ -80,7 +77,7 @@ def _first_move(context: PrContext[PipelineGitHub], issue: Issue, fresh: bool) -
     if "bug" in issue.labels:
         return _bug_move(context, issue, done, fresh)
     if "spec" in done and not fresh:
-        return Move(None, f"The spec step opened no PR. Read its comment here. {RESTART}")
+        return Move(None, f"The spec step opened no PR. {RESTART}", quiet=True)
     return Move("spec")
 
 
@@ -108,7 +105,8 @@ def _bug_move(
     ):
         return Move(None, RISK_QUESTION)
     if "bug-repro" in done and not fresh:
-        return Move(None, f"The reproduction step opened no PR. Read its comment here. {RESTART}")
+        message = f"The reproduction step opened no PR. {RESTART}"
+        return Move(None, message, quiet=True)
     return Move("bug-repro")
 
 

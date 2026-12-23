@@ -96,6 +96,8 @@ class Move:
     step: str | None
     message: str = ""
     ready: bool = False
+    # Whether the step before this stop may have left no word for the owner.
+    quiet: bool = False
 
 
 def _gate(message: str) -> Move:
@@ -181,7 +183,7 @@ def _producing(state: PrState, step: str, fresh: bool) -> Move | None:
     if work_began_at(state.records, step) == state.head:
         if fresh:
             return Move(step)
-        return _gate(f"The {step} step pushed nothing. Read its comment on the PR.")
+        return Move(None, f"The {step} step pushed nothing.", quiet=True)
     return None
 
 

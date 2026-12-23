@@ -8,9 +8,11 @@ from pathlib import Path
 import pytest
 
 from tests.conftest import git, write_settings
-from tests.fakes import BOT
+from tests.fakes import BOT, FakeGitHub, leave_result
 from tests.test_pipeline import OWNER, Claude, Hub, ready, said, step
+from tests.test_plan_challenge import plan_finding
 from vidhi.core.context import PrContext
+from vidhi.core.ledger import Ledger, save_ledger
 from vidhi.core.pipeline import Trigger
 from vidhi.core.project import load_project
 from vidhi.services import run_step as run_step_module
@@ -408,3 +410,52 @@ def test_the_bug_checks_comment_ends_with_its_hidden_line() -> None:
     assert "<!-- harness-bug-check v1 project=<id> blocking=<n> nonblocking=<m> -->" in " ".join(
         skill.split()
     )
+
+
+@pytest.mark.spec051_AC6
+def test_a_plan_revised_by_an_unfinished_run_counts_as_revised_in_the_next(git_repo: Path) -> None:
+    """The first run revises the plan and posts nothing; the second only posts its comment."""
+    plan = "docs/plans/001-x.md"
+    _commit(git_repo, "specs/001-x.md", "- **AC1** It greets.\n")
+    _commit(git_repo, plan, "## Promises\n\n1. A.\n\n## Tests\n\n- AC1, Promise 1: a.\n")
+    github = FakeGitHub(head_sha=git(git_repo, "rev-parse", "HEAD"), files=["specs/001-x.md"])
+    github.post_as(OWNER, "/approve-spec")
+    found = plan_finding(status="accepted")
+    save_ledger(github, pr=7, ledger=Ledger((found,)), project="example")
+    context = PrContext(load_project(git_repo), github, frozenset({OWNER}), frozenset({BOT}))
+
+    def revise() -> None:
+        """Change the plan and push it."""
+        _commit(git_repo, plan, "## Promises\n\n1. B.\n\n## Tests\n\n- AC1, Promise 1: b.\n")
+        github.head_sha = git(git_repo, "rev-parse", "HEAD")
+
+    assert run_step("plan", 7, context, ClaudeRun(Team(revise), repo=git_repo)).code == 1
+    second = Team(lambda: leave_result(github, "plan"))
+    outcome = run_step("plan", 7, context, ClaudeRun(second, repo=git_repo))
+    assert outcome.code == 0, outcome.stderr
+
+
+def _commit(repo: Path, name: str, text: str) -> None:
+    """Write one file and commit everything."""
+    (repo / name).parent.mkdir(parents=True, exist_ok=True)
+    (repo / name).write_text(text, encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", name)
+
+
+@pytest.mark.spec051_AC7
+def test_a_step_that_asks_for_the_owner_shows_its_last_message(
+    hub: Hub, context: PrContext[Hub]
+) -> None:
+    accept(context, ready())
+
+    def ask() -> None:
+        """Ask on the issue and label it."""
+        _post(hub, ISSUE, "1. Which limit do you want?")
+        hub.add_labels(ISSUE, ["ai:needs-human"])
+
+    step(context, Team(ask, text="I asked one question."), [])
+    last = hub.comments(ISSUE)[-1].body
+    assert last.startswith("The team asks for you.")
+    assert "I asked one question." in last
+    assert RESTART in last

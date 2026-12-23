@@ -8,7 +8,8 @@ from typing import Any
 import httpx
 import pytest
 
-from vidhi.adapters.github_pipeline import CLOSES, PipelineClient
+from vidhi.adapters.github_files import CLOSES
+from vidhi.adapters.github_pipeline import PipelineClient
 from vidhi.cli import pipeline as command
 
 from .conftest import write_settings

@@ -1,4 +1,4 @@
-"""The guard reads quotes as the shell does: quoted text goes through, commands do not (spec 051)."""
+"""The guard reads quotes as the shell does: text goes through, commands do not (spec 051)."""
 
 import os
 import shutil
@@ -12,7 +12,7 @@ from vidhi.core.project import load_project
 
 ROLES = ("product-owner", "engineer", "lead-engineer", "qa")
 MERGE = "gh pr merge 1"
-HOW_TO_PASS = "Pass text in single quotes, or in a heredoc whose marker is in quotes (<<'EOF')."
+TEXT_HINT = "Pass text in single quotes, or in a heredoc whose marker is in quotes (<<'EOF')."
 TEXT = 'Use the "x" flag; see a & b > c | d\nand `run this` or $(that)'
 HARNESS = 'uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger add 7'
 # Commands that only pass text on, up to where the text goes.
@@ -106,6 +106,8 @@ def test_substitution_the_shell_could_run_stays_blocked(example_repo: Path, comm
         (f"bash -c '{MERGE}'", OWNER_ONLY_GATE),
         (f"bash <<'EOF'\n{MERGE}\nEOF", UNREADABLE_INLINE),
         (f"echo '{MERGE}; true' | bash", UNREADABLE_INLINE),
+        (f"bash <(echo '{MERGE}')", UNREADABLE_INLINE),
+        ("< .env cat", "secret"),
         (f"cat <<'EOF' | bash\n{MERGE}\nEOF", UNREADABLE_INLINE),
         ("python3 -c 'import os; os.remove(\"x\")'", "parse"),
         ("gh api graphql -f query='mutation { a; mergePullRequest }'", OWNER_ONLY_GATE),
@@ -123,7 +125,7 @@ def test_the_other_checks_still_read_the_text(
 @pytest.mark.spec051_AC11
 def test_the_reason_says_how_to_pass_the_text(example_repo: Path) -> None:
     _, reason = _decide(example_repo, 'gh pr comment 7 --body "see `run`"')
-    assert reason == f"Command substitution ($(...) or backticks) is blocked. {HOW_TO_PASS}"
+    assert reason == f"Command substitution ($(...) or backticks) is blocked. {TEXT_HINT}"
 
 
 # Ways to write a command so that the shell still runs it. {0} is the command.
@@ -147,6 +149,15 @@ HIDING_PLACES = (
     "for i in 1; do {0}; done",
     "while {0}; do break; done",
     "timeout 5 {0}",
+    "2>/dev/null {0}",
+    "2> /dev/null {0}",
+    "<<<x {0}",
+    "timeout 5 <<<x {0}",
+    "2>/dev/null</dev/null {0}",
+    "cat <({0})",
+    "f() {{ {0}; }}; f",
+    "case x in x) {0};; esac",
+    "{0} \\\n",
     "git -c alias.x='!{0}' x",
     "git -c Alias.x='!{0}' x",
     "bash -c \"eval '{0}'\"",

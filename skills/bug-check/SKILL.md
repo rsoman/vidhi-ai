@@ -14,6 +14,9 @@ Spec 002 AC26.
    When the bug is tied to a page criterion, judge the test against that criterion's wording.
 3. It must fail, and for the reason the issue reports (the failing assertion matches the actual
    behaviour). Post a short comment with the failing output and your verdict.
+   After step 4, so that it counts the findings you raised, and ending with
+   `<!-- harness-bug-check v1 project=<id> blocking=<n> nonblocking=<m> -->` (`<id>` from
+   `.harness/project.toml`). The harness counts the check as done only with this line.
 4. If it passes, or fails for another reason, raise a blocking finding `T1` with `uvx --from
    "${CLAUDE_PLUGIN_ROOT}" harness-ledger add <pr>` saying why. Give each finding a `root_step`: the earliest step that could have
    prevented it, which is often not the step you are reviewing (`spec`, `design`, `plan`, `tests` or

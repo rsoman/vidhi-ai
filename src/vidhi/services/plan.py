@@ -4,7 +4,7 @@ answer an early approval, and record which plan was approved.
 
 from pathlib import Path
 
-from vidhi.adapters.git import run_git
+from vidhi.adapters.git import commit_id, run_git
 from vidhi.core.ac_coverage import SPEC_FILE
 from vidhi.core.commands import APPROVE_PLAN, REVISE_PLAN
 from vidhi.core.context import PrContext
@@ -22,6 +22,8 @@ from vidhi.core.plan_gate import (
     revision_requests,
 )
 from vidhi.core.plan_standing import PlanStanding, early_approval, plan_standing
+from vidhi.core.reviewed import work_began_at
+from vidhi.core.run_record import read_run_records
 from vidhi.core.step_approval import first_finished
 from vidhi.core.steps import PLAN_CHALLENGE
 from vidhi.services.design_comments import unanswered_approvals
@@ -170,7 +172,8 @@ def check_plan(context: PrContext[GitHub], pr: int, repo: Path, *, before: str) 
     for spec in specs:
         problems += _test_list_problems(repo, spec)
     findings = load_ledger(github, context.project, pr).findings
-    problems += _answer_problems(findings, revised=any(changed))
+    revised = any(changed) or _revised_by_unfinished_run(context, pr, repo)
+    problems += _answer_problems(findings, revised=revised)
     if not problems:
         return Outcome()
     message = "The plan is not ready for review:\n\n" + "\n".join(f"- {p}" for p in problems)
@@ -178,6 +181,22 @@ def check_plan(context: PrContext[GitHub], pr: int, repo: Path, *, before: str) 
     outcome = Outcome(code=1)
     outcome.warn(message)
     return outcome
+
+
+def _revised_by_unfinished_run(context: PrContext[GitHub], pr: int, repo: Path) -> bool:
+    """Whether the plan runs right before this one, which did not finish, changed the plan."""
+    records = read_run_records(
+        context.github.comments(pr), project=context.project.id, trusted=context.trusted
+    )
+    runs = [r for r in records if r.fields["step"] == PLAN_STEP]
+    if not runs or runs[-1].fields["outcome"] == "ok":
+        return False
+    try:
+        began = commit_id(repo, work_began_at(runs, PLAN_STEP) or "")
+    except ValueError:
+        # The commit is gone, for example after a force push.
+        return False
+    return bool(run_git(repo, "diff", "--name-only", began, "--", PLANS_FOLDER))
 
 
 def _answer_problems(findings: tuple[Finding, ...], *, revised: bool) -> list[str]:

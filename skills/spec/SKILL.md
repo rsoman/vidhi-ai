@@ -80,7 +80,9 @@ Spec 002 AC3 to AC5, with the cross-spec check of spec 005 AC9 to AC16, criteria
    the old wording in its History table.
 9. Run the spec check: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-spec-check --spec
    specs/NNN-name.md`. Fix every line it reports and run it again; open the PR only when it passes.
-10. Branch `spec-NNN-name`, commit, push, open a draft PR labelled `owner:ai` and `ai:spec-review`
+10. A comment of the harness on the issue says `Its work is on the branch` and names one? An earlier
+   run pushed its work there: check it out before step 7, go on from that branch, and open the PR
+   from it. Do not start a second one. Otherwise branch `spec-NNN-name`. Commit, push, open a draft PR labelled `owner:ai` and `ai:spec-review`
    whose body has the line
    `Closes #<issue>`. The body also has a `## Cross-spec check` section: what was compared (each
    spec and product page, or "nothing to compare: the project has no specs yet"), then what was

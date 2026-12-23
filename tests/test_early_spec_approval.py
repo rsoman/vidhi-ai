@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.fakes import BOT, FakeGitHub
+from tests.fakes import BOT, FakeGitHub, with_result
 from tests.test_pipeline import Hub
 from tests.test_qa_spec_review import _finding
 from tests.test_review_on_github import _ok
@@ -43,7 +43,8 @@ def _review(
         return _ok().stdout if ok else '{"type": "result", "subtype": "error_max_turns"}'
 
     context = PrContext(project, github, APPROVERS, TRUSTED)
-    run_step("spec-review", 7, context, ClaudeRun(claude))
+    team = with_result(github, "spec-review", claude) if ok else claude
+    run_step("spec-review", 7, context, ClaudeRun(team))
 
 
 def _refusal(project: Project, github: FakeGitHub) -> str:

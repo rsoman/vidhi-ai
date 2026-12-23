@@ -4,9 +4,10 @@ time.
 
 import re
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from vidhi.adapters.claude_cli import Claude, ClaudeOutput, result_message
+from vidhi.core.commands import RESTART
 from vidhi.core.constants import (
     HALTED_LABEL,
     NEEDS_HUMAN_LABEL,
@@ -22,7 +23,7 @@ from vidhi.core.outcome import Outcome
 from vidhi.core.pipeline import Move
 from vidhi.core.run_record import outcome_of
 from vidhi.services.pipeline import queue
-from vidhi.services.pipeline_plan import RESTART, plan_feature
+from vidhi.services.pipeline_plan import plan_feature
 from vidhi.services.run_step import ClaudeRun, run_step
 
 # The most runs that follow one another without the owner doing anything: a last backstop against
@@ -156,9 +157,10 @@ def run_claimed(
     if outcome.code:
         why = "\n".join(line.text for line in outcome.lines if line.error)
         message = f"The {taken.step} step stopped. {why}\n\n{RESTART}".replace("\n\n\n", "\n\n")
-        _stop(context, number, taken.pr, Move(None, message), dispatch)
+        move = Move(None, "" if outcome.owner_told else message)
+        _stop(context, number, taken.pr, move, dispatch)
         return outcome
-    _carry_on(context, taken, dispatch)
+    _carry_on(context, taken, dispatch, outcome.last_message)
     return outcome
 
 
@@ -175,8 +177,11 @@ def _refused_work(run: ClaudeRun[Claude]) -> bool:
     return bool(NO_MORE_WORK.search(last.stderr + str(result.get("result", ""))))
 
 
-def _carry_on(context: PrContext[PipelineGitHub], taken: Claim, dispatch: Dispatch) -> None:
-    """After a clean step, dispatch the next run or stop at the next gate."""
+def _carry_on(
+    context: PrContext[PipelineGitHub], taken: Claim, dispatch: Dispatch, last: str
+) -> None:
+    """After a clean step, dispatch the next run or stop at the next gate. last is the team's last
+    message, shown when the step may have left no word for the owner."""
     github, number = context.github, taken.feature
     issue = github.issue(number)
     if issue.state != "open":
@@ -188,12 +193,15 @@ def _carry_on(context: PrContext[PipelineGitHub], taken: Claim, dispatch: Dispat
     if plan.dropped:
         _release(context, number, dispatch)
     elif labels & {NEEDS_HUMAN_LABEL, STUCK_LABEL}:
-        message = f"The team asks for you: read the latest comment. {RESTART}"
+        message = f"The team asks for you.\n\n{last}\n\n{RESTART}"
         _stop(context, number, pr, Move(None, message), dispatch)
     elif plan.move.step:
         dispatch(number, taken.hops + 1)
     else:
-        _stop(context, number, pr, plan.move, dispatch)
+        move = plan.move
+        if move.quiet:
+            move = replace(move, message=f"{move.message}\n\n{last}")
+        _stop(context, number, pr, move, dispatch)
 
 
 def _stop(
@@ -203,9 +211,11 @@ def _stop(
     move: Move,
     dispatch: Dispatch,
 ) -> None:
-    """Stop a feature, say what the owner needs to do and free the slot."""
+    """Stop a feature, say what the owner needs to do and free the slot. A move without a message
+    was already explained on GitHub."""
     github = context.github
-    github.create_comment(pr or number, move.message)
+    if move.message:
+        github.create_comment(pr or number, move.message)
     if not move.ready:
         github.add_labels(number, [NEEDS_HUMAN_LABEL])
         _hand_back(context, number)
