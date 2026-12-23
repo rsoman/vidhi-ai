@@ -69,7 +69,7 @@ def test_the_pipeline_tells_the_owner_and_stops(hub: Hub, context: PrContext[Hub
     last = hub.comments(ISSUE)[-1].body
     assert sent == []
     assert STARTS in last
-    assert last.endswith(RESTART)
+    assert RESTART in last
 
 
 @pytest.mark.spec052_AC9

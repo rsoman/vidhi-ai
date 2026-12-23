@@ -38,6 +38,15 @@ Feature: The weekly metrics file
     Then row 12 has findings_valid "2", findings_invalid "1", findings_unjudged "1"
 
   @AC32
+  Scenario: Findings of QA count whatever letter they have
+    Given PR 12 has finding "Q1" left open
+    And PR 12 has finding "S1" left open
+    And PR 12 has finding "D1" left open
+    And "the-owner" commented "valid S1" on PR 12
+    When the metrics run
+    Then row 12 has findings_valid "1", findings_unjudged "2"
+
+  @AC32
   Scenario: C77 Escaped defects are counted on the PR they came from
     Given PR 12
     And an issue labelled "escaped-defect" says "Found in production. Defect from #12"

@@ -253,11 +253,6 @@ def _within_fix_round_cap(gate: GateInput) -> str | None:
     if gate.round_number - MAX_FIX_ROUNDS <= owner_fixes:
         return None
     gate.context.github.add_labels(gate.pr, [STUCK_LABEL])
-    gate.context.github.create_comment(
-        gate.pr,
-        f"Loop stopped after {MAX_FIX_ROUNDS} fix rounds. Owner: `{FIX.word}` for one more "
-        "round, take the PR over, or close it.",
-    )
     return f"Fix round cap reached; waiting for the owner's {FIX.word}."
 
 

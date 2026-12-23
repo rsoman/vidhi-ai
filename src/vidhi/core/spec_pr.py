@@ -4,12 +4,17 @@ from collections.abc import Iterable, Sequence
 
 from vidhi.core.ac_coverage import SPEC_FILE
 from vidhi.core.ledger import CLOSED, Finding
+from vidhi.core.markers import Marker
 
 # The folders a spec PR may change: the specs and the product pages.
 SPEC_FOLDERS = ("specs/", "docs/product/")
 # The step that reviews a spec PR, and the one that reviews any other PR.
 SPEC_REVIEW = "spec-review"
 CODE_REVIEW = "review"
+# The step in which the product owner answers the spec review, and how often it may answer one
+# review before the owner decides.
+SPEC_ANSWER = "spec-answer"
+MAX_SPEC_ANSWERS = 2
 
 
 def is_spec_pr(files: Iterable[str]) -> bool:
@@ -37,3 +42,18 @@ def open_blocking_findings(findings: Iterable[Finding]) -> list[str]:
         for finding in findings
         if finding.step == SPEC_REVIEW and finding.blocking and finding.status not in CLOSED
     ]
+
+
+def spec_answers(records: list[Marker]) -> int:
+    """How often the product owner answered the latest spec review."""
+    steps = [str(r.fields["step"]) for r in records if r.fields["outcome"] == "ok"]
+    if SPEC_REVIEW in steps:
+        steps = steps[len(steps) - steps[::-1].index(SPEC_REVIEW) :]
+    return steps.count(SPEC_ANSWER)
+
+
+def given_up(findings: Iterable[Finding], records: list[Marker]) -> frozenset[str]:
+    """The spec findings the product owner could not close in all its tries."""
+    if spec_answers(records) < MAX_SPEC_ANSWERS:
+        return frozenset()
+    return frozenset(open_findings(findings))

@@ -213,8 +213,9 @@ def test_the_third_challenge_with_an_open_finding_stops() -> None:
     stopped = next_move(state)
     assert stopped.step is None
     assert stopped.message == (
-        "Plan challenge round cap reached with P1 still open. Comment `/fix` for one more round, "
-        "take the PR over, or close it."
+        "What you do now\n\nComment `/fix` to allow one more round, or close the PR to end the "
+        "work.\n\nWhy: The plan was challenged as often as it may. Still open:\n"
+        f"- P1: {plan_finding().evidence}"
     )
     assert next_move(replace(state, fixes=1)).step == "plan"
     assert next_move(replace(state, records=three[:2])).step == "plan"

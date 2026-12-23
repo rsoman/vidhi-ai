@@ -235,7 +235,7 @@ def test_the_skill_checks_each_criterion_against_the_writing_rules_and_testabili
 def test_the_skill_hands_findings_to_the_ledger_with_source_and_confidence() -> None:
     text = _words(SKILL)
     assert "harness-ledger add" in text
-    assert "Q1" in text
+    assert "S1" in text
     assert "confidence" in text
     assert "blocking" in text
     marker = "<!-- harness-spec-review v1 project=ex blocking=1 nonblocking=0 -->"

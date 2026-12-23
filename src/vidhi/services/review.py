@@ -24,6 +24,7 @@ from vidhi.services.run_step import ClaudeRun, RunPlace, run_step
 
 # The label the owner adds to ask for another review.
 RE_REVIEW = "re-review"
+AGAIN = f"Add the `{RE_REVIEW}` label to ask for the review again."
 # The repository variable that switches automatic review off.
 AUTO_VARIABLE = "VIDHI_AUTO_REVIEW"
 OFF = frozenset({"off", "false"})
@@ -229,6 +230,9 @@ def review_on_github(
                 _note(github, pr, "unfinished", unfinished.note, outcome)
             outcome.warn(unfinished.message)
             outcome.code = 1
+        elif step.code:
+            why = "\n".join(line.text for line in step.lines if line.error)
+            github.create_comment(pr, f"{NOTE_MARKER.format(kind='unfinished')}\n{why}\n\n{AGAIN}")
     except GitHubError as error:
         refused = github_refused(error)
         outcome.include(refused)
@@ -252,12 +256,11 @@ def _unfinished(output: ClaudeOutput | None) -> _Unfinished | None:
     """Why the review did not finish, or None."""
     if output is None:
         return None
-    again = f"Add the `{RE_REVIEW}` label to ask for the review again."
     if output.timed_out:
         return _Unfinished(
             "The review reached its time limit and was stopped.",
             f"The review did not finish: it reached its time limit, so no findings were "
-            f"recorded. {again}",
+            f"recorded. {AGAIN}",
         )
     result = result_message(output.stdout)
     said = output.stderr + ("" if result is None else str(result.get("result", "")))
@@ -265,7 +268,7 @@ def _unfinished(output: ClaudeOutput | None) -> _Unfinished | None:
         return _Unfinished(
             "The review reached its turn cap.",
             f"The review did not finish: it reached its turn cap, so no findings were recorded. "
-            f"{again}",
+            f"{AGAIN}",
         )
     failed = result is None or outcome_of(result) != "ok" or bool(result.get("is_error"))
     if failed and CLAUDE_REFUSED.search(said):

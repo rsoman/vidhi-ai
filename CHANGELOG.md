@@ -65,6 +65,14 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
   Upgrade: run `harness-init` of the new version once in each project, choose the GitHub settings, and
   say yes to the change named `labels`.
 
+- **The owner is told what to do next** (spec 053, issue #170). When the team stops, one comment
+  that starts "What you do now" lists each action with the exact comment to write. A step on your
+  computer posts and prints it too. QA's findings now start with `S` on a spec and `D` on the code.
+  An accepted spec finding goes back to the product owner once, and after that you can `/dismiss`
+  it. `/run-next` and `/revise-plan` take answers on the same line.
+
+  Upgrade: nothing to change. Findings with a `Q` id still work.
+
 - **Carry on the GitHub pipeline with `/run-next`** (spec 045, issue #177). After answering the
   team's questions or blocking a finding, comment `/run-next` on the issue or PR; answers go on
   the lines below it. vidhi-ai now runs its own pipeline from its default branch.

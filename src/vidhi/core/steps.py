@@ -82,5 +82,16 @@ GITHUB_LABELS = {"issue": "interview", "onboard": "onboarding"}
 ISSUE_STEPS = {"issue", "spec", "bug", "bug-repro", "architecture-review", "onboard"}
 
 
+# The letter each step's findings start with, so an id says who found it.
+FINDING_LETTERS = {
+    PLAN_CHALLENGE: "P",
+    "review-tests": "T",
+    "bug-check": "T",
+    "review": "R",
+    "spec-review": "S",
+    "qa": "D",
+}
+
+
 # After this many fix rounds the loop stops; each further round needs the owner's /fix.
 MAX_FIX_ROUNDS = 2

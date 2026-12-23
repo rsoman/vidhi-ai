@@ -4,7 +4,7 @@ import ast
 import json
 import re
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 from pathlib import Path
 
@@ -27,18 +27,31 @@ from vidhi.services.pipeline import accept
 from vidhi.services.pipeline_run import MAX_HOPS, abort, claim
 from vidhi.services.tell_owner import tell_owner
 
+Cause = Callable[[Hub, PrContext[Hub]], None]
 HEADING = "What you do now"
 ISSUE, PR = 1, 2
 SPEC = PrState(spec_approved=False, head="h2", spec_pr=True)
-STOP_MODULES = ("core/next_step.py", "core/pipeline.py", "services/pipeline.py",
-                "services/pipeline_plan.py", "services/pipeline_run.py", "services/tell_owner.py")  # fmt: skip
+STOP_MODULES = (
+    "core/next_step.py",
+    "core/pipeline.py",
+    "services/pipeline.py",
+    "services/pipeline_plan.py",
+    "services/pipeline_run.py",
+    "services/tell_owner.py",
+)
 SOURCE = Path(__file__).resolve().parents[1] / "src" / "vidhi"
 
 
 def spec_finding(finding_id: str, status: str = "accepted", blocking: bool = True) -> Finding:
     """One finding of QA's spec review, with what it still needs."""
-    base = replace(finding(finding_id, status, blocking), step="spec-review")
+    history = () if status == "open" else ("open",)
+    base = replace(finding(finding_id, status, blocking), step="spec-review", history=history)
     return replace(base, evidence="AC2 has no failure case.", reply="The owner edits the title.")
+
+
+def plan_finding(status: str) -> Finding:
+    """One finding of the plan challenge."""
+    return replace(finding("R1", status), id="P1", step="plan-challenge", rule="promise 1")
 
 
 REVIEWED = replace(SPEC, records=[run("spec-review")])
@@ -74,14 +87,14 @@ STATES: dict[str, PrState] = {
         plan_approved=False,
         plan_to_answer=("P1",),
         records=[run("plan-challenge")] * 3,
-        findings=(replace(finding("P1", "open"), step="plan-challenge"),),
+        findings=(plan_finding("open"),),
     ),
     "plan finding not closed": replace(
         APPROVED,
         plan_approved=False,
         plan_challenged=True,
         plan_unclosed=("P1",),
-        findings=(replace(finding("P1", "accepted"), step="plan-challenge"),),
+        findings=(plan_finding("accepted"),),
     ),
     "plan to approve": replace(APPROVED, plan_approved=False, plan_challenged=True),
     "tests rounds spent": replace(
@@ -152,15 +165,15 @@ def comment(context: PrContext[Hub], number: int, body: str, kind: str) -> None:
 class Asks(Claude):
     """A stand-in for Claude that puts a label on the issue, as the team does to ask the owner."""
 
-    def __init__(self, hub: Hub, label: str) -> None:
-        """Keep the GitHub and the label."""
+    def __init__(self, hub: Hub, label: str, number: int = ISSUE) -> None:
+        """Keep the GitHub, the label and the issue or PR it goes on."""
         super().__init__(text="Which limit do you want?")
-        self.hub, self.label = hub, label
+        self.hub, self.label, self.number = hub, label, number
 
     def __call__(self, command: list[str], env: dict[str, str]) -> str:
         """Ask, then end well."""
-        self.hub.create_comment(ISSUE, "1. Which limit do you want?")
-        self.hub.add_labels(ISSUE, [self.label])
+        self.hub.create_comment(self.number, "1. Which limit do you want?")
+        self.hub.add_labels(self.number, [self.label])
         return super().__call__(command, env)
 
 
@@ -172,8 +185,9 @@ def team_asks(hub: Hub, context: PrContext[Hub]) -> None:
 
 def goes_in_circles(hub: Hub, context: PrContext[Hub]) -> None:
     """The same finding came back after it was fixed."""
-    accept(context, ready())
-    step(context, Asks(hub, "ai:stuck"), [])
+    hub.queued(ISSUE)
+    spec_pr(hub, spec_finding("S1", "open"))
+    step(context, Asks(hub, "ai:stuck", PR), [])
 
 
 def step_fails(hub: Hub, context: PrContext[Hub]) -> None:
@@ -190,12 +204,14 @@ def claude_refuses(hub: Hub, context: PrContext[Hub]) -> None:
 
 def run_dies(hub: Hub, context: PrContext[Hub]) -> None:
     """The workflow run was cancelled."""
+    hub.queued(ISSUE)
     hub.add_labels(ISSUE, ["ai:running"])
     abort(context, ISSUE, dispatch=lambda f, h: None)
 
 
 def switched_off(hub: Hub, context: PrContext[Hub]) -> None:
     """The owner switched the pipeline off between two steps."""
+    hub.queued(ISSUE)
     hub.add_labels(ISSUE, ["ai:running"])
     claim(context, ISSUE, hops=0, dispatch=lambda f, h: None, enabled=False)
 
@@ -213,6 +229,30 @@ def unreadable(hub: Hub, context: PrContext[Hub]) -> None:
     hub.create_comment(PR, "<!-- harness-ledger v1 project=example -->\n```json\nbroken\n```")
     with pytest.raises(LedgerError):
         claim(context, 0, hops=0, dispatch=lambda f, h: None)
+
+
+def carried_on_too_early(hub: Hub, context: PrContext[Hub]) -> None:
+    """The owner carries on while the findings list is still broken."""
+    hub.add_labels(ISSUE, ["ai:pipeline"])
+    hub.add_pr(PR, ISSUE)
+    hub.create_comment(PR, "<!-- harness-ledger v1 project=example -->\n```json\nbroken\n```")
+    comment(context, PR, "/run-next", "next")
+
+
+def github_fails(hub: Hub, context: PrContext[Hub]) -> None:
+    """GitHub does not answer when the feature is read."""
+
+    class Down(Hub):
+        """GitHub that cannot list pull requests."""
+
+        def pulls_closing(self, issue: int) -> list[PullRequest]:
+            """Fail as GitHub does when it is down."""
+            raise GitHubError("GitHub answered 502")
+
+    hub.queued(ISSUE)
+    down = Down(hub.issues, said=hub.said)
+    with pytest.raises(GitHubError):
+        claim(replace(context, github=down), 0, hops=0, dispatch=lambda f, h: None)
 
 
 def changes_settings(hub: Hub, context: PrContext[Hub]) -> None:
@@ -273,15 +313,17 @@ def accepted_risk(hub: Hub, context: PrContext[Hub]) -> None:
 
 
 # On the issue as long as there is no open PR, else on the PR.
-RUNS = {
+RUNS: dict[Cause, int] = {
     team_asks: ISSUE,
-    goes_in_circles: ISSUE,
+    goes_in_circles: PR,
     step_fails: ISSUE,
     claude_refuses: ISSUE,
     run_dies: ISSUE,
     switched_off: ISSUE,
     too_many_runs: ISSUE,
     unreadable: PR,
+    carried_on_too_early: PR,
+    github_fails: ISSUE,
     changes_settings: PR,
     pr_closed: ISSUE,
     spec_left_no_pr: ISSUE,
@@ -294,15 +336,15 @@ RUNS = {
 @pytest.mark.spec053_AC1
 @pytest.mark.parametrize("cause", RUNS, ids=lambda cause: cause.__name__)
 def test_each_stop_of_a_run_asks_once_and_says_what_to_do(
-    hub: Hub, context: PrContext[Hub], cause: object
+    hub: Hub, context: PrContext[Hub], cause: Cause
 ) -> None:
-    assert callable(cause)
     cause(hub, context)
     asked = [*asking(hub, ISSUE), *asking(hub, PR)]
     assert len(asked) == 1
     assert asked[0].startswith(f"{HEADING}\n\n")
     assert asking(hub, RUNS[cause]) == asked
-    others = [c.body for n in (ISSUE, PR) for c in hub.comments(n) if c.body not in asked]
+    others = [c.body for n in (ISSUE, PR) for c in hub.comments(n) if c.author == BOT]
+    others = [body for body in others if body not in asked]
     assert not [body for body in others if "/run-next" in body or "/fix" in body]
 
 
@@ -318,10 +360,9 @@ def test_each_stop_of_a_pr_says_what_to_do(name: str) -> None:
 @pytest.mark.spec053_AC1
 @pytest.mark.parametrize("cause", [run_dies, switched_off, too_many_runs])
 def test_with_an_open_pr_the_message_is_on_the_pr(
-    hub: Hub, context: PrContext[Hub], cause: object
+    hub: Hub, context: PrContext[Hub], cause: Cause
 ) -> None:
     spec_pr(hub)
-    assert callable(cause)
     cause(hub, context)
     assert len(asking(hub, PR)) == 1
     assert asking(hub, ISSUE) == []
@@ -341,9 +382,9 @@ def _stop_lines() -> set[tuple[str, int]]:
     for name in STOP_MODULES:
         tree = ast.parse((SOURCE / name).read_text(encoding="utf-8"))
         for node in ast.walk(tree):
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-                if node.func.id in ("Stop", "_stuck"):
-                    found.add((name, node.lineno))
+            called = node.func if isinstance(node, ast.Call) else None
+            if isinstance(called, ast.Name) and called.id in ("Stop", "_stuck"):
+                found.add((name, called.lineno))
     return found
 
 
@@ -374,7 +415,7 @@ def test_no_stop_in_the_code_is_left_out_here(
 ) -> None:
     write_settings(tmp_path)
     project = load_project(tmp_path)
-    for cause in (*RUNS, pr_not_ready, by_hand_fails):
+    for cause in (*RUNS, pr_not_ready, by_hand_fails, by_hand_unreadable):
         hub = Hub()
         hub.add_issue(ISSUE)
         people = (frozenset({OWNER}), frozenset({OWNER, BOT}))
@@ -416,6 +457,14 @@ def by_hand_fails(hub: Hub, context: PrContext[Hub]) -> None:
     tell_owner(context, "spec", ISSUE, failed)
 
 
+def by_hand_unreadable(hub: Hub, context: PrContext[Hub]) -> None:
+    """A step on the computer ran, and someone broke the findings list."""
+    hub.add_pr(PR, ISSUE)
+    hub.add_labels(PR, ["owner:ai"])
+    hub.create_comment(PR, "<!-- harness-ledger v1 project=example -->\n```json\nbroken\n```")
+    tell_owner(context, "review", PR, Outcome())
+
+
 # The words of the message -------------------------------------------------------------------------
 
 
@@ -452,6 +501,27 @@ def test_the_owner_answers_and_carries_on_in_one_comment(hub: Hub, context: PrCo
     ]
 
 
+@pytest.mark.spec053_AC2
+@pytest.mark.parametrize("cause", RUNS, ids=lambda cause: cause.__name__)
+def test_doing_what_the_message_says_carries_on(
+    hub: Hub, context: PrContext[Hub], cause: Cause
+) -> None:
+    cause(hub, context)
+    message = asking(hub, RUNS[cause])[0]
+    command = "/run-next" if "/run-next" in message else "/fix" if "/fix" in message else ""
+    assert bool(command) == (cause is not changes_settings)
+    if cause is pr_closed:
+        hub.prs[PR] = replace(hub.prs[PR], state="open")
+    if cause in (unreadable, carried_on_too_early):
+        broken = next(c for c in hub.comments(PR) if "broken" in c.body)
+        hub.update_comment(broken.id, Ledger().to_comment("example"))
+    if command:
+        before = len(asking(hub, PR))
+        comment(context, RUNS[cause], command, "next" if command == "/run-next" else "gate")
+        # The next step starts, or the reopened PR waits at its next gate and says so.
+        assert "ai:queued" in hub.labels(ISSUE) or len(asking(hub, PR)) > before
+
+
 # Words the message never holds.
 FORBIDDEN = (r"\bharness-[a-z]", r"\buvx?\b", r"(?i)description", r"(?i)\blabel")
 
@@ -466,9 +536,8 @@ def test_a_stop_of_a_pr_names_no_command_description_or_label(name: str) -> None
 @pytest.mark.spec053_AC3
 @pytest.mark.parametrize("cause", RUNS, ids=lambda cause: cause.__name__)
 def test_a_stop_of_a_run_names_no_command_description_or_label(
-    hub: Hub, context: PrContext[Hub], cause: object
+    hub: Hub, context: PrContext[Hub], cause: Cause
 ) -> None:
-    assert callable(cause)
     cause(hub, context)
     message = asking(hub, RUNS[cause])[0]
     assert not [word for word in FORBIDDEN if re.search(word, message)]
@@ -642,8 +711,8 @@ def test_the_instructions_name_the_new_letters(path: str, ids: str) -> None:
 
 @pytest.mark.spec053_AC8
 def test_comments_on_an_older_q_finding_still_work(hub: Hub, context: PrContext[Hub]) -> None:
-    old = replace(spec_finding("Q1", "disputed", blocking=False), blocking=False)
-    spec_pr(hub, old, replace(old, id="Q2", status="open"))
+    old = spec_finding("Q1", "disputed", blocking=False)
+    spec_pr(hub, old, spec_finding("Q2", "open", blocking=False))
     hub.create_comment(PR, "block Q2", OWNER)
     hub.create_comment(PR, "/dismiss Q1", OWNER)
     hub.create_comment(PR, "/root Q2 plan", OWNER)

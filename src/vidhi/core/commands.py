@@ -96,21 +96,21 @@ OWNER_COMMANDS: tuple[OwnerCommand, ...] = (
     INVALID,
 )
 
-# A finding id: P for the plan challenge, R for review, T for test review or Q for QA, then its
-# number.
-FINDING_ID = r"[PRTQ]\d+"
-
-
-# How every message that stops the work says to carry on.
-RESTART = (
-    f"To carry on, write a comment that starts with `{RUN_NEXT.word}`, with any answers below it."
-)
+# A finding id: a letter for the step that found it, then its number. Q is the letter QA used
+# before; findings on older PRs still have it.
+FINDING_ID = r"[PRTSDQ]\d+"
+# The commands that take the team's answers, on the same line or below.
+WITH_ANSWERS = frozenset({RUN_NEXT.word, REVISE_PLAN.word})
 
 
 def is_command(body: str, command: str) -> bool:
-    """Whether the first line of the comment is exactly this command."""
+    """Whether the first line of the comment is this command. Only a command that takes answers may
+    have more words after it."""
     lines = body.strip().splitlines()
-    return bool(lines) and lines[0].strip() == command
+    if not lines:
+        return False
+    first = lines[0].strip()
+    return first == command or (command in WITH_ANSWERS and first.split()[0] == command)
 
 
 def owner_command_pattern() -> re.Pattern[str]:

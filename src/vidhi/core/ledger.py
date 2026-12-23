@@ -11,7 +11,7 @@ from typing import Any, Literal, Protocol, cast
 from vidhi.core.commands import BLOCK, DISMISS, FINDING_ID, UPHOLD
 from vidhi.core.markers import read_ledger
 from vidhi.core.root_steps import BY_APPROVER, BY_REVIEWER, ROOT_STEPS, clean_root_step
-from vidhi.core.steps import PLAN_CHALLENGE
+from vidhi.core.steps import FINDING_LETTERS, PLAN_CHALLENGE
 
 Status = Literal["open", "accepted", "deferred", "disputed", "upheld", "dismissed", "resolved"]
 
@@ -159,8 +159,11 @@ def _check_path(finding: Finding) -> None:
     if not finding.history:
         return
     path = (*finding.history, finding.status)
+    # The owner may dismiss a spec finding the team could not close, from any status before.
+    given_up = finding.step == "spec-review" and finding.status == "dismissed"
+    steps = list(pairwise(path[:-1] if given_up else path))
     legal = path[0] == "open" and all(
-        after in MOVES.get(before, frozenset()) for before, after in pairwise(path)
+        after in MOVES.get(before, frozenset()) for before, after in steps
     )
     if not legal:
         raise LedgerError(
@@ -178,7 +181,7 @@ def _check_types(finding: Finding) -> None:
         if wrong_bool or not isinstance(value, allowed):
             raise LedgerError(f"Finding field {name} has the wrong type: {value!r}")
     if not re.fullmatch(FINDING_ID, finding.id):
-        raise LedgerError(f"Finding id must look like P1, R1, T1 or Q1, got {finding.id!r}")
+        raise LedgerError(f"Finding id must look like P1, R1, T1, S1 or D1, got {finding.id!r}")
     if finding.confidence not in ("high", "low"):
         raise LedgerError(f"{finding.id}: confidence must be high or low")
     if finding.status not in (*MOVES, "deferred", "dismissed", "resolved"):
@@ -193,6 +196,15 @@ def _check_types(finding: Finding) -> None:
         raise LedgerError(f"{finding.id}: round must be a whole number from 1")
     _check_lines(finding)
     _check_plan_finding(finding)
+
+
+def check_letter(finding: Finding) -> None:
+    """Refuse a new finding whose id does not start with its step's letter."""
+    letter = FINDING_LETTERS.get(finding.step)
+    if letter and not finding.id.startswith(letter):
+        raise LedgerError(
+            f"{finding.id}: the ids of new {finding.step} findings start with {letter}"
+        )
 
 
 def _check_plan_finding(finding: Finding) -> None:
@@ -292,17 +304,24 @@ class Ledger:
         made = replace(finding, blocking=True, note=f"{finding.note} {remark}".strip())
         return Ledger(tuple(made if item.id == finding_id else item for item in self.findings))
 
-    def rule(self, finding_id: str, status: str, *, by: str, reason: str) -> "Ledger":
-        """A new list with the owner's ruling on a disputed finding."""
+    def rule(
+        self, finding_id: str, status: str, *, by: str, reason: str, given_up: bool = False
+    ) -> "Ledger":
+        """A new list with the owner's ruling on a disputed finding. One the team could not close
+        (given_up) may be dismissed without a dispute."""
         finding = self.get(finding_id)
         if status not in RULING_STATUS.values():
             raise LedgerError(f"A ruling is upheld or dismissed, not {status}")
-        if finding.status != "disputed":
+        if given_up and status == "dismissed" and finding.status not in CLOSED:
+            history = (*finding.history, finding.status)
+            moved = replace(finding, status="dismissed", history=history)
+        elif finding.status != "disputed":
             raise LedgerError(
                 f"It is {finding.status}, not disputed, and only disputed findings can be ruled "
                 "on. To change the team's decision on it, open a new issue."
             )
-        moved = self.move(finding_id, status).get(finding_id)
+        else:
+            moved = self.move(finding_id, status).get(finding_id)
         remark = f"{status.capitalize()} by the owner ({by})"
         remark += f": {reason}." if reason else "."
         # The note keeps the harness's earlier remarks, such as a downgrade or "made blocking".

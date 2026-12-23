@@ -988,3 +988,23 @@ def test_a_ruling_posted_once_the_review_has_started_waits_for_the_next_step(
     assert _review(project, github, Runner(_ok())) == 0
     assert _current_ledger(github).get("R3").status == "dismissed"
     assert len(_replies_to(github, 2)) == 1
+
+
+@pytest.mark.spec053_AC1
+def test_a_review_that_leaves_nothing_says_so_in_one_note(project: Project) -> None:
+    github = FakeGitHub()
+    outcome = review_on_github(
+        7,
+        PrContext(project, github, APPROVERS, TRUSTED),
+        ClaudeRun(
+            TimedClaude(2700, runner=Runner(_ok())),
+            repo=project.root,
+            place=ON_GITHUB_PRIVATE,
+        ),
+        agent_login=BOT,
+        problems=[],
+    )
+    assert outcome.code == 1
+    (note,) = _notes(github)
+    assert "did not finish" in note.body
+    assert "Add the `re-review` label" in note.body

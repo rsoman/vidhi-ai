@@ -7,7 +7,7 @@ import httpx
 
 from vidhi.adapters.app_token import AppTokenError, installed_app_slug, mint_agent_token
 from vidhi.adapters.github_cli import AppCheckError
-from vidhi.adapters.github_rest import GitHubClient
+from vidhi.adapters.github_issues import IssueClient
 from vidhi.core.constants import AGENT_SLUG_VARIABLE, AGENT_TOKEN_VARIABLE
 from vidhi.core.project import Project
 
@@ -16,14 +16,14 @@ class MissingTokenError(Exception):
     """No GitHub token is set; the commands report it and exit with code 2."""
 
 
-def client_for(project: Project) -> GitHubClient:
+def client_for(project: Project) -> IssueClient:
     """A GitHub client for the project's repository, or MissingTokenError if no token is set."""
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
     if not token:
         raise MissingTokenError(
             "Set GITHUB_TOKEN or GH_TOKEN (for example GITHUB_TOKEN=$(gh auth token))."
         )
-    return GitHubClient(token=token, repository=project.repository)
+    return IssueClient(token=token, repository=project.repository)
 
 
 def local_app_slug(repository: str) -> Callable[[], str]:

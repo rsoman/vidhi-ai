@@ -1,11 +1,9 @@
-"""After a step that finished: checks that its result is on GitHub, and tells the owner when it is
-not."""
+"""After a step that finished: checks that its result is on GitHub, and says what is missing."""
 
 from dataclasses import dataclass
 from pathlib import Path
 
 from vidhi.adapters.git import run_git
-from vidhi.core.commands import RESTART
 from vidhi.core.ledger import Ledger, save_ledger
 from vidhi.core.outcome import Outcome
 from vidhi.core.step_result import (
@@ -41,8 +39,8 @@ def before_result(gate: GateInput, repo: Path | None) -> Before:
 def check_result(
     gate: GateInput, repo: Path | None, before: Before, ended: Ended
 ) -> Outcome | None:
-    """Check the step left its result. When it did not, take back the findings it added and say on
-    GitHub what is missing. None when the result is there."""
+    """Check the step left its result. When it did not, take back the findings it added and say
+    what is missing. None when the result is there."""
     github, project = gate.context.github, gate.context.project
     left = _what_it_left(gate, before)
     missing = what_is_missing(gate.step, gate.pr, left, project=project.id)
@@ -54,8 +52,7 @@ def check_result(
     branch = _pushed_branch(repo, before) if repo and gate.step in ISSUE_RESULT_STEPS else ""
     if branch:
         missing += f" Its work is on the branch `{branch}`."
-    github.create_comment(gate.pr, f"{missing}\n\n{ended.last_message}\n\n{RESTART}")
-    outcome = Outcome(code=1, owner_told=True)
+    outcome = Outcome(code=1)
     outcome.warn(missing)
     outcome.warn(ended.last_message)
     return outcome

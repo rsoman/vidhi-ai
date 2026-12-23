@@ -1,0 +1,106 @@
+"""What the pipeline knows about one PR, and the move it chooses from that."""
+
+from collections.abc import Iterable
+from dataclasses import dataclass, field, replace
+
+from vidhi.core.ledger import Finding
+from vidhi.core.markers import Marker
+from vidhi.core.next_step import Stop, for_pipeline, named
+from vidhi.core.steps import FREEZE_STEPS, MAX_FIX_ROUNDS, PLAN_CHALLENGE
+
+
+@dataclass(frozen=True)
+class PrState:
+    """What is known about one PR when choosing the next step."""
+
+    spec_approved: bool
+    head: str
+    screens: bool = False
+    design_posted: bool = False
+    design_approved: bool = False
+    bug: bool = False
+    records: list[Marker] = field(default_factory=list[Marker])
+    findings: tuple[Finding, ...] = ()
+    walkthrough_heads: frozenset[str] = frozenset()
+    fixes: int = 0
+    spec_pr: bool = False
+    plan_posted: bool = False
+    plan_approved: bool = False
+    # False when the spec says the owner need not approve the plan.
+    plan_review: bool = True
+    revision_waiting: bool = False
+    # Whether the lead engineer has read the latest plan, and the plan findings by what they need.
+    plan_challenged: bool = False
+    plan_to_answer: tuple[str, ...] = ()
+    plan_unclosed: tuple[str, ...] = ()
+
+    def ok_runs(self, step: str) -> list[Marker]:
+        """The runs of a step that finished, oldest first; a failed run counts as not done."""
+        return [r for r in self.records if r.fields["step"] == step and r.fields["outcome"] == "ok"]
+
+    def ran_here(self, step: str) -> bool:
+        """Whether the step finished on the PR's current commit."""
+        return any(r.fields.get("head") == self.head for r in self.ok_runs(step))
+
+    def with_status(self, *statuses: str) -> list[str]:
+        """The ids of the findings with one of these statuses."""
+        return [f.id for f in self.findings if f.status in statuses]
+
+    def build_findings(self, *statuses: str) -> list[str]:
+        """The ids of the findings with one of these statuses, without those about the plan."""
+        ours = [f.id for f in self.findings if f.step != PLAN_CHALLENGE]
+        return [i for i in self.with_status(*statuses) if i in ours]
+
+    def named(self, ids: Iterable[str]) -> str:
+        """These findings, each on its own line with what is wrong."""
+        wanted = set(ids)
+        return named(f for f in self.findings if f.id in wanted)
+
+    def last_index(self, *steps: str) -> int:
+        """Where in the records the latest finished run of any of these steps is, -1 if none."""
+        found = [
+            i
+            for i, r in enumerate(self.records)
+            if r.fields["step"] in steps and r.fields["outcome"] == "ok"
+        ]
+        return found[-1] if found else -1
+
+    def frozen(self) -> bool:
+        """Whether the tests were reviewed and may no longer change."""
+        return any(
+            r.fields["step"] in FREEZE_STEPS and r.fields.get("freeze") for r in self.records
+        )
+
+    def rounds_spent(self, step: str, extra: int = 0) -> bool:
+        """Whether a step already ran as often as the round cap allows (plus the owner's /fix)."""
+        return len(self.ok_runs(step)) >= MAX_FIX_ROUNDS + extra + self.fixes
+
+    def fix_rounds_spent(self) -> bool:
+        """Whether the engineer had every fix round, those the owner added included."""
+        rounds = [r for r in self.records if r.fields["step"] == "fix"]
+        return len(rounds) >= MAX_FIX_ROUNDS + self.fixes
+
+
+@dataclass(frozen=True)
+class Move:
+    """What comes next: a step to run, or a stop that says what the owner needs to do."""
+
+    step: str | None
+    stop: Stop | None = None
+    ready: bool = False
+    # Whether the step before this stop may have left no word for the owner.
+    quiet: bool = False
+
+    def __post_init__(self) -> None:
+        """Refuse a move that neither runs a step nor tells the owner anything."""
+        if (self.step is None) == (self.stop is None):
+            raise ValueError("A move is a step or a stop")
+
+    @property
+    def message(self) -> str:
+        """What the pipeline tells the owner, "" while there is a step to run."""
+        return for_pipeline(self.stop) if self.stop else ""
+
+    def with_last(self, last: str) -> "Move":
+        """The same move. A quiet stop also shows the team's last message."""
+        return replace(self, stop=self.stop.because(last)) if self.quiet and self.stop else self
