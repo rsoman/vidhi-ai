@@ -53,6 +53,8 @@ nothing for that except decide what the team disputes.
   PR 168)
 - **AC8** When the fix rounds are used up, the message to the owner names each finding that is left, with
   `/fix` to go on and `/defer <id>` to put it off. (failure case; spec 053 AC9)
+- **AC9** An approver's comment whose first line is `/fix` counts also when there is text below it, and
+  the engineer gets that text. (PR 192, where such a comment was ignored without a word)
 
 ## Decisions
 
@@ -73,3 +75,4 @@ nothing for that except decide what the team disputes.
 | AC6 | `/defer R9` when there is none; `/defer R5` from someone else | One reply each with the reason, and no issue |
 | AC7 | The owner fixes R2 by hand and asks for a review | The review says R2 is fixed, and it is closed |
 | AC8 | Two fix rounds with R5 left | "R5: <what is wrong>" in the message, with `/fix` and `/defer R5` |
+| AC9 | `/fix` with "R2: the plan change stands" on the next line | One more fix round runs, and its answer to R2 uses that sentence |
