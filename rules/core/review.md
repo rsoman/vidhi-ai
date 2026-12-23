@@ -7,7 +7,8 @@ Same rules for every PR, the team's and the owner's.
 
 - **Blocking:** breaks a **B** rule, a spec criterion, an accepted ADR or design record, or is a
   bug or security hole. The PR cannot merge.
-- **Non-blocking:** an **N** rule, a readability suggestion or a nit. The author decides.
+- **Non-blocking:** an **N** rule, a readability suggestion or a nit. It is fixed like any other;
+  only the owner puts one off.
 
 Every finding names the rule, AC or ADR it comes from, with a confidence (`high` or `low`; `low`
 never blocks). A finding without a source is a nit.

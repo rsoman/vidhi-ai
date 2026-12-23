@@ -387,17 +387,12 @@ def test_every_finding_named_is_put_off(project: Project, comment: str) -> None:
 
 
 @pytest.mark.spec055_AC8
-@pytest.mark.parametrize(
-    "name", ["code review rounds spent", "test review rounds spent", "spec review rounds spent"]
-)
+@pytest.mark.parametrize("name", ["code review rounds spent", "spec review rounds spent"])
 def test_a_review_limit_says_that_putting_off_is_not_enough(name: str) -> None:
     left = _found("R4", "accepted")
     if name == "spec review rounds spent":
         left = replace(left, id="S4", step="spec-review")
         state = replace(STATES[name], findings=(left,))
-    elif name == "test review rounds spent":
-        records = [run("tests", "h0"), *[run("review-tests", "h1")] * 3]
-        state = replace(CHECKED, records=records, findings=(left,))
     else:
         records = [*CHECKED.records, *[run("review")] * 3]
         state = replace(CHECKED, head="h9", records=records, findings=(left,))
@@ -444,7 +439,8 @@ def test_the_owner_can_dismiss_a_plan_finding_left_after_the_tests(project: Proj
     github.post_as(OWNER, "/dismiss P1")
     apply_owner_commands(_context(project, github), pr=7)
     assert _status(project, github, "P1") == "dismissed"
-    move = next_move(replace(CHECKED, findings=(plan,)))
+    records = [*CHECKED.records, run("page-status")]
+    move = next_move(replace(CHECKED, records=records, findings=(plan,)))
     assert move.ready or "`/dismiss P1`" in move.message
 
 

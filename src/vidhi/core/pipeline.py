@@ -41,7 +41,7 @@ def _spec_review(state: PrState, fresh: bool) -> Move | None:
     if state.spec_pr and not state.ran_here(SPEC_REVIEW):
         if state.rounds_spent(SPEC_REVIEW, extra=1):
             left = [f for f in state.unclosed() if f.step == SPEC_REVIEW]
-            return stuck("QA reviewed the spec as often as it may.", left)
+            return stuck("QA reviewed the spec as often as it may.", left, review=True)
         return Move(SPEC_REVIEW)
     waiting = [f for f in state.findings if f.step == SPEC_REVIEW and f.status in ANSWERABLE]
     if not waiting or not state.ok_runs(SPEC_REVIEW):
@@ -194,7 +194,7 @@ def _freeze_tests(state: PrState, fresh: bool) -> Move | None:
             return tests
     if state.rounds_spent(check, extra=1):
         why = "The tests were reviewed as often as they may and are not good to build on yet."
-        return stuck(why, state.unclosed())
+        return stuck(why, state.unclosed(), review=True)
     changed_since = state.last_index("triage", "fix") > state.last_index(check)
     if state.ran_here(check) and not changed_since and not fresh:
         found = state.named(state.build_findings("open", "accepted", "upheld"))
@@ -212,7 +212,8 @@ def _build(state: PrState, fresh: bool) -> Move | None:
     for step in ("review", "qa"):
         if not looked_at(state.records, step, state.head):
             if step == "review" and state.rounds_spent(step, extra=1):
-                return stuck("The code was reviewed as often as it may.", state.unclosed())
+                why = "The code was reviewed as often as it may."
+                return stuck(why, state.unclosed(), review=True)
             return Move(step)
         if state.build_findings("open"):
             return _triage(state, fresh)

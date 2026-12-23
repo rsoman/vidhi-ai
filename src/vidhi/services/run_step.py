@@ -35,7 +35,7 @@ from vidhi.services.around_step import (
     look_before,
     pass_gates,
 )
-from vidhi.services.fix_loop import fix_instructions
+from vidhi.services.fix_loop import fix_instructions, note_fix_used
 from vidhi.services.gates import GateInput, open_blocking_tests
 from vidhi.services.owner_commands import apply_owner_commands
 from vidhi.services.page_status import run_page_status
@@ -226,6 +226,8 @@ def _finished(outcome: Outcome, gate: GateInput, checked: Outcome | None) -> Out
     if checked:
         outcome.include(checked)
         outcome.code = checked.code
+    if gate.step == "fix" and not outcome.code:
+        note_fix_used(gate.context, gate.pr, gate.comments)
     return outcome
 
 

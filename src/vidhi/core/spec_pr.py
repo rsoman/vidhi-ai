@@ -5,6 +5,7 @@ from collections.abc import Iterable, Sequence
 from vidhi.core.ac_coverage import SPEC_FILE
 from vidhi.core.ledger import CLOSED, Finding
 from vidhi.core.markers import Marker
+from vidhi.core.steps import PLAN_CHALLENGE
 
 # The folders a spec PR may change: the specs and the product pages.
 SPEC_FOLDERS = ("specs/", "docs/product/")
@@ -57,10 +58,15 @@ def spec_answers(records: list[Marker]) -> int:
 
 
 def given_up(findings: Iterable[Finding], records: list[Marker]) -> frozenset[str]:
-    """The spec findings the product owner could not close in all its tries."""
-    if spec_answers(records) < MAX_SPEC_ANSWERS:
-        return frozenset()
-    return frozenset(open_findings(findings))
+    """The findings the owner may dismiss without a dispute: spec findings the product owner could
+    not close in all its tries, and plan findings still open once the tests were written."""
+    findings = list(findings)
+    left: list[str] = []
+    if any(r.fields["step"] == "tests" and r.fields["outcome"] == "ok" for r in records):
+        left = [f.id for f in findings if f.step == PLAN_CHALLENGE and f.status not in CLOSED]
+    if spec_answers(records) >= MAX_SPEC_ANSWERS:
+        left += open_findings(findings)
+    return frozenset(left)
 
 
 def counted_reviews(findings: Iterable[Finding], records: list[Marker]) -> int:

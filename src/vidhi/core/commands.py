@@ -41,7 +41,7 @@ RUN_NEXT = OwnerCommand(
 FIX = OwnerCommand(
     "/fix",
     False,
-    "Allows one more fix round after the loop hit its round cap; the words after it go to the "
+    "Allows one more fix round after the loop hit its round cap; the lines below it go to the "
     "engineer (the gates).",
 )
 DEFER = OwnerCommand(

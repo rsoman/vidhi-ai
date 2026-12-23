@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from vidhi.core.commands import ALLOW_TEST_CHANGE, APPROVE_PLAN, REVISE_PLAN, RUN_NEXT, is_command
+from vidhi.core.commands import ALLOW_TEST_CHANGE, RUN_NEXT
 from vidhi.core.constants import (
     HALTED_LABEL,
     NEEDS_HUMAN_LABEL,
@@ -21,11 +21,7 @@ from vidhi.core.owner import is_approver_comment, not_approver_reason
 from vidhi.core.pipeline import READY, Trigger
 from vidhi.services.owner_commands import apply_owner_commands, load_ledger
 from vidhi.services.pipeline_plan import plan_feature
-from vidhi.services.plan import (
-    current_standing,
-    reply_to_early_approvals,
-    reply_to_refused_revisions,
-)
+from vidhi.services.plan import refused_plan_comment
 from vidhi.services.spec_standing import note_spec_approval
 from vidhi.services.test_dispute import disputes_of
 
@@ -59,6 +55,8 @@ def accept(
         return _accept_ready(context, trigger)
     if trigger.kind == "next":
         return _accept_next(context, trigger, enabled=enabled)
+    if parse_defer(trigger.comment.body):
+        return _accept_defer(context, trigger, enabled=enabled)
     return _accept_gate(context, trigger)
 
 
@@ -80,6 +78,32 @@ def _accept_ready(context: PrContext[PipelineGitHub], trigger: Trigger) -> Accep
     return _enqueue(context, issue)
 
 
+def _accept_defer(
+    context: PrContext[PipelineGitHub], trigger: Trigger, *, enabled: bool
+) -> Accepted:
+    """Put findings off on any open PR of this repository, and queue a feature that waited."""
+    github, pr = context.github, trigger.number
+    state = github.pull_request(pr)
+    outcome = Outcome()
+    if state.state != "open" or state.head_repo != state.base_repo:
+        return Accepted(outcome)
+    try:
+        before = load_ledger(github, context.project, pr)
+    except LedgerError:
+        # Applying the command says on the PR what is wrong with the findings list.
+        before = None
+    applied = apply_owner_commands(context, pr=pr)
+    outcome.include(applied)
+    if applied.code:
+        return _not_applied(context, pr, applied)
+    # A request that changed nothing was answered, and starts no work.
+    if not enabled or load_ledger(github, context.project, pr) == before:
+        return Accepted(outcome)
+    accepted = _accept_gate(context, trigger)
+    outcome.include(accepted.outcome)
+    return Accepted(outcome, accepted.queued)
+
+
 def _accept_gate(context: PrContext[PipelineGitHub], trigger: Trigger) -> Accepted:
     """An approver's comment on a PR queues its feature again, if the pipeline started it."""
     github, pr = context.github, trigger.number
@@ -94,24 +118,21 @@ def _accept_gate(context: PrContext[PipelineGitHub], trigger: Trigger) -> Accept
         return Accepted(outcome)
     if _nothing_disputed(context, trigger):
         return Accepted(outcome)
-    if _refused_plan_comment(context, trigger):
+    if refused_plan_comment(context, pr, trigger.comment):
         return Accepted(outcome)
     ruling = parse_ruling(trigger.comment.body)
-    deferral = parse_defer(trigger.comment.body)
-    if ruling is not None or deferral is not None:
-        before = load_ledger(github, context.project, pr)
+    if ruling is not None:
         applied = apply_owner_commands(context, pr=pr)
         outcome.include(applied)
         if applied.code:
             return _not_applied(context, pr, applied)
-        # A request to put off that changed nothing was answered, and starts no work.
-        if deferral is not None and load_ledger(github, context.project, pr) == before:
-            return Accepted(outcome)
     if not is_approver_comment(trigger.comment, context.approvers):
         return Accepted(outcome)
     # Noted now, because the team may push to the PR before the next step starts.
     note_spec_approval(context, pr=pr, comments=github.comments(pr))
-    if (ruling or deferral) and load_ledger(github, context.project, pr).undecided():
+    if (ruling or parse_defer(trigger.comment.body)) and load_ledger(
+        github, context.project, pr
+    ).undecided():
         outcome.say("The owner still has findings to decide; the work waits for all of them.")
         return Accepted(outcome)
     github.remove_label(pr, STUCK_LABEL)
@@ -125,28 +146,6 @@ def _nothing_disputed(context: PrContext[PipelineGitHub], trigger: Trigger) -> b
     if trigger.comment.body.split(maxsplit=1)[:1] != [ALLOW_TEST_CHANGE.word]:
         return False
     return not disputes_of(context, context.github.comments(trigger.number)).resume
-
-
-def _refused_plan_comment(context: PrContext[PipelineGitHub], trigger: Trigger) -> bool:
-    """Reply to a plan approval or a request to revise that does not count. True when it starts
-    nothing."""
-    pr, comment = trigger.number, trigger.comment
-    comments = context.github.comments(pr)
-    if is_command(comment.body, REVISE_PLAN.word):
-        revisions = reply_to_refused_revisions(context, pr=pr, comments=comments)
-        return comment.id not in {waiting.id for waiting in revisions.waiting}
-    if is_command(comment.body, APPROVE_PLAN.word):
-        try:
-            early = reply_to_early_approvals(context, pr=pr, comments=comments)
-        except LedgerError:
-            # The next run says on the PR what is wrong with the findings record.
-            return False
-        # Open findings need an answer or a ruling, so nothing starts. A plan nobody has read yet
-        # does carry on, with its challenge.
-        return (
-            comment.id in early and current_standing(context, pr=pr, comments=comments).challenged
-        )
-    return False
 
 
 def _accept_next(

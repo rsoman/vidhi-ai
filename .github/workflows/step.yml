@@ -56,11 +56,11 @@ jobs:
   accept:
     if: >-
       (github.event_name == 'issue_comment' && (startsWith(github.event.comment.body, '/run-next') ||
-      startsWith(github.event.comment.body, '/walkthrough'))) ||
+      startsWith(github.event.comment.body, '/walkthrough') ||
+      startsWith(github.event.comment.body, '/defer'))) ||
       (inputs.pipeline == 'on' && ((github.event_name == 'issues' && github.event.label.name == 'ready') ||
       (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
       (startsWith(github.event.comment.body, '/approve-') || startsWith(github.event.comment.body, '/fix') ||
-      startsWith(github.event.comment.body, '/defer') ||
       startsWith(github.event.comment.body, '/revise-plan') ||
       startsWith(github.event.comment.body, '/allow-test-change') ||
       startsWith(github.event.comment.body, '/uphold') || startsWith(github.event.comment.body, '/dismiss')))))

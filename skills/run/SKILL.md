@@ -31,6 +31,6 @@ in a terminal with `harness-step issue "<rough line>"` (through the setup guide'
    owner should do.
 6. Every finding must be fixed, dismissed or put off; only the owner puts one off, with `/defer`.
    Run no walkthrough: the owner asks for one with `/walkthrough` when they want it. Only when no
-   blocking finding is open: `uvx --from
+   finding is open: `uvx --from
    "${CLAUDE_PLUGIN_ROOT}" harness-ledger ready <pr> --label`, which adds `ai:ready-to-merge` and
    refuses while a dispute is open.

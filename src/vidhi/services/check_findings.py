@@ -6,11 +6,13 @@ from vidhi.core.context import PrContext
 from vidhi.core.github import GitHub
 from vidhi.core.ledger import Finding, LedgerError, save_ledger
 from vidhi.core.outcome import Outcome
+from vidhi.core.steps import PLAN_CHALLENGE
 from vidhi.services.fix_loop import check_regression
 from vidhi.services.owner_commands import (
     FindingMove,
     load_ledger,
     refused,
+    require_owner,
     sync_disputed_label,
 )
 
@@ -35,8 +37,12 @@ def check_finding(
             raise LedgerError(f"A review or QA says whether a finding is fixed, not {role}")
         if move.status not in ("fixed", "not-fixed"):
             raise LedgerError(f"Say fixed or not-fixed, not {move.status}")
-        fixed = move.status == "fixed"
         finding = ledger.get(move.finding_id)
+        if role is None:
+            require_owner(github, "fixed", role=role, approvers=context.approvers)
+        if finding.step == PLAN_CHALLENGE:
+            raise LedgerError(f"{finding.id} is a plan finding: the plan challenge closes it")
+        fixed = move.status == "fixed"
         if fixed and finding.bug:
             _prove_fix(context, finding, move, repo)
         ledger = ledger.check(move.finding_id, fixed=fixed, regression_checked=fixed)

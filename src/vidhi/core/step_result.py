@@ -29,6 +29,7 @@ HARNESS_KINDS = {
     "plan-pin",
     "spec-pin",
     "test-dispute",
+    "fix-said",
 }
 # How the harness's own message starts when a review goes in circles.
 LOOP_STOPPED = "Loop stopped:"

@@ -208,7 +208,8 @@ def review_on_github(
             )
             outcome.code = 1
             return outcome
-        commands = apply_owner_commands(context, pr=pr)
+        # This token may not open issues, so a /defer is left to the pipeline or a local step.
+        commands = apply_owner_commands(context, pr=pr, defer=False)
         outcome.include(commands)
         if commands.code:
             outcome.code = 1

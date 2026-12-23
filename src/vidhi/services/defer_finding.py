@@ -14,21 +14,30 @@ KIND = "deferred"
 
 
 def defer_reply(
-    context: PrContext[GitHub], pr: int, ledger: Ledger, comment: Comment, deferral: Deferral
+    context: PrContext[GitHub],
+    pr: int,
+    ledger: Ledger,
+    comment: Comment,
+    deferrals: list[Deferral],
 ) -> tuple[Ledger, str]:
-    """Open the issue and put the finding off, or say why not. Returns the list and the reply."""
+    """Open an issue for each finding named and put it off, or say why not. Returns the list and
+    one reply."""
     if not is_approver_comment(comment, context.approvers):
         return ledger, (
             f"Ignored `{DEFER.word}` from {comment.author} ({not_approver_reason(comment)}): "
             "only an approver can put a finding off."
         )
-    refusal = _refusal(ledger, deferral.finding_id)
-    if refusal:
-        return ledger, f"`{DEFER.word}` changed nothing: {refusal}"
-    finding = ledger.get(deferral.finding_id)
-    issue = _issue_for(context, pr, finding, deferral.reason)
-    ledger = ledger.defer(finding.id, by=comment.author, issue=issue)
-    return ledger, f"{finding.id} is put off: #{issue}."
+    lines: list[str] = []
+    for deferral in deferrals:
+        refusal = _refusal(ledger, deferral.finding_id)
+        if refusal:
+            lines.append(f"`{DEFER.word}` changed nothing: {refusal}")
+            continue
+        finding = ledger.get(deferral.finding_id)
+        issue = _issue_for(context, pr, finding, deferral.reason)
+        ledger = ledger.defer(finding.id, by=comment.author, issue=issue)
+        lines.append(f"{finding.id} is put off: #{issue}.")
+    return ledger, "\n".join(lines)
 
 
 def _refusal(ledger: Ledger, finding_id: str) -> str:

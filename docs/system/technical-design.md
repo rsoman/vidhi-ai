@@ -108,8 +108,12 @@ the team still writes the scenarios and tests. A project with none has no hand-w
   left out (`Finding.checks`). A bug is `fixed` only after the regression check. Only an approver's
   `/defer <id> [reason]` puts a finding off (`services.defer_finding`): it opens one `follow-up`
   issue, found again by a hidden `harness-deferred` line, then moves the finding. `/fix` counts when
-  it is the first line, and the text below it goes into the next fix round's prompt. `mark_ready`
-  and the pipeline's finish refuse while a finding is open.
+  it is the first line, and the text below it goes into the next fix round's prompt, once (a hidden
+  `harness-fix-said` line). The pipeline's accept job applies `/defer` on any open PR of the
+  repository, also with the pipeline off; the review on GitHub leaves it, because its token may not
+  open issues. A bug fixed by hand is proven with the fix commit and a test added later. A plan
+  finding still open after the tests can be dismissed by the owner. `mark_ready` and the pipeline's
+  finish refuse while a finding is open.
 - The first letter of an id says which step found it: `P` plan challenge, `T` test review and bug check,
   `R` code review, `S` spec review, `D` QA on the code (`FINDING_LETTERS`). `add` refuses another
   letter. QA used `Q` before; those findings still work.

@@ -113,7 +113,7 @@ def move_finding(
     checked = False
     try:
         if move.status in OWNER_MOVES:
-            _require_owner(github, move.status, role=role, approvers=context.approvers)
+            require_owner(github, move.status, role=role, approvers=context.approvers)
         finding = ledger.get(move.finding_id)
         if role == "engineer" and move.status == "resolved" and finding.step == PLAN_CHALLENGE:
             raise LedgerError(f"The lead engineer closes {move.finding_id} in the next challenge")
@@ -136,8 +136,9 @@ def move_finding(
     return outcome
 
 
-def apply_owner_commands(context: PrContext[GitHub], *, pr: int) -> Outcome:
-    """Act on the owner's commands that have no answer yet, so that none is applied twice."""
+def apply_owner_commands(context: PrContext[GitHub], *, pr: int, defer: bool = True) -> Outcome:
+    """Act on the owner's commands that have no answer yet, so that none is applied twice. defer
+    is False where the token may not open issues; a /defer then waits for a run that may."""
     github, project = context.github, context.project
     approvers, trusted = context.approvers, context.trusted
     try:
@@ -166,20 +167,8 @@ def apply_owner_commands(context: PrContext[GitHub], *, pr: int) -> Outcome:
         given_up(ledger.findings, records),
     )
     before = ledger
-    replies: list[str] = []
     try:
-        for comment in waiting:
-            deferral = parse_defer(comment.body)
-            answer = (
-                defer_reply(context, pr, ledger, comment, deferral)
-                if deferral
-                else _answer(ledger, comment, known)
-            )
-            if answer is None:
-                continue
-            ledger, text = answer
-            marker = f"<!-- harness-command v1 project={project.id} comment={comment.id} -->"
-            replies.append(f"{text}\n{marker}")
+        ledger, replies = _apply(context, pr, ledger, waiting, known, defer=defer)
     except GitHubError as error:
         return refused(f"Owner commands not applied: could not open the issue: {error}")
     if ledger != before:
@@ -194,6 +183,35 @@ def apply_owner_commands(context: PrContext[GitHub], *, pr: int) -> Outcome:
     outcome = Outcome()
     sync_disputed_label(github, pr, ledger, outcome)
     return outcome
+
+
+def _apply(  # noqa: PLR0913 (what one pass over the comments needs, named at its one call)
+    context: PrContext[GitHub],
+    pr: int,
+    ledger: Ledger,
+    waiting: list[Comment],
+    known: "Known",
+    *,
+    defer: bool,
+) -> tuple[Ledger, list[str]]:
+    """The list with each waiting command applied, and the replies to post once it is saved."""
+    replies: list[str] = []
+    for comment in waiting:
+        deferrals = parse_defer(comment.body)
+        if deferrals and not defer:
+            continue
+        answer = (
+            defer_reply(context, pr, ledger, comment, deferrals)
+            if deferrals
+            else _answer(ledger, comment, known)
+        )
+        if answer is None:
+            continue
+        ledger, text = answer
+        project = context.project.id
+        marker = f"<!-- harness-command v1 project={project} comment={comment.id} -->"
+        replies.append(f"{text}\n{marker}")
+    return ledger, replies
 
 
 @dataclass(frozen=True)
@@ -346,7 +364,7 @@ def refused(message: str) -> Outcome:
     return outcome
 
 
-def _require_owner(
+def require_owner(
     github: GitHub, status: str, *, role: str | None, approvers: frozenset[str]
 ) -> None:
     """Refuse an owner-only move from a team run or a token that is not an approver's."""

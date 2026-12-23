@@ -57,7 +57,7 @@ def _run(args: argparse.Namespace, project: Project, github: GitHub, root: Path)
         outcome = apply_owner_commands(context, pr=args.pr)
     elif args.command == "check":
         outcome = check_finding(
-            PrContext(project, github, approvers=frozenset(), trusted=frozenset()),
+            PrContext(project, github, approvers=approvers(project), trusted=frozenset()),
             FindingMove(args.finding_id, args.status, "", args.fix, args.test),
             pr=args.pr,
             repo=root,

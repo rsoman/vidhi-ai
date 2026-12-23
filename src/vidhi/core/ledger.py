@@ -44,10 +44,8 @@ PLAN_RULE = re.compile(r"\b(?:promise \d+|AC\d+)\b", re.IGNORECASE)
 JSON_BLOCK = re.compile(r"```json\r?\n(.*?)\r?\n```", re.DOTALL)
 
 
-# The owner's request to put a finding off: "/defer R5 after the release".
-DEFER_COMMAND = re.compile(
-    rf"\A\s*{DEFER.word}(?![\w-])[ \t]*({FINDING_ID})?\b[ \t:-]*(.*)\Z", re.DOTALL
-)
+# The owner's request to put findings off: "/defer R5 after the release".
+DEFER_COMMAND = re.compile(rf"\A\s*{DEFER.word}(?![\w-])")
 
 
 class LedgerError(Exception):
@@ -65,18 +63,42 @@ class Ruling:
 
 @dataclass(frozen=True)
 class Deferral:
-    """One /defer comment: the finding named ("" when none) and the owner's reason."""
+    """One finding the owner puts off ("" when none is named) and the owner's reason."""
 
     finding_id: str
     reason: str
 
 
-def parse_defer(body: str) -> Deferral | None:
-    """The request to put off in a comment, or None. The comment must start with /defer."""
-    match = DEFER_COMMAND.match(body)
-    if match is None:
-        return None
-    return Deferral(match.group(1) or "", match.group(2).strip())
+def parse_defer(body: str) -> list[Deferral]:
+    """The findings a comment puts off, in order; empty when it does not start with /defer. One
+    line may name several, and each further line that starts with /defer names more."""
+    if not DEFER_COMMAND.match(body):
+        return []
+    groups: list[tuple[list[str], list[str]]] = []
+    for line in body.strip().splitlines():
+        if DEFER_COMMAND.match(line):
+            rest = line.strip().removeprefix(DEFER.word)
+            ids, position = _ids_at_start(rest)
+            groups.append((ids, [rest[position:].strip().lstrip(":-").strip()]))
+        else:
+            groups[-1][1].append(line)
+    found: dict[str, Deferral] = {}
+    for ids, lines in groups:
+        reason = "\n".join(lines).strip()
+        for finding_id in ids or [""]:
+            found[finding_id] = Deferral(finding_id, reason)
+    return list(found.values())
+
+
+def _ids_at_start(rest: str) -> tuple[list[str], int]:
+    """The finding ids at the start of the text, and where they end."""
+    ids: list[str] = []
+    position = 0
+    while (found := RULING_ID.match(rest, position)) is not None:
+        if found.group(1) not in ids:
+            ids.append(found.group(1))
+        position = found.end()
+    return ids, position
 
 
 def parse_ruling(body: str) -> Ruling | None:
@@ -85,12 +107,7 @@ def parse_ruling(body: str) -> Ruling | None:
     if match is None:
         return None
     rest = match.group(2)
-    ids: list[str] = []
-    position = 0
-    while (found := RULING_ID.match(rest, position)) is not None:
-        if found.group(1) not in ids:
-            ids.append(found.group(1))
-        position = found.end()
+    ids, position = _ids_at_start(rest)
     reason = rest[position:].strip().lstrip(":-").strip()
     return Ruling(status=RULING_STATUS[match.group(1)], ids=tuple(ids), reason=reason)
 
@@ -198,7 +215,7 @@ def _check_path(finding: Finding) -> None:
         return
     path = (*finding.history, finding.status)
     # The owner may dismiss a spec finding the team could not close, from any status before.
-    given_up = finding.step == "spec-review" and finding.status == "dismissed"
+    given_up = finding.step in ("spec-review", PLAN_CHALLENGE) and finding.status == "dismissed"
     # A question to the owner needs no dispute before the ruling.
     asked = finding.owner_decides and path[:2] in (("open", "upheld"), ("open", "dismissed"))
     if asked:
