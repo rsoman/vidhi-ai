@@ -6,17 +6,21 @@ from pathlib import Path
 import pytest
 
 from tests.fakes import BOT, FakeGitHub
+from tests.test_loop_review_findings import _commit
 from tests.test_next_step import STATES
+from tests.test_pipeline import Hub, said
 from tests.test_pipeline_moves import CHECKED, finding, run
 from tests.test_review_on_github import _ok
 from vidhi.core.commands import FIX, is_command, owner_command_pattern
 from vidhi.core.context import PrContext
+from vidhi.core.github import Comment
 from vidhi.core.ledger import Finding, Ledger
 from vidhi.core.pipeline import next_move
-from vidhi.core.pipeline_trigger import read_trigger
+from vidhi.core.pipeline_trigger import Trigger, read_trigger
 from vidhi.core.project import Project, load_project
 from vidhi.core.step_result import Left, what_is_missing
 from vidhi.services.check_findings import check_finding
+from vidhi.services.fix_loop import check_regression, fix_instructions, note_fix_used
 from vidhi.services.owner_commands import (
     FindingMove,
     apply_owner_commands,
@@ -24,6 +28,7 @@ from vidhi.services.owner_commands import (
     mark_ready,
     move_finding,
 )
+from vidhi.services.pipeline import accept
 from vidhi.services.run_step import ClaudeRun, run_step
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -319,3 +324,147 @@ def test_the_engineer_gets_the_text(project: Project) -> None:
 
     run_step("fix", 7, _context(project, github), ClaudeRun(claude, repo=None), commands=False)
     assert seen and "the plan change stands" in seen[0]
+
+
+# Found by the review of this change ------------------------------------------------------------
+
+
+def _pipeline_hub(*findings: Finding, labels: str = "ai:pipeline") -> Hub:
+    """A PR with these findings, for a feature with this label."""
+    hub = Hub()
+    hub.add_issue(1, labels)
+    hub.add_pr(2, 1)
+    hub.create_comment(2, Ledger(tuple(findings)).to_comment("example"))
+    return hub
+
+
+def _deferred(hub: Hub, comment: str) -> Trigger:
+    """The event of an owner's /defer comment on the PR."""
+    number = hub.create_comment(2, comment, OWNER)
+    return Trigger("gate", 2, Comment(number, comment, OWNER), on_pr=True)
+
+
+@pytest.mark.spec055_AC5
+def test_the_review_on_github_leaves_a_defer_to_the_pipeline(project: Project) -> None:
+    github = _github(_found("R5"))
+    github.post_as(OWNER, "/defer R5")
+    assert apply_owner_commands(_context(project, github), pr=7, defer=False).code == 0
+    assert github.issues_made == []
+    assert "harness-command" not in _said(github)
+
+
+@pytest.mark.spec055_AC5
+@pytest.mark.parametrize(("labels", "enabled"), [("enhancement", True), ("ai:pipeline", False)])
+def test_a_defer_is_answered_also_outside_the_pipeline(
+    project: Project, labels: str, enabled: bool
+) -> None:
+    hub = _pipeline_hub(_found("R5"), labels=labels)
+    context = PrContext(project, hub, APPROVERS, TRUSTED)
+    accepted = accept(context, _deferred(hub, "/defer R5"), enabled=enabled)
+    assert not accepted.queued
+    assert "R5 is put off" in said(hub, 2)
+    text = (ROOT / ".github/workflows/step.yml").read_text(encoding="utf-8")
+    assert "/defer" in text.split("inputs.pipeline == 'on'")[0]
+
+
+@pytest.mark.spec055_AC6
+def test_a_broken_findings_list_is_said_on_the_pr(project: Project) -> None:
+    hub = _pipeline_hub()
+    hub.said[2] = []
+    hub.create_comment(2, "<!-- harness-ledger v1 project=example -->\nbroken")
+    context = PrContext(project, hub, APPROVERS, TRUSTED)
+    accept(context, _deferred(hub, "/defer R5"), enabled=True)
+
+
+@pytest.mark.spec055_AC5
+@pytest.mark.parametrize("comment", ["/defer R5, R6 later", "/defer R5 later\n/defer R6"])
+def test_every_finding_named_is_put_off(project: Project, comment: str) -> None:
+    github = _github(_found("R5"), _found("R6"))
+    github.post_as(OWNER, comment)
+    apply_owner_commands(_context(project, github), pr=7)
+    assert [_status(project, github, i) for i in ("R5", "R6")] == ["deferred", "deferred"]
+    assert len(github.issues_made) == 2
+
+
+@pytest.mark.spec055_AC8
+@pytest.mark.parametrize(
+    "name", ["code review rounds spent", "test review rounds spent", "spec review rounds spent"]
+)
+def test_a_review_limit_says_that_putting_off_is_not_enough(name: str) -> None:
+    left = _found("R4", "accepted")
+    if name == "spec review rounds spent":
+        left = replace(left, id="S4", step="spec-review")
+        state = replace(STATES[name], findings=(left,))
+    elif name == "test review rounds spent":
+        records = [run("tests", "h0"), *[run("review-tests", "h1")] * 3]
+        state = replace(CHECKED, records=records, findings=(left,))
+    else:
+        records = [*CHECKED.records, *[run("review")] * 3]
+        state = replace(CHECKED, head="h9", records=records, findings=(left,))
+        state = replace(state, findings=(replace(left, status="open", history=()),))
+    message = next_move(state).message
+    assert f"still needs `{FIX.word}`" in message
+
+
+@pytest.mark.spec055_AC9
+def test_the_owners_words_stay_until_a_fix_round_used_them(project: Project) -> None:
+    github = _github(_found("R2", "accepted"))
+    github.post_as(OWNER, "/fix\nKeep the plan.")
+    context = _context(project, github)
+    fields = "project=example role=x step=fix round=1 outcome=error head=h"
+    github.create_comment(7, f"<!-- harness-run v1 {fields} -->")
+    assert "Keep the plan." in "".join(fix_instructions(context, github.comments(7)))
+    note_fix_used(context, 7, github.comments(7))
+    assert fix_instructions(context, github.comments(7)) == ()
+
+
+@pytest.mark.spec055_AC7
+def test_a_plan_finding_is_not_for_a_review_to_close(project: Project) -> None:
+    plan = replace(_found("R1", "accepted"), id="P1", step="plan-challenge", rule="promise 1")
+    github = _github(plan)
+    move = FindingMove("P1", "fixed", "")
+    assert check_finding(_context(project, github), move, pr=7, role="qa").code == 1
+
+
+@pytest.mark.spec055_AC7
+def test_without_a_role_only_an_approver_says_what_is_fixed(project: Project) -> None:
+    github = _github(_found("R2", "disputed"))
+    move = FindingMove("R2", "fixed", "")
+    assert check_finding(_context(project, github), move, pr=7).code == 1
+    github.viewer = OWNER
+    assert check_finding(_context(project, github), move, pr=7).code == 0
+
+
+@pytest.mark.spec055_AC1
+def test_the_owner_can_dismiss_a_plan_finding_left_after_the_tests(project: Project) -> None:
+    plan = replace(_found("R1", "accepted"), id="P1", step="plan-challenge", rule="promise 1")
+    github = _github(plan)
+    fields = "project=example role=x step=tests round=1 outcome=ok head=h"
+    github.create_comment(7, f"<!-- harness-run v1 {fields} -->")
+    github.post_as(OWNER, "/dismiss P1")
+    apply_owner_commands(_context(project, github), pr=7)
+    assert _status(project, github, "P1") == "dismissed"
+    move = next_move(replace(CHECKED, findings=(plan,)))
+    assert move.ready or "`/dismiss P1`" in move.message
+
+
+@pytest.mark.spec055_AC7
+def test_a_bug_fixed_by_hand_is_proven_by_a_test_added_later(git_repo: Path) -> None:
+    (git_repo / "pkg").mkdir()
+    code = git_repo / "pkg" / "a.py"
+    code.write_text("x = 0\n", encoding="utf-8")
+    _commit(git_repo, "Start")
+    code.write_text("x = 1\n", encoding="utf-8")
+    fix = _commit(git_repo, "Fixed by hand")
+    (git_repo / "pkg" / "t.py").write_text("from a import x\nassert x == 1\n", encoding="utf-8")
+    _commit(git_repo, "Add the test")
+    result = check_regression(git_repo, load_project(git_repo), fix_sha=fix, test_path="pkg/t.py")
+    assert result.passed, result.message
+
+
+@pytest.mark.spec055_AC4
+def test_no_rule_or_skill_leaves_a_small_finding_to_its_author() -> None:
+    rule = (ROOT / "rules/core/review.md").read_text(encoding="utf-8")
+    assert "The author decides" not in rule
+    skill = (ROOT / "skills/run/SKILL.md").read_text(encoding="utf-8")
+    assert "Only when no\n   blocking finding" not in skill
