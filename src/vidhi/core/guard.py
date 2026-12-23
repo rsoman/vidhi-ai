@@ -1,9 +1,10 @@
 """Decides whether a role may make a tool call. The owner's own session is never limited."""
 
+import glob
 import os
 import re
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any
@@ -235,6 +236,16 @@ def decide(
     if decision.allowed:
         return Decision(False, refusal)
     return Decision(False, f"{decision.reason} {refusal}")
+
+
+def also_writes(project: Project, role: str, files: frozenset[str]) -> Project:
+    """The project with these files added to what the role may write. Protected files stay
+    protected."""
+    if not files or role not in project.role_writes:
+        return project
+    exact = tuple(glob.escape(path) for path in sorted(files))
+    writes = {**project.role_writes, role: (*project.role_writes[role], *exact)}
+    return replace(project, role_writes=writes)
 
 
 def _decide_by_rules(

@@ -202,6 +202,8 @@ class GitHubClient:
             number=pr,
             head_sha=str(data["head"]["sha"]),
             base_sha=str(data["base"]["sha"]),
+            base_ref=str(data["base"].get("ref", "")),
+            mergeable=cast(bool | None, data.get("mergeable")),
             labels=tuple(str(label["name"]) for label in labels),
             state=str(data.get("state", "open")),
             merged=bool(data.get("merged", False)),

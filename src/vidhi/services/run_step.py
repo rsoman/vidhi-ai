@@ -113,7 +113,9 @@ def run_step(
         if problem:
             _post_record_without_plugin(context, pr, step, round_number, place.ran_by)
             return _stop(outcome, 1, problem)
-        before = look_before(gate, run.repo)
+        before = look_before(gate, run.repo, env)
+        if before.merge and before.merge.refusal:
+            return _stop(outcome, 1, before.merge.refusal)
         started = utc_now()
         output = claude(command, env)
         ended = utc_now()
@@ -121,8 +123,12 @@ def run_step(
     known = tuple(env[name] for name in ("GH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN") if name in env)
     outcome.last_message = shown_last_words(last_words(output), known=known)
     # The file name says which run it is; no ":" in the time, which Windows does not allow.
-    name = f"{project.id}-pr{pr}-{step}-r{round_number}-{started.replace(':', '')}.jsonl"
-    transcript = _keep_transcript(place, name, output, known)
+    transcript = _keep_transcript(
+        place,
+        f"{project.id}-pr{pr}-{step}-r{round_number}-{started.replace(':', '')}.jsonl",
+        output,
+        known,
+    )
     result = result_message(output)
     if result is None:
         check_after(gate, run.repo, before, Ended(finished=False))

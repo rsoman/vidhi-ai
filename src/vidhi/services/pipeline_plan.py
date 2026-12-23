@@ -20,12 +20,13 @@ from vidhi.core.pipeline import Move, PrState, explain_first, next_move
 from vidhi.core.run_record import read_run_records
 from vidhi.core.screens import screens_check
 from vidhi.core.spec_pr import is_spec_pr
-from vidhi.core.steps import EXPLAINED_FIRST
+from vidhi.core.steps import EXPLAINED_FIRST, UPDATE
 from vidhi.services.explanations import missing_at, missing_before_review
 from vidhi.services.owner_commands import load_ledger, mark_ready
 from vidhi.services.plan import current_standing, plan_review_needed, waiting_revisions
 from vidhi.services.spec_standing import note_spec_approval, spec_standing
 from vidhi.services.test_dispute import disputes_of
+from vidhi.services.update_branch import conflicts
 
 # Folders a PR may not change and still be run by the pipeline: they set what the run may do.
 SETTINGS_FOLDERS = (".harness/", ".claude/")
@@ -76,6 +77,8 @@ def pr_move(
         return Move(None, Stop((action,), why, then="nothing"))
     state = _state(context, issue, pr)
     move = next_move(state, fresh=fresh)
+    if move.step == "review" and conflicts(context, pr.number):
+        return Move(UPDATE)
     if move.step in EXPLAINED_FIRST:
         missing = missing_before_review(context, pr.number)
         if missing:

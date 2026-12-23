@@ -49,3 +49,7 @@ ARCHITECTURE_REVIEW_LABEL = "ai:architecture-review"
 
 # Where the guard leaves a file the first time it is called in a team run. Harness-step sets it.
 GUARD_SIGN_VARIABLE = "VIDHI_GUARD_SIGN"
+
+# Holds the files of one run of the update step that conflict, one per line, which the engineer may
+# write whatever their folder.
+CONFLICTS_VARIABLE = "VIDHI_CONFLICTS"

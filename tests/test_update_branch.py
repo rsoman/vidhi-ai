@@ -1,8 +1,11 @@
 """The engineer brings a PR that conflicts with the default branch up to date (step update)."""
 
+import io
+import json
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
 
@@ -10,8 +13,9 @@ from tests.conftest import git, write_settings
 from tests.fakes import BOT, FakeGitHub
 from tests.test_pipeline import Hub
 from tests.test_review_on_github import _ok
+from vidhi.cli.hook import run_hook
 from vidhi.core.context import PrContext
-from vidhi.core.guard import decide
+from vidhi.core.guard import also_writes, decide
 from vidhi.core.project import Project, load_project
 from vidhi.services import update_branch
 from vidhi.services.pipeline_plan import plan_feature
@@ -160,9 +164,7 @@ def test_a_commit_that_was_not_pushed_is_undone(work: Path, project: Project) ->
 
 
 @pytest.mark.spec056_AC6
-def test_a_conflict_in_a_protected_path_is_left_to_the_owner(
-    work: Path, project: Project
-) -> None:
+def test_a_conflict_in_a_protected_path_is_left_to_the_owner(work: Path, project: Project) -> None:
     github = _conflict(work, ".github/x.yml")
     head = github.head_sha
     ran: list[int] = []
@@ -189,8 +191,8 @@ def test_only_the_conflicting_files_may_be_written_outside_the_engineers_area(
 ) -> None:
     def write(path: str, conflicts: str) -> bool:
         call = {"file_path": str(project.root / path)}
-        merged = frozenset(conflicts.split())
-        return decide("engineer", "Write", call, project, conflicts=merged).allowed
+        widened = also_writes(project, "engineer", frozenset(conflicts.split()))
+        return decide("engineer", "Write", call, widened).allowed
 
     assert write(PAGE, PAGE)
     assert not write("docs/product/other.md", PAGE)
@@ -203,9 +205,9 @@ def _pipeline(project: Project, *answers: bool | None) -> str | None:
     class Answering(Hub):
         """GitHub that works out whether a PR can merge over a few reads."""
 
-        left = list(answers)
+        left: ClassVar[list[bool | None]] = list(answers)
 
-        def pull_request(self, pr: int):  # noqa: ANN201
+        def pull_request(self, pr: int):
             """The PR, with the next answer about merging."""
             found = super().pull_request(pr)
             now = self.left.pop(0) if len(self.left) > 1 else self.left[0]
@@ -236,3 +238,21 @@ def test_a_conflicting_pr_is_updated_before_the_review(
 ) -> None:
     monkeypatch.setattr(update_branch, "WAIT_SECONDS", 0)
     assert _pipeline(project, *answers) == step
+
+
+@pytest.mark.spec056_AC6
+def test_the_guard_reads_the_conflicting_files_from_the_run(
+    project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def blocked() -> int:
+        """Ask the hook about a write to the product page."""
+        call = {"tool_name": "Write", "tool_input": {"file_path": str(project.root / PAGE)}}
+        said = io.StringIO()
+        return run_hook(
+            io.StringIO(json.dumps(call)), said, role="engineer", project_dir=project.root
+        )
+
+    monkeypatch.delenv("VIDHI_CONFLICTS", raising=False)
+    assert blocked() == 2
+    monkeypatch.setenv("VIDHI_CONFLICTS", PAGE)
+    assert blocked() == 0

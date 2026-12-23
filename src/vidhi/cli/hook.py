@@ -14,9 +14,9 @@ from pathlib import Path
 from typing import Any, TextIO, cast
 
 from vidhi.adapters import launcher
-from vidhi.config.env import generic_dir, in_terminal_interview
-from vidhi.core.constants import GUARD_SIGN_VARIABLE
-from vidhi.core.guard import decide
+from vidhi.config.env import environment, generic_dir, in_terminal_interview
+from vidhi.core.constants import CONFLICTS_VARIABLE, GUARD_SIGN_VARIABLE
+from vidhi.core.guard import also_writes, decide
 from vidhi.core.project import ProjectConfigError, load_project
 from vidhi.core.rules import RulesError, resolve_rule
 from vidhi.core.run_record import vidhi_version
@@ -56,7 +56,9 @@ def run_hook(
         role,
         tool_name,
         tool_input,  # pyright: ignore[reportUnknownArgumentType]
-        project,
+        also_writes(
+            project, role, frozenset(environment().get(CONFLICTS_VARIABLE, "").splitlines())
+        ),
         interview=interview,
     )
     if decision.allowed:

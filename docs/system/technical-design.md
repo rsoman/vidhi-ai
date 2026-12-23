@@ -741,6 +741,13 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   allowed one is given back. The permission covers the allowed files; a comment with no dispute
   before it covers every frozen test. The
   pipeline's `accept` job takes `/allow-test-change`, and ignores it when no dispute waits for it.
+- Update step (spec 056): when the code review is next and GitHub says the PR cannot be merged
+  (`services.update_branch.conflicts`; an unknown answer is asked three times, then means yes it
+  can), the pipeline runs `update`. `run_step` starts the merge of the base branch with no commit,
+  refusing uncommitted changes, another commit than the PR's head, and conflicts in protected or
+  secret paths. The conflicting files are put in `VIDHI_CONFLICTS`, which lets the guard add them to
+  what the engineer may write for that run. Afterwards the merge must be committed, pushed and free
+  of conflict marks; anything not pushed is undone.
 - Page status (spec 049): `services.page_status`, called by `run_step` in place of Claude, after the
   gate that review and QA are clean. `core.page_status` picks the rows; `adapters.github_files` writes
   one commit through GitHub's git data API on top of the PR's head, never forced. A row that also
