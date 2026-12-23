@@ -66,6 +66,13 @@ def test_a_create_query_fed_to_graphql_is_refused(tool: str, command: str) -> No
     assert interview_refusal(tool, {"command": command}) is not None
 
 
+def test_a_create_query_piped_inside_a_shell_is_refused() -> None:
+    """A pipe written inside a shell's inline code is read the same way."""
+    command = 'bash -c "echo createIssue | gh api graphql -F query=@-"'
+
+    assert interview_refusal("Bash", {"command": command}) is not None
+
+
 def test_asking_for_help_says_nothing_failed(tmp_path: Path) -> None:
     """Help ends well, so no line says the issue was not created."""
     outcome = run_issue(

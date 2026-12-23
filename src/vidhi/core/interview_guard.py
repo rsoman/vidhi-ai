@@ -41,20 +41,17 @@ def interview_refusal(tool_name: str, tool_input: dict[str, Any]) -> str | None:
     lines, text = (command, "") if split is None else split
     if ACCOUNT_VARIABLE.lower() in re.sub(r"[\\'\"`]", "", lines).lower():
         return ACCOUNT_REASON
-    creates = _creates_issue(lines) or _sends_create_query(lines, text)
-    return USE_COMMAND if creates else None
+    return USE_COMMAND if _creates_issue(lines, text) else None
 
 
-def _creates_issue(script: str) -> bool:
-    """Whether any command in the script opens an issue without the harness's command."""
-    return any(_words_create_issue(words) for words in _commands(script))
-
-
-def _sends_create_query(script: str, text: str) -> bool:
-    """Whether a text block asking to create an issue can be fed to `gh api graphql`."""
-    if not CREATE_QUERY.search(text):
-        return False
-    return any("api" in words and "graphql" in words for words in _commands(script))
+def _creates_issue(script: str, text: str = "") -> bool:
+    """Whether the script, with its text blocks, opens an issue without the harness's command."""
+    commands = _commands(script)
+    # The query can reach `gh api graphql` from another command, so look everywhere for it.
+    asks_to_create = CREATE_QUERY.search(script) or CREATE_QUERY.search(text)
+    if asks_to_create and any("api" in words and "graphql" in words for words in commands):
+        return True
+    return any(_words_create_issue(words) for words in commands)
 
 
 def _commands(script: str) -> list[list[str]]:
