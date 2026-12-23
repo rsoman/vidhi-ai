@@ -2,9 +2,9 @@ name: vidhi pipeline
 
 run-name: >-
   ${{ inputs.title
-  || (startsWith(github.event.comment.body, '/walkthrough') && format('#{0}: Explain the change', github.event.issue.number))
-  || (contains(github.event.issue.labels.*.name, 'interview') && format('#{0}: Interview', github.event.issue.number))
-  || (contains(github.event.issue.labels.*.name, 'onboarding') && format('#{0}: Describe the project', github.event.issue.number))
+  || (startsWith(github.event.comment.body, '/walkthrough') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) && format('#{0}: Explain the change', github.event.issue.number))
+  || (!github.event.issue.pull_request && github.event.comment.user.type != 'Bot' && contains(github.event.issue.labels.*.name, 'interview') && format('#{0}: Interview', github.event.issue.number))
+  || (!github.event.issue.pull_request && github.event.comment.user.type != 'Bot' && contains(github.event.issue.labels.*.name, 'onboarding') && format('#{0}: Describe the project', github.event.issue.number))
   || (github.event_name == 'issue_comment' && format('#{0}: reading a comment', github.event.issue.number))
   || (github.event_name == 'issues' && format('#{0}: reading a label', github.event.issue.number))
   || 'vidhi: next step' }}

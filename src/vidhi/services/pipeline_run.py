@@ -21,9 +21,10 @@ from vidhi.core.next_step import Stop, for_pipeline, team_asks, unreadable
 from vidhi.core.outcome import Outcome
 from vidhi.core.pipeline import Move
 from vidhi.core.run_record import outcome_of
-from vidhi.core.status_comment import behind_text, running_text, stopped_text, waiting_text
+from vidhi.core.status_comment import running_text, stopped_text, waiting_text
 from vidhi.services.pipeline import queue
 from vidhi.services.pipeline_plan import plan_feature
+from vidhi.services.pipeline_status import show_closed, show_waiting, tell_waiting
 from vidhi.services.questions import example_answer
 from vidhi.services.run_start import title_for
 from vidhi.services.run_step import ClaudeRun, run_step
@@ -77,6 +78,8 @@ def claim(  # noqa: PLR0913
         return _stand_down(context, running, log)
     issue = _pick(context, running, feature)
     if issue is None:
+        if feature:
+            show_closed(context, feature, log)
         # The feature to continue was closed or released: do not leave the others waiting.
         if feature and not running and queue(context):
             dispatch(0, 0)
@@ -111,8 +114,7 @@ def claim(  # noqa: PLR0913
     taken = Claim(feature=issue.number, pr=pr, step=move.step, ref=ref, hops=hops)
     taken.outcome.say(f"Feature {issue.number}: running {move.step}.")
     show(context, issue.number, pr, running_text(move.step, run_url), taken.outcome)
-    for other in queue(context):
-        show(context, other.number, None, behind_text(issue.number), taken.outcome)
+    show_waiting(context, issue.number, taken.outcome)
     return taken
 
 
@@ -278,10 +280,18 @@ def _release(context: PrContext[PipelineGitHub], number: int, dispatch: Dispatch
         dispatch(0, 0)
 
 
-def abort(context: PrContext[PipelineGitHub], feature: int, *, dispatch: Dispatch) -> Outcome:
-    """Release a feature whose run died part way, so the queue does not wait for it for ever."""
+def abort(
+    context: PrContext[PipelineGitHub], feature: int, *, dispatch: Dispatch, why: str = ""
+) -> Outcome:
+    """Release a feature whose run died part way, so the queue does not wait for it for ever.
+    why is GitHub's reason when the next run could not be started."""
     log = Outcome()
+    reason = "The pipeline's run stopped before it finished; see the Actions log."
+    if why:
+        reason = f"The pipeline could not start the next run: {why}"
+    stop = Stop((), reason)
     if any(i.number == feature for i in context.github.labeled_issues(RUNNING_LABEL)):
-        stop = Stop((), "The pipeline's run stopped before it finished; see the Actions log.")
         _stop(context, feature, None, Move(None, stop), dispatch, log=log, stopped=True)
+    elif why and (waiting := next(iter(queue(context)), None)):
+        tell_waiting(context, waiting.number, for_pipeline(stop), log)
     return log

@@ -1,7 +1,7 @@
 """The one comment on an issue and its PR that always shows the present state."""
 
 from vidhi.core.context import PrContext
-from vidhi.core.github import GitHubError, PipelineGitHub
+from vidhi.core.github import Comment, GitHubError, PipelineGitHub
 from vidhi.core.markers import read_markers
 from vidhi.core.outcome import Outcome
 from vidhi.core.status_comment import marker
@@ -42,10 +42,18 @@ def show(
 def _write(context: PrContext[PipelineGitHub], place: int, body: str) -> None:
     """Change the harness's status comment there, or post the first one."""
     for comment in context.github.comments(place):
-        if comment.author in context.trusted and read_markers(
-            comment.body, kind="status", project=context.project.id
-        ):
+        if _is_status(context, comment):
             if comment.body != body:
                 context.github.update_comment(comment.id, body)
             return
     context.github.create_comment(place, body)
+
+
+def _is_status(context: PrContext[PipelineGitHub], comment: Comment) -> bool:
+    """Whether the harness wrote this status comment. An approver's comment that quotes it is
+    not one."""
+    own = comment.author in context.trusted and comment.author not in context.approvers
+    ends = comment.body.rstrip().endswith(marker(context.project.id))
+    return (
+        own and ends and bool(read_markers(comment.body, kind="status", project=context.project.id))
+    )

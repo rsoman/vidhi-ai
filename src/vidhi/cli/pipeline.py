@@ -46,7 +46,7 @@ from vidhi.services.interview import run_interview
 from vidhi.services.onboarding import run_onboarding
 from vidhi.services.pipeline import accept
 from vidhi.services.pipeline_run import Claim, Dispatch, abort, claim, run_claimed
-from vidhi.services.run_start import start_run
+from vidhi.services.run_start import next_title, send_run, start_run
 
 # The caller file a project copies; a continuation starts it again.
 CALLER = "vidhi-pipeline.yml"
@@ -221,19 +221,26 @@ def _cmd_onboard(args: argparse.Namespace) -> Outcome:
 
 
 def _ask_for_next(feature: int, hops: int) -> None:
-    """Note the next run for a later step to start: the step that runs Claude holds no token that
-    may start runs."""
-    _write_outputs({"next_feature": str(feature), "next_hops": str(hops)})
+    """Note the next run and its name for a later step to start: the step that runs Claude holds
+    no token that may start runs."""
+    title = next_title(_context(), feature)
+    _write_outputs({"next_feature": str(feature), "next_hops": str(hops), "next_title": title})
 
 
 def _cmd_dispatch(args: argparse.Namespace) -> Outcome:
     """`dispatch`: start the next run that `run` asked for."""
-    return start_run(_context(), args.feature, args.hops, _send)
+    try:
+        send_run(_send, args.feature, args.hops, args.title)
+    except GitHubError as error:
+        # The clean-up job, which runs in a clean checkout, tells the owner.
+        _write_outputs({"refused": " ".join(str(error).split())})
+        raise
+    return Outcome()
 
 
 def _cmd_abort(args: argparse.Namespace) -> Outcome:
     """`abort`: release a feature whose run job failed or was cancelled."""
-    return abort(_context(), args.feature, dispatch=_dispatch())
+    return abort(_context(), args.feature, dispatch=_dispatch(), why=args.why)
 
 
 def main() -> None:
@@ -255,6 +262,7 @@ def main() -> None:
     parser.add_argument("--pr", type=int, default=0)
     parser.add_argument("--step", default="")
     parser.add_argument("--title", default="")
+    parser.add_argument("--why", default="")
     parser.add_argument("--hops", type=int, default=0)
     parser.add_argument("--issue", type=int, default=0)
     parser.add_argument("--comment", type=int, default=0)

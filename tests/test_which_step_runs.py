@@ -1,13 +1,16 @@
 """The owner sees which step runs: run names and one status comment on the issue and the PR."""
 
+import json
 from dataclasses import replace
 from pathlib import Path
 
+import httpx
 import pytest
 
 from tests.test_pipeline import OWNER, Claude, Hub, context, hub, ready, said, step
+from vidhi.adapters.github_pipeline import PipelineClient
 from vidhi.core.context import PrContext
-from vidhi.core.github import GitHubError
+from vidhi.core.github import Comment, GitHubError, Issue
 from vidhi.core.pipeline import Trigger
 from vidhi.core.run_record import read_run_records
 from vidhi.core.status_comment import run_title_text
@@ -130,14 +133,19 @@ def test_an_older_pipeline_file_is_started_without_the_name(
     hub: Hub, context: PrContext[Hub]
 ) -> None:
     reviewing(hub)
-    asked: list[dict[str, str]] = []
+    asked: list[dict[str, object]] = []
 
-    def send(inputs: dict[str, str]) -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        inputs = json.loads(request.content)["inputs"]
         if "title" in inputs:
-            raise GitHubError('Unexpected inputs provided: ["title"]', status=422)
+            return httpx.Response(422, json={"message": 'Unexpected inputs provided: ["title"]'})
         asked.append(inputs)
+        return httpx.Response(204)
 
-    start_run(context, 0, 0, send)
+    client = PipelineClient(
+        token="t", repository="acme/example", transport=httpx.MockTransport(answer)
+    )
+    start_run(context, 0, 0, lambda i: client.dispatch("p.yml", ref="main", inputs=i))
     assert asked == [{"feature": "0", "hops": "0"}]
 
 
@@ -299,3 +307,87 @@ def test_a_gate_comment_by_the_owner_shows_the_wait_in_line(
     hub.create_comment(2, "/approve-spec", OWNER)
     accept(context, Trigger("gate", 2, hub.comments(2)[0]))
     assert "Waiting for its turn." in status(hub, 2)
+
+
+@pytest.mark.spec057_AC8
+def test_a_refused_start_frees_a_running_feature(hub: Hub, context: PrContext[Hub]) -> None:
+    reviewing(hub)
+    claim(context, 0, hops=0, dispatch=nothing)
+
+    def send(_inputs: dict[str, str]) -> None:
+        raise GitHubError("Resource not accessible", status=403)
+
+    start_run(context, 1, 1, send)
+    assert "ai:running" not in hub.labels(1)
+    assert "ai:needs-human" in hub.labels(1)
+    accept(context, Trigger("next", 2, Comment(9, "/run-next", OWNER), on_pr=True))
+    assert "ai:queued" in hub.labels(1)
+
+
+@pytest.mark.spec057_AC7
+def test_the_clean_up_says_why_a_run_did_not_start(hub: Hub, context: PrContext[Hub]) -> None:
+    reviewing(hub)
+    abort(context, 1, dispatch=nothing, why="GitHub answered 403")
+    assert "could not start the next run: GitHub answered 403" in said(hub, 2)
+    assert "Stopped" in status(hub, 2)
+
+
+@pytest.mark.spec057_AC1
+def test_nothing_is_named_while_a_feature_runs_or_all_are_halted(
+    hub: Hub, context: PrContext[Hub]
+) -> None:
+    reviewing(hub)
+    hub.add_issue(3, "ai:running")
+    assert next_title(context, 0) == ""
+    hub.remove_label(3, "ai:running")
+    hub.add_labels(3, ["ai:pipeline-halted"])
+    assert next_title(context, 0) == ""
+
+
+@pytest.mark.spec057_AC1
+def test_naming_a_run_changes_nothing(hub: Hub, context: PrContext[Hub]) -> None:
+    hub.queued(1)
+    hub.add_labels(1, ["bug", "ai:needs-spec"])
+    record(hub, 1, "bug")
+    before = (hub.labels(1), said(hub, 1))
+    assert next_title(context, 0) == "#1: Triage the bug, round 2"
+    assert (hub.labels(1), said(hub, 1)) == before
+    assert claim(context, 0, hops=0, dispatch=nothing, title="#1: Triage the bug, round 2").step
+
+
+@pytest.mark.spec057_AC8
+def test_waiting_features_that_cannot_be_read_stop_no_step(
+    hub: Hub, context: PrContext[Hub], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hub.queued(1)
+    listed = hub.labeled_issues
+    taken: list[int] = []
+
+    def labeled(label: str, state: str = "open") -> list[Issue]:
+        if label == "ai:queued" and taken:
+            raise GitHubError("GitHub answered 502")
+        return listed(label, state)
+
+    monkeypatch.setattr(hub, "labeled_issues", labeled)
+    assert claim(context, 0, hops=0, dispatch=nothing, on_taken=taken.append).step == "spec"
+
+
+@pytest.mark.spec057_AC3
+def test_an_owners_comment_that_quotes_the_status_is_left_alone(
+    hub: Hub, context: PrContext[Hub]
+) -> None:
+    quoted = "why does it say this? <!-- harness-status v1 project=example -->"
+    hub.create_comment(1, quoted, OWNER)
+    accept(context, ready())
+    assert quoted in said(hub, 1)
+
+
+@pytest.mark.spec057_AC7
+def test_a_feature_closed_between_steps_is_shown_as_stopped(
+    hub: Hub, context: PrContext[Hub]
+) -> None:
+    reviewing(hub)
+    claim(context, 0, hops=0, dispatch=nothing)
+    hub.issues[1] = replace(hub.issues[1], state="closed")
+    claim(context, 1, hops=1, dispatch=nothing)
+    assert "Stopped" in status(hub, 1)
