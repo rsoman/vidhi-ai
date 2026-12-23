@@ -12,8 +12,8 @@ from vidhi.core.constants import (
 )
 from vidhi.core.context import PrContext
 from vidhi.core.design_gate import design_state
-from vidhi.core.github import Issue, PipelineGitHub, PullRequest
-from vidhi.core.markers import read_markers
+from vidhi.core.github import Comment, Issue, PipelineGitHub, PullRequest
+from vidhi.core.markers import Marker
 from vidhi.core.next_step import Stop
 from vidhi.core.owner import is_approver_comment
 from vidhi.core.pipeline import Move, PrState, explain_first, next_move
@@ -94,6 +94,13 @@ def _sent_back(context: PrContext[PipelineGitHub], state: PrState, pr: PullReque
     return missing_at(context, pr.number, str(last.get("head")))
 
 
+def _team_runs(context: PrContext[PipelineGitHub], comments: list[Comment]) -> list[Marker]:
+    """The run records the next move depends on. A walkthrough can be asked for at any time, so
+    it changes nothing."""
+    records = read_run_records(comments, project=context.project.id, trusted=context.trusted)
+    return [r for r in records if r.fields["step"] != "walkthrough"]
+
+
 def first_move(context: PrContext[PipelineGitHub], issue: Issue, *, fresh: bool = False) -> Move:
     """The step for an issue without a PR: the spec, or for a bug its triage then the test that
     reproduces it. A step that already ran and left no PR is not repeated until a restart."""
@@ -151,12 +158,6 @@ def _state(context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest) ->
     waiting = plan.version is not None and not plan.approved
     own = [c for c in comments if is_approver_comment(c, approvers)]
     screens = screens_check(pr.labels, github.label_events(pr.number), approvers)
-    walkthroughs = frozenset(
-        str(marker.fields["head"])
-        for c in comments
-        if c.author in context.trusted
-        for marker in read_markers(c.body, kind="walkthrough", project=project.id)
-    )
     disputes = disputes_of(context, comments)
     return PrState(
         disputed_tests=tuple(f"{t.test} in {t.file}: {t.change}" for t in disputes.waiting),
@@ -177,9 +178,8 @@ def _state(context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest) ->
         plan_review=not waiting or plan_review_needed(github, pr.number),
         revision_waiting=bool(waiting_revisions(context, comments).waiting),
         bug=bug,
-        records=read_run_records(comments, project=project.id, trusted=context.trusted),
+        records=_team_runs(context, comments),
         findings=load_ledger(github, project, pr.number).findings,
-        walkthrough_heads=walkthroughs,
         fixes=sum(1 for c in own if c.body.strip() == FIX.word),
         spec_pr=not bug and is_spec_pr(github.changed_files(pr.number)),
     )

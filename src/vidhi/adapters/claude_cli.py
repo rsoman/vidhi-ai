@@ -74,6 +74,8 @@ def claude_command(
     """The command line for one team step: the step's skill as prompt, every message printed as
     one JSON line, and the base list as deny rules. plugin_dir loads the plugin from a folder."""
     command = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose"]
+    # A tool server named by a file in the checkout would start with the run's secrets.
+    command += ["--strict-mcp-config"]
     command += ["--model", model, "--settings", team_settings()]
     if max_turns is not None:
         command += ["--max-turns", str(max_turns)]

@@ -13,7 +13,6 @@ from vidhi.services.test_guard import GuardResult
 COMMANDS = [
     ("metrics", "run_metrics", Outcome(), []),
     ("export", "run_export", Outcome(), []),
-    ("walkthrough", "check_walkthrough", Outcome(), ["--pr", "7"]),
     ("ac_coverage", "check_pr", CoverageResult(True, "ok"), ["--pr", "7", "--base", "abc"]),
     ("test_guard", "check_pr", GuardResult(True, "ok"), ["--pr", "7", "--base", "abc"]),
 ]

@@ -30,8 +30,8 @@ flowchart TD
   tri2 -->|"accepted findings"| fix["/fix"]
   fix -->|"review again, then QA, max 2 rounds"| rev
   tri2 -->|"disputes"| gate["GATE: /uphold or /dismiss"]
-  tri2 -->|"clean"| ps["page-status (no Claude run)"] --> wt["/walkthrough (hard gate)"]
-  wt -->|"GATE 2"| merge[Owner merges]
+  tri2 -->|"clean"| ps["page-status (no Claude run)"] -->|"GATE 2"| merge[Owner merges]
+  merge -.- wt["/walkthrough, only when the owner asks"]
 ```
 
 Bugs take a different order with the same roles: the lead engineer names the AC the bug breaks,
@@ -121,7 +121,6 @@ the team still writes the scenarios and tests. A project with none has no hand-w
 | 1b. Design approved (screens only) | `/approve-design` on the spec PR |
 | 1c. Plan approved (unless the spec says not needed) | `/approve-plan` on the PR |
 | Disputes | `/uphold <id>` or `/dismiss <id>` |
-| Walkthrough | none: CI fails unless a walkthrough names the PR's current head |
 | 2. Merge | the owner merges |
 
 A gate comment counts only from a login in the project's approver list and never from the agent
@@ -755,14 +754,21 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   one commit through GitHub's git data API on top of the PR's head, never forced. A row that also
   names another spec changes only when a built row, and no planned one, is about that spec alone.
   What cannot be changed is named in one comment. The run record has the role `harness`.
-- Walkthrough check (spec 002 AC23): `harness-walkthrough-check --pr N` (`vidhi.cli.walkthrough`, `vidhi.services.walkthrough`) and
-  the reusable `walkthrough.yml` (inputs `pr`, `approvers`, `agent_slug`; the caller grants
-  `statuses: write` and calls it on `pull_request` and `issue_comment`). On `owner:ai` PRs the
-  commit status `harness/walkthrough` is `success` only when a trusted comment carries
-  `<!-- harness-walkthrough v1 project=<id> head=<full sha> -->` for the current head
-  (`GitHubClient.create_status`, description cut to 140 characters). The job itself stays green;
-  the status is the gate once the owner marks it required. The walkthrough step that writes the
-  comment arrives with the team port (port PR 7).
+- Walkthrough on request (spec 054): an approver's `/walkthrough` comment is read by
+  `read_trigger` and decided by `vidhi.services.ask_walkthrough`. It refuses, with one reply, a
+  comment that is not an approver's, a switched-off pipeline, an issue, a closed PR and a PR the
+  team did not build. In `step.yml` the job `walkthrough` runs `harness-pipeline walkthrough` on
+  the PR's latest commit, in the pipeline's own concurrency group, with read-only contents. The
+  command first puts the default branch's `.harness/`, `.claude/` and workflows over the PR's. The
+  job claims no feature, changes no label and starts no run. `walkthrough-cleanup` says on the PR
+  that a failed or cancelled run did not finish. The pipeline leaves walkthrough run records out
+  when it chooses the next move, and the gates do not apply to the step.
+- Every headless team run passes `--strict-mcp-config`, so no `.mcp.json` in a checkout starts a
+  server.
+- Old walkthrough check: `harness-walkthrough-check --pr N` and the reusable `walkthrough.yml` stay
+  for projects that still require `harness/walkthrough`; the status is now always `success`. The
+  project template has no caller, setup asks for no such check, and `doctor` adds a note (never a
+  problem) when the caller file or the required check is still there.
 - App token (ADR 0001 section 6, spec 001 AC26): `vidhi.adapters.app_token` reads the key file named by
   `VIDHI_AGENT_KEY_FILE` and the App ID in `VIDHI_AGENT_APP_ID`, signs an RS256 JWT (iat 60 s
   back, exp 9 minutes ahead), finds the installation (`GET /repos/{repo}/installation`), reads the
@@ -892,8 +898,8 @@ problems on stderr, else 0 with a summary.
 `test-guard.yml` runs it first.
 
 **Project template.** `.claude/settings.json` (marketplace `vidhi` from `rsoman/vidhi-ai` at
-`v0.1.0`, `vidhi@vidhi` enabled), `.harness/project.toml`, `.harness/rules/README.md`, callers
-`vidhi-test-guard.yml` and `vidhi-walkthrough.yml`, and the issue forms (with the interview's
+`v0.1.0`, `vidhi@vidhi` enabled), `.harness/project.toml`, `.harness/rules/README.md`, the caller
+`vidhi-test-guard.yml`, and the issue forms (with the interview's
 `decisions` and `open_decisions` fields, spec 005). `tests/test_team_files.py`
 checks it loads and that `harness-rules show` works for every role on it.
 
@@ -959,7 +965,7 @@ before it is used. Every other existing file is kept and named.
 stdin), so the command never holds a token. A refusal's text is passed through
 `secretscan.mask`. Changes, in order, each shown with today's value and asked: the approvers'
 variable (compared as a set of logins), `VIDHI_AGENT_SLUG`, and the ruleset `vidhi: default branch`
-(target `~DEFAULT_BRANCH`, PR with 1 approval, required checks `harness/walkthrough` and
+(target `~DEFAULT_BRANCH`, PR with 1 approval, required check
 `test-guard / test-guard`, then the project's own checks from `[project] required_checks`, then any
 check the existing ruleset already asks for; bypass `RepositoryRole` 5 only), created or updated by
 name. The setup command asks for those names (`--checks`; default: the check runs on the default
@@ -1086,8 +1092,7 @@ only while the variable `VIDHI_PIPELINE` is `on`.
   caller, `vidhi-pipeline.yml`, passes its own commit, so it runs the default branch's harness.
 - **run** (`vidhi.services.pipeline_run`): one job at a time per repository (`queue: max`). `claim`
   takes the running feature named by a dispatch, or the next queued one, and works out the next
-  step with `vidhi.core.pipeline.next_move` from run records, ledger, gate comments and
-  walkthrough markers. `run` runs that one step through `run_step`, then stops with one comment or
+  step with `vidhi.core.pipeline.next_move` from run records, ledger and gate comments. `run` runs that one step through `run_step`, then stops with one comment or
   asks for the next run, which a later workflow step dispatches (the step running Claude holds no
   token that may start runs). At most 20 runs follow one another.
 - **cleanup**: releases a feature whose run job failed or was cancelled.

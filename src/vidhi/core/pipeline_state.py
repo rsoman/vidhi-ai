@@ -24,7 +24,6 @@ class PrState:
     bug: bool = False
     records: list[Marker] = field(default_factory=list[Marker])
     findings: tuple[Finding, ...] = ()
-    walkthrough_heads: frozenset[str] = frozenset()
     fixes: int = 0
     spec_pr: bool = False
     # A dispute about frozen tests: the tests still to be allowed, the step to run again once

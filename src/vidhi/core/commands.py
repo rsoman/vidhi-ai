@@ -49,6 +49,9 @@ UPHOLD = OwnerCommand(
 DISMISS = OwnerCommand(
     "/dismiss", True, "Closes a finding that is disputed or asks the owner (the ledger)."
 )
+WALKTHROUGH = OwnerCommand(
+    "/walkthrough", False, "Asks for an explanation of the PR's latest commit (the pipeline)."
+)
 ALLOW_TEST_CHANGE = OwnerCommand(
     "/allow-test-change",
     False,
@@ -91,6 +94,7 @@ OWNER_COMMANDS: tuple[OwnerCommand, ...] = (
     FIX,
     UPHOLD,
     DISMISS,
+    WALKTHROUGH,
     ALLOW_TEST_CHANGE,
     ALLOW_PROTECTED_CHANGE,
     RAISE,

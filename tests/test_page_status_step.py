@@ -44,7 +44,7 @@ def test_a_feature_pr_gets_it_too() -> None:
 def test_after_the_step_ran_the_pr_goes_on_without_review_and_qa_again() -> None:
     # The step's commit moved the head, so review and QA ran on an earlier commit.
     moved = replace(_after(run("page-status")), head="h3")
-    assert next_move(moved).step == "walkthrough"
+    assert next_move(moved).ready
 
 
 @pytest.mark.spec041_AC10

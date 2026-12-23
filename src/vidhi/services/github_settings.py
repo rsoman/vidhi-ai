@@ -32,8 +32,10 @@ REQUIRED_SECRETS: dict[str, str] = {
 }
 APP_ID_VARIABLE = "VIDHI_AGENT_APP_ID"
 # The checks a PR must pass before merge: the test guard's check run (the caller job's name, a
-# slash, the reusable workflow's job name) and the walkthrough gate's commit status.
-REQUIRED_CHECKS: tuple[str, ...] = ("harness/walkthrough", "test-guard / test-guard")
+# slash, the reusable workflow's job name).
+REQUIRED_CHECKS: tuple[str, ...] = ("test-guard / test-guard",)
+# The walkthrough gate of earlier versions. It is no longer asked for.
+OLD_CHECK = "harness/walkthrough"
 SLUG_VARIABLE = "VIDHI_AGENT_SLUG"
 PROJECT_CHECKS_NAME = "project checks"
 RULESET_NAME = "vidhi: default branch"
@@ -75,7 +77,9 @@ class GitHubUnreachable(Exception):
 def own_checks(names: Iterable[str]) -> tuple[str, ...]:
     """The project's own checks in names: the harness's checks, empty names and repeats left out,
     in the order given."""
-    return tuple(dict.fromkeys(name for name in names if name and name not in REQUIRED_CHECKS))
+    return tuple(
+        dict.fromkeys(name for name in names if name and name not in (*REQUIRED_CHECKS, OLD_CHECK))
+    )
 
 
 def wanted_ruleset(checks: tuple[str, ...]) -> dict[str, Any]:
@@ -369,6 +373,15 @@ def github_checks(gh: Gh, project: Project, *, app_slug: Callable[[], str]) -> l
     checks.append(_project_checks_check(state, project.required_checks))
     checks.append(_app_check(app_slug, slug_value))
     return checks
+
+
+def required_on_github(gh: Gh, repository: str) -> frozenset[str]:
+    """The checks the default branch's rules ask for; none when they cannot be read."""
+    repo = gh.api("GET", f"repos/{repository}")
+    if not repo.ok:
+        return frozenset()
+    branch = str(cast(dict[str, Any], repo.data).get("default_branch", "main"))
+    return protection_state(gh, repository, branch).checks
 
 
 def _variable_check(gh: Gh, repository: str, name: str) -> tuple[Check, str]:

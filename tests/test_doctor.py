@@ -34,11 +34,11 @@ def test_the_project_template_passes(project: Path) -> None:
 
 
 def test_a_workflow_on_another_version_is_named_with_its_version(project: Path) -> None:
-    caller = project / ".github" / "workflows" / "vidhi-walkthrough.yml"
+    caller = project / ".github" / "workflows" / "vidhi-test-guard.yml"
     caller.write_text(caller.read_text("utf-8").replace("@v0.2.0", "@v0.3.0"), encoding="utf-8")
     problems = _check(project)
     assert problems == [
-        ".github/workflows/vidhi-walkthrough.yml uses vidhi v0.3.0, but "
+        ".github/workflows/vidhi-test-guard.yml uses vidhi v0.3.0, but "
         ".harness/project.toml names 0.2.0. Run harness-move instead of editing it by hand."
     ]
 
@@ -103,8 +103,8 @@ def test_bad_settings_are_reported_and_nothing_else_is_checked(project: Path) ->
 def test_every_problem_is_listed_at_once(project: Path) -> None:
     for caller in (project / ".github" / "workflows").glob("vidhi-*.yml"):
         caller.write_text(caller.read_text("utf-8").replace("@v0.2.0", "@v0.0.9"), "utf-8")
-    # One problem per caller: architecture, metrics, pipeline, review, test guard and walkthrough.
-    assert len(_check(project)) == 6
+    # One problem per caller: architecture, metrics, pipeline, review and test guard.
+    assert len(_check(project)) == 5
 
 
 def test_the_command_exits_1_and_prints_each_problem(project: Path) -> None:

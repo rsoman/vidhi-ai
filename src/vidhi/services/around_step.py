@@ -48,7 +48,10 @@ from vidhi.services.update_branch import Merge, check_merge, start_merge
 
 
 def pass_gates(gate: GateInput) -> str | None:
-    """Check the step's gates, and post the replies and records that go with them."""
+    """Check the step's gates, and post the replies and records that go with them. A walkthrough
+    only explains, so it waits for nothing."""
+    if gate.step == "walkthrough":
+        return None
     if gate.step in DESIGN_APPROVAL_STEPS:
         reply_to_empty_approvals(gate.context, pr=gate.pr, comments=gate.comments)
     if gate.step in PLAN_APPROVAL_STEPS:

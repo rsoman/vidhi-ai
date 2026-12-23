@@ -60,7 +60,7 @@ These words mean one thing each, in every spec, page and decision record of the 
 | [Design](design.md) | Screens drawn and approved before building, for specs that change screens. |
 | [Build, test first](build.md) | Plan, failing tests reviewed against the ACs, then code. |
 | [Review, QA and findings](review-and-findings.md) | Independent review and QA, and a bounded loop for settling findings. |
-| [Walkthrough and merge](merge.md) | Every change explained before the owner merges. |
+| [Walkthrough and merge](merge.md) | Any change explained when the owner asks, before the owner merges. |
 | [Bugs](bugs.md) | Bugs tied to the AC they break, reproduced by a failing test, then fixed. |
 | [Metrics](metrics.md) | Every run measured, and a weekly file to improve the team. |
 | [Knowledge base](knowledge-base.md) | A project's product and system described as they are today, kept current by every PR. |

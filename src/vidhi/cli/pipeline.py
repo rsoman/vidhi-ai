@@ -7,10 +7,13 @@ harness-pipeline dispatch    start the next run
 harness-pipeline abort       release a feature whose run died
 harness-pipeline interview   act on an interview issue
 harness-pipeline onboard     act on an onboarding issue
+harness-pipeline walkthrough         explain a PR an approver asked about
+harness-pipeline walkthrough-failed  say on the PR that a walkthrough did not finish
 """
 
 import argparse
 import json
+import os
 from pathlib import Path
 from typing import Any, cast
 
@@ -28,9 +31,16 @@ from vidhi.core.context import PrContext
 from vidhi.core.github import GitHubError, PipelineGitHub
 from vidhi.core.ledger import LedgerError
 from vidhi.core.outcome import Outcome
-from vidhi.core.pipeline import read_trigger
+from vidhi.core.pipeline import Trigger, read_trigger
 from vidhi.core.project import ProjectConfigError, load_project
 from vidhi.core.run_record import vidhi_version
+from vidhi.services.ask_walkthrough import (
+    ask_walkthrough,
+    report_blocked,
+    report_unfinished,
+    run_walkthrough,
+    take_default_branch_settings,
+)
 from vidhi.services.doctor import check_project
 from vidhi.services.interview import run_interview
 from vidhi.services.onboarding import run_onboarding
@@ -97,9 +107,41 @@ def _cmd_accept(_args: argparse.Namespace) -> Outcome:
         outcome.say("This event starts nothing.")
         return outcome
     enabled = env.get("VIDHI_PIPELINE", "") == "on"
+    if trigger.kind == "walkthrough":
+        return _ask_walkthrough(trigger, enabled=enabled)
     accepted = accept(_context(), trigger, enabled=enabled)
     _write_outputs({"queued": "true" if accepted.queued else "false"})
     return accepted.outcome
+
+
+def _ask_walkthrough(trigger: Trigger, *, enabled: bool) -> Outcome:
+    """Act on a /walkthrough comment: reply, or let the walkthrough job start."""
+    asked = ask_walkthrough(
+        _context(),
+        trigger.number,
+        author=trigger.comment.author,
+        enabled=enabled,
+        on_pr=trigger.on_pr,
+    )
+    _write_outputs({"walkthrough": str(trigger.number) if asked.start else ""})
+    return asked.outcome
+
+
+def _cmd_walkthrough(args: argparse.Namespace) -> Outcome:
+    """`walkthrough`: run the walkthrough step on the PR."""
+    root = Path.cwd()
+    take_default_branch_settings(root, f"origin/{os.environ['VIDHI_DEFAULT_BRANCH']}")
+    problems = check_project(root, generic_dir=generic_dir(), running_version=vidhi_version())
+    if problems:
+        report_blocked(_context(), args.pr, problems)
+        return Outcome()
+    return run_walkthrough(_context(), args.pr, claude_run_from_environment(root))
+
+
+def _cmd_walkthrough_failed(args: argparse.Namespace) -> Outcome:
+    """`walkthrough-failed`: say on the PR that the walkthrough did not finish."""
+    report_unfinished(_context(), args.pr)
+    return Outcome()
 
 
 def _cmd_claim(args: argparse.Namespace) -> Outcome:
@@ -192,6 +234,8 @@ def main() -> None:
         "abort": _cmd_abort,
         "interview": _cmd_interview,
         "onboard": _cmd_onboard,
+        "walkthrough": _cmd_walkthrough,
+        "walkthrough-failed": _cmd_walkthrough_failed,
     }
     parser = argparse.ArgumentParser(prog="harness-pipeline")
     parser.add_argument("command", choices=list(commands))

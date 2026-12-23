@@ -272,7 +272,7 @@ def test_approving_again_carries_on(hub: Hub, context: PrContext[Hub]) -> None:
 
 
 @pytest.mark.spec056_AC2
-@pytest.mark.parametrize("step", ["plan", "tests", *LATER])
+@pytest.mark.parametrize("step", ["plan", "tests", *(s for s in LATER if s != "walkthrough")])
 def test_a_later_change_stops_every_step(hub: Hub, context: PrContext[Hub], step: str) -> None:
     """Also when the spec changes during the build, on GitHub and on the computer."""
     approve(context)
