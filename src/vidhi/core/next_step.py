@@ -1,6 +1,6 @@
 """The message that tells the owner what to do when the team stops."""
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from typing import Literal
 
@@ -25,6 +25,8 @@ class Stop:
     # What the owner tells the team, such as "Answer the team's questions". It goes into the same
     # comment that carries on.
     answer: str = ""
+    # What such an answer looks like, such as "1 yes, 2 b".
+    example: str = ""
 
     def __post_init__(self) -> None:
         """Refuse a stop that leaves the owner with nothing to do."""
@@ -45,14 +47,15 @@ def unreadable(error: Exception) -> Stop:
     return Stop((action,), f"The findings list could not be read: {error}")
 
 
-def team_asks(labels: Iterable[str], last: str) -> Stop | None:
-    """The stop the team asked for with a label, or None. last is the team's last message."""
+def team_asks(labels: Iterable[str], last: str, example: Callable[[], str]) -> Stop | None:
+    """The stop the team asked for with a label, or None. last is the team's last message, and
+    example gives an answer to its open questions."""
     if STUCK_LABEL in labels:
         action = f"Comment `{FIX.word}` to allow one more round, or close this to end the work."
         why = "The same problem keeps coming back."
         return Stop((action,), why, then="itself").because(last)
     if NEEDS_HUMAN_LABEL in labels:
-        return Stop((), last, answer="Answer the team's questions")
+        return Stop((), last, answer="Answer the team's questions", example=example())
     return None
 
 
@@ -61,7 +64,8 @@ def for_pipeline(stop: Stop) -> str:
     word = f"`{RUN_NEXT.word}`"
     last = f"Comment {word} to carry on."
     if stop.answer:
-        last = f"{stop.answer} in one comment that starts with {word}."
+        example = f", for example {word} {stop.example}" if stop.example else ""
+        last = f"{stop.answer} in one comment that starts with {word}{example}."
     return _message(stop, [last])
 
 
@@ -69,7 +73,8 @@ def for_computer(stop: Stop, number: int) -> str:
     """The message for work the owner runs on their own computer."""
     last = [f"Run `/vidhi:run {number}` in Claude Code to carry on."]
     if stop.answer:
-        last = [f"{stop.answer} in a comment here.", *last]
+        example = f", for example {stop.example}" if stop.example else ""
+        last = [f"{stop.answer} in a comment here{example}.", *last]
     # On the computer no comment carries on by itself.
     return _message(replace(stop, then="run-next") if stop.then == "itself" else stop, last)
 

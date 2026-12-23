@@ -28,6 +28,7 @@ harness-move = "vidhi.cli.move:main"
 harness-review = "vidhi.cli.review:main"
 harness-architecture-review = "vidhi.cli.architecture_review:main"
 harness-page-criteria = "vidhi.cli.page_criteria:main"
+harness-questions = "vidhi.cli.questions:main"
 
 [dependency-groups]
 dev = [

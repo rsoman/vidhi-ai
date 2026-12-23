@@ -25,8 +25,16 @@ on a screen change.
    `- AC1, Promise 3: ...`) with its test, or with the reason why no test is possible. The step
    fails when one is missing.
 4. Write no tests and no code: change nothing outside `docs/plans/`. The step fails if you do.
-5. A new architecture decision (ADR) is needed? Comment the question, label `ai:needs-human`,
-   stop.
+5. Something only the owner can answer, such as a new architecture decision (ADR)? The harness
+   numbers the questions, posts them and labels the PR `ai:needs-human`; never write them in a
+   comment yourself.
+   - An approver's comment that starts with `/run-next` or `/revise-plan` holds answers on that line
+     and below it, such as `1 yes, 3 b`. Strike out each question that is answered: `uvx --from
+     "${CLAUDE_PLUGIN_ROOT}" harness-questions answered <pr> <number> <number>`.
+   - Ask with `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-questions ask <pr> --step plan <<'EOF'`,
+     followed by a JSON list and `EOF`: `[{"question": "Which one? a) ... b) ...", "recommended": "b",
+     "why": "..."}]`. `recommended` is the short answer the owner can type. The ones still open are
+     asked again with the numbers they had, also when your list is empty. Then stop.
 6. The owner's comments since your last plan are questions or changes, the lines under a
    `/revise-plan` command included. Answer each one in a
    reply, revise the plan where the answer changes it, and say what changed. Round after round,

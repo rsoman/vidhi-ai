@@ -8,6 +8,7 @@ from vidhi.core.next_step import Stop, for_computer, team_asks, unreadable
 from vidhi.core.outcome import Outcome
 from vidhi.core.steps import ISSUE_STEPS
 from vidhi.services.pipeline_plan import first_move, pr_move
+from vidhi.services.questions import example_answer
 
 # The steps that run on an issue and are part of building it.
 ON_ISSUE = frozenset({"spec", "bug", "bug-repro"})
@@ -60,7 +61,8 @@ def _next_stop(
     issue, pr = feature
     failed = "\n".join(line.text for line in outcome.lines if line.error) if outcome.code else ""
     labels = (*issue.labels, *(pr.labels if pr else ()))
-    stop = team_asks(labels, outcome.last_message)
+    places = (pr.number if pr else None, issue.number)
+    stop = team_asks(labels, outcome.last_message, lambda: example_answer(context, *places))
     if stop is None:
         try:
             move = pr_move(context, issue, pr, fresh=False) if pr else first_move(context, issue)
