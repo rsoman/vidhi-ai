@@ -44,15 +44,17 @@ class Plan:
 def plan_feature(context: PrContext[PipelineGitHub], issue: Issue, *, fresh: bool) -> Plan:
     """The next move for a feature. A PR that changes the harness's settings is not run."""
     github = context.github
-    # A fork's PR is never the feature's, whatever its description says.
-    linked = [p for p in github.pulls_closing(issue.number) if p.head_repo == p.base_repo]
+    linked = _linked(context, issue.number)
     pr = next((p for p in linked if p.state == "open"), None)
     if pr is None:
         if linked:
             action = "Reopen the PR, or close the issue when you do not want this any more."
             why = "Its PR is closed, so the pipeline has dropped this."
             return Plan(Move(None, Stop((action,), why)), dropped=True)
-        return Plan(first_move(context, issue, fresh=fresh))
+        move = first_move(context, issue, fresh=fresh)
+        if fresh and move.step == "bug" and NEEDS_SPEC_LABEL in issue.labels:
+            github.remove_label(issue.number, NEEDS_SPEC_LABEL)
+        return Plan(move)
     github.add_labels(pr.number, [PIPELINE_LABEL])
     if fresh:
         # An earlier stop's marks, which would stop the restarted feature after one step.
@@ -67,10 +69,33 @@ def plan_feature(context: PrContext[PipelineGitHub], issue: Issue, *, fresh: boo
     return Plan(move, pr)
 
 
+def look_ahead(context: PrContext[PipelineGitHub], issue: Issue, *, fresh: bool) -> Plan:
+    """What plan_feature would choose, changing and saying nothing on GitHub."""
+    linked = _linked(context, issue.number)
+    pr = next((p for p in linked if p.state == "open"), None)
+    if pr:
+        return Plan(pr_move(context, issue, pr, fresh=fresh, tell=False), pr)
+    if linked:
+        return Plan(Move(None), dropped=True)
+    return Plan(first_move(context, issue, fresh=fresh))
+
+
+def _linked(context: PrContext[PipelineGitHub], number: int) -> list[PullRequest]:
+    """The issue's PRs in this repository; a fork's PR is never the feature's."""
+    linked = context.github.pulls_closing(number)
+    return [p for p in linked if p.head_repo == p.base_repo]
+
+
 def pr_move(
-    context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest, *, fresh: bool
+    context: PrContext[PipelineGitHub],
+    issue: Issue,
+    pr: PullRequest,
+    *,
+    fresh: bool,
+    tell: bool = True,
 ) -> Move:
-    """The next move for a feature with an open PR. Only reads from GitHub."""
+    """The next move for a feature with an open PR. With tell, code with no explanation is also
+    named on the PR; without it nothing is written."""
     if any(path.startswith(SETTINGS_FOLDERS) for path in context.github.changed_files(pr.number)):
         action = "Review this PR yourself, then press **Merge pull request** or **Close**."
         why = "This PR changes .harness/ or .claude/, so the team does not work on it."
@@ -80,10 +105,17 @@ def pr_move(
     if move.step == "review" and conflicts(context, pr.number):
         return Move(UPDATE)
     if move.step in EXPLAINED_FIRST:
-        missing = missing_before_review(context, pr.number)
+        missing = _unexplained(context, pr, tell=tell)
         if missing:
             return explain_first(missing, sent_back=_sent_back(context, state, pr), fresh=fresh)
     return move
+
+
+def _unexplained(context: PrContext[PipelineGitHub], pr: PullRequest, *, tell: bool) -> list[str]:
+    """What has no explanation yet; only whether there is any, when nothing may be said."""
+    if tell:
+        return missing_before_review(context, pr.number)
+    return ["code with no explanation"] if missing_at(context, pr.number, pr.head_sha) else []
 
 
 def _sent_back(context: PrContext[PipelineGitHub], state: PrState, pr: PullRequest) -> bool:
@@ -123,7 +155,6 @@ def _bug_move(
         return Move("bug")
     if NEEDS_SPEC_LABEL in issue.labels:
         if fresh:
-            context.github.remove_label(issue.number, NEEDS_SPEC_LABEL)
             return Move("bug")
         why = "No criterion covers this bug; see the triage comment."
         return Move(None, Stop((), why, answer="Say what the right behaviour is"))

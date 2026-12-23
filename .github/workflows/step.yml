@@ -37,6 +37,11 @@ on:
         type: number
         required: false
         default: 0
+      title:
+        description: The name this run was given, so a run with an old name does nothing.
+        type: string
+        required: false
+        default: ""
       # Where vidhi's own code is taken from. A project leaves it alone and gets the version this
       # workflow belongs to; vidhi-ai itself passes the commit it is running at.
       vidhi_ref:
@@ -103,13 +108,16 @@ jobs:
           VIDHI_AGENT_SLUG: ${{ steps.token.outputs.app-slug }}
           HARNESS_OWNER: ${{ inputs.approvers }}
           VIDHI_PIPELINE: ${{ inputs.pipeline }}
+          # To start the run that does the step, with its name.
+          VIDHI_DISPATCH_TOKEN: ${{ github.token }}
+          VIDHI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: uvx --from "$RUNNER_TEMP/vidhi" harness-pipeline accept
 
-  # One step. One run at a time per project; the others wait their turn and none is dropped.
+  # One step, only in a run the pipeline started and named. One run at a time per project; the others wait their turn and none is dropped.
   # A dispatched run also comes here while the pipeline is off, to release what was running.
   run:
     needs: accept
-    if: always() && (github.event_name == 'workflow_dispatch' || needs.accept.outputs.queued == 'true')
+    if: always() && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     # Above the step's own time limit, so harness-pipeline stops Claude before GitHub stops the job.
     timeout-minutes: 60
@@ -119,6 +127,7 @@ jobs:
       queue: max
     outputs:
       feature: ${{ steps.claim.outputs.claimed }}
+      refused: ${{ steps.start.outputs.refused }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -155,7 +164,10 @@ jobs:
           HARNESS_OWNER: ${{ inputs.approvers }}
           FEATURE: ${{ inputs.feature }}
           HOPS: ${{ inputs.hops }}
-        run: uvx --from "$RUNNER_TEMP/vidhi" harness-pipeline claim --feature "$FEATURE" --hops "$HOPS"
+          TITLE: ${{ inputs.title }}
+        run: >-
+          uvx --from "$RUNNER_TEMP/vidhi" harness-pipeline claim
+          --feature "$FEATURE" --hops "$HOPS" --title "$TITLE"
       - name: Check out the feature's branch
         if: steps.claim.outputs.ref != ''
         env:
@@ -190,13 +202,17 @@ jobs:
           --feature "$FEATURE" --pr "$PR_NUMBER" --step "$STEP" --hops "$HOPS"
       # A step of its own, after Claude has exited, so nothing it ran could have used this token.
       - name: Start the next run
+        id: start
         if: always() && steps.step.outputs.next_feature != ''
         env:
           VIDHI_DISPATCH_TOKEN: ${{ github.token }}
           VIDHI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           FEATURE: ${{ steps.step.outputs.next_feature }}
           HOPS: ${{ steps.step.outputs.next_hops }}
-        run: uvx --from "$RUNNER_TEMP/vidhi" harness-pipeline dispatch --feature "$FEATURE" --hops "$HOPS"
+          TITLE: ${{ steps.step.outputs.next_title }}
+        run: >-
+          uvx --from "$RUNNER_TEMP/vidhi" harness-pipeline dispatch
+          --feature "$FEATURE" --hops "$HOPS" --title "$TITLE"
       # The masked transcript, kept 90 days, only for a private repository: in a public one every
       # signed-in GitHub user could download it.
       - name: Keep the transcript
@@ -213,7 +229,7 @@ jobs:
     needs: run
     if: >-
       always() && (needs.run.result == 'failure' || needs.run.result == 'cancelled') &&
-      (needs.run.outputs.feature || inputs.feature) != ''
+      ((needs.run.outputs.feature || inputs.feature) != '' || needs.run.outputs.refused != '')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -245,7 +261,10 @@ jobs:
           VIDHI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           HARNESS_OWNER: ${{ inputs.approvers }}
           FEATURE: ${{ needs.run.outputs.feature || inputs.feature }}
-        run: uvx --from "$RUNNER_TEMP/vidhi" harness-pipeline abort --feature "$FEATURE"
+          WHY: ${{ needs.run.outputs.refused }}
+        run: >-
+          uvx --from "$RUNNER_TEMP/vidhi" harness-pipeline abort
+          --feature "$FEATURE" --why "$WHY"
 
   # A walkthrough an approver asked for. It stands in the pipeline's own queue, so it never runs
   # beside a team step, and it claims nothing: the feature stays where it was.

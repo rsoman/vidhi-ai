@@ -11,7 +11,7 @@ Feature: Each run record shows time, turns and estimated cost
   @AC2
   Scenario Outline: A time is written in seconds, minutes or hours
     When a run record is written for <seconds> seconds, no turns and no cost
-    Then the first line is "Run record: `review` round 1 by lead-engineer, ok. <figures>."
+    Then the first line is "Run record: Review the code, round 1 by lead-engineer, ok. <figures>."
 
     Examples:
       | seconds | figures      |
@@ -24,7 +24,7 @@ Feature: Each run record shows time, turns and estimated cost
   @AC3
   Scenario Outline: One turn and more turns
     When a run record is written for 42 seconds, <turns> turns and no cost
-    Then the first line is "Run record: `review` round 1 by lead-engineer, ok. 42 s, <figures>."
+    Then the first line is "Run record: Review the code, round 1 by lead-engineer, ok. 42 s, <figures>."
 
     Examples:
       | turns | figures  |
@@ -34,12 +34,12 @@ Feature: Each run record shows time, turns and estimated cost
   @AC4
   Scenario: The cost is in US dollars with two decimals
     When a run record is written for 42 seconds, 16 turns and a cost of 1.5
-    Then the first line is "Run record: `review` round 1 by lead-engineer, ok. 42 s, 16 turns, estimated cost $1.50."
+    Then the first line is "Run record: Review the code, round 1 by lead-engineer, ok. 42 s, 16 turns, estimated cost $1.50."
 
   @AC5
   Scenario Outline: A known cost below one cent never reads as zero
     When a run record is written for 42 seconds, 16 turns and a cost of <cost>
-    Then the first line is "Run record: `review` round 1 by lead-engineer, ok. 42 s, 16 turns, estimated cost <written>."
+    Then the first line is "Run record: Review the code, round 1 by lead-engineer, ok. 42 s, 16 turns, estimated cost <written>."
 
     Examples:
       | cost    | written          |
@@ -51,7 +51,7 @@ Feature: Each run record shows time, turns and estimated cost
   @AC6
   Scenario Outline: A figure that is zero or not known has no entry
     When a run record is written where <case>
-    Then the first line is "Run record: `review` round 1 by lead-engineer, ok. <figures>."
+    Then the first line is "Run record: Review the code, round 1 by lead-engineer, ok. <figures>."
 
     Examples:
       | case                                    | figures                          |
@@ -66,27 +66,27 @@ Feature: Each run record shows time, turns and estimated cost
   Scenario: A terminal interview whose cost is not known shows the time only
     Given a terminal interview of 90 seconds whose cost is not known
     When it creates issues 41 and 42
-    Then the record on issue 41 has the first line "Run record: `issue` round 1 by product-owner, ok. 1 min 30 s."
-    And the record on issue 42 has the first line "Run record: `issue` round 1 by product-owner, ok. 1 min 30 s."
+    Then the record on issue 41 has the first line "Run record: Write the issue, round 1 by product-owner, ok. 1 min 30 s."
+    And the record on issue 42 has the first line "Run record: Write the issue, round 1 by product-owner, ok. 1 min 30 s."
 
   @AC7
   Scenario: Marking page rows as built shows no figures
     When the harness marks page rows as built
-    Then the first line is "Run record: `page-status` round 1 by harness, ok. No Claude run. No row changed."
+    Then the first line is "Run record: Mark the product pages, round 1 by harness, ok. No Claude run. No row changed."
     And a run record for 42 seconds, 16 turns and a cost of 0.2612 shows "42 s, 16 turns, estimated cost $0.26"
 
   @AC7
   Scenario: A step stopped because the plugin did not load shows no figures
     Given the plugin does not load
     When the review step is started
-    Then the first line is "Run record: `review` round 1 by lead-engineer, error. The harness's plugin did not load, so the team did not run."
+    Then the first line is "Run record: Review the code, round 1 by lead-engineer, error. The harness's plugin did not load, so the team did not run."
     And a run record for 42 seconds, 16 turns and a cost of 0.2612 shows "42 s, 16 turns, estimated cost $0.26"
 
   @AC8
   Scenario: A run that reaches its turn limit shows every figure it reported
     Given a run that reaches its turn limit after 300 seconds, 60 turns and a cost of 2
     When "implement" runs on the owner's computer
-    Then the first line is "Run record: `implement` round 1 by engineer, stuck. 5 min 0 s, 60 turns, estimated cost $2.00."
+    Then the first line is "Run record: Write the code, round 1 by engineer, stuck. 5 min 0 s, 60 turns, estimated cost $2.00."
 
   @AC9
   Scenario: A run on GitHub and one on the computer write the figures the same way
@@ -98,13 +98,13 @@ Feature: Each run record shows time, turns and estimated cost
   Scenario: A terminal interview shows its cost only on the record that holds it
     Given a terminal interview of 90 seconds that costs 0.30
     When it creates issues 41 and 42
-    Then the record on issue 41 has the first line "Run record: `issue` round 1 by product-owner, ok. 1 min 30 s, estimated cost $0.30."
-    And the record on issue 42 has the first line "Run record: `issue` round 1 by product-owner, ok. 1 min 30 s."
+    Then the record on issue 41 has the first line "Run record: Write the issue, round 1 by product-owner, ok. 1 min 30 s, estimated cost $0.30."
+    And the record on issue 42 has the first line "Run record: Write the issue, round 1 by product-owner, ok. 1 min 30 s."
 
   @AC11
   Scenario Outline: The hidden part is the same as before
     When a run record is written where <case>
-    Then the first line is "Run record: `review` round 1 by lead-engineer, ok. <figures>."
+    Then the first line is "Run record: Review the code, round 1 by lead-engineer, ok. <figures>."
     And the hidden part holds the usage "<usage>"
 
     Examples:

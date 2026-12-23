@@ -64,6 +64,9 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | BUILD-44 | Each pipeline run is named after its issue and step, with the same plain step names everywhere. | [spec 057 AC1, AC2, AC9](../../specs/057-the-owner-sees-which-step-runs.md#acceptance-criteria) | planned |
 | BUILD-45 | One status comment on the issue and one on the PR show what runs now, what comes next and whether the owner is needed. | [spec 057 AC3 to AC8](../../specs/057-the-owner-sees-which-step-runs.md#acceptance-criteria) | planned |
 | BUILD-46 | A finding that only the owner can decide goes to the owner at once, with one comment to let the change stand and one to have it undone, and uses no fix round. | [spec 056 AC12](../../specs/056-small-stops-settle-themselves.md#acceptance-criteria) | built |
+| BUILD-49 | A run of the pipeline on GitHub is named after the issue, the step and, from the second time on, the round; a run that only reads a comment or a label says so. | [spec 057 AC1, AC2](../../specs/057-the-owner-sees-which-step-runs.md#acceptance-criteria) | built |
+| BUILD-50 | The issue and its PR each have one status comment, changed in place: the step that runs and what follows, that the team waits for the owner with a link, the feature it waits behind, or that it stopped. A step runs even when the comment cannot be written. | [spec 057 AC3 to AC8](../../specs/057-the-owner-sees-which-step-runs.md#acceptance-criteria) | built |
+| BUILD-51 | Every step has one plain name, used in the list of runs, the status comment and the run record. | [spec 057 AC9](../../specs/057-the-owner-sees-which-step-runs.md#acceptance-criteria) | built |
 
 ## History
 

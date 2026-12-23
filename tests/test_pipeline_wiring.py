@@ -111,7 +111,7 @@ def test_claim_hands_the_step_to_the_workflow(
     def answer(request: httpx.Request) -> httpx.Response:
         if request.url.params.get("labels") == "ai:queued":
             return httpx.Response(200, json=ISSUE_ONLY)
-        if request.url.path.endswith("/issues/1/comments"):
+        if request.method == "GET" and request.url.path.endswith("/issues/1/comments"):
             marker = "<!-- harness-pipeline v1 project=example state=queued -->"
             return httpx.Response(200, json=[{"id": 5, "body": marker, "user": {"login": "owner"}}])
         if request.url.path.endswith("/issues/1/events"):
@@ -119,7 +119,7 @@ def test_claim_hands_the_step_to_the_workflow(
             return httpx.Response(200, json=[ready])
         if request.method == "GET":
             return httpx.Response(200, json=[])
-        return httpx.Response(200, json={})
+        return httpx.Response(200, json={"id": 9})
 
     monkeypatch.setattr(
         command,
