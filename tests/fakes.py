@@ -39,7 +39,7 @@ class FakeGitHub:
     events: list[LabelEvent] = field(default_factory=list[LabelEvent])
     # The paths the PR changes, for the review's choice between code review and spec review.
     files: list[str] = field(default_factory=list[str])
-    # The text of files on the PR's head, by path.
+    # The text of files on the PR's head, by path. "h1:path" holds the text at commit h1 only.
     contents: dict[str, str] = field(default_factory=dict[str, str])
     # Commits the harness made: (branch, parent, files, message); and the issue the PR closes.
     commits: list[tuple[str, str, dict[str, str], str]] = field(
@@ -122,8 +122,8 @@ class FakeGitHub:
         return list(self.files)
 
     def file_text(self, path: str, ref: str) -> str | None:
-        """A file's text, or None when the PR does not have it."""
-        return self.contents.get(path)
+        """A file's text, or None when the commit does not have it."""
+        return self.contents.get(f"{ref}:{path}", self.contents.get(path))
 
     def folder_files(self, folder: str, ref: str) -> list[str]:
         """The paths of the stored files in a folder."""
