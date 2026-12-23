@@ -91,7 +91,7 @@ def load_project(root: Path) -> Project:
         raise ProjectConfigError(f"No {SETTINGS_FILE.as_posix()} found in {root}.")
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
-    except (OSError, tomllib.TOMLDecodeError) as error:
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
         raise ProjectConfigError(f"Cannot read {SETTINGS_FILE.as_posix()}: {error}") from error
 
     project = _table(data, "project")

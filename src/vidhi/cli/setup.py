@@ -63,12 +63,16 @@ NO_SETTINGS = (
     f"Stopped: the GitHub settings need {SETTINGS_FILE.as_posix()}. "
     "Run setup again and say yes to the files."
 )
+UNREADABLE_SETTINGS = (
+    f"Stopped: the GitHub settings need a readable {SETTINGS_FILE.as_posix()}. "
+    "Fix it and run setup again."
+)
 LEFT_OUT = "Files: left out. Run setup again to get them."
 # The workflow that reports the check the default branch rules require.
 GUARD_WORKFLOW = ".github/workflows/vidhi-test-guard.yml"
 NO_GUARD_WORKFLOW = (
     f"Note: there is no {GUARD_WORKFLOW} here. The branch rules require the check "
-    f"{', '.join(REQUIRED_CHECKS)}: say no to that change unless a workflow reports it, "
+    f"{', '.join(REQUIRED_CHECKS)}: unless a workflow reports that check, do not require it, "
     "or it blocks every pull request."
 )
 
@@ -201,8 +205,8 @@ def run(  # noqa: PLR0913
         return 2
     out.write("\n" + ONE_VERSION.format(version=version) + "\n\n")
     code = _files_step(asker, args, root, changes=changes, rules_dir=rules_dir, version=version)
-    if code is None and not _can_go_on_without_files(out, root):
-        return 0
+    if code is None and (stopped := _stop_without_files(out, root)) is not None:
+        return stopped
     _name_onboarding(out, root)
     checks = _saved_checks(root)
     _check_notes(out, answers.checks, checks)
@@ -313,15 +317,20 @@ def _ending(out: TextIO, files_code: int | None, github_code: int) -> int:
     return max(files_code or 0, github_code)
 
 
-def _can_go_on_without_files(out: TextIO, root: Path) -> bool:
-    """Whether the GitHub settings can follow a "no" to the files: they need the settings file.
-    Also warns when the required check has no workflow to report it."""
+def _stop_without_files(out: TextIO, root: Path) -> int | None:
+    """The exit code when the GitHub settings cannot follow a "no" to the files, else None. They
+    need a readable settings file. Also warns when the required check has no workflow."""
     if not (root / SETTINGS_FILE).is_file():
         out.write(NO_SETTINGS + "\n")
-        return False
+        return 0
+    try:
+        load_project(root)
+    except ProjectConfigError as error:
+        out.write(f"{UNREADABLE_SETTINGS} {error}\n")
+        return 1
     if not (root / GUARD_WORKFLOW).is_file():
         out.write("\n" + NO_GUARD_WORKFLOW + "\n")
-    return True
+    return None
 
 
 # Exempt from the argument limit: the step needs the answers, the planned files and the

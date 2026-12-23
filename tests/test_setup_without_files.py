@@ -75,3 +75,20 @@ def test_no_warning_when_the_workflow_is_there(repo: Path) -> None:
     (repo / ".github" / "ISSUE_TEMPLATE" / "bug.yml").unlink()
     _, out = run_setup(repo, Script(NO_FILES))
     assert "blocks every pull request" not in out
+
+
+@pytest.mark.spec058_AC2
+@pytest.mark.parametrize(
+    "broken", [b"[project\n[oops", b"", b"# caf\xe9\n"], ids=["not TOML", "empty", "not UTF-8"]
+)
+def test_an_unreadable_settings_file_stops_before_github(repo: Path, broken: bytes) -> None:
+    _with_settings(repo)
+    (repo / ".github" / "ISSUE_TEMPLATE" / "bug.yml").unlink()
+    (repo / ".harness" / "project.toml").write_bytes(broken)
+    script = Script(NO_FILES)
+    gh = FakeGh()
+    code, out = run_setup(repo, script, gh=gh)
+    assert code == 1, out
+    assert "Stopped: the GitHub settings need a readable .harness/project.toml" in out
+    assert gh.variables == {}
+    assert not any("GitHub settings" in prompt for prompt in script.prompts)

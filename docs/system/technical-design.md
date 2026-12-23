@@ -957,7 +957,7 @@ the guard's path checks) and outside a git repository; it works from the top fol
 printed). Then it prints the one-version-per-computer note, lists each template file as `add`,
 `merge into` or `keep`, prints each merged file whole, asks, writes, and runs
 `doctor.check_project`. Saying no to the files writes and checks nothing and goes on to the GitHub
-settings, when `.harness/project.toml` is there (else it stops and says so), and it warns when the
+settings, when `.harness/project.toml` is there and readable (else it stops and says so), and it warns when the
 test guard's workflow is missing, because the branch rules require its check. Exit 0 done or
 declined, 1 a failed health check or a refused GitHub change, 2 usage or a missing answer.
 

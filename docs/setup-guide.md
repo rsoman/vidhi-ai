@@ -147,7 +147,9 @@ It then:
 3. lists every file it will add. A file the project already has is never overwritten: it adds the
    harness's entries to `.claude/settings.json` and shows the merged file, and any other file
    that exists is left as it is and named;
-4. writes only after you say yes, then runs the health check.
+4. writes only after you say yes, then runs the health check. If you say no and the project
+   already has `.harness/project.toml`, it goes on to the GitHub settings without the files, for
+   example to create only the missing labels.
 
 To run it without questions (for example to repeat a setup), give every answer as a flag:
 `harness-init --help` lists them (`--checks` names the project's own checks), and `--no-input`
