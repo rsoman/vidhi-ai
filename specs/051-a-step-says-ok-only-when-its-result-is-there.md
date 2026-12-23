@@ -73,12 +73,16 @@ told so at once, with what the team said, and nothing carries on as if it were t
 - **AC11** When the guard blocks a command for its command substitution, the reason says how to
   pass the text: in single quotes, or in a heredoc whose marker is in quotes. (issue #193)
 - **AC12** A step that leaves its result works as before, with no extra comment. (non-regression)
+- **AC13** A command the guard blocks stays blocked however it is written: after a line that only
+  shows the start of a heredoc in quotes or in a comment, inside `eval`, or as a git alias given on
+  the command line. (safety; found while planning, not seen in a run)
 
 ## Decisions
 
 - It touches two capability pages, build and safety, and stays one spec: the guard's refusal is
   the likely cause and the missing check is why nobody saw it. Fixing one alone leaves the other
-  open.
+  open. AC13 makes it 13 criteria: it is the same reading of quotes as AC8, and doing it apart would
+  mean changing that code twice.
 - The harness does not open the missing PR itself. It would have to write the cross-spec check,
   which only the team that compared the specs can do.
 - Offered and not taken here: running the step again by itself, once, before stopping. It costs
@@ -100,3 +104,4 @@ told so at once, with what the team said, and nothing carries on as if it were t
 | AC10 | Single-quoted text with a token; with `/approve-spec`; `bash -c` with a merge command in single quotes; `bash <<'EOF'` | All four are blocked, each with today's reason |
 | AC11 | The double-quoted command of AC9 | The reason holds "Pass text in single quotes, or in a heredoc whose marker is in quotes (<<'EOF')." |
 | AC12 | A full pipeline run in which every step leaves its result | The same comments as before this change |
+| AC13 | A merge command on the line after `echo "<<X"`; after `# <<X`; in `eval '...'`; as `git -c alias.x='!...' x` | All four are blocked: "Only the owner approves or merges; no role may do it." |
