@@ -24,3 +24,14 @@ jobs:
       # The package layers (ADR 0006): a wrong-way import fails here.
       - run: uv run lint-imports
       - run: uv run pytest --cov=vidhi --cov-fail-under=80
+
+  # The interview's account is shared by several processes, and only Windows loses their lines.
+  windows-account:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run pytest tests/test_issue_account_lock.py tests/test_issue_account_units.py
