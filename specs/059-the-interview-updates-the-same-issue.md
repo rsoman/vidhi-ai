@@ -41,35 +41,52 @@ answers and cost are all in one place.
 ## Acceptance criteria
 
 - **AC1** When an approver comments the create command after the draft, the interview issue's title
-  and body become those of the latest draft shown, word for word. No new issue is opened for a line
-  with one requirement. (owner, 2026-12-23; spec 005 AC7)
+  and body become those of the latest draft shown, word for word, also when the text holds a command
+  word or a hidden line of the harness. No new issue is opened for a line with one requirement.
+  (owner, 2026-12-23; spec 005 AC7)
 - **AC2** The title and body as they were are posted in a comment on the issue before they are
-  replaced. A text too long for one comment is posted in several, with nothing left out. (owner,
-  2026-12-23)
+  replaced. A text too long for one comment is posted in several, with nothing left out. Command
+  words and hidden lines inside the copied text count for nothing. (owner, 2026-12-23)
 - **AC3** After the update the issue is open, the `interview` label is off, and it has the draft's
-  labels, `feature` or `bug` among them. Labels it already had stay. It gets the milestone the
-  draft names, and keeps its own when the draft names none. (owner, 2026-12-23)
+  labels. Of `feature` and `bug` it has only the draft's one; other labels it had stay. It gets the
+  milestone the draft names, and keeps its own when the draft names none. (owner, 2026-12-23)
 - **AC4** A last comment says the issue was updated and that adding the `ready` label starts the
-  work. The questions and answers stay on the issue. (owner, 2026-12-23)
-- **AC5** When the line was split into several requirements, the first one updates this issue and
-  each other one opens a new issue. The last comment links every new one. (spec 019 AC1 to AC5)
-- **AC6** When part of the work fails, a comment says what was not done and to comment the create
-  command again, and the `interview` label stays on. (failure message rule)
-- **AC7** A create command after such a failure does only what is missing: no second new issue, no
-  second copy of the first title and body, and the copy kept is the first one. (edge case of AC6)
-- **AC8** While an issue has the `interview` label, the `ready` label starts no work on it, and a
-  comment says to finish the interview, or to take the `interview` label off, and then to add
-  `ready` again. (owner, 2026-12-23: the issue must not be built from a half finished interview)
-- **AC9** After the update, later comments on the issue start no interview run. (spec 026 AC7)
-- **AC10** The weekly metrics add the tokens and estimated cost of every interview run on the issue
-  to the merged change that closes it, without the interview's run time. A figure that is not known
-  is shown as unknown, never as 0. (owner, 2026-12-23; spec 042 AC1 to AC11)
-- **AC11** The setup guide and the issue step's own help say that the interview updates the issue.
+  work. The questions and answers stay on the issue. When the spec is written, the issue's new body
+  is the requirement, and it holds where an earlier comment differs. (owner, 2026-12-23)
+- **AC5** When the line was split into several requirements, one comment shows every draft, in
+  order, and one create command does them all: the first updates this issue and each other one
+  opens a new issue under the project's agent App. The last comment links every new one. (spec 019
+  AC1 to AC5)
+- **AC6** When part of the work fails, or the run stops or runs out of time before it is done, a
+  comment says what was not done and to comment the create command again, and the `interview` label
+  stays on. (failure message rule)
+- **AC7** A create command after such a failure uses the same draft, without asking for a new one,
+  and does only what is missing: no second new issue, every new issue linked, no second copy of the
+  first title and body, and the copy kept is the first one. Until it is done, other comments change
+  nothing. (edge case of AC6)
+- **AC8** An issue is never both in its interview and being built. The `ready` label put on an
+  issue that has the `interview` label is taken off, and a comment says to finish the interview, or
+  take the `interview` label off, and then add `ready`. The same happens when `interview` is put on
+  an issue that has `ready`. The `interview` label on an issue whose work has started is taken off,
+  and a comment says why. (owner, 2026-12-23)
+- **AC9** The `interview` label on an issue that someone other than an approver opened starts no
+  interview, and a comment says to open a new issue with the line. After the update, later comments
+  start no interview run. (spec 001 AC13; spec 026 AC7)
+- **AC10** The weekly metrics count every interview run on the issue for the merged change that
+  closes it, in the same columns as an interview in the owner's terminal, without the interview's
+  run time. A split line is counted once, on this issue. When a run left no record, the figures are
+  shown as unknown, never as 0. (owner, 2026-12-23; spec 042 AC1 to AC11)
+- **AC11** The number of questions asked is recorded once, on this issue, however often the create
+  command is repeated. (spec 039 AC1, AC6)
+- **AC12** The setup guide and the issue step's own help say that the interview updates the issue.
   (owner usability)
 
 ## Decisions
 
-- Spec 026 AC3, AC5, AC6 and AC8 to AC10 stand as they are.
+- Spec 026 AC5, AC6, AC8 to AC10 stand as they are. AC3 and AC7 stand, and AC9 here narrows AC3:
+  the issue itself must be an approver's.
+- Spec 039 AC6 changes: the question count goes on this issue, not on the first issue created.
+- Spec 015 AC14 (planned) already has the interview update an existing issue; both behave alike.
 - AC10 is new behaviour: today the weekly metrics count an interview on an issue only when it ran
   in the owner's terminal.
 
@@ -77,14 +94,15 @@ answers and cost are all in one place.
 
 | AC | How to cause it | What is seen |
 |---|---|---|
-| AC1 | Label an issue `interview`, answer until the draft, comment `/create` | The same issue number has the draft's title and body; no issue was opened |
-| AC2 | As AC1 | A comment `The title and body before the interview:` followed by both, posted before the edit |
-| AC3 | As AC1, on an issue that also has the label `backlog` | Open; `interview` gone; `feature` or `bug` added; `backlog` still there |
-| AC4 | As AC1 | The comment `This issue now holds the full requirement. Add the ready label to start the work.` |
-| AC5 | Start from a line that asks for two separate things, and accept both | This issue holds the first; one new issue; the last comment links it |
-| AC6 | Let GitHub refuse the label change | The comment `Not finished: <what was not done>. Comment /create to try again.`; `interview` still on |
-| AC7 | After AC6, allow the change and comment `/create` | The label comes off; one copy of the first text; no extra issue |
-| AC8 | Add `ready` while the `interview` label is on | No step starts; the comment `This issue is still in its interview. Finish it, or take the interview label off, then add ready again.` |
-| AC9 | Comment on the issue after the update | No run starts |
-| AC10 | Merge a change that closes an issue interviewed on GitHub, then run the weekly metrics | The change's row includes the interview runs' tokens and cost |
-| AC11 | Read the setup guide and the issue step's help | Both say the issue is updated, and neither says a new one is opened |
+| AC1 | Label an issue `interview`, give a line that holds the text of the create command, answer until the draft, comment `/create` | The same issue number has the draft's title and body; no issue was opened |
+| AC2 | As AC1, with a first body near the longest GitHub allows | Comments starting `The title and body before the interview:` that hold all of it, posted before the edit |
+| AC3 | As AC1, on an issue with `backlog` and `bug`, with a draft labelled `feature` and naming a milestone; again with none named | `interview` and `bug` gone; `feature` and `backlog` there; the named milestone, then the issue's own |
+| AC4 | As AC1, then read the comments and the issue step for the spec | The comment `This issue now holds the full requirement. Add the ready label to start the work.`; the step's help says the body holds |
+| AC5 | Start from a line that asks for two separate things, and accept both | One comment with both drafts; this issue holds the first; one new issue; the last comment links it |
+| AC6 | In a test, let GitHub refuse the label change; then stop a run part way | The comment `Not finished: <what was not done>. Comment /create to try again.`; `interview` still on |
+| AC7 | With a split line, fail after the new issue is opened, comment a change, then `/create` | The change comment changes nothing; one new issue, linked; one copy of the first text |
+| AC8 | Add `ready` while `interview` is on; add `interview` to a ready issue; add it to an issue already running | The added or old label is taken off and one comment says why; no step starts, or the running work goes on |
+| AC9 | An approver labels another person's issue `interview`; comment after an update | The comment `The interview runs only on an issue an approver opened. Open a new issue with your line.`; no run |
+| AC10 | Merge a change that closes an issue interviewed on GitHub, run the weekly metrics; repeat with one run record deleted | The change's row includes the runs' tokens and cost and no run time; then unknown |
+| AC11 | Comment `/create` twice after AC6 | One hidden questions line, on this issue |
+| AC12 | Read the setup guide and the issue step's help | Both say the interview issue is updated and stays open |
