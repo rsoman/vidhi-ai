@@ -107,8 +107,8 @@ on GitHub, and no one is in this session to answer. Step 1 applies as written. T
   - `labels`: exactly one of `feature` or `bug`, and an area label if one fits. No other label of
     the harness.
   - `milestone`: the name of an open milestone, or "" to leave the issue's own.
-  - `questions`: the number of questions you asked in your comments on the issue, counted as in
-    step 11.
+  - `questions`: the number of questions you asked in your comments in this interview, that is
+    since the `interview` label was last put on, counted as in step 11.
   - A line with several requirements gets one entry each, in order. The first goes onto this issue;
     each other one opens a new issue. They are all shown and created together, so ask the owner
     about all of them before you write the file.

@@ -212,7 +212,12 @@ def _cmd_interview(args: argparse.Namespace) -> Outcome:
 def _cmd_interview_failed(args: argparse.Namespace) -> Outcome:
     """Say what a failed or cancelled interview job left undone."""
     return report_failed(
-        _app_context(), args.issue, comment_id=args.comment or None, run_url=_run_url()
+        _app_context(),
+        args.issue,
+        comment_id=args.comment or None,
+        run_url=_run_url(),
+        label=args.label,
+        ran=args.ran,
     )
 
 
@@ -278,6 +283,7 @@ def main() -> None:
     parser.add_argument("--issue", type=int, default=0)
     parser.add_argument("--comment", type=int, default=0)
     parser.add_argument("--label", default="")
+    parser.add_argument("--ran", default="failure")
     args = parser.parse_args()
     try:
         outcome = commands[args.command](args)

@@ -427,7 +427,8 @@ and the pipeline switched on (see "The pipeline on GitHub"):
 4. Comment `/create` once the draft is shown. The interview issue is updated: it gets the draft's
    title, body, labels and milestone, and a comment keeps what it said before. Further requirements
    from the same line open new issues. A `/create` before the draft only gets a reply saying the
-   draft comes first. If a part fails, a comment names it; comment `/create` again.
+   draft comes first. If a part fails, a comment names it; comment `/create` again. If it can never
+   succeed, take the `interview` label off and put it back to start over.
 5. Add the `ready` label to start the work. While the `interview` label is on, `ready` is taken off.
 
 Close the interview issue or take the label off to stop; nothing is created. The interview runs

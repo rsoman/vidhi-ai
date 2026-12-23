@@ -4,6 +4,7 @@ posts from it, and reading that comment back when the approver asks to create.
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 from typing import Any, cast
 from urllib.parse import quote, unquote
@@ -21,6 +22,13 @@ ORIGINAL_KIND = "interview-original"
 
 # The hidden line before each body, so the body can be cut out of the comment.
 BODY_STARTS = "<!-- harness-interview-body -->\n"
+
+# A hidden line of the harness, with any spacing the reader accepts, and one that was spoilt.
+HIDDEN = re.compile(r"(<!--\s*harness)-")
+SPOILT = re.compile(r"(<!--\s*harness)\u2010")
+
+# The longest title GitHub allows on an issue.
+LONGEST_TITLE = 256
 
 # Room left below GitHub's limit of 65,536 characters for one comment.
 LONGEST_COMMENT = 65_000
@@ -84,6 +92,8 @@ def draft_problems(
     """Everything that stops this draft from being used, in plain words."""
     problems: list[str] = []
     for issue in draft.issues:
+        if len(issue.title) > LONGEST_TITLE:
+            problems.append(f"The title '{issue.title[:40]}...' is too long; shorten it.")
         if sum(label in KINDS for label in issue.labels) != 1:
             problems.append(f"'{issue.title}' needs exactly one of the labels feature and bug.")
         for label in issue.labels:
@@ -100,12 +110,12 @@ def draft_problems(
 
 def quoted(text: str) -> str:
     """The text with the harness's hidden lines spoilt, so none of them counts in a comment."""
-    return text.replace("<!-- harness-", "<!-- harness\u2010")
+    return HIDDEN.sub("\\1\u2010", text)
 
 
 def _restored(text: str) -> str:
     """The text as it was before quoted."""
-    return text.replace("<!-- harness\u2010", "<!-- harness-")
+    return SPOILT.sub(r"\1-", text)
 
 
 def draft_comment(draft: Draft, project: str) -> str:
@@ -172,7 +182,8 @@ def read_draft(body: str, project: str) -> Draft | None:
 
 def original_comments(title: str, body: str, project: str, *, draft_id: int) -> list[str]:
     """The comments that keep the title and body the issue has now, in as many parts as needed."""
-    text = quoted(f"Title: {title}\n\n{body}")
+    # Masked here, so that posting the comment cannot mask away its own hidden line.
+    text = quoted(mask(f"Title: {title}\n\n{body}"))
     chunks = [text[at : at + LONGEST_PART] for at in range(0, len(text), LONGEST_PART)]
     return [
         f"The title and body before the interview:\n\n(part {number} of {len(chunks)})\n\n"

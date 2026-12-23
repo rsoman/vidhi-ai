@@ -243,6 +243,7 @@ class FakeSteps:
     ) -> Outcome:
         """Remember the run and post a run record on the issue, as run_step does."""
         self.runs.append((step, pr, run.arguments))
+        context.github.create_comment(pr, "Next question?")
         context.github.create_comment(
             pr, f"<!-- harness-run v1 project={PROJECT} role=product-owner step={step} -->"
         )

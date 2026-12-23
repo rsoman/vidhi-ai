@@ -8,11 +8,19 @@ from vidhi.core.interview import NOTE_KIND, interview_is_on, is_create
 from vidhi.core.markers import read_markers
 from vidhi.core.outcome import Outcome
 from vidhi.core.run_record import Usage, format_record, read_run_records
+from vidhi.services.interview import READY
 from vidhi.services.interview_create import not_finished, note
 
 
-def report_failed(
-    context: PrContext[DraftGitHub], issue: int, *, comment_id: int | None, run_url: str
+# Exempt from the argument limit: each is one fact of the failed job.
+def report_failed(  # noqa: PLR0913
+    context: PrContext[DraftGitHub],
+    issue: int,
+    *,
+    comment_id: int | None,
+    run_url: str,
+    label: str = "",
+    ran: str = "failure",
 ) -> Outcome:
     """Say that a create command did not finish, or record that a run died with unknown usage."""
     github = context.github
@@ -29,7 +37,8 @@ def report_failed(
     comments = github.comments(issue)
     if comment is not None and is_create(comment):
         _say_once(context, issue, comments, comment.id)
-    else:
+    elif label != READY and ran != "skipped":
+        # Without a create, only a run that reached Claude can have cost anything.
         _record_once(context, issue, comments, run_url)
     return outcome
 

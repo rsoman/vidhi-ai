@@ -473,6 +473,7 @@ jobs:
       - name: Install Claude Code
         run: npm install --global @anthropic-ai/claude-code
       - name: Run the interview
+        id: interview
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           VIDHI_AGENT_TOKEN: ${{ steps.token.outputs.token }}
@@ -499,9 +500,12 @@ jobs:
           HARNESS_OWNER: ${{ inputs.approvers }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           COMMENT_ID: ${{ github.event.comment.id }}
+          LABEL: ${{ github.event.label.name }}
+          # "skipped" when the job stopped before the interview started.
+          RAN: ${{ steps.interview.outcome }}
         run: >-
           uvx --from "$RUNNER_TEMP/vidhi" harness-pipeline interview-failed
-          --issue "$ISSUE_NUMBER" --comment "${COMMENT_ID:-0}"
+          --issue "$ISSUE_NUMBER" --comment "${COMMENT_ID:-0}" --label "$LABEL" --ran "$RAN"
       # The masked transcript, kept 90 days, only for a private repository.
       - name: Keep the transcript
         if: always() && github.event.repository.private

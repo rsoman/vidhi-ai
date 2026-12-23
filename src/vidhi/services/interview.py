@@ -1,5 +1,6 @@
 """The issue interview on GitHub: one run answers one label or comment."""
 
+import re
 import tempfile
 from collections.abc import Callable
 from dataclasses import replace
@@ -7,10 +8,11 @@ from pathlib import Path
 from typing import Any
 
 from vidhi.core.context import PrContext
-from vidhi.core.github import Comment, DraftGitHub, Issue
+from vidhi.core.github import Comment, DraftGitHub, GitHubError, Issue
 from vidhi.core.interview import (
     CREATE,
     INTERVIEW,
+    REFUSED_KIND,
     STARTED_LABELS,
     InterviewEvent,
     Move,
@@ -28,9 +30,13 @@ from vidhi.core.interview_draft import (
     parse_draft,
     quoted,
 )
+from vidhi.core.markers import read_markers
 from vidhi.core.outcome import Outcome
 from vidhi.services.interview_create import create_from_draft, note
 from vidhi.services.run_step import ClaudeRun, run_step
+
+# A hidden draft line, with any spacing the reader accepts.
+DRAFT_LINE = re.compile(rf"<!--\s*harness-{DRAFT_KIND}")
 
 # Runs one step on a number with a context and a ClaudeRun; run_step in real use, a fake in tests.
 StepRunner = Callable[[str, int, Any, Any], Outcome]
@@ -144,21 +150,59 @@ def _ask(
         file = Path(folder) / "draft.json"
         short = ("--short",) if is_short(issue) else ()
         arguments = ("--comments", *short, "--draft", str(file))
-        before = {comment.id for comment in comments}
-        outcome = step_runner("issue", issue.number, context, replace(run, arguments=arguments))
-        _spoil_forged_drafts(context, issue.number, before)
-        if outcome.code == 0 and file.exists():
-            _post_draft(context, issue.number, file.read_text(encoding="utf-8"), outcome)
+        before = {comment.id: comment.body for comment in comments}
+        try:
+            outcome = step_runner("issue", issue.number, context, replace(run, arguments=arguments))
+        finally:
+            _spoil_forged_drafts(context, issue.number, before)
+        if outcome.code == 0:
+            _show_result(context, issue.number, file, before, outcome)
     return outcome
 
 
-def _spoil_forged_drafts(context: PrContext[DraftGitHub], issue: int, before: set[int]) -> None:
-    """Break a draft line that the run wrote itself, so only the harness's own draft counts."""
+def _spoil_forged_drafts(
+    context: PrContext[DraftGitHub], issue: int, before: dict[int, str]
+) -> None:
+    """Break a draft line that the run wrote or edited itself, so only the harness's own counts."""
     team = context.trusted - context.approvers
     for comment in context.github.comments(issue):
-        new = comment.id not in before and comment.author in team
-        if new and f"<!-- harness-{DRAFT_KIND}" in comment.body:
+        changed = before.get(comment.id) != comment.body and comment.author in team
+        if changed and DRAFT_LINE.search(comment.body):
             context.github.update_comment(comment.id, quoted(comment.body))
+
+
+def _show_result(
+    context: PrContext[DraftGitHub],
+    issue: int,
+    file: Path,
+    before: dict[int, str],
+    outcome: Outcome,
+) -> None:
+    """Show the draft the run wrote, or say that the run brought nothing back."""
+    try:
+        if file.exists():
+            _post_draft(context, issue, file.read_text(encoding="utf-8"), outcome)
+        elif not _said_something(context, issue, before):
+            note(context, issue, "The product owner brought nothing back. Comment again to retry.")
+    except GitHubError as error:
+        outcome.warn(f"Issue {issue}: the draft could not be posted: {error}")
+        outcome.code = 1
+        note(
+            context,
+            issue,
+            "The draft could not be posted. Comment again to have it written once more.",
+        )
+
+
+def _said_something(context: PrContext[DraftGitHub], issue: int, before: dict[int, str]) -> bool:
+    """Whether the run left a comment on the issue that is more than its record."""
+    project = context.project.id
+    return any(
+        comment.id not in before
+        and comment.author in context.trusted
+        and not read_markers(comment.body, kind="run", project=project)
+        for comment in context.github.comments(issue)
+    )
 
 
 def _post_draft(context: PrContext[DraftGitHub], issue: int, text: str, outcome: Outcome) -> None:
@@ -184,9 +228,9 @@ def _post_draft(context: PrContext[DraftGitHub], issue: int, text: str, outcome:
 
 def _refuse_draft(context: PrContext[DraftGitHub], issue: int, problems: list[str]) -> None:
     """Say why the draft is not shown."""
-    note(
-        context,
+    marker = f"<!-- harness-{REFUSED_KIND} v1 project={context.project.id} -->"
+    context.github.create_comment(
         issue,
         f"The draft could not be used: {' '.join(problems)} Answer in a comment to have a new one "
-        "written.",
+        f"written.\n\n{marker}",
     )

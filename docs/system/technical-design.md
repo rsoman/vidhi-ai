@@ -1135,7 +1135,8 @@ only while the variable `VIDHI_PIPELINE` is `on`.
     off an issue with `ai:pipeline`, `ai:queued` or `ai:running`, and takes `ready` off an
     interview issue. `accept` queues nothing with `interview` on, so only this job removes labels.
   - **Questions.** `run_step("issue", N)` with `--comments [--short] --draft <file>`. The product
-    owner posts one question, or writes the draft file in a temporary folder.
+    owner posts one question, or writes the draft file in a temporary folder. A run that leaves
+    neither, or a draft that cannot be posted, is said on the issue.
   - **Draft.** After a run that ended well the harness checks the file and posts it as one comment
     (`vidhi.core.interview_draft`). The visible text is the data: a hidden line holds titles,
     labels, milestone, the question count, the length of each body and a check sum. Harness hidden

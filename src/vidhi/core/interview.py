@@ -19,6 +19,8 @@ SHORT_MARKER = "--short"
 
 # The hidden marker kinds of what the harness says about an interview, and of a finished one.
 NOTE_KIND = "interview-note"
+# A new draft that could not be shown. It is not bookkeeping, so it ends the draft before it.
+REFUSED_KIND = "interview-refused"
 DONE_KIND = "interview-done"
 
 # The marker kinds of the harness's own bookkeeping comments on an issue: a run record after every
