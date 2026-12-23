@@ -124,3 +124,9 @@ def test_the_other_pipeline_jobs_are_unchanged() -> None:
     assert "needs: accept" in _job("run")
     assert "needs: run" in _job("cleanup")
     assert "rerun" not in _job("accept") + _job("run") + _job("cleanup")
+
+
+@pytest.mark.spec056_AC9
+def test_the_pipeline_takes_the_comment_that_allows_a_test_change() -> None:
+    accept = STEP.read_text(encoding="utf-8").split("\n  run:\n")[0]
+    assert "startsWith(github.event.comment.body, '/allow-test-change')" in accept

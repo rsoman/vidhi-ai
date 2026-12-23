@@ -18,6 +18,8 @@ class FakeGitHub:
 
     head_sha: str = "abc1234"
     base_sha: str = "base000"
+    # Where the PR left the default branch; the base commit unless a test says otherwise.
+    merged_from: str = ""
     labels: list[str] = field(default_factory=lambda: ["owner:ai"])
     stored: list[Comment] = field(default_factory=list[Comment])
     author: str = BOT
@@ -121,8 +123,15 @@ class FakeGitHub:
         """The paths the PR changes."""
         return list(self.files)
 
+    def merge_base(self, base: str, head: str) -> str:
+        """The commit where the two branches parted."""
+        return self.merged_from or base
+
     def file_text(self, path: str, ref: str) -> str | None:
-        """A file's text, or None when the commit does not have it."""
+        """A file's text, or None when the commit does not have it. A file is new in the PR unless
+        "<base commit>:path" holds its earlier text."""
+        if ref == self.base_sha and ref != self.head_sha:
+            return self.contents.get(f"{ref}:{path}")
         return self.contents.get(f"{ref}:{path}", self.contents.get(path))
 
     def folder_files(self, folder: str, ref: str) -> list[str]:

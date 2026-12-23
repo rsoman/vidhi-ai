@@ -45,7 +45,7 @@ class FakeRuns:
 
 def _setup(body: str, author: str = OWNER) -> tuple[FakeGitHub, FakeRuns, int]:
     """A PR whose head commit has a finished test guard run, and one new comment on it."""
-    github = FakeGitHub()
+    github = FakeGitHub(contents={f".github/workflows/{GUARD_CALLER}": "on: pull_request"})
     github.post_as(author, body)
     runs = FakeRuns(runs={github.head_sha: WorkflowRun(id=7, status="completed")})
     return github, runs, github.stored[-1].id
@@ -55,6 +55,16 @@ def _rerun(github: FakeGitHub, runs: FakeRuns, comment: int, action: str = "crea
     """Run the service for PR 5 and this comment; return its exit code."""
     outcome = rerun_for_comment(github, runs, APPROVERS, pr=5, comment_id=comment, action=action)
     return outcome.code
+
+
+@pytest.mark.spec056_AC11
+def test_a_project_without_the_guard_is_told_the_permission_is_recorded() -> None:
+    github, _, comment = _setup("/allow-test-change")
+    github.contents.clear()
+    assert _rerun(github, FakeRuns(), comment) == 0
+    assert github.stored[-1].body == (
+        "Recorded. This project does not run the test guard, so there is no check to repeat."
+    )
 
 
 @pytest.mark.spec024_AC1

@@ -18,7 +18,16 @@ REVIEW_KINDS = {
 }
 RESULT_STEPS = ISSUE_RESULT_STEPS | {"plan", "walkthrough"} | REVIEW_KINDS.keys()
 # Comments the harness writes itself, which say nothing about the team's work.
-HARNESS_KINDS = {"ledger", "run", "command", "pipeline", "design-pin", "plan-pin", "spec-pin"}
+HARNESS_KINDS = {
+    "ledger",
+    "run",
+    "command",
+    "pipeline",
+    "design-pin",
+    "plan-pin",
+    "spec-pin",
+    "test-dispute",
+}
 # How the harness's own message starts when a review goes in circles.
 LOOP_STOPPED = "Loop stopped:"
 

@@ -28,7 +28,7 @@ They win over anything here that they contradict.
 
 ## What I never do
 
-- Change or delete a frozen test. If one looks wrong, post a test dispute (which test, why, the
+- Change or delete a frozen test. If one looks wrong, hand a test dispute to `harness-test-dispute` (which test, why, the
   proposed change) and wait for the owner's decision.
 - Write in the project's owner-only areas or outside my areas (`[roles.engineer] write`). Add new
   tech without an ADR.

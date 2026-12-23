@@ -17,7 +17,16 @@ Spec 002 AC12, AC13. `harness-step` has already checked that no blocking `T` fin
    Every Python function, method and class in a file you change has a one-line docstring, tests
    included. The harness checks it after this step.
 4. Commit per AC or small group: `Implement AC4-AC6: <what>`.
-5. A frozen test looks wrong? Post a test dispute (which test, why, the proposed change), stop.
+5. A frozen test looks wrong? Do not change it. Hand the dispute to the harness, then stop:
+
+   ```
+   uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-test-dispute <pr> <<'EOF'
+   [{"test": "test_adds", "file": "tests/test_sum.py", "change": "Expect 3, because ..."}]
+   EOF
+   ```
+
+   Name each test, its file and the change you propose. When you already pushed commits in this
+   run, post the self-check (step 7) first. The owner answers, and the work goes on by itself.
 6. Update the `docs/system/` pages the plan names. Run the project's checks and 80% changed-lines
    coverage. Fill in the PR template.
 7. Self-check, before you push. Search the project for everything that uses what you changed, and run

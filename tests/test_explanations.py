@@ -124,12 +124,10 @@ def _reports(github: FakeGitHub) -> list[str]:
 
 @pytest.mark.spec049_AC2
 @pytest.mark.spec049_AC3
-def test_the_step_is_not_finished_until_everything_is_explained(
-    repo: Path, project: Project
-) -> None:
+def test_the_step_finishes_and_says_what_is_not_explained(repo: Path, project: Project) -> None:
     github = _github(repo)
     files = {"tests/test_x.py": BAD, "src/y.py": "def y():\n    pass\n", "web/app.ts": "let a"}
-    assert _implement(project, github, lambda: _push(repo, github, files)) == 1
+    assert _implement(project, github, lambda: _push(repo, github, files)) == 0
     [report] = _reports(github)
     assert SPOIL in report
     assert "`y` in src/y.py, line 1" in report
@@ -183,24 +181,90 @@ def _records(hub: Hub, *steps: str, head: str = "h0") -> None:
 
 
 @pytest.mark.spec049_AC2
+@pytest.mark.spec056_AC4
 @pytest.mark.parametrize(
-    ("done", "step"),
-    [(["tests"], "triage"), (["tests", "review-tests", "implement"], "fix")],
+    "done",
+    [["tests"], ["tests", "review-tests", "implement"]],
 )
-def test_the_pipeline_sends_the_engineer_first(
-    project: Project, done: list[str], step: str
-) -> None:
+def test_the_pipeline_sends_the_engineer_first(project: Project, done: list[str]) -> None:
     hub = Hub(files=["tests/test_x.py"], contents={"tests/test_x.py": BAD})
     hub.add_issue(1, "ai:pipeline")
     hub.add_pr(2, 1)
     hub.create_comment(2, "/approve-spec", OWNER)
     _records(hub, "plan", *done)
     context = PrContext(project, hub, APPROVERS, TRUSTED)
-    assert plan_feature(context, hub.issue(1), fresh=False).move.step == step
-    _records(hub, step)
+    assert plan_feature(context, hub.issue(1), fresh=False).move.step == "triage"
+    _records(hub, "triage")
     stopped = plan_feature(context, hub.issue(1), fresh=False).move
     assert stopped.step is None
     assert "explanation" in stopped.message
+    assert "`spoil`" in stopped.message
     hub.contents["tests/test_x.py"] = GOOD
-    review = "review" if step == "fix" else "review-tests"
+    review = "review" if "implement" in done else "review-tests"
     assert plan_feature(context, hub.issue(1), fresh=False).move.step == review
+
+
+@pytest.mark.spec056_AC4
+def test_an_engineer_step_that_leaves_one_out_is_sent_back_once_more(project: Project) -> None:
+    hub = Hub(
+        files=["tests/test_x.py"], contents={"tests/test_x.py": BAD, "h0:tests/test_x.py": GOOD}
+    )
+    hub.add_issue(1, "ai:pipeline")
+    hub.add_pr(2, 1)
+    hub.create_comment(2, "/approve-spec", OWNER)
+    # This triage started with everything explained and left one out, so nobody was sent back yet.
+    _records(hub, "plan", "tests", "review-tests", "implement", "fix", "fix", "triage")
+    context = PrContext(project, hub, APPROVERS, TRUSTED)
+    assert plan_feature(context, hub.issue(1), fresh=False).move.step == "triage"
+
+
+@pytest.mark.spec056_AC5
+def test_only_new_and_changed_code_needs_an_explanation() -> None:
+    before = (
+        "class Box:\n    size = 1\n\n    def open(self):\n        pass\n\n"
+        "def old():\n    return 1\n\n\ndef changed():\n    return 1\n"
+    )
+    after = (
+        "class Box:\n    size = 1\n\n    def open(self):\n        pass\n\n"
+        "    def shut(self):\n        pass\n\n"
+        "def old():\n    return 1\n\n\ndef changed():\n    return 2\n\n\n"
+        "def new():\n    pass\n"
+    )
+    found = check_explanations([("a.py", after)], before={"a.py": before})
+    assert [line.split("`")[1] for line in found.missing] == ["shut", "changed", "new"]
+
+
+@pytest.mark.spec056_AC5
+def test_a_changed_class_line_and_a_removed_explanation_count() -> None:
+    before = 'class Box:\n    size = 1\n\n\ndef f():\n    """Say."""\n    return 1\n'
+    after = "class Box:\n    size = 2\n\n\ndef f():\n    return 1\n"
+    found = check_explanations([("a.py", after)], before={"a.py": before})
+    assert [line.split("`")[1] for line in found.missing] == ["Box", "f"]
+
+
+@pytest.mark.spec056_AC5
+def test_an_old_function_in_a_changed_file_is_not_named(repo: Path, project: Project) -> None:
+    (repo / "old.py").write_text("def old():\n    pass\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "Old")
+    github = _github(repo)
+    changed = 'def old():\n    pass\n\n\ndef new():\n    """Say."""\n'
+    assert _implement(project, github, lambda: _push(repo, github, {"old.py": changed})) == 0
+    assert _reports(github) == []
+
+
+@pytest.mark.spec056_AC5
+def test_a_line_moved_out_of_a_block_is_a_change() -> None:
+    before = "def f(a):\n    if a:\n        g()\n        h()\n"
+    after = "def f(a):\n    if a:\n        g()\n    h()\n"
+    assert check_explanations([("a.py", after)], before={"a.py": before}).missing != ()
+
+
+@pytest.mark.spec056_AC5
+def test_what_only_the_default_branch_changed_is_not_named(project: Project) -> None:
+    fork = "def old():\n    return 1\n"
+    github = FakeGitHub(files=["a.py"], merged_from="fork")
+    github.contents["a.py"] = fork + '\n\ndef new():\n    """Say."""\n'
+    github.contents["fork:a.py"] = fork
+    github.contents["base000:a.py"] = "def old():\n    return 2\n"
+    assert _refusal(project, github, "review") == ""

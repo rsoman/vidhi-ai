@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from vidhi.core.commands import APPROVE_PLAN, REVISE_PLAN, RUN_NEXT, is_command
+from vidhi.core.commands import ALLOW_TEST_CHANGE, APPROVE_PLAN, REVISE_PLAN, RUN_NEXT, is_command
 from vidhi.core.constants import (
     HALTED_LABEL,
     NEEDS_HUMAN_LABEL,
@@ -27,6 +27,7 @@ from vidhi.services.plan import (
     reply_to_refused_revisions,
 )
 from vidhi.services.spec_standing import note_spec_approval
+from vidhi.services.test_dispute import disputes_of
 
 # Marks the harness's "queued" comment; {project} is the project's id.
 QUEUED_MARKER = "<!-- harness-pipeline v1 project={project} state=queued -->"
@@ -91,6 +92,8 @@ def _accept_gate(context: PrContext[PipelineGitHub], trigger: Trigger) -> Accept
     if issue.state != "open" or PIPELINE_LABEL not in issue.labels:
         outcome.say(f"PR {pr} is not the pipeline's.")
         return Accepted(outcome)
+    if _nothing_disputed(context, trigger):
+        return Accepted(outcome)
     if _refused_plan_comment(context, trigger):
         return Accepted(outcome)
     ruling = parse_ruling(trigger.comment.body)
@@ -110,6 +113,13 @@ def _accept_gate(context: PrContext[PipelineGitHub], trigger: Trigger) -> Accept
     accepted = _enqueue(context, issue)
     outcome.include(accepted.outcome)
     return Accepted(outcome, accepted.queued)
+
+
+def _nothing_disputed(context: PrContext[PipelineGitHub], trigger: Trigger) -> bool:
+    """Whether a permission to change tests answers no dispute, so it starts no work."""
+    if trigger.comment.body.split(maxsplit=1)[:1] != [ALLOW_TEST_CHANGE.word]:
+        return False
+    return not disputes_of(context, context.github.comments(trigger.number)).resume
 
 
 def _refused_plan_comment(context: PrContext[PipelineGitHub], trigger: Trigger) -> bool:

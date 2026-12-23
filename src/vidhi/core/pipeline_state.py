@@ -27,6 +27,11 @@ class PrState:
     walkthrough_heads: frozenset[str] = frozenset()
     fixes: int = 0
     spec_pr: bool = False
+    # A dispute about frozen tests: the tests still to be allowed, the step to run again once
+    # they are, and the fix rounds given back.
+    disputed_tests: tuple[str, ...] = ()
+    resume: str = ""
+    returned_rounds: int = 0
     plan_posted: bool = False
     plan_approved: bool = False
     # False when the spec says the owner need not approve the plan.
@@ -84,7 +89,7 @@ class PrState:
     def fix_rounds_spent(self) -> bool:
         """Whether the engineer had every fix round, those the owner added included."""
         rounds = [r for r in self.records if r.fields["step"] == "fix"]
-        return len(rounds) >= MAX_FIX_ROUNDS + self.fixes
+        return len(rounds) >= MAX_FIX_ROUNDS + self.fixes + self.returned_rounds
 
 
 @dataclass(frozen=True)

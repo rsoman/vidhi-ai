@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 from vidhi.core.commands import (
+    ALLOW_TEST_CHANGE,
     APPROVE_DESIGN,
     APPROVE_PLAN,
     APPROVE_SPEC,
@@ -37,6 +38,8 @@ def is_gate_comment(body: str) -> bool:
     gates and the ledger read it."""
     whole_line = (APPROVE_SPEC, APPROVE_DESIGN, APPROVE_PLAN, REVISE_PLAN)
     if any(is_command(body, command.word) for command in whole_line):
+        return True
+    if body.split(maxsplit=1)[:1] == [ALLOW_TEST_CHANGE.word]:
         return True
     return body.strip() == FIX.word or parse_ruling(body) is not None
 

@@ -2,6 +2,7 @@
 allows it. New tests may be added at the end.
 """
 
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -9,18 +10,28 @@ from vidhi.adapters.git import commit_id, run_git
 from vidhi.core.commands import ALLOW_PROTECTED_CHANGE, ALLOW_TEST_CHANGE
 from vidhi.core.constants import AI_BUILT_LABEL
 from vidhi.core.context import PrContext
-from vidhi.core.github import Comment, CommentReader, GitHub, GitHubError, GuardRuns
+from vidhi.core.github import (
+    Comment,
+    CommentReader,
+    GitHub,
+    GitHubError,
+    GuardRuns,
+    PullRequest,
+    WorkflowRun,
+)
 from vidhi.core.outcome import Outcome
 from vidhi.core.owner import is_approver_comment
 from vidhi.core.paths import matches
 from vidhi.core.project import Project
 from vidhi.core.run_record import read_run_records
 from vidhi.core.steps import FREEZE_STEPS
+from vidhi.services.test_dispute import disputes_of
 
 # The project's test guard caller file, whose latest run an allow comment re-runs.
 GUARD_CALLER = "vidhi-test-guard.yml"
 # The comments that lift a guard, and so need the guard to run again.
 ALLOW_WORDS = (ALLOW_TEST_CHANGE.word, ALLOW_PROTECTED_CHANGE.word)
+NO_GUARD = "Recorded. This project does not run the test guard, so there is no check to repeat."
 
 
 @dataclass(frozen=True)
@@ -31,10 +42,19 @@ class GuardResult:
     message: str
 
 
-def check_tests(
-    repo: Path, project: Project, *, freeze: str | None, head: str, allowed: bool
+# Exempt from the argument limit: each is named at the call.
+def check_tests(  # noqa: PLR0913
+    repo: Path,
+    project: Project,
+    *,
+    freeze: str | None,
+    head: str,
+    allowed: bool,
+    excused: frozenset[str] = frozenset(),
+    base: str = "",
 ) -> GuardResult:
-    """Fail if a reviewed test file was changed or deleted."""
+    """Fail if a reviewed test file was changed or deleted. excused are the files the owner let
+    the team change; base is the default branch, whose own changes do not count."""
     if freeze is None:
         return GuardResult(False, "Implementation commits but no freeze point: tests not reviewed.")
     if allowed:
@@ -45,16 +65,52 @@ def check_tests(
         freeze, head = commit_id(repo, freeze), commit_id(repo, head)
     except ValueError as error:
         return GuardResult(False, f"Freeze point unusable: {error}.")
-    broken: list[str] = []
-    for status, path in _changes(repo, freeze, head):
-        if not matches(path, project.tests) or status == "A":
-            continue
-        if status == "M" and _only_appended(repo, freeze, head, path):
-            continue
-        broken.append(path)
+    broken = _broken(repo, project, freeze, head)
+    if base:
+        # The reviewed commit and the default branch together are what the files should be. Where
+        # the two conflict, only the reviewed commit counts.
+        merged, conflicts = _merge_of(repo, freeze, head, base)
+        clean = [p for p in _broken(repo, project, merged, head) if p not in conflicts]
+        broken = [*clean, *(p for p in broken if p in conflicts)]
+    broken = [path for path in broken if path not in excused]
     if broken:
         return GuardResult(False, "Frozen tests changed or deleted: " + ", ".join(broken))
     return GuardResult(True, "No frozen test changed.")
+
+
+def _broken(repo: Path, project: Project, before: str, head: str) -> list[str]:
+    """The test files that changed or went since this commit or tree, tests added at the end
+    aside."""
+    return [
+        path
+        for status, path in _changes(repo, before, head)
+        if matches(path, project.tests)
+        and status != "A"
+        and not (status == "M" and _only_appended(repo, before, head, path))
+    ]
+
+
+def _merge_of(repo: Path, freeze: str, head: str, base: str) -> tuple[str, frozenset[str]]:
+    """What git makes of the reviewed commit and the default branch as far as the PR has merged
+    it: the files as a tree, and the paths that conflict."""
+    taken = run_git(repo, "merge-base", head, commit_id(repo, base)).strip()
+    try:
+        out = run_git(
+            repo,
+            "merge-tree",
+            "--write-tree",
+            "--name-only",
+            "--no-messages",
+            "-z",
+            freeze,
+            taken,
+        )
+    except subprocess.CalledProcessError as error:
+        if error.returncode != 1:
+            raise
+        out = str(error.output)
+    tree, *conflicts = [part for part in out.split("\0") if part]
+    return tree, frozenset(conflicts)
 
 
 def _changes(repo: Path, freeze: str, head: str) -> list[tuple[str, str]]:
@@ -98,12 +154,21 @@ def check_pr(repo: Path, context: PrContext[GitHub], *, pr: int, base: str) -> G
         for r in records
         if "freeze" in r.fields and r.fields["step"] in FREEZE_STEPS and r.fields["outcome"] == "ok"
     ]
-    allowed = _owner_said(comments, approvers, ALLOW_TEST_CHANGE.word)
+    disputes = disputes_of(context, comments)
+    allowed = disputes.all_allowed
     if not freezes:
         if not _implementation_commits(repo, base, pull.head_sha):
             return GuardResult(True, "No implementation commits yet; nothing to guard.")
         return check_tests(repo, project, freeze=None, head=pull.head_sha, allowed=allowed)
-    return check_tests(repo, project, freeze=freezes[-1], head=pull.head_sha, allowed=allowed)
+    return check_tests(
+        repo,
+        project,
+        freeze=freezes[-1],
+        head=pull.head_sha,
+        allowed=allowed,
+        excused=disputes.excused,
+        base=base,
+    )
 
 
 def _owner_said(comments: list[Comment], approvers: frozenset[str], command: str) -> bool:
@@ -163,7 +228,12 @@ def rerun_for_comment(  # noqa: PLR0913
     if not is_approver_comment(comment, approvers):
         outcome.say(f"{command[0]} was not written by an approver; the test guard is not run.")
         return outcome
-    problem = _rerun_latest(runs, pull.head_sha)
+    run = runs.latest_run(GUARD_CALLER, pull.head_sha)
+    if run is None and _has_no_guard(github, pull):
+        github.create_comment(pr, NO_GUARD)
+        outcome.say(NO_GUARD)
+        return outcome
+    problem = _rerun_latest(runs, run, pull.head_sha)
     if problem:
         github.create_comment(pr, _could_not_rerun(command[0], problem))
         outcome.say(f"Could not run the test guard again: {problem}")
@@ -172,9 +242,13 @@ def rerun_for_comment(  # noqa: PLR0913
     return outcome
 
 
-def _rerun_latest(runs: GuardRuns, head_sha: str) -> str:
+def _has_no_guard(github: CommentReader, pull: PullRequest) -> bool:
+    """Whether the project has no test guard workflow, so there is no check to repeat."""
+    return github.file_text(f".github/workflows/{GUARD_CALLER}", pull.head_sha) is None
+
+
+def _rerun_latest(runs: GuardRuns, run: WorkflowRun | None, head_sha: str) -> str:
     """Re-run the newest test guard run on head_sha; "" when GitHub took it, else why not."""
-    run = runs.latest_run(GUARD_CALLER, head_sha)
     if run is None:
         return f"no {GUARD_CALLER} run exists on the latest commit ({head_sha[:7]})"
     if run.status != "completed":

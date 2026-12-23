@@ -73,6 +73,10 @@ class Hub:
     def viewer_login(self) -> str:
         return BOT
 
+    def merge_base(self, base: str, head: str) -> str:
+        """The commit where the two branches parted."""
+        return base
+
     def folder_files(self, folder: str, ref: str) -> list[str]:
         """Not used by the architecture review."""
         return []
