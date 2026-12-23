@@ -19,10 +19,12 @@ from vidhi.core.next_step import Stop, for_pipeline
 from vidhi.core.outcome import Outcome
 from vidhi.core.owner import is_approver_comment, not_approver_reason
 from vidhi.core.pipeline import READY, Trigger
+from vidhi.core.status_comment import behind_text
 from vidhi.services.owner_commands import apply_owner_commands, load_ledger
 from vidhi.services.pipeline_plan import plan_feature
 from vidhi.services.plan import refused_plan_comment
 from vidhi.services.spec_standing import note_spec_approval
+from vidhi.services.status_comment import show
 from vidhi.services.test_dispute import disputes_of
 
 # Marks the harness's "queued" comment; {project} is the project's id.
@@ -247,6 +249,7 @@ def _enqueue(context: PrContext[PipelineGitHub], issue: Issue) -> Accepted:
         note = "Queued; it starts next."
     marker = QUEUED_MARKER.format(project=context.project.id)
     github.create_comment(number, f"{note}\n{marker}")
+    show(context, number, None, behind_text(running[0] if running else None), outcome)
     outcome.say(f"Feature {number}: {note}")
     return Accepted(outcome, queued=True)
 

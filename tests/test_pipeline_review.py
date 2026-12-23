@@ -128,7 +128,8 @@ def test_a_run_that_dies_before_claiming_is_still_cleaned_up() -> None:
 @pytest.mark.spec011_AC4
 def test_only_known_commands_from_an_accepted_event_start_a_run_job() -> None:
     text = STEP_WORKFLOW.read_text(encoding="utf-8")
-    assert "needs.accept.outputs.queued == 'true'" in text
+    # A comment run starts a named run for the step, so no step runs in the comment's own run.
+    assert "if: always() && github.event_name == 'workflow_dispatch'" in text
     assert "startsWith(github.event.comment.body, '/')" not in text
     assert "group: vidhi-pipeline-accept-" in text
 

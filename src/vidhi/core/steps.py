@@ -100,3 +100,53 @@ FINDING_LETTERS = {
 
 # After this many fix rounds the loop stops; each further round needs the owner's /fix.
 MAX_FIX_ROUNDS = 2
+
+
+# The plain name of each step, shown in the list of runs, the status comment and the run record.
+STEP_NAMES = {
+    "issue": "Write the issue",
+    "spec": "Write the spec",
+    "design": "Design the screens",
+    "plan": "Write the plan",
+    PLAN_CHALLENGE: "Challenge the plan",
+    "tests": "Write the tests",
+    "review-tests": "Review the tests",
+    "implement": "Write the code",
+    "review": "Review the code",
+    "qa": "QA",
+    "triage": "Sort the findings",
+    "fix": "Fix the findings",
+    "bug": "Triage the bug",
+    "bug-repro": "Write a test that shows the bug",
+    "bug-check": "Check the bug test",
+    UPDATE: "Bring the branch up to date",
+    "walkthrough": "Explain the change",
+    "architecture-review": "Review the architecture",
+    "onboard": "Describe the project",
+    "spec-review": "Review the spec",
+    "spec-answer": "Answer the spec review",
+    PAGE_STATUS: "Mark the product pages",
+}
+
+
+# What normally follows each step of the pipeline, in the words of the status comment.
+NEXT_AFTER = {
+    "spec": "Review the spec",
+    "spec-review": "your approval of the spec",
+    "spec-answer": "Review the spec",
+    "design": "your approval of the design",
+    "plan": "Challenge the plan",
+    PLAN_CHALLENGE: "your approval of the plan",
+    "tests": "Review the tests",
+    "review-tests": "Write the code",
+    "implement": "Review the code",
+    "review": "QA",
+    "qa": "your merge",
+    PAGE_STATUS: "your merge",
+    "triage": "Fix the findings",
+    "fix": "Review the code",
+    "bug": "Write a test that shows the bug",
+    "bug-repro": "Check the bug test",
+    "bug-check": "Write the code",
+    UPDATE: "Review the code",
+}

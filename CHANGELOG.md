@@ -8,6 +8,11 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **You see which step runs** (spec 057, issue #182). Each run of the pipeline is named after the
+  issue and the step, and the issue and its PR show one "Team status" comment. A step now runs in a
+  run of its own, which the comment or label run starts. To get the run names, copy the new
+  `.github/workflows/vidhi-pipeline.yml` from the template; an older file still works without them.
+  Run records now start with the step's plain name.
 - **Saying no to the setup files still offers the GitHub settings** (spec 058, issue #201). For
   example, `harness-init` can then only create the missing labels.
 - **Every finding is fixed before the merge** (spec 055, issue #175). Small findings are fixed in

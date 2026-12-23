@@ -1109,6 +1109,15 @@ only while the variable `VIDHI_PIPELINE` is `on`.
   step with `vidhi.core.pipeline.next_move` from run records, ledger and gate comments. `run` runs that one step through `run_step`, then stops with one comment or
   asks for the next run, which a later workflow step dispatches (the step running Claude holds no
   token that may start runs). At most 20 runs follow one another.
+- **Run names and the status comment** (spec 057): a step runs only in a dispatched run. A comment
+  or label run only reads; `accept` then dispatches. `vidhi.services.run_start` works out the
+  step before the dispatch and passes its name as the input `title`, which the caller's `run-name`
+  shows. `claim` compares it with the step it finds; on a difference it does nothing and asks for a
+  new run, which counts towards the 20. A caller file without the input is started without it; any
+  other refusal is told to the owner in a comment. `vidhi.services.status_comment` keeps one
+  comment marked `harness-status` on the issue and one on the PR, changes only its own, and logs a
+  refusal without stopping the step. The words are in `vidhi.core.status_comment`, the step names
+  in `vidhi.core.steps`.
 - **cleanup**: releases a feature whose run job failed or was cancelled.
 - **rerun-guard**: on a new comment on a PR that starts with `/allow-test-change` or
   `/allow-protected-change`, runs `harness-test-guard rerun` (above). It ignores the pipeline

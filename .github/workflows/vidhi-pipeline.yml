@@ -1,5 +1,14 @@
 name: vidhi pipeline
 
+run-name: >-
+  ${{ inputs.title
+  || (startsWith(github.event.comment.body, '/walkthrough') && format('#{0}: Explain the change', github.event.issue.number))
+  || (contains(github.event.issue.labels.*.name, 'interview') && format('#{0}: Interview', github.event.issue.number))
+  || (contains(github.event.issue.labels.*.name, 'onboarding') && format('#{0}: Describe the project', github.event.issue.number))
+  || (github.event_name == 'issue_comment' && format('#{0}: reading a comment', github.event.issue.number))
+  || (github.event_name == 'issues' && format('#{0}: reading a label', github.event.issue.number))
+  || 'vidhi: next step' }}
+
 # The pipeline of vidhi-ai by itself: an approver labels an issue ready and the team works up to
 # the next gate, then carries on after a gate comment or /run-next. Off until the repository
 # variable VIDHI_PIPELINE is on. The pipeline also starts this file itself, to run the next step.
@@ -23,6 +32,10 @@ on:
         description: Set by the pipeline.
         type: number
         default: 0
+      title:
+        description: The name of the run, set by the pipeline.
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -42,6 +55,7 @@ jobs:
       agent_app_id: ${{ vars.VIDHI_AGENT_APP_ID }}
       feature: ${{ fromJSON(inputs.feature || '0') }}
       hops: ${{ fromJSON(inputs.hops || '0') }}
+      title: ${{ inputs.title || '' }}
       vidhi_ref: ${{ github.sha }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

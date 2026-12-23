@@ -15,7 +15,7 @@ from vidhi.core.markers import Marker, read_markers
 from vidhi.core.project import Project
 from vidhi.core.rules import resolve_rules, rules_hash
 from vidhi.core.run_figures import run_figures
-from vidhi.core.steps import STEP_ROLES
+from vidhi.core.steps import STEP_NAMES, STEP_ROLES
 
 # How run records write times: 2026-12-07T13:20:00Z.
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
@@ -207,7 +207,8 @@ def format_record(  # noqa: PLR0913
         parts += details.fields()
     if freeze:
         parts.append(f"freeze={freeze}")
-    summary = f"Run record: `{step}` round {round_number} by {role}, {outcome}."
+    name = STEP_NAMES.get(step, step)
+    summary = f"Run record: {name}, round {round_number} by {role}, {outcome}."
     figures = usage.figures()
     if figures:
         summary += f" {figures}."

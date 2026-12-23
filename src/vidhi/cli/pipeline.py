@@ -46,6 +46,7 @@ from vidhi.services.interview import run_interview
 from vidhi.services.onboarding import run_onboarding
 from vidhi.services.pipeline import accept
 from vidhi.services.pipeline_run import Claim, Dispatch, abort, claim, run_claimed
+from vidhi.services.run_start import start_run
 
 # The caller file a project copies; a continuation starts it again.
 CALLER = "vidhi-pipeline.yml"
@@ -72,20 +73,29 @@ def _app_context() -> PrContext[PipelineClient]:
     return PrContext(project, _client("GH_TOKEN"), approvers(project), trusted_accounts(project))
 
 
+def _send(inputs: dict[str, str]) -> None:
+    """Start the project's pipeline file with the workflow's own token, which may start runs; the
+    agent App's may not."""
+    ref = environment().get("VIDHI_DEFAULT_BRANCH", "main")
+    _client("VIDHI_DISPATCH_TOKEN").dispatch(CALLER, ref=ref, inputs=inputs)
+
+
 def _dispatch() -> Dispatch:
-    """Start the next run with the workflow's own token, which may start runs; the agent App's
-    may not."""
-    env = environment()
+    """Start the next run for a feature (0 for the next one waiting)."""
 
     def start(feature: int, hops: int) -> None:
-        """Dispatch the caller for this feature (0 for the next one waiting)."""
-        _client("VIDHI_DISPATCH_TOKEN").dispatch(
-            CALLER,
-            ref=env.get("VIDHI_DEFAULT_BRANCH", "main"),
-            inputs={"feature": str(feature), "hops": str(hops)},
-        )
+        """Name the run and start it."""
+        start_run(_context(), feature, hops, _send)
 
     return start
+
+
+def _run_url() -> str:
+    """The web address of this run, or "" outside GitHub Actions."""
+    env = environment()
+    server, repository = env.get("GITHUB_SERVER_URL", ""), env.get("GITHUB_REPOSITORY", "")
+    run = env.get("GITHUB_RUN_ID", "")
+    return f"{server}/{repository}/actions/runs/{run}" if server and run else ""
 
 
 def _write_outputs(values: dict[str, str]) -> None:
@@ -111,6 +121,8 @@ def _cmd_accept(_args: argparse.Namespace) -> Outcome:
         return _ask_walkthrough(trigger, enabled=enabled)
     accepted = accept(_context(), trigger, enabled=enabled)
     _write_outputs({"queued": "true" if accepted.queued else "false"})
+    if accepted.queued:
+        accepted.outcome.include(start_run(_context(), 0, 0, _send))
     return accepted.outcome
 
 
@@ -154,6 +166,8 @@ def _cmd_claim(args: argparse.Namespace) -> Outcome:
         dispatch=_dispatch(),
         enabled=environment().get("VIDHI_PIPELINE", "") == "on",
         on_taken=lambda feature: _write_outputs({"claimed": str(feature)}),
+        title=args.title,
+        run_url=_run_url(),
     )
     if taken.feature:
         _write_outputs(
@@ -214,14 +228,12 @@ def _ask_for_next(feature: int, hops: int) -> None:
 
 def _cmd_dispatch(args: argparse.Namespace) -> Outcome:
     """`dispatch`: start the next run that `run` asked for."""
-    _dispatch()(args.feature, args.hops)
-    return Outcome()
+    return start_run(_context(), args.feature, args.hops, _send)
 
 
 def _cmd_abort(args: argparse.Namespace) -> Outcome:
     """`abort`: release a feature whose run job failed or was cancelled."""
-    abort(_context(), args.feature, dispatch=_dispatch())
-    return Outcome()
+    return abort(_context(), args.feature, dispatch=_dispatch())
 
 
 def main() -> None:
@@ -242,6 +254,7 @@ def main() -> None:
     parser.add_argument("--feature", type=int, default=0)
     parser.add_argument("--pr", type=int, default=0)
     parser.add_argument("--step", default="")
+    parser.add_argument("--title", default="")
     parser.add_argument("--hops", type=int, default=0)
     parser.add_argument("--issue", type=int, default=0)
     parser.add_argument("--comment", type=int, default=0)
