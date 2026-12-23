@@ -6,21 +6,30 @@ from pathlib import Path
 
 import pytest
 
+from tests.conftest import git
 from tests.fakes import BOT, FakeGitHub
 from tests.test_doctor_github import _good_gh, _installed, project  # noqa: F401  # pyright: ignore
 from tests.test_next_step import STATES
 from tests.test_pipeline import Hub
 from tests.test_review_on_github import _ok
 from tests.test_setup_command import good_ruleset
+from vidhi.adapters.claude_cli import claude_command
 from vidhi.core.constants import RUNNING_LABEL
 from vidhi.core.context import PrContext
 from vidhi.core.guard import decide
 from vidhi.core.pipeline import next_move
 from vidhi.core.pipeline_trigger import read_trigger
 from vidhi.core.project import Project, load_project
-from vidhi.services.ask_walkthrough import ask_walkthrough, report_unfinished, run_walkthrough
+from vidhi.services.ask_walkthrough import (
+    ask_walkthrough,
+    report_blocked,
+    report_unfinished,
+    run_walkthrough,
+    take_default_branch_settings,
+)
 from vidhi.services.doctor import diagnose
 from vidhi.services.github_settings import REQUIRED_CHECKS
+from vidhi.services.pipeline_plan import plan_feature
 from vidhi.services.run_step import ClaudeRun
 from vidhi.services.walkthrough import check_walkthrough
 
@@ -179,17 +188,20 @@ def test_a_run_github_cut_off_says_so_too(example: Project) -> None:
 
 @pytest.mark.spec054_AC4
 def test_a_walkthrough_run_never_changes_the_next_move(example: Project) -> None:
-    hub = _hub()
+    # The engineer was already sent back once for a missing explanation. That rule reads the latest
+    # run, so a walkthrough counted as a run would send the engineer again.
+    hub = Hub(files=["tests/test_x.py"], contents={"tests/test_x.py": "def f():\n    pass\n"})
+    hub.add_issue(1, "ai:pipeline")
+    hub.add_pr(2, 1)
     hub.create_comment(2, "/approve-spec", OWNER)
-    for step in ("plan", "tests", "walkthrough"):
-        fields = f"project=example role=x step={step} round=1 outcome=ok head=h1"
+    for step in ("plan", "tests", "triage"):
+        fields = f"project=example role=x step={step} round=1 outcome=ok head=h0"
         hub.create_comment(2, f"<!-- harness-run v1 {fields} -->")
-    from vidhi.services.pipeline_plan import plan_feature
-
-    with_it = plan_feature(_context(example, hub), hub.issue(1), fresh=False).move
-    hub.said[2] = [c for c in hub.comments(2) if "step=walkthrough" not in c.body]
     without = plan_feature(_context(example, hub), hub.issue(1), fresh=False).move
-    assert with_it == without
+    assert without.step is None
+    fields = "project=example role=x step=walkthrough round=1 outcome=ok head=h0"
+    hub.create_comment(2, f"<!-- harness-run v1 {fields} -->")
+    assert plan_feature(_context(example, hub), hub.issue(1), fresh=False).move == without
 
 
 @pytest.mark.spec054_AC8
@@ -238,6 +250,7 @@ def test_the_health_check_says_how_to_remove_an_old_walkthrough_check(
     (note,) = notes
     assert note.startswith("Note:")
     assert "vidhi-walkthrough.yml" in note
+    assert note.index("harness/walkthrough") < note.index("vidhi-walkthrough.yml")
     assert "harness/walkthrough" in note
     assert not any(line.error and "walkthrough" in line.text for line in outcome.lines)
 
@@ -258,11 +271,64 @@ def test_the_workflow_runs_the_walkthrough_in_the_pipelines_queue() -> None:
     assert "startsWith(github.event.comment.body, '/walkthrough')" in text
 
 
+@pytest.mark.spec054_AC3
+def test_no_team_run_starts_tools_the_checkout_names() -> None:
+    # A project file can name a tool server that Claude Code starts, with the run's secrets.
+    assert "--strict-mcp-config" in claude_command("/vidhi:walkthrough 2", model="sonnet")
+
+
+@pytest.mark.spec054_AC3
+def test_the_run_takes_its_settings_from_the_default_branch(git_repo: Path) -> None:
+    files = [".claude/settings.json", ".harness/project.toml", ".github/workflows/ci.yml"]
+    for name in files:
+        (git_repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (git_repo / name).write_text("default\n", encoding="utf-8")
+    git(git_repo, "add", "-A", "-f")
+    git(git_repo, "commit", "-qm", "Start")
+    git(git_repo, "branch", "default")
+    for name in files:
+        (git_repo / name).write_text("from the PR\n", encoding="utf-8")
+    (git_repo / ".claude/hooks.sh").write_text("run me\n", encoding="utf-8")
+    git(git_repo, "add", "-A", "-f")
+    git(git_repo, "commit", "-qm", "The PR")
+    take_default_branch_settings(git_repo, "default")
+    assert [(git_repo / name).read_text(encoding="utf-8") for name in files] == ["default\n"] * 3
+    assert not (git_repo / ".claude/hooks.sh").exists()
+
+
 @pytest.mark.spec054_AC6
-def test_a_pr_that_changes_the_harness_settings_gets_no_walkthrough(example: Project) -> None:
-    # The walkthrough runs in the PR's own checkout, so its settings must be the default ones.
+def test_a_project_that_cannot_run_says_why_on_the_pr(example: Project) -> None:
     hub = _hub()
-    hub.files = [".claude/settings.json"]
-    asked = ask_walkthrough(_context(example, hub), 2, author=OWNER, enabled=True)
-    assert not asked.start
-    assert ".claude/" in hub.comments(2)[0].body
+    report_blocked(_context(example, hub), 2, ["The settings name another version."])
+    (reply,) = hub.comments(2)
+    assert reply.body == "The walkthrough did not start: The settings name another version."
+
+
+@pytest.mark.spec054_AC6
+def test_with_the_pipeline_off_the_reply_says_how_to_get_one(example: Project) -> None:
+    hub = _hub()
+    ask_walkthrough(_context(example, hub), 2, author=OWNER, enabled=False)
+    assert "`harness-step walkthrough 2`" in hub.comments(2)[0].body
+
+
+@pytest.mark.spec054_AC7
+def test_a_push_during_the_run_does_not_make_it_unfinished(example: Project) -> None:
+    hub = _hub()
+
+    def claude(command: list[str], env: dict[str, str]) -> str:
+        head = hub.pull_request(2).head_sha
+        marker = f"<!-- harness-walkthrough v1 project=example head={head} -->"
+        hub.create_comment(2, f"What this PR gives you.\n{marker}")
+        hub.prs[2] = replace(hub.prs[2], head_sha="pushed")
+        return _ok().stdout
+
+    assert run_walkthrough(_context(example, hub), 2, ClaudeRun(claude, repo=None)).code == 0
+    assert not [c for c in hub.comments(2) if c.body == UNFINISHED]
+
+
+@pytest.mark.spec054_AC7
+def test_a_lost_transcript_does_not_make_it_unfinished() -> None:
+    text = (ROOT / ".github/workflows/step.yml").read_text(encoding="utf-8")
+    job = text.split("\n  walkthrough:\n")[1].split("\n  walkthrough-cleanup:\n")[0]
+    assert "continue-on-error: true" in job.split("Keep the transcript")[1]
+    assert "VIDHI_DEFAULT_BRANCH:" in job
