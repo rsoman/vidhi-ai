@@ -218,6 +218,15 @@ def test_a_bug_starts_the_bug_step(hub: Hub, context: PrContext[Hub]) -> None:
     assert claude.calls == ["/vidhi:bug 1"]
 
 
+@pytest.mark.spec059_AC8
+def test_ready_on_an_issue_still_in_its_interview_queues_nothing(
+    hub: Hub, context: PrContext[Hub]
+) -> None:
+    hub.add_labels(1, ["interview"])
+    accept(context, ready())
+    assert "ai:queued" not in hub.labels(1)
+
+
 @pytest.mark.spec011_AC4
 def test_a_label_from_someone_else_is_noted_and_starts_nothing(
     hub: Hub, context: PrContext[Hub]
