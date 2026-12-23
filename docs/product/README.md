@@ -37,6 +37,7 @@ These words mean one thing each, in every spec, page and decision record of the 
 | **plan promise** | One numbered thing a plan says the build will do, change or answer. | A criterion, which the spec holds. |
 | **proof table** | The last section of a spec: for each criterion, how a tester causes the case and what is then seen. | The tests themselves. |
 | **self-check** | The engineer's written check of its own change before pushing it. | The lead engineer's review. |
+| **run record** | The comment the harness posts after a run, with a part people see and a hidden part the harness reads. | A comment a team member writes. |
 | **own issue** | An issue that a terminal interview itself created. | An issue another interview, person or run opened while the interview ran. |
 
 ## Capabilities
