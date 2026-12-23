@@ -89,6 +89,19 @@ def test_a_create_query_fed_from_outside_is_refused(command: str) -> None:
     assert interview_refusal("Bash", {"command": command}) is not None
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        'cat <<END | "$GH" api graphql -F query=@-\nmutation { createIssue }\nEND',
+        "echo 'mutation { createIssue }' | ${GH} api graphql -F query=@-",
+    ],
+    ids=["quoted-variable", "braced-variable"],
+)
+def test_a_create_query_sent_by_gh_named_in_a_variable_is_refused(command: str) -> None:
+    """A variable in front of `api` may hold gh, so it is treated as gh."""
+    assert interview_refusal("Bash", {"command": command}) is not None
+
+
 def test_a_search_that_names_the_words_stays_allowed() -> None:
     """A command that never runs gh cannot open an issue."""
     command = "grep -rn createIssue api graphql"
