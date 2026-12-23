@@ -3,6 +3,7 @@ read it.
 """
 
 import re
+from pathlib import Path
 
 # Each family and the program names that belong to it. A name is the last part of the path, in
 # lower case, without a trailing `.exe`, so `/usr/bin/python3.12` and `PYTHON.EXE` both match.
@@ -35,6 +36,9 @@ INLINE_FLAG: dict[str, re.Pattern[str]] = {
     # /c, /k and /r, in any case; the command may be joined to the flag: /cdir.
     "cmd": re.compile(r"/[ckrCKR](.*)", re.DOTALL),
 }
+
+# A git alias on the command line. Git ignores case in the word "alias".
+GIT_ALIAS = re.compile(r"(?i:alias)\.([^=]+)(?:=(.*))?", re.DOTALL)
 
 # Options whose value is the next word, per family, so the value is not taken for a script name
 # when deciding whether code comes from a pipe.
@@ -94,6 +98,42 @@ def inline_code(family: str, words: list[str]) -> tuple[str | None, bool]:
             joined = [found.group(1)] if found.group(1) else []
             return " ".join(joined + words[index + 1 :]), False
     return None, False
+
+
+def hidden_code(words: list[str]) -> str | None:
+    """The command that `eval`, a git alias or a gh alias holds in its words, or None."""
+    program = Path(words[0]).name if words else ""
+    if program == "eval":
+        return " ".join(words[1:])
+    if program == "git":
+        return _git_alias(words)
+    if program == "gh" and "alias" in words and "set" in words:
+        plain = [word for word in words[words.index("set") + 1 :] if not word.startswith("-")]
+        in_shell = "-s" in words or "--shell" in words
+        return _alias_code("gh", " ".join(plain[1:]), in_shell=in_shell)
+    return None
+
+
+def _git_alias(words: list[str]) -> str | None:
+    """The command of a git alias given as `alias.x=...` or `alias.x ...`, with the words after its
+    name, or None."""
+    for index, word in enumerate(words):
+        found = GIT_ALIAS.fullmatch(word)
+        if found:
+            name, value = found.groups()
+            rest = words[index + 1 :]
+            if value is None:
+                return _alias_code("git", " ".join(rest))
+            after = rest[rest.index(name) + 1 :] if name in rest else []
+            return _alias_code("git", " ".join([value, *after]))
+    return None
+
+
+def _alias_code(program: str, value: str, *, in_shell: bool = False) -> str:
+    """What an alias runs: a shell command after `!`, else a subcommand of its program."""
+    if in_shell or value.startswith("!"):
+        return value.removeprefix("!")
+    return f"{program} {value}"
 
 
 def reads_stdin(family: str, words: list[str]) -> bool:

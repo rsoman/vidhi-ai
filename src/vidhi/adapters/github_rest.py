@@ -151,6 +151,15 @@ class GitHubClient:
         found = CLOSES.search(str(data.get("body") or ""))
         return int(found.group(1)) if found else None
 
+    def pulls_closing(self, issue: int) -> list[PullRequest]:
+        """Every PR, open or closed, whose description says it closes the issue."""
+        items = self._pages(f"/repos/{self._repo}/pulls", {"state": "all"})
+        return [
+            self.pull_request(int(item["number"]))
+            for item in items
+            if str(issue) in CLOSES.findall(str(item.get("body") or ""))
+        ]
+
     def label_events(self, pr: int) -> list[LabelEvent]:
         """Every label added to or removed from the PR, oldest first."""
         events: list[LabelEvent] = []

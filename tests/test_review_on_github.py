@@ -15,7 +15,7 @@ from urllib.parse import unquote
 
 import pytest
 
-from tests.fakes import BOT, FakeGitHub
+from tests.fakes import BOT, FakeGitHub, with_result
 from vidhi.adapters.claude_cli import ClaudeOutput
 from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, GitHubError, LabelEvent
@@ -23,6 +23,7 @@ from vidhi.core.ledger import Finding, Ledger
 from vidhi.core.markers import Marker, read_markers
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import Project, load_project
+from vidhi.core.spec_pr import review_step
 from vidhi.services.review import (
     RE_REVIEW,
     TimedClaude,
@@ -112,12 +113,17 @@ def _review_outcome(
     problems: tuple[str, ...] = (),
     timeout_s: float = 2700,
 ) -> Outcome:
-    """Run the GitHub review of PR 7 the way `harness-review run` does."""
+    """Run the GitHub review of PR 7 the way `harness-review run` does. A reviewer that finishes
+    also posts its review."""
+    step = review_step(github.files)
+    finishes = '"subtype": "success"' in runner.output.stdout
     return review_on_github(
         7,
         PrContext(project, github, APPROVERS, TRUSTED),
         ClaudeRun(
-            TimedClaude(timeout_s, runner=runner),
+            TimedClaude(
+                timeout_s, runner=with_result(github, step, runner) if finishes else runner
+            ),
             generic_dir=None,
             repo=project.root,
             plugin_dir=Path("/runner/temp/vidhi"),

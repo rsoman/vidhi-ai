@@ -2,7 +2,6 @@
 
 import os
 import re
-import shlex
 import tempfile
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
@@ -18,12 +17,20 @@ from vidhi.core.constants import (
     READY_TO_MERGE_LABEL,
     RUNNING_LABEL,
 )
-from vidhi.core.heredoc import HEREDOC, NO_END, split_heredocs
 from vidhi.core.interview_guard import interview_refusal
 from vidhi.core.paths import matches
 from vidhi.core.pipeline import READY
 from vidhi.core.project import Project
-from vidhi.core.shell_forms import SHELLS, inline_code, interpreter, reads_stdin
+from vidhi.core.shell_forms import SHELLS, hidden_code, inline_code, interpreter, reads_stdin
+from vidhi.core.shell_text import UnreadableCommand, read_command
+from vidhi.core.shell_words import (
+    HEREDOC,
+    is_harness_command,
+    redirect_length,
+    show,
+    split_commands,
+    split_words,
+)
 
 FILE_WRITE_TOOLS = {
     "Write": "file_path",
@@ -82,17 +89,17 @@ SIGN_IN_CHANGE = re.compile(
     # git setting names are case-insensitive; variable names are not.
     r"|(?i:\bcredential\.(?:\S*\.)?helper\b|\bcore\.sshCommand\b)"
 )
-# Command separators: && || ; | & and newlines, except the & and | inside >&, >| and &>.
-SEGMENT = re.compile(r"&&|\|\||;|(?<![>&])\||(?<!>)&(?!>)|\n")
-# The same, kept in the split result, so a segment knows whether a pipe feeds it.
-SEPARATOR = re.compile(f"({SEGMENT.pattern})")
 # Code the guard cannot read as text: encoded inline code, or code piped into a shell.
 UNREADABLE_INLINE = (
     "This form of code cannot be checked (encoded, or piped into a shell or interpreter); "
     "write the command plainly."
 )
-# Command substitution runs a hidden command anywhere in a line: always blocked.
+# Command substitution runs a hidden command wherever the shell reads it.
 SUBSTITUTION = re.compile(r"\$\(|`")
+SUBSTITUTION_REASON = (
+    "Command substitution ($(...) or backticks) is blocked. Pass text in single quotes, or in a "
+    "heredoc whose marker is in quotes (<<'EOF')."
+)
 # Merge and approve through the API: PUT .../pulls/N/merge, or a review with event=APPROVE.
 API_MERGE = re.compile(r"pulls/\d+/merge\b")
 API_APPROVE = re.compile(r"\bevent=APPROVE\b", re.IGNORECASE)
@@ -105,7 +112,20 @@ INLINE_MERGE = re.compile(
     re.IGNORECASE,
 )
 # Wrappers that run the command after them: `env gh ...`, `command gh ...`.
-WRAPPERS = {"env", "command", "exec", "nohup", "time", "xargs", "sudo"}
+WRAPPERS = {
+    "env",
+    "command",
+    "builtin",
+    "exec",
+    "nohup",
+    "nice",
+    "time",
+    "timeout",
+    "xargs",
+    "sudo",
+}
+# A number a wrapper takes before the command: `timeout 5m gh ...`.
+WRAPPER_NUMBER = re.compile(r"\d+(?:\.\d+)?[smhd]?")
 WRAPPER_VALUE_FLAGS = {"-u", "--unset", "-C", "--chdir"}
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 # Global options that take a value and may come before the subcommand.
@@ -126,7 +146,7 @@ PIPELINE_GATE = "The pipeline's labels are set by approvers and the harness; no 
 API_LABEL = re.compile(r"labels(?:\[\])?=(\S+)")
 GRAPHQL_READY = re.compile(r"\bmarkPullRequestReadyForReview\b")
 DEFAULT_BRANCHES = {"main", "master"}
-# Redirects: >, >>, 2>, >&, >|, &>, &>>. The & and | inside them are not separators (SEGMENT).
+# Redirects: >, >>, 2>, >&, >|, &>, &>>. The & and | inside them do not end a command.
 REDIRECT = re.compile(r"(?:^|[^<0-9&>])(?:&>>?|\d*>>?[&|]?)\s*('[^']*'|\"[^\"]*\"|[^\s;&|]+)")
 
 
@@ -248,12 +268,13 @@ def _base_list_refusal(tool_name: str, tool_input: dict[str, Any], project: Proj
     command = tool_input.get("command")
     if tool_name != "Bash" or not isinstance(command, str):
         return None
-    split = split_heredocs(command)
-    if split is None:
-        return None  # the role's rules block a heredoc with no end
-    for segment, _piped in _segments(split[0]):
+    try:
+        reading = read_command(command)
+    except UnreadableCommand:
+        return None  # the role's rules block it
+    for segment, _piped in split_commands(reading.commands):
         try:
-            words = [word for word in shlex.split(segment) if word != HEREDOC]
+            words = [word for word in split_words(segment) if word != HEREDOC]
         except ValueError:
             continue  # the command check below blocks what it cannot read
         refusal = program_refusal([*words[:1], *_unwrap(words)[:1]])
@@ -296,20 +317,20 @@ def _check_command(role: str, command: str, project: Project) -> Decision:  # no
         return Decision(False, f"Commands may not touch {ROLE_VARIABLE}: the role is fixed.")
     if OWNER_COMMAND.search(command):
         return Decision(False, OWNER_COMMAND_REASON)
-    if SUBSTITUTION.search(command):
-        return Decision(False, "Command substitution ($(...) or backticks) is blocked.")
+    try:
+        reading = read_command(command)
+    except UnreadableCommand as error:
+        return Decision(False, str(error))
+    if SUBSTITUTION.search(f"{reading.commands}\n{reading.live_text}"):
+        return Decision(False, SUBSTITUTION_REASON)
     if "<<" in command:
         found = _secret_text(command, project)
         if found:
             return Decision(False, SECRET_REASON.format(hit=found))
-    split = split_heredocs(command)
-    if split is None:
-        return Decision(False, NO_END)
-    command_lines, _heredoc_text = split
     cwd = project.root
-    for segment, piped in _segments(command_lines):
+    for segment, piped in split_commands(reading.commands):
         try:
-            words = shlex.split(segment)
+            words = split_words(segment)
         except ValueError:
             return Decision(False, "Cannot parse the command; blocked to be safe.")
         fed = piped or HEREDOC in words
@@ -335,21 +356,6 @@ def _check_command(role: str, command: str, project: Project) -> Decision:  # no
     return ALLOW
 
 
-def _segments(text: str) -> list[tuple[str, bool]]:
-    """Split a command line into its parts, and say for each whether output is piped into it."""
-    segments: list[tuple[str, bool]] = []
-    piped = False
-    last = ""
-    for index, part in enumerate(SEPARATOR.split(text)):
-        if index % 2:
-            # The |& form splits into | and an empty part, so the pipe carries over.
-            piped = part == "|" or (piped and not last.strip())
-        else:
-            segments.append((part, piped))
-            last = part
-    return segments
-
-
 def _segment_gate(words: list[str], piped: bool) -> str | None:
     """Why one part of a command is blocked: owner only, or code the guard cannot see."""
     program = _unwrap(words)
@@ -372,7 +378,8 @@ def _interpreter_start(words: list[str]) -> int | None:
 
 def _runs_interpreter(words: list[str]) -> bool:
     """Whether the words run a shell or interpreter, after skipping wrappers such as env."""
-    return _interpreter_start(_unwrap(words)) is not None
+    words = _unwrap(words)
+    return _interpreter_start(words) is not None or hidden_code(words) is not None
 
 
 def _interpreter_gate(words: list[str]) -> str | None:
@@ -397,7 +404,8 @@ def _owner_gate(words: list[str]) -> str | None:
     words = _unwrap(words)
     if not words:
         return None
-    gate = _interpreter_gate(words)
+    hidden = hidden_code(words)
+    gate = _shell_gate(hidden) if hidden else _interpreter_gate(words)
     if gate:
         return gate
     program = Path(words[0]).name
@@ -413,9 +421,9 @@ def _owner_gate(words: list[str]) -> str | None:
 def _shell_gate(script: str) -> str | None:
     """A shell's inline code (`bash -lc '<script>'`, `cmd /c ...`): check each of its commands the
     same way as a command of its own, pipes included."""
-    for segment, piped in _segments(script):
+    for segment, piped in split_commands(script):
         try:
-            inner = shlex.split(segment)
+            inner = split_words(segment)
         except ValueError:
             return "Cannot parse the inline script; blocked to be safe."
         gate = _segment_gate(inner, piped) if inner else None
@@ -483,17 +491,29 @@ def _is_approve_flag(word: str) -> bool:
 
 
 def _unwrap(words: list[str]) -> list[str]:
-    """Skip `env`, `command`, `VAR=x` and their options to reach the real program."""
+    """Skip `env`, `command`, `VAR=x` and their options to reach the real program. Redirects in
+    between go to the end."""
     index = 0
     wrapped = False
+    redirects: list[str] = []
     while index < len(words):
         word = words[index]
+        length = redirect_length(word)
+        if length:
+            redirects += words[index : index + length]
+            index += length
+            continue
         if Path(word).name in WRAPPERS:
             wrapped = True
-        elif not (ASSIGNMENT.match(word) or (wrapped and word.startswith("-"))):
+        elif not (ASSIGNMENT.match(word) or (wrapped and _is_wrapper_option(word))):
             break
         index += 2 if wrapped and word in WRAPPER_VALUE_FLAGS else 1
-    return words[index:]
+    return words[index:] + redirects
+
+
+def _is_wrapper_option(word: str) -> bool:
+    """Whether a word after a wrapper is its option or number, not the command it runs."""
+    return word.startswith("-") or WRAPPER_NUMBER.fullmatch(word) is not None
 
 
 def _drop_flags(words: list[str], value_flags: set[str]) -> list[str]:
@@ -535,7 +555,7 @@ def _secret_tool_input(tool_name: str, tool_input: dict[str, Any], project: Proj
 def _secret_word(words: list[str], segment: str, cwd: Path, project: Project) -> str | None:
     """The secret file a word of a command names, or None."""
     if _runs_interpreter(words):
-        return _secret_text(segment, project)
+        return _secret_text(show(segment), project)
     words = _unwrap(words)
     if not words or Path(words[0]).name in NAME_ONLY:
         return None
@@ -633,10 +653,11 @@ def _protected_word(words: list[str], segment: str, cwd: Path, project: Project)
     for target in REDIRECT.findall(segment):
         if _is_protected(target.strip("'\""), cwd, project):
             return target
-    if _is_harness_command(words):
+    if is_harness_command(words):
         return None
     if _runs_interpreter(words):
-        return next((name for name in _protected_names(project) if _mentions(segment, name)), None)
+        script = show(segment)
+        return next((name for name in _protected_names(project) if _mentions(script, name)), None)
     if Path(words[0]).name in READ_ONLY:
         return None
     return next((word for word in words[1:] if _is_protected(word, cwd, project)), None)
@@ -656,35 +677,6 @@ def _protected_names(project: Project) -> list[str]:
 def _mentions(script: str, name: str) -> bool:
     """Whether code mentions a protected name as a whole word."""
     return re.search(rf"(?<![\w.-]){re.escape(name)}(?![\w-])", script) is not None
-
-
-def _is_harness_command(words: list[str]) -> bool:
-    """Whether the program being run is one of the harness's own commands."""
-    program = _program_after(words, {"uv": ("run",), "uvx": ()})
-    return program is not None and program.startswith("harness-")
-
-
-def _program_after(words: list[str], launchers: dict[str, tuple[str, ...]]) -> str | None:
-    """The program a launcher runs: `uv run [--flags] <program>`, `uvx --from X <program>`."""
-    name = Path(words[0]).name
-    if name not in launchers:
-        return name
-    rest = words[1:]
-    subcommand = launchers[name]
-    if subcommand:
-        if rest[:1] != list(subcommand):
-            return None
-        rest = rest[1:]
-    index = 0
-    while index < len(rest) and rest[index].startswith("-"):
-        has_value = "=" not in rest[index] and rest[index] in {
-            "--from",
-            "--with",
-            "--project",
-            "-p",
-        }
-        index += 2 if has_value else 1
-    return rest[index] if index < len(rest) else None
 
 
 def _relative(target: Path, root: Path) -> str | None:

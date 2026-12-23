@@ -14,6 +14,7 @@ SCHEMAS: dict[str, dict[str, type]] = {
     "qa": {"blocking": int, "nonblocking": int},
     "spec-review": {"blocking": int, "nonblocking": int},
     "test-review": {"blocking": int, "nonblocking": int},
+    "bug-check": {"blocking": int, "nonblocking": int},
     "walkthrough": {"head": str},
     "run": {"role": str, "step": str, "round": int, "outcome": str},
     # The harness's reply to an owner command names the comment it answered.

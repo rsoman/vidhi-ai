@@ -2,22 +2,12 @@
 
 from typing import Any, cast
 
-from vidhi.adapters.github_files import CLOSES
 from vidhi.adapters.github_issues import IssueClient
-from vidhi.core.github import Comment, GitHubError, PullRequest, WorkflowRun
+from vidhi.core.github import Comment, GitHubError, WorkflowRun
 
 
 class PipelineClient(IssueClient):
-    """IssueClient plus the PRs that close an issue, workflow dispatch and workflow re-runs."""
-
-    def pulls_closing(self, issue: int) -> list[PullRequest]:
-        """Every PR, open or closed, whose description says it closes the issue."""
-        items = self.pages(f"/repos/{self.repository}/pulls", {"state": "all"})
-        return [
-            self.pull_request(int(item["number"]))
-            for item in items
-            if str(issue) in CLOSES.findall(str(item.get("body") or ""))
-        ]
+    """IssueClient plus workflow dispatch and workflow re-runs."""
 
     def dispatch(self, workflow: str, *, ref: str, inputs: dict[str, str]) -> None:
         """Start a workflow file by hand (workflow_dispatch) on ref with these inputs."""

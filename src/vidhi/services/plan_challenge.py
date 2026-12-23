@@ -14,11 +14,13 @@ from vidhi.services.owner_commands import load_ledger
 
 @dataclass(frozen=True)
 class Before:
-    """What to compare with after a step: the commit, the findings and the latest comment."""
+    """What to compare with after a step: the commit, the findings, the latest
+    comment and the branch."""
 
     commit: str = ""
     findings: Ledger = field(default_factory=Ledger)
     last_comment: int = 0
+    branch: str = ""
 
 
 def close_challenge(

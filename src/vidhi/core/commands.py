@@ -101,6 +101,12 @@ OWNER_COMMANDS: tuple[OwnerCommand, ...] = (
 FINDING_ID = r"[PRTQ]\d+"
 
 
+# How every message that stops the work says to carry on.
+RESTART = (
+    f"To carry on, write a comment that starts with `{RUN_NEXT.word}`, with any answers below it."
+)
+
+
 def is_command(body: str, command: str) -> bool:
     """Whether the first line of the comment is exactly this command."""
     lines = body.strip().splitlines()

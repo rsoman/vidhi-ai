@@ -13,6 +13,8 @@ Spec 002 AC26, spec 041. `harness-step` has already checked that the bug was tri
 2. Read the bug issue, the triage comment, an approver's answer to it (the lines under `/run-next`), and the spec AC or page criterion it names. The issue
    labelled `ai:needs-spec`? Nothing covers the bug: say so on the issue and stop.
 3. Branch `bug-<issue>` from the default branch; if it already exists, continue on it.
+   A comment of the harness on the issue says `Its work is on the branch` and names one? Then
+   go on from that branch and do not start a second one.
 4. Write the smallest test that shows the bug as the issue reports it, at the level the triage
    comment names (public API or UI first). Change no other code. Run it: it must fail by assertion,
    because of the reported behaviour.

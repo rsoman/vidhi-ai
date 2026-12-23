@@ -19,7 +19,7 @@ from pytest_bdd import given, parsers, scenarios, then, when
 from tests.bdd.block_steps import *  # noqa: F403 (registers the block command steps)
 from tests.bdd.design_steps import *  # noqa: F403 (registers the design gate steps)
 from tests.bdd.rule_steps import *  # noqa: F403 (registers the ruling command steps)
-from tests.fakes import BOT, FakeGitHub, approve_plan
+from tests.fakes import BOT, REVIEW_LINES, FakeGitHub, approve_plan, with_result
 from vidhi.core.context import PrContext
 from vidhi.core.ledger import Finding, Ledger, save_ledger
 from vidhi.core.markers import Marker
@@ -211,11 +211,13 @@ def owner_runs(
 ) -> None:
     """Run one step on the fake PR and keep its exit code and what it printed to stderr."""
     approvers = _approvers(state)
+    finishes = '"subtype": "success"' in claude.output
+    team = with_result(github, step, claude) if finishes and step in REVIEW_LINES else claude
     outcome = run_step(
         step,
         pr,
         PrContext(_project(state), github, approvers, TRUSTED | approvers),
-        ClaudeRun(claude),
+        ClaudeRun(team),
     )
     state["exit"], state["stderr"] = outcome.code, outcome.stderr
 

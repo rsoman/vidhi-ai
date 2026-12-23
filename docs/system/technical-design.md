@@ -1060,6 +1060,19 @@ only while the variable `VIDHI_PIPELINE` is `on`.
   (`vidhi.core.self_check`). What is missing is posted, the run is recorded with `outcome=error`, and
   each finding left out gets back its status from before the run, so `fix` runs again. A run cut off
   by its turn cap gets the same clean-up. A fix run that is not finished still counts as a round.
+- Step result: after a run that Claude finished, `vidhi.services.step_result` looks only at what the
+  run left: comments of trusted accounts newer than its start, the findings it added, and the PR
+  or commit there now (`vidhi.core.step_result`). `spec` and `bug-repro` need an open PR that closes
+  the issue or a comment on it; `plan` a comment; each review its comment with the hidden line of its
+  kind; `walkthrough` the one of the current commit. A comment with only a hidden line, or one of the
+  harness's own, does not count. A review's hidden line must also name as many findings as it added;
+  older findings of that step that are still open may be counted too, and the check is left out when
+  the loop was stopped. Otherwise the run is recorded with `outcome=error` and does not freeze the
+  tests, a review's added findings are taken back, and one comment says what is missing, the last
+  message, the pushed branch and how to carry on. `Outcome.owner_told` keeps the pipeline from posting
+  a second one. When a step finished but the next move is to stop because it pushed nothing or opened
+  no PR (`Move.quiet`), the stop shows the last message. A plan revised by an unfinished run counts
+  as revised in the next one.
 - Open test findings go to triage unless triage already ran after the latest run of a step that
   reports findings (`FINDING_STEPS` in `vidhi.core.steps`: `review-tests`, `bug-check`, `review`,
   `qa`); then the pipeline stops with "Findings are still open after triage" (spec 023).
@@ -1187,13 +1200,28 @@ Secret reads (spec 001 AC25), checked before anything else for a role:
 
 Known gaps, kept on purpose and pinned by a test where possible: a broad search (`grep -r KEY .`,
 Grep with only a folder path, globs like `*` or `*.*`) can still open a secret inside the folder;
-the minimal environment, the CI secret scan and masking (port 4) are the backstop. Commands are
-split on `;` and newlines before quotes are read, so `python -c "a; b"` is blocked as unparseable.
+the minimal environment, the CI secret scan and masking (port 4) are the backstop. For a program
+that is not on the list below, commands are split on `;` and newlines before quotes are read, so
+`python -c "a; b"` is blocked as unparseable.
 
-Heredocs (`vidhi.core.heredoc`): before the command is split, each heredoc's text, from the line
+Quoted text (`vidhi.core.shell_text`): the guard follows the quotes, comments, redirects and heredocs
+of a command. In single quotes, and in a heredoc whose marker is in quotes, `$(`, backticks and
+separators are text when the program only passes text on: `gh`, `git commit`, `git tag`, the harness's
+own commands, `echo`, `printf` and `cat`. For every other program, and when the quotes cannot be
+followed (an unclosed one, `$'...'`), they count as code. The refusal of a substitution says how to
+pass the text. The code in `eval`, in a git alias (`-c alias.x=`, `git config alias.x`) and in
+`gh alias set` is checked like the code of `bash -c` (`vidhi.core.shell_forms.hidden_code`), and so is a
+command after a bracket, `if`, `for`, `while`, `case`, `!`, a function head, a leading redirect or a
+wrapper such as `timeout`. Known limits: a command held in a variable, `xargs` with a program other
+than a shell that is fed by text, a script the team writes and then runs, and git settings other than
+an alias that name a program (`core.pager`).
+
+Heredocs: before the command is split, each heredoc's text, from the line
 after `<<EOF`, `<<'EOF'`, `<<"EOF"` or `<<-EOF` up to its end line, is set aside and never read as
-commands, so prose with apostrophes goes through. The whole command, heredoc text included, is
-still searched for secret names, `$(`, backticks, owner commands and `HARNESS_ROLE`. The `<<EOF`
+commands, so prose with apostrophes goes through. One starts only where the shell starts one: not in
+quotes, in a comment or after a backslash. The whole command, heredoc text included, is
+still searched for secret names, owner commands and `HARNESS_ROLE`, and unquoted heredoc text for
+`$(` and backticks. The `<<EOF`
 word is replaced by a marker, so a shell or interpreter fed a heredoc with no script named is
 blocked as unreadable code, like one fed by a pipe. A heredoc with no end line is blocked. The base
 list reads the same command lines, so text such as `curl` inside a heredoc is not a command.

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.fakes import BOT, FakeGitHub
+from tests.fakes import BOT, FakeGitHub, with_result
 from tests.test_pipeline import Claude as PipelineClaude
 from tests.test_pipeline import Hub
 from tests.test_review_on_github import _ok
@@ -59,7 +59,8 @@ def _run(step: str, github: FakeGitHub, project: Project, *, ok: bool = True) ->
         return _ok().stdout if ok else '{"type": "result", "subtype": "error_max_turns"}'
 
     context = PrContext(project, github, APPROVERS, TRUSTED)
-    return run_step(step, 7, context, ClaudeRun(claude)).code
+    team = with_result(github, step, claude) if ok and step == "plan" else claude
+    return run_step(step, 7, context, ClaudeRun(team)).code
 
 
 def _replies(github: FakeGitHub, words: str) -> int:

@@ -1,6 +1,7 @@
 """In-memory stand-ins for tests: a GitHub with one pull request, and a metrics source with many.
 No network."""
 
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
 from vidhi.core.github import Comment, GitHubError, LabelEvent, PullRequest
@@ -139,6 +140,10 @@ class FakeGitHub:
         """The issue the PR closes."""
         return self.closes
 
+    def pulls_closing(self, issue: int) -> list[PullRequest]:
+        """The PR, when it closes this issue."""
+        return [self.pull_request(1)] if self.closes == issue else []
+
     def create_status(self, sha: str, *, state: str, context: str, description: str) -> None:
         """Record a commit status as posted."""
         self.statuses.append((sha, state, context, description))
@@ -224,3 +229,41 @@ def approve_plan(github: FakeGitHub, approver: str = "the-owner") -> None:
             f"<!-- harness-run v1 project=example role=engineer step={step} round=1 outcome=ok -->",
         )
     github.post_as(approver, "/approve-plan")
+
+
+# Each review step with the name in its comment's hidden line.
+REVIEW_LINES = {
+    "spec-review": "spec-review",
+    "review-tests": "test-review",
+    "bug-check": "bug-check",
+    "review": "review",
+    "qa": "qa",
+}
+
+
+def leave_result(github: FakeGitHub, step: str, added: int = 0) -> None:
+    """Post what the team leaves at the end of a step; a review names the findings it added."""
+    body = f"The {step} step is done."
+    if step in REVIEW_LINES:
+        counts = f"blocking=0 nonblocking={added}"
+        body += f"\n<!-- harness-{REVIEW_LINES[step]} v1 project=example {counts} -->"
+    github.create_comment(7, body)
+
+
+def with_result[**P, R](github: FakeGitHub, step: str, act: Callable[P, R]) -> Callable[P, R]:
+    """The stand-in for Claude, which also leaves the step's result once it has acted."""
+
+    def run(*args: P.args, **kwargs: P.kwargs) -> R:
+        """Act, then post the result."""
+        before = _finding_count(github)
+        answer = act(*args, **kwargs)
+        leave_result(github, step, _finding_count(github) - before)
+        return answer
+
+    return run
+
+
+def _finding_count(github: FakeGitHub) -> int:
+    """How many findings the PR's list holds."""
+    lists = [Ledger.from_comment(c.body, project="example") for c in github.stored]
+    return sum(len(found.findings) for found in lists if found)

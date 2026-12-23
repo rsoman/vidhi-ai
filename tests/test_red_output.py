@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from tests.conftest import git
-from tests.fakes import BOT, FakeGitHub, approve_plan
+from tests.fakes import BOT, FakeGitHub, approve_plan, leave_result
 from tests.test_review_on_github import _ok
 from vidhi.core.context import PrContext
 from vidhi.core.project import load_project
@@ -67,6 +67,8 @@ def _step(step: str, repo: Path, github: FakeGitHub, during: Callable[[], object
 
     def claude(command: list[str], env: dict[str, str]) -> str:
         during()
+        if step == "bug-check":
+            leave_result(github, step)
         return _ok().stdout
 
     context = PrContext(load_project(repo), github, frozenset({OWNER}), frozenset({BOT, OWNER}))

@@ -1,6 +1,6 @@
 # 051: A step says ok only when its result is there
 
-- **Status:** draft
+- **Status:** approved (owner, PR #194); built (issue #193)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #193)
 - **Technical plan:** `docs/plans/051-a-step-says-ok-only-when-its-result-is-there.md` (written by

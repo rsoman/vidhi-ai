@@ -1,0 +1,103 @@
+"""After a step that finished: checks that its result is on GitHub, and tells the owner when it is
+not."""
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from vidhi.adapters.git import run_git
+from vidhi.core.commands import RESTART
+from vidhi.core.ledger import Ledger, save_ledger
+from vidhi.core.outcome import Outcome
+from vidhi.core.step_result import (
+    ISSUE_RESULT_STEPS,
+    REVIEW_KINDS,
+    Left,
+    what_is_missing,
+    without_added,
+)
+from vidhi.services.gates import GateInput
+from vidhi.services.owner_commands import load_ledger
+from vidhi.services.plan_challenge import Before
+
+
+@dataclass(frozen=True)
+class Ended:
+    """How Claude's run ended: whether it finished, and the team's last message, safe to show."""
+
+    finished: bool
+    last_message: str = ""
+
+
+def before_result(gate: GateInput, repo: Path | None) -> Before:
+    """What to compare with after the step: the latest comment, the findings and the branch."""
+    comments = gate.context.github.comments(gate.pr)
+    return Before(
+        findings=_findings(gate),
+        last_comment=max((c.id for c in comments), default=0),
+        branch=current_branch(repo) if repo and gate.step in ISSUE_RESULT_STEPS else "",
+    )
+
+
+def check_result(
+    gate: GateInput, repo: Path | None, before: Before, ended: Ended
+) -> Outcome | None:
+    """Check the step left its result. When it did not, take back the findings it added and say on
+    GitHub what is missing. None when the result is there."""
+    github, project = gate.context.github, gate.context.project
+    left = _what_it_left(gate, before)
+    missing = what_is_missing(gate.step, gate.pr, left, project=project.id)
+    if not missing:
+        return None
+    kept = without_added(before.findings, left.after)
+    if kept != left.after:
+        save_ledger(github, pr=gate.pr, ledger=kept, project=project.id)
+    branch = _pushed_branch(repo, before) if repo and gate.step in ISSUE_RESULT_STEPS else ""
+    if branch:
+        missing += f" Its work is on the branch `{branch}`."
+    github.create_comment(gate.pr, f"{missing}\n\n{ended.last_message}\n\n{RESTART}")
+    outcome = Outcome(code=1, owner_told=True)
+    outcome.warn(missing)
+    outcome.warn(ended.last_message)
+    return outcome
+
+
+def _what_it_left(gate: GateInput, before: Before) -> Left:
+    """Read from GitHub what this run left."""
+    context = gate.context
+    comments = tuple(
+        comment.body
+        for comment in context.github.comments(gate.pr)
+        if comment.id > before.last_comment and comment.author in context.trusted
+    )
+    after = _findings(gate)
+    if gate.step not in ISSUE_RESULT_STEPS:
+        head = context.github.pull_request(gate.pr).head_sha
+        return Left(comments, before.findings, after, head=head)
+    # A fork's PR is never the team's.
+    has_pr = any(
+        pr.state == "open" and pr.head_repo == pr.base_repo
+        for pr in context.github.pulls_closing(gate.pr)
+    )
+    return Left(comments, before.findings, after, has_pr=has_pr)
+
+
+def _findings(gate: GateInput) -> Ledger:
+    """The PR's findings for a review; none for the other steps, which add none."""
+    if gate.step not in REVIEW_KINDS:
+        return Ledger()
+    return load_ledger(gate.context.github, gate.context.project, gate.pr)
+
+
+def current_branch(repo: Path) -> str:
+    """The branch that is checked out, or "" when there is none."""
+    return run_git(repo, "branch", "--show-current").strip()
+
+
+def _pushed_branch(repo: Path, before: Before) -> str:
+    """The branch the team moved to and pushed, or ""."""
+    branch = current_branch(repo)
+    if not branch or branch == before.branch:
+        return ""
+    pushed = f"refs/remotes/origin/{branch}"
+    found = run_git(repo, "for-each-ref", "--format=%(refname)", pushed).splitlines()
+    return branch if pushed in found else ""
