@@ -12,7 +12,7 @@ import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
 from tests.bdd.source_steps import OPENED
-from tests.fakes import BOT, FakeGitHub
+from tests.fakes import BOT, REVIEW_LINES, FakeGitHub, with_result
 from tests.otlp_fake import ALL_KINDS, report
 from tests.test_interview_usage import _interview, _sends
 from vidhi.core.context import PrContext
@@ -103,7 +103,9 @@ def _run(
     _fixed_times(monkeypatch, "run_step", world.seconds)
     claude = lambda command, env: json.dumps(world.result)  # noqa: E731
     context = PrContext(world.project, github, APPROVERS, TRUSTED)
-    outcome = run_step(step, 7, context, ClaudeRun(claude, place=place))
+    finishes = world.result.get("subtype") == "success"
+    team = with_result(github, step, claude) if finishes and step in REVIEW_LINES else claude
+    outcome = run_step(step, 7, context, ClaudeRun(team, place=place))
     return outcome, github
 
 
