@@ -75,6 +75,10 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | SPEC-56 | The product owner defines each term a criterion relies on, or asks the owner what it means. | [spec 047 AC3](../../specs/047-each-criterion-is-proven-before-qa-reads-it.md#acceptance-criteria) | built |
 | SPEC-57 | QA checks that each row would show its criterion, and the test review that each row has a scenario. | [spec 047 AC7, AC8](../../specs/047-each-criterion-is-proven-before-qa-reads-it.md#acceptance-criteria) | built |
 | SPEC-58 | A spec approval posted before QA's first review finished counts only when that review leaves no finding open. A later one stands as BUILD-41 says. Changes REV-54. | [spec 047 AC9](../../specs/047-each-criterion-is-proven-before-qa-reads-it.md#acceptance-criteria) | built |
+| SPEC-59 | On the create command the interview issue itself gets the latest draft's title, body, labels and milestone and stays open, with its first title and body kept in a comment; further requirements from the same line open new, linked issues; it runs only on an approver's own issue. Changes SPEC-51 and SPEC-52. | [spec 059 AC1 to AC5, AC9](../../specs/059-the-interview-updates-the-same-issue.md#acceptance-criteria) | planned |
+| SPEC-60 | A part that fails is named in a comment and done by the next create command, with nothing done twice. | [spec 059 AC6, AC7](../../specs/059-the-interview-updates-the-same-issue.md#acceptance-criteria) | planned |
+| SPEC-61 | An issue is never both in its interview and being built. | [spec 059 AC8](../../specs/059-the-interview-updates-the-same-issue.md#acceptance-criteria) | planned |
+| SPEC-62 | The weekly metrics count the tokens and cost of an interview on GitHub on the merged change that closes the issue, and record the question count once. | [spec 059 AC10 to AC12](../../specs/059-the-interview-updates-the-same-issue.md#acceptance-criteria) | planned |
 
 ## History
 
