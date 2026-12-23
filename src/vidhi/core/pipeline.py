@@ -14,6 +14,7 @@ from vidhi.core.next_step import Stop, named, one_line
 from vidhi.core.pipeline_state import Move, PrState
 from vidhi.core.pipeline_trigger import READY, Trigger, is_gate_comment, read_trigger
 from vidhi.core.reviewed import looked_at, work_began_at
+from vidhi.core.spec_approval import approve_again
 from vidhi.core.spec_pr import (
     MAX_SPEC_ANSWERS,
     SPEC_ANSWER,
@@ -44,15 +45,27 @@ def _stuck(why: str) -> Move:
     return _gate(Stop((action,), why, then="itself"))
 
 
-def _rulings(disputed: list[Finding]) -> Move:
-    """A stop until the owner has ruled on each disputed finding."""
-    actions = tuple(
-        f"Comment `{UPHOLD.word} {f.id}` to have it fixed or `{DISMISS.word} {f.id}` to close it "
-        f"({one_line(f)})."
-        for f in disputed
+def _rulings(waiting: list[Finding]) -> Move:
+    """A stop until the owner has decided each of these findings."""
+    whys = {
+        True: "Only you can decide what the review asks here.",
+        False: "The team disputes what the review found, and you decide.",
+    }
+    why = " ".join(whys[asks] for asks in whys if any(f.asks_owner == asks for f in waiting))
+    return _gate(Stop(tuple(map(_ruling, waiting)), why, then="itself"))
+
+
+def _ruling(finding: Finding) -> str:
+    """The two comments the owner can choose from for one finding."""
+    if finding.asks_owner:
+        return (
+            f"Comment `{DISMISS.word} {finding.id}` to let it stand or `{UPHOLD.word} "
+            f"{finding.id}` to have it undone ({one_line(finding)})."
+        )
+    return (
+        f"Comment `{UPHOLD.word} {finding.id}` to have it fixed or `{DISMISS.word} {finding.id}` "
+        f"to close it ({one_line(finding)})."
     )
-    why = "The team disputes what the review found, and you decide."
-    return _gate(Stop(actions, why, then="itself"))
 
 
 def _spec_review(state: PrState, fresh: bool) -> Move | None:
@@ -66,7 +79,11 @@ def _spec_review(state: PrState, fresh: bool) -> Move | None:
     if not waiting or not state.ok_runs(SPEC_REVIEW):
         return None
     tries = spec_answers(state.records)
-    if tries == 0 or (tries < MAX_SPEC_ANSWERS and fresh):
+    # The owner's ruling on a question earns one more answer, whatever was tried before it.
+    ruled = tries == MAX_SPEC_ANSWERS and any(
+        f.owner_decides and f.status == "upheld" for f in waiting
+    )
+    if ruled or tries == 0 or (tries < MAX_SPEC_ANSWERS and fresh):
         return Move(SPEC_ANSWER)
     return None
 
@@ -95,16 +112,20 @@ def _open_spec_findings(state: PrState) -> Move | None:
 
 def _approvals(state: PrState, fresh: bool) -> Move | None:
     """The owner's gates before anything is built: the criteria, the design, the disputes."""
+    waiting = [f for f in state.findings if f.waits_for_owner]
+    if any(f.asks_owner for f in waiting):
+        return _rulings(waiting)
     move = _spec_review(state, fresh) or _open_spec_findings(state)
     if move:
         return move
+    if not state.bug and state.spec_changes:
+        return _gate(approve_again(state.spec_changes))
     if not state.bug and not state.spec_approved:
         action = f"Comment `{APPROVE_SPEC.word}` to approve the acceptance criteria."
         return _gate(Stop((action,), "The spec is ready for you.", then="itself"))
     if state.screens and not state.design_approved:
         return _design(state)
-    disputed = [f for f in state.findings if f.status == "disputed"]
-    return _rulings(disputed) if disputed else None
+    return _rulings(waiting) if waiting else None
 
 
 def _design(state: PrState) -> Move:

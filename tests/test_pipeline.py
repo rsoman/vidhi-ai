@@ -110,7 +110,7 @@ class Hub:
         return self.files
 
     def file_text(self, path: str, ref: str) -> str | None:
-        return self.contents.get(path)
+        return self.contents.get(f"{ref}:{path}", self.contents.get(path))
 
     def folder_files(self, folder: str, ref: str) -> list[str]:
         return [path for path in self.contents if path.startswith(folder)]

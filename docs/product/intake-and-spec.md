@@ -74,7 +74,7 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | SPEC-55 | Every new spec ends with a proof table: for each criterion, how a tester causes the case and what is then seen, with the exact text of any message. The spec check names what is missing; older specs need none. | [spec 047 AC1, AC2, AC4 to AC6](../../specs/047-each-criterion-is-proven-before-qa-reads-it.md#acceptance-criteria) | built |
 | SPEC-56 | The product owner defines each term a criterion relies on, or asks the owner what it means. | [spec 047 AC3](../../specs/047-each-criterion-is-proven-before-qa-reads-it.md#acceptance-criteria) | built |
 | SPEC-57 | QA checks that each row would show its criterion, and the test review that each row has a scenario. | [spec 047 AC7, AC8](../../specs/047-each-criterion-is-proven-before-qa-reads-it.md#acceptance-criteria) | built |
-| SPEC-58 | A spec approval posted before QA's review finished counts only when that review leaves no finding open. Changes REV-54. | [spec 047 AC9](../../specs/047-each-criterion-is-proven-before-qa-reads-it.md#acceptance-criteria) | built |
+| SPEC-58 | A spec approval posted before QA's first review finished counts only when that review leaves no finding open. A later one stands as BUILD-41 says. Changes REV-54. | [spec 047 AC9](../../specs/047-each-criterion-is-proven-before-qa-reads-it.md#acceptance-criteria) | built |
 
 ## History
 

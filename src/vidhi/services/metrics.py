@@ -279,7 +279,7 @@ def _finding_counts(
         path = _path(finding)
         if "upheld" in path or "accepted" in path or "deferred" in path:
             counts["valid"] += 1
-        elif "dismissed" in path:
+        elif "dismissed" in path and not finding.owner_decides:
             counts["invalid"] += 1
         elif finding.id in judged:
             counts[judged[finding.id]] += 1

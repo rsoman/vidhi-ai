@@ -15,6 +15,10 @@ CODE_REVIEW = "review"
 # review before the owner decides.
 SPEC_ANSWER = "spec-answer"
 MAX_SPEC_ANSWERS = 2
+# The steps that work on a spec, so a criterion may still change around them.
+SPEC_STEPS = frozenset({SPEC_REVIEW, SPEC_ANSWER})
+# How many reviews in a row may only check answers to small findings before one counts again.
+MAX_FREE_ROUNDS = 3
 
 
 def is_spec_pr(files: Iterable[str]) -> bool:
@@ -57,3 +61,22 @@ def given_up(findings: Iterable[Finding], records: list[Marker]) -> frozenset[st
     if spec_answers(records) < MAX_SPEC_ANSWERS:
         return frozenset()
     return frozenset(open_findings(findings))
+
+
+def counted_reviews(findings: Iterable[Finding], records: list[Marker]) -> int:
+    """How many finished spec reviews count towards the limit. One after a review that found nothing
+    blocking only checks small answers, so it is free, but not for ever."""
+    blocked = {f.round for f in findings if f.step == SPEC_REVIEW and f.blocking}
+    rounds = [
+        r.fields.get("round")
+        for r in records
+        if r.fields["step"] == SPEC_REVIEW and r.fields["outcome"] == "ok"
+    ]
+    counted, free = 0, 0
+    for before in [None, *rounds][: len(rounds)]:
+        only_small = before is not None and before not in blocked
+        if only_small and free < MAX_FREE_ROUNDS:
+            free += 1
+        else:
+            counted, free = counted + 1, 0
+    return counted

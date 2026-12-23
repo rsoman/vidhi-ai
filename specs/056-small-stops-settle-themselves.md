@@ -1,6 +1,6 @@
 # 056: Small stops settle themselves
 
-- **Status:** draft
+- **Status:** approved (owner, PR #202); partly built (issue #200)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #200)
 - **Technical plan:** `docs/plans/056-small-stops-settle-themselves.md` (written by the engineer

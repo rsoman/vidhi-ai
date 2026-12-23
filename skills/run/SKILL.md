@@ -25,8 +25,8 @@ in a terminal with `harness-step issue "<rough line>"` (through the setup guide'
    `accepted`) and run it with `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-step <step> <pr>`. Repeat until a gate.
 5. After each step the harness posts "What you do now" on GitHub and prints it, when it is the
    owner's turn. Show that message as it is and stop. Gates stop the run: the spec approval (and the design approval for screens), the plan approval (after the
-   lead engineer has read the plan), disputes (the
-   owner rules with `/uphold <id>` or `/dismiss <id>`; the next step applies them), `ai:stuck`
+   lead engineer has read the plan), disputes and
+   questions only the owner can decide (the owner rules with `/uphold <id>` or `/dismiss <id>`; the next step applies them), `ai:stuck`
    (one more fix round, take over, or close), and the owner's own merge. Say which gate and what the
    owner should do.
 6. Only when no blocking finding is open and the `harness/walkthrough` status is green: `uvx --from

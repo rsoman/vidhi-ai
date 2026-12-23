@@ -11,7 +11,7 @@ Spec 002 AC17, AC18.
    `harness-step`, which sets the role and the guard. Then read
    `${CLAUDE_PLUGIN_ROOT}/agents/engineer.md` and act as the engineer.
 2. `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger show <pr>`; work on findings with status
-   `open`.
+   `open`. Leave one with `owner_decides` alone: the owner answers it.
 3. For each, reply in one PR comment: `R1 accept`, `R2 accept, defer: #<follow-up issue>`
    (non-blocking only; open the issue labelled `follow-up`), or `R3 reject: <reason>` citing a test,
    rule, AC or ADR.

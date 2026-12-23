@@ -24,11 +24,12 @@ from vidhi.core.project import Project
 from vidhi.core.run_record import read_run_records
 from vidhi.core.screens import ScreensCheck, screens_check
 from vidhi.core.spec_approval import counting_approvals
-from vidhi.core.spec_pr import SPEC_REVIEW, is_spec_pr, open_blocking_findings
-from vidhi.core.steps import MAX_FIX_ROUNDS, PAGE_STATUS, PLAN_CHALLENGE
+from vidhi.core.spec_pr import SPEC_REVIEW, SPEC_STEPS, is_spec_pr, open_blocking_findings
+from vidhi.core.steps import ISSUE_STEPS, MAX_FIX_ROUNDS, PAGE_STATUS, PLAN_CHALLENGE
 from vidhi.services.owner_commands import load_ledger
 from vidhi.services.plan import current_standing, plan_review_needed, waiting_revisions
 from vidhi.services.qa_gate import not_clean
+from vidhi.services.ruling_gate import open_dispute, open_question
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,8 @@ class GateInput:
     pr: int
     comments: list[Comment]
     round_number: int = 1
+    # The PR's latest commit when the step started, "" for a step on an issue.
+    head: str = ""
 
 
 Gate = Callable[[GateInput], str | None]
@@ -231,14 +234,7 @@ def _no_open_blocking_tests(gate: GateInput) -> str | None:
 
 def _no_open_disputes(gate: GateInput) -> str | None:
     """The fix step waits while any finding is disputed."""
-    disputed = load_ledger(gate.context.github, gate.context.project, gate.pr).disputed_ids()
-    if not disputed:
-        return None
-    return (
-        f"Disputes still open on PR {gate.pr}: {', '.join(disputed)}. The fix round waits until "
-        "an approver rules on each (/uphold <id> or /dismiss <id>), so every upheld "
-        "finding is fixed in one round."
-    )
+    return open_dispute(gate.context, gate.pr)
 
 
 def _within_fix_round_cap(gate: GateInput) -> str | None:
@@ -273,6 +269,10 @@ GATES: dict[str, tuple[Gate, ...]] = {
 
 def gate_refusal(gate: GateInput) -> str | None:
     """Why the step may not start yet, or None."""
+    if gate.step not in SPEC_STEPS | ISSUE_STEPS:
+        question = open_question(gate.context, gate.pr)
+        if question:
+            return question
     for check in GATES.get(gate.step, ()):
         refusal = check(gate)
         if refusal:

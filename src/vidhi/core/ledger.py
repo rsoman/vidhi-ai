@@ -102,6 +102,18 @@ class Finding:
     root_set_by: str = BY_REVIEWER
     # The file and line of the spec or plan that could have prevented it, "" for any other step.
     root_line: str = ""
+    # Set by the reviewer when only the owner can say whether the change is right.
+    owner_decides: bool = False
+
+    @property
+    def asks_owner(self) -> bool:
+        """Whether the reviewer asked the owner to decide, and the owner has not yet."""
+        return self.owner_decides and self.status == "open"
+
+    @property
+    def waits_for_owner(self) -> bool:
+        """Whether the owner has to rule on it before the work goes on."""
+        return self.asks_owner or self.status == "disputed"
 
     @staticmethod
     def from_dict(data: dict[str, Any]) -> "Finding":
@@ -150,6 +162,7 @@ FIELD_TYPES: dict[str, tuple[type, ...]] = {
     "root_step": (str,),
     "root_set_by": (str,),
     "root_line": (str,),
+    "owner_decides": (bool,),
 }
 
 
@@ -161,8 +174,12 @@ def _check_path(finding: Finding) -> None:
     path = (*finding.history, finding.status)
     # The owner may dismiss a spec finding the team could not close, from any status before.
     given_up = finding.step == "spec-review" and finding.status == "dismissed"
+    # A question to the owner needs no dispute before the ruling.
+    asked = finding.owner_decides and path[:2] in (("open", "upheld"), ("open", "dismissed"))
+    if asked:
+        path = path[1:]
     steps = list(pairwise(path[:-1] if given_up else path))
-    legal = path[0] == "open" and all(
+    legal = finding.history[0] == "open" and all(
         after in MOVES.get(before, frozenset()) for before, after in steps
     )
     if not legal:
@@ -266,6 +283,11 @@ class Ledger:
         fails before the fix and passes after.
         """
         finding = self.get(finding_id)
+        if finding.asks_owner:
+            raise LedgerError(
+                f"Only the owner decides {finding_id}, with {DISMISS.word} {finding_id} or "
+                f"{UPHOLD.word} {finding_id}. Leave it as it is"
+            )
         if status not in MOVES.get(finding.status, frozenset()):
             raise LedgerError(f"{finding_id} cannot move from {finding.status} to {status}")
         if status == "deferred" and finding.step == PLAN_CHALLENGE:
@@ -308,13 +330,14 @@ class Ledger:
         self, finding_id: str, status: str, *, by: str, reason: str, given_up: bool = False
     ) -> "Ledger":
         """A new list with the owner's ruling on a disputed finding. One the team could not close
-        (given_up) may be dismissed without a dispute."""
+        (given_up) may be dismissed without a dispute, and so may one that asks the owner."""
         finding = self.get(finding_id)
         if status not in RULING_STATUS.values():
             raise LedgerError(f"A ruling is upheld or dismissed, not {status}")
-        if given_up and status == "dismissed" and finding.status not in CLOSED:
+        closes = given_up and status == "dismissed" and finding.status not in CLOSED
+        if closes or finding.asks_owner:
             history = (*finding.history, finding.status)
-            moved = replace(finding, status="dismissed", history=history)
+            moved = replace(finding, status=cast(Status, status), history=history)
         elif finding.status != "disputed":
             raise LedgerError(
                 f"It is {finding.status}, not disputed, and only disputed findings can be ruled "
@@ -339,6 +362,10 @@ class Ledger:
     def disputed_ids(self) -> list[str]:
         """The ids of the findings still waiting for the owner's ruling."""
         return [finding.id for finding in self.findings if finding.status == "disputed"]
+
+    def undecided(self) -> list[Finding]:
+        """The findings the owner still has to rule on, disputed or not."""
+        return [finding for finding in self.findings if finding.waits_for_owner]
 
     def to_comment(self, project: str) -> str:
         """The ledger as the body of its single PR comment: a marker line that names the project, a

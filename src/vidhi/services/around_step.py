@@ -6,15 +6,18 @@ from dataclasses import replace
 from pathlib import Path
 
 from vidhi.adapters.git import commit_id
+from vidhi.core.next_step import for_computer
 from vidhi.core.outcome import Outcome
 from vidhi.core.plan_gate import PLAN_STEP
 from vidhi.core.run_record import read_run_records
-from vidhi.core.spec_pr import SPEC_REVIEW
+from vidhi.core.spec_approval import approve_again
+from vidhi.core.spec_pr import SPEC_REVIEW, SPEC_STEPS
 from vidhi.core.step_result import RESULT_STEPS
 from vidhi.core.steps import (
     CODE_STEPS,
     DESIGN_APPROVAL_STEPS,
     EXPLAINED_FIRST,
+    ISSUE_STEPS,
     PLAN_APPROVAL_STEPS,
     PLAN_CHALLENGE,
     PUSH_STEPS,
@@ -37,6 +40,7 @@ from vidhi.services.plan import (
 )
 from vidhi.services.plan_challenge import Before, close_challenge
 from vidhi.services.self_check import before_code, check_self_check
+from vidhi.services.spec_standing import note_late_approval, note_spec_approval, spec_standing
 from vidhi.services.step_result import Ended, before_result, check_result
 
 
@@ -48,6 +52,14 @@ def pass_gates(gate: GateInput) -> str | None:
         reply_to_empty_plan_approvals(gate.context, pr=gate.pr, comments=gate.comments)
         reply_to_early_approvals(gate.context, pr=gate.pr, comments=gate.comments)
         reply_to_refused_revisions(gate.context, pr=gate.pr, comments=gate.comments)
+    if gate.step in ISSUE_STEPS:
+        return gate_refusal(gate)
+    note_spec_approval(gate.context, pr=gate.pr, comments=gate.comments)
+    changes = spec_standing(
+        gate.context, pr=gate.pr, comments=gate.context.github.comments(gate.pr)
+    ).changes
+    if changes and gate.step not in SPEC_STEPS:
+        return for_computer(approve_again(changes), gate.pr)
     refusal = gate_refusal(gate)
     if refusal is None and gate.step in EXPLAINED_FIRST:
         missing = missing_before_review(gate.context, gate.pr)
@@ -91,6 +103,8 @@ def check_after(gate: GateInput, repo: Path | None, before: Before, ended: Ended
     """Check what the step left behind, and that all the code the engineer pushed is explained.
     None when there is nothing to report."""
     finished = ended.finished
+    if gate.head:
+        note_late_approval(gate.context, pr=gate.pr, before=gate.comments, head=gate.head)
     if finished and gate.step in RESULT_STEPS:
         missing = check_result(gate, repo, before, ended)
         if missing:

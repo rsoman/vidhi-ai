@@ -6,6 +6,7 @@ from dataclasses import dataclass, field, replace
 from vidhi.core.ledger import Finding
 from vidhi.core.markers import Marker
 from vidhi.core.next_step import Stop, for_pipeline, named
+from vidhi.core.spec_pr import SPEC_REVIEW, counted_reviews
 from vidhi.core.steps import FREEZE_STEPS, MAX_FIX_ROUNDS, PLAN_CHALLENGE
 
 
@@ -15,6 +16,8 @@ class PrState:
 
     spec_approved: bool
     head: str
+    # The criteria that changed after the approval, with their old and new text.
+    spec_changes: str = ""
     screens: bool = False
     design_posted: bool = False
     design_approved: bool = False
@@ -73,7 +76,10 @@ class PrState:
 
     def rounds_spent(self, step: str, extra: int = 0) -> bool:
         """Whether a step already ran as often as the round cap allows (plus the owner's /fix)."""
-        return len(self.ok_runs(step)) >= MAX_FIX_ROUNDS + extra + self.fixes
+        runs = len(self.ok_runs(step))
+        if step == SPEC_REVIEW:
+            runs = counted_reviews(self.findings, self.records)
+        return runs >= MAX_FIX_ROUNDS + extra + self.fixes
 
     def fix_rounds_spent(self) -> bool:
         """Whether the engineer had every fix round, those the owner added included."""

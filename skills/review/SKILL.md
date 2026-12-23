@@ -32,6 +32,9 @@ Spec 002 AC14, AC16.
    whether it is resolved.
 6. End the summary with `<!-- harness-review v1 project=<id> blocking=<n> nonblocking=<m> -->`, and
    hand the findings to `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger add <pr>`.
+   Set `"owner_decides": true` on a finding when only the owner can say whether the change is right, for
+   example a change of an approved plan that works. The owner is asked at once, and the engineer does
+   not touch it. Use it for that only, never to save work.
    Give each finding a `root_step`: the earliest step that could have
    prevented it, which is often not the step you are reviewing (`spec`, `design`, `plan`, `tests` or
    `code`, and `unknown` when you cannot tell). For `spec` or `plan` add `root_line`: the line that is

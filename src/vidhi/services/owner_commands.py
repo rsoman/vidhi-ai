@@ -302,13 +302,13 @@ def sync_disputed_label(github: GitHub, pr: int, ledger: Ledger, outcome: Outcom
 
 
 def mark_ready(github: GitHub, project: Project, *, pr: int, label: bool) -> Outcome:
-    """Mark the PR ready, unless a finding is still disputed."""
+    """Mark the PR ready, unless a finding still waits for the owner."""
     try:
         ledger = load_ledger(github, project, pr)
-        disputed = ledger.disputed_ids()
-        if disputed:
+        waiting = [finding.id for finding in ledger.undecided()]
+        if waiting:
             return _refused(
-                f"Not marked ready: disputes still open on PR {pr}: {', '.join(disputed)}. "
+                f"Not marked ready: disputes still open on PR {pr}: {', '.join(waiting)}. "
                 "An approver rules on each with /uphold <id> or /dismiss <id>."
             )
         if github.pull_request(pr).draft:

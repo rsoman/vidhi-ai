@@ -1,6 +1,6 @@
 # 058: Setup goes on without the files
 
-- **Status:** draft
+- **Status:** approved (owner, PR #202)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #201)
 - **Technical plan:** `docs/plans/058-setup-goes-on-without-the-files.md` (written by the engineer
