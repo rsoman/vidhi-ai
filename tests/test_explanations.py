@@ -251,3 +251,20 @@ def test_an_old_function_in_a_changed_file_is_not_named(repo: Path, project: Pro
     changed = 'def old():\n    pass\n\n\ndef new():\n    """Say."""\n'
     assert _implement(project, github, lambda: _push(repo, github, {"old.py": changed})) == 0
     assert _reports(github) == []
+
+
+@pytest.mark.spec056_AC5
+def test_a_line_moved_out_of_a_block_is_a_change() -> None:
+    before = "def f(a):\n    if a:\n        g()\n        h()\n"
+    after = "def f(a):\n    if a:\n        g()\n    h()\n"
+    assert check_explanations([("a.py", after)], before={"a.py": before}).missing != ()
+
+
+@pytest.mark.spec056_AC5
+def test_what_only_the_default_branch_changed_is_not_named(project: Project) -> None:
+    fork = "def old():\n    return 1\n"
+    github = FakeGitHub(files=["a.py"], merged_from="fork")
+    github.contents["a.py"] = fork + '\n\ndef new():\n    """Say."""\n'
+    github.contents["fork:a.py"] = fork
+    github.contents["base000:a.py"] = "def old():\n    return 2\n"
+    assert _refusal(project, github, "review") == ""

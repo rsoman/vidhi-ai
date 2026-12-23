@@ -10,7 +10,7 @@ from tests.test_pipeline import Hub
 from vidhi.core.context import PrContext
 from vidhi.core.pipeline_trigger import read_trigger
 from vidhi.core.project import Project, load_project
-from vidhi.core.test_dispute import dispute_standing
+from vidhi.core.test_dispute import Standing, dispute_standing
 from vidhi.services.gates import GateInput, gate_refusal
 from vidhi.services.pipeline_plan import plan_feature
 from vidhi.services.test_dispute import raise_dispute
@@ -55,6 +55,11 @@ def _context(project: Project, hub: Hub) -> PrContext[Hub]:
 def _dispute(project: Project, hub: Hub, *tests: str) -> None:
     """Raise a dispute about these tests, as the engineer does."""
     assert raise_dispute(_context(project, hub), 2, f"[{', '.join(tests)}]").code == 0
+
+
+def _standing(hub: Hub) -> Standing:
+    """Where the disputes on the PR stand."""
+    return dispute_standing(hub.comments(2), project="example", trusted=TRUSTED, by=APPROVERS)
 
 
 def _next(project: Project, hub: Hub, *, fresh: bool = False) -> tuple[str | None, str]:
@@ -106,19 +111,51 @@ def test_a_waiting_dispute_stops_with_the_tests_and_the_two_comments(project: Pr
     step, message = _next(project, hub)
     assert step is None
     assert (
-        "Comment `/allow-test-change` to let the team change test_adds: Expect 3, not 4.; "
-        "test_takes: Expect 1." in message
+        "Comment `/allow-test-change` to let the team change "
+        "test_adds in backend/tests/test_sum.py: Expect 3, not 4.; "
+        "test_takes in backend/tests/test_less.py: Expect 1." in message
     )
     assert "/run-next" in message
 
 
 @pytest.mark.spec056_AC8
-def test_run_next_goes_on_with_another_idea(project: Project) -> None:
+def test_run_next_sends_the_engineer_again_and_closes_the_dispute(project: Project) -> None:
     hub = _feature()
     _dispute(project, hub, ONE)
     _records(hub, "implement")
-    hub.prs[2] = hub.prs[2].__class__(**{**vars(hub.prs[2]), "head_sha": "h1"})
+    hub.create_comment(2, "/run-next try a helper instead", OWNER)
     assert _next(project, hub, fresh=True)[0] == "implement"
+    _records(hub, "implement", "review")
+    assert "/allow-test-change" not in _next(project, hub)[1]
+
+
+@pytest.mark.spec056_AC8
+def test_another_comment_that_carries_on_does_not_skip_the_dispute(project: Project) -> None:
+    hub = _feature()
+    _dispute(project, hub, ONE)
+    _records(hub, "implement")
+    assert _next(project, hub, fresh=True)[0] is None
+
+
+@pytest.mark.spec056_AC10
+def test_a_dispute_that_was_turned_down_is_never_allowed_later(project: Project) -> None:
+    hub = _feature()
+    _dispute(project, hub, ONE)
+    hub.create_comment(2, "/run-next", OWNER)
+    _dispute(project, hub, TWO)
+    hub.create_comment(2, ALLOW, OWNER)
+    assert _standing(hub).excused == {"backend/tests/test_less.py"}
+
+
+@pytest.mark.spec056_AC10
+def test_the_stop_names_every_dispute_that_the_comment_would_allow(project: Project) -> None:
+    hub = _feature()
+    _dispute(project, hub, ONE)
+    _dispute(project, hub, TWO)
+    _records(hub, "implement")
+    message = _next(project, hub)[1]
+    assert "test_adds in backend/tests/test_sum.py" in message
+    assert "test_takes in backend/tests/test_less.py" in message
 
 
 @pytest.mark.spec056_AC9

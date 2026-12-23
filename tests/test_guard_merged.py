@@ -1,6 +1,7 @@
 """The test guard accepts what merging the default branch makes of a frozen test, and only the
 files a test dispute named."""
 
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -93,3 +94,43 @@ def test_only_the_excused_files_may_change(repo: Path, project: Project) -> None
     assert not passed
     assert "backend/tests/test_y.py" in message
     assert "backend/tests/test_x.py" not in message
+
+
+@pytest.mark.spec056_AC7
+def test_reviewed_tests_cannot_be_lost_in_a_rename_on_main(repo: Path, project: Project) -> None:
+    path = repo / "backend/tests/test_x.py"
+    path.write_text(FROZEN + "def test_c():\n    pass\n", encoding="utf-8")
+    _commit(repo, "Red: one more")
+    git(repo, "tag", "-f", "freeze")
+    git(repo, "checkout", "-q", "main")
+    git(repo, "mv", "backend/tests/test_x.py", "backend/tests/test_z.py")
+    _commit(repo, "Rename")
+    git(repo, "checkout", "-q", "work")
+    git(repo, "merge", "-q", "--no-edit", "main")
+    (repo / "backend/tests/test_z.py").write_text(FROZEN, encoding="utf-8")
+    _commit(repo, "Drop the new test")
+    passed, message = _guard(repo, project)
+    assert not passed
+    assert "backend/tests/test_z.py" in message
+
+
+@pytest.mark.spec056_AC7
+def test_conflict_marks_are_not_a_merge(repo: Path, project: Project) -> None:
+    path = repo / "backend/tests/test_x.py"
+    path.write_text(FROZEN.replace("assert 1", "assert 2", 1), encoding="utf-8")
+    _commit(repo, "Red: ours")
+    git(repo, "tag", "-f", "freeze")
+    git(repo, "checkout", "-q", "main")
+    path.write_text(FROZEN.replace("assert 1", "assert 3", 1), encoding="utf-8")
+    _commit(repo, "Theirs")
+    git(repo, "checkout", "-q", "work")
+    subprocess.run(["git", "-C", str(repo), "merge", "-q", "main"], check=False)  # noqa: S603,S607
+    tree = subprocess.run(  # noqa: S603
+        ["git", "-C", str(repo), "merge-tree", "--write-tree", git(repo, "rev-parse", "freeze"), git(repo, "rev-parse", "main")],  # noqa: S607
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
+    ).stdout.split()[0]
+    path.write_text(git(repo, "show", f"{tree}:backend/tests/test_x.py") + "\n", "utf-8")
+    _commit(repo, "Commit the marks")
+    assert not _guard(repo, project)[0]

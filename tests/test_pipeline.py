@@ -115,6 +115,9 @@ class Hub:
     def changed_files(self, pr: int) -> list[str]:
         return self.files
 
+    def merge_base(self, base: str, head: str) -> str:
+        return base
+
     def file_text(self, path: str, ref: str) -> str | None:
         if ref == "base0":
             return self.contents.get(f"{ref}:{path}")
