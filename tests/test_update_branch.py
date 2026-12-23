@@ -1,0 +1,238 @@
+"""The engineer brings a PR that conflicts with the default branch up to date (step update)."""
+
+import subprocess
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+
+from tests.conftest import git, write_settings
+from tests.fakes import BOT, FakeGitHub
+from tests.test_pipeline import Hub
+from tests.test_review_on_github import _ok
+from vidhi.core.context import PrContext
+from vidhi.core.guard import decide
+from vidhi.core.project import Project, load_project
+from vidhi.services import update_branch
+from vidhi.services.pipeline_plan import plan_feature
+from vidhi.services.run_step import ClaudeRun, run_step
+
+OWNER = "the-owner"
+APPROVERS = frozenset({OWNER})
+TRUSTED = frozenset({BOT, OWNER})
+PAGE = "docs/product/greeting.md"
+
+
+@pytest.fixture
+def work(tmp_path: Path) -> Path:
+    """A clone on a branch that changes a product page, with its origin next to it."""
+    origin, clone = tmp_path / "origin.git", tmp_path / "work"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
+    subprocess.run(["git", "clone", "-q", str(origin), str(clone)], check=True)
+    git(clone, "config", "user.email", "test@example.invalid")
+    git(clone, "config", "user.name", "Test")
+    write_settings(clone)
+    _write(clone, PAGE, "Hello.\n")
+    _write(clone, ".github/x.yml", "a: 1\n")
+    _commit(clone, "Start")
+    git(clone, "push", "-q", "origin", "main")
+    git(clone, "checkout", "-qb", "feature")
+    return clone
+
+
+@pytest.fixture
+def project(work: Path) -> Project:
+    """The example project."""
+    return load_project(work)
+
+
+def _write(repo: Path, path: str, text: str) -> None:
+    """Write one file, with its folders."""
+    (repo / path).parent.mkdir(parents=True, exist_ok=True)
+    (repo / path).write_text(text, encoding="utf-8")
+
+
+def _commit(repo: Path, message: str) -> None:
+    """Commit everything."""
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", message)
+
+
+def _conflict(work: Path, path: str = PAGE) -> FakeGitHub:
+    """Change the same file on main and on the branch, both pushed."""
+    git(work, "checkout", "-q", "main")
+    _write(work, path, "Hello from main.\n")
+    _commit(work, "Main moves on")
+    git(work, "push", "-q", "origin", "main")
+    git(work, "checkout", "-q", "feature")
+    _write(work, path, "Hello from the branch.\n")
+    _commit(work, "Branch change")
+    git(work, "push", "-q", "origin", "feature")
+    return FakeGitHub(
+        head_sha=git(work, "rev-parse", "HEAD"),
+        base_sha=git(work, "rev-parse", "origin/main"),
+        base_ref="main",
+    )
+
+
+def _update(
+    project: Project, github: FakeGitHub, during: Callable[[dict[str, str]], object]
+) -> tuple[int, str]:
+    """Run the update step while Claude does this."""
+
+    def claude(command: list[str], env: dict[str, str]) -> str:
+        during(env)
+        return _ok().stdout
+
+    context = PrContext(project, github, APPROVERS, TRUSTED)
+    outcome = run_step("update", 7, context, ClaudeRun(claude, repo=project.root))
+    return outcome.code, "\n".join(line.text for line in outcome.lines)
+
+
+def _resolve(work: Path, github: FakeGitHub, text: str) -> Callable[[dict[str, str]], None]:
+    """Claude writes the page, commits the merge and pushes."""
+
+    def act(env: dict[str, str]) -> None:
+        _write(work, PAGE, text)
+        git(work, "add", "-A")
+        git(work, "commit", "-qm", "Merge main")
+        git(work, "push", "-q", "origin", "feature")
+        github.head_sha = git(work, "rev-parse", "HEAD")
+
+    return act
+
+
+def _clean(work: Path, head: str) -> bool:
+    """Whether the checkout is back at this commit with nothing half done."""
+    half = (work / ".git" / "MERGE_HEAD").exists()
+    return not half and git(work, "rev-parse", "HEAD") == head and not git(work, "status", "-s")
+
+
+@pytest.mark.spec056_AC6
+def test_a_conflict_in_a_product_page_is_merged_with_both_sides(
+    work: Path, project: Project
+) -> None:
+    github = _conflict(work)
+    seen: dict[str, str] = {}
+    resolve = _resolve(work, github, "Hello from main.\nHello from the branch.\n")
+
+    def claude(env: dict[str, str]) -> None:
+        seen.update(env)
+        resolve(env)
+
+    code, said = _update(project, github, claude)
+    assert code == 0, said
+    assert seen["VIDHI_CONFLICTS"] == PAGE
+    assert git(work, "merge-base", "--is-ancestor", "origin/main", "HEAD") == ""
+
+
+@pytest.mark.spec056_AC6
+@pytest.mark.parametrize("left", ["<<<<<<< ours\nHello.\n", "Hello.\n>>>>>>> theirs\n"])
+def test_a_conflict_mark_left_in_fails_the_step(work: Path, project: Project, left: str) -> None:
+    github = _conflict(work)
+    code, said = _update(project, github, _resolve(work, github, left))
+    assert code == 1
+    assert "conflict mark" in said
+
+
+@pytest.mark.spec056_AC6
+def test_a_run_that_stops_half_way_is_undone(work: Path, project: Project) -> None:
+    github = _conflict(work)
+    head = github.head_sha
+    code, said = _update(project, github, lambda env: None)
+    assert code == 1
+    assert "not merged" in said
+    assert _clean(work, head)
+
+
+@pytest.mark.spec056_AC6
+def test_a_commit_that_was_not_pushed_is_undone(work: Path, project: Project) -> None:
+    github = _conflict(work)
+    head = github.head_sha
+
+    def commit_only(env: dict[str, str]) -> None:
+        _write(work, PAGE, "Both.\n")
+        git(work, "add", "-A")
+        git(work, "commit", "-qm", "Merge main")
+
+    assert _update(project, github, commit_only)[0] == 1
+    assert _clean(work, head)
+
+
+@pytest.mark.spec056_AC6
+def test_a_conflict_in_a_protected_path_is_left_to_the_owner(
+    work: Path, project: Project
+) -> None:
+    github = _conflict(work, ".github/x.yml")
+    head = github.head_sha
+    ran: list[int] = []
+    code, said = _update(project, github, lambda env: ran.append(1))
+    assert code == 1
+    assert ran == []
+    assert ".github/x.yml" in said
+    assert _clean(work, head)
+
+
+@pytest.mark.spec056_AC6
+def test_the_step_does_not_start_on_uncommitted_work(work: Path, project: Project) -> None:
+    github = _conflict(work)
+    _write(work, PAGE, "Half done.\n")
+    code, said = _update(project, github, lambda env: None)
+    assert code == 1
+    assert "uncommitted" in said
+    assert (work / PAGE).read_text("utf-8") == "Half done.\n"
+
+
+@pytest.mark.spec056_AC6
+def test_only_the_conflicting_files_may_be_written_outside_the_engineers_area(
+    project: Project,
+) -> None:
+    def write(path: str, conflicts: str) -> bool:
+        call = {"file_path": str(project.root / path)}
+        merged = frozenset(conflicts.split())
+        return decide("engineer", "Write", call, project, conflicts=merged).allowed
+
+    assert write(PAGE, PAGE)
+    assert not write("docs/product/other.md", PAGE)
+    assert not write(".github/x.yml", ".github/x.yml")
+
+
+def _pipeline(project: Project, *answers: bool | None) -> str | None:
+    """The step the pipeline picks when the review is next and GitHub answers these in turn."""
+
+    class Answering(Hub):
+        """GitHub that works out whether a PR can merge over a few reads."""
+
+        left = list(answers)
+
+        def pull_request(self, pr: int):  # noqa: ANN201
+            """The PR, with the next answer about merging."""
+            found = super().pull_request(pr)
+            now = self.left.pop(0) if len(self.left) > 1 else self.left[0]
+            return found.__class__(**{**vars(found), "mergeable": now})
+
+    hub = Answering()
+    hub.add_issue(1, "ai:pipeline")
+    hub.add_pr(2, 1)
+    hub.create_comment(2, "/approve-spec", OWNER)
+    for step in ("plan", "tests", "review-tests", "implement"):
+        freeze = " freeze=h0" if step == "review-tests" else ""
+        fields = f"project=example role=x step={step} round=1 outcome=ok head=h0{freeze}"
+        hub.create_comment(2, f"<!-- harness-run v1 {fields} -->")
+    context = PrContext(project, hub, APPROVERS, TRUSTED)
+    return plan_feature(context, hub.issue(1), fresh=False).move.step
+
+
+@pytest.mark.spec056_AC6
+@pytest.mark.parametrize(
+    ("answers", "step"),
+    [((False,), "update"), ((None, False), "update"), ((True,), "review"), ((None,), "review")],
+)
+def test_a_conflicting_pr_is_updated_before_the_review(
+    project: Project,
+    monkeypatch: pytest.MonkeyPatch,
+    answers: tuple[bool | None, ...],
+    step: str,
+) -> None:
+    monkeypatch.setattr(update_branch, "WAIT_SECONDS", 0)
+    assert _pipeline(project, *answers) == step

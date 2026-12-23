@@ -18,6 +18,9 @@ class FakeGitHub:
 
     head_sha: str = "abc1234"
     base_sha: str = "base000"
+    # The base branch's name, and whether GitHub can merge it (None while it works this out).
+    base_ref: str = ""
+    mergeable: bool | None = True
     # Where the PR left the default branch; the base commit unless a test says otherwise.
     merged_from: str = ""
     labels: list[str] = field(default_factory=lambda: ["owner:ai"])
@@ -108,6 +111,8 @@ class FakeGitHub:
             head_sha=self.head_sha,
             labels=tuple(self.labels),
             base_sha=self.base_sha,
+            base_ref=self.base_ref,
+            mergeable=self.mergeable,
             state=self.state,
             merged=self.merged,
             draft=self.draft,
