@@ -8,7 +8,7 @@ from dataclasses import MISSING, asdict, dataclass, fields, replace
 from itertools import pairwise
 from typing import Any, Literal, Protocol, cast
 
-from vidhi.core.commands import BLOCK, DISMISS, FINDING_ID, UPHOLD
+from vidhi.core.commands import BLOCK, DEFER, DISMISS, FINDING_ID, UPHOLD
 from vidhi.core.markers import read_ledger
 from vidhi.core.root_steps import BY_APPROVER, BY_REVIEWER, ROOT_STEPS, clean_root_step
 from vidhi.core.steps import FINDING_LETTERS, PLAN_CHALLENGE
@@ -17,7 +17,7 @@ Status = Literal["open", "accepted", "deferred", "disputed", "upheld", "dismisse
 
 # Allowed status moves. Statuses missing on the left are final.
 MOVES: dict[str, frozenset[str]] = {
-    "open": frozenset({"accepted", "deferred", "disputed"}),
+    "open": frozenset({"accepted", "disputed"}),
     "disputed": frozenset({"upheld", "dismissed"}),
     "accepted": frozenset({"resolved"}),
     "upheld": frozenset({"resolved"}),
@@ -34,14 +34,20 @@ RULING_COMMAND = re.compile(
 RULING_ID = re.compile(rf"[\s,]*({FINDING_ID})\b")
 # What each command does to a disputed finding.
 RULING_STATUS = {UPHOLD.word[1:]: "upheld", DISMISS.word[1:]: "dismissed"}
-# Statuses a finding cannot be made blocking from: closed for good, so the owner raises a new
-# finding instead. deferred is final too, and a deferred finding may not block (move()).
+# A finding with one of these is closed: fixed, dismissed by the owner or put off by the owner. It
+# cannot be made blocking; the owner raises a new finding instead.
 CLOSED = ("resolved", "dismissed", "deferred")
 # What a plan finding is about: a numbered promise of the plan or a criterion of the spec.
 PLAN_RULE = re.compile(r"\b(?:promise \d+|AC\d+)\b", re.IGNORECASE)
 # The JSON block of a ledger comment. \r?\n because a comment saved from the GitHub web editor
 # can come back with Windows line endings.
 JSON_BLOCK = re.compile(r"```json\r?\n(.*?)\r?\n```", re.DOTALL)
+
+
+# The owner's request to put a finding off: "/defer R5 after the release".
+DEFER_COMMAND = re.compile(
+    rf"\A\s*{DEFER.word}(?![\w-])[ \t]*({FINDING_ID})?\b[ \t:-]*(.*)\Z", re.DOTALL
+)
 
 
 class LedgerError(Exception):
@@ -55,6 +61,22 @@ class Ruling:
     status: str
     ids: tuple[str, ...]
     reason: str
+
+
+@dataclass(frozen=True)
+class Deferral:
+    """One /defer comment: the finding named ("" when none) and the owner's reason."""
+
+    finding_id: str
+    reason: str
+
+
+def parse_defer(body: str) -> Deferral | None:
+    """The request to put off in a comment, or None. The comment must start with /defer."""
+    match = DEFER_COMMAND.match(body)
+    if match is None:
+        return None
+    return Deferral(match.group(1) or "", match.group(2).strip())
 
 
 def parse_ruling(body: str) -> Ruling | None:
@@ -104,6 +126,8 @@ class Finding:
     root_line: str = ""
     # Set by the reviewer when only the owner can say whether the change is right.
     owner_decides: bool = False
+    # How many review and QA rounds said whether it is fixed.
+    checks: int = 0
 
     @property
     def asks_owner(self) -> bool:
@@ -163,6 +187,7 @@ FIELD_TYPES: dict[str, tuple[type, ...]] = {
     "root_set_by": (str,),
     "root_line": (str,),
     "owner_decides": (bool,),
+    "checks": (int,),
 }
 
 
@@ -178,7 +203,10 @@ def _check_path(finding: Finding) -> None:
     asked = finding.owner_decides and path[:2] in (("open", "upheld"), ("open", "dismissed"))
     if asked:
         path = path[1:]
-    steps = list(pairwise(path[:-1] if given_up else path))
+    # A review may see any finding fixed, and the owner may put any finding off, so the last move
+    # can come from any status.
+    ended = finding.status in ("resolved", "deferred") and len(path) > 1
+    steps = list(pairwise(path[:-1] if given_up or ended else path))
     legal = finding.history[0] == "open" and all(
         after in MOVES.get(before, frozenset()) for before, after in steps
     )
@@ -236,6 +264,19 @@ def _check_plan_finding(finding: Finding) -> None:
         raise LedgerError(f"{finding.id}: a plan has no code yet, so its finding is not a bug")
 
 
+def _only_owner_defers(finding: Finding) -> str:
+    """Why the team cannot put a finding off, and what it does instead."""
+    if finding.step == PLAN_CHALLENGE:
+        return (
+            f"{finding.id} is a plan finding, so it cannot be deferred: revise the plan or "
+            "reject the finding with evidence"
+        )
+    return (
+        f"Only the owner can put a finding off, with `{DEFER.word} {finding.id}`. Fix it or "
+        "dispute it."
+    )
+
+
 def _check_lines(finding: Finding) -> None:
     """Refuse a line range that cannot exist."""
     start, end = finding.line_start, finding.line_end
@@ -288,15 +329,10 @@ class Ledger:
                 f"Only the owner decides {finding_id}, with {DISMISS.word} {finding_id} or "
                 f"{UPHOLD.word} {finding_id}. Leave it as it is"
             )
+        if status == "deferred":
+            raise LedgerError(_only_owner_defers(finding))
         if status not in MOVES.get(finding.status, frozenset()):
             raise LedgerError(f"{finding_id} cannot move from {finding.status} to {status}")
-        if status == "deferred" and finding.step == PLAN_CHALLENGE:
-            raise LedgerError(
-                f"{finding_id} is a plan finding, so it cannot be deferred: revise the plan or "
-                "reject the finding with evidence"
-            )
-        if status == "deferred" and finding.blocking:
-            raise LedgerError(f"Only non-blocking findings can be deferred; {finding_id} blocks")
         if status == "resolved" and finding.bug and not regression_checked:
             raise LedgerError(
                 f"{finding_id} is a bug: it is resolved only when a regression test failed "
@@ -310,6 +346,46 @@ class Ledger:
             history=(*finding.history, finding.status),
         )
         return Ledger(tuple(moved if item.id == finding_id else item for item in self.findings))
+
+    def defer(self, finding_id: str, *, by: str, issue: int) -> "Ledger":
+        """A new list in which the owner put the finding off, with the issue that keeps it."""
+        finding = self.get(finding_id)
+        remark = f"Put off by the owner ({by}): issue #{issue}."
+        return self._with(
+            replace(
+                finding,
+                status="deferred",
+                history=(*finding.history, finding.status),
+                note=f"{finding.note} {remark}".strip(),
+            )
+        )
+
+    def check(self, finding_id: str, *, fixed: bool, regression_checked: bool = False) -> "Ledger":
+        """A new list in which a review or QA round said whether the finding is fixed now. A fixed
+        one is closed, whoever fixed it."""
+        finding = self.get(finding_id)
+        if finding.status in CLOSED:
+            raise LedgerError(f"{finding_id} is {finding.status} already")
+        if finding.asks_owner:
+            raise LedgerError(f"Only the owner decides {finding_id}. Leave it as it is")
+        checked = replace(finding, checks=finding.checks + 1)
+        if not fixed:
+            return self._with(checked)
+        if finding.bug and not regression_checked:
+            raise LedgerError(
+                f"{finding_id} is a bug: it is resolved only when a regression test failed "
+                "before the fix and passes after it"
+            )
+        history = (*finding.history, finding.status)
+        return self._with(replace(checked, status="resolved", history=history))
+
+    def unclosed(self) -> list[Finding]:
+        """The findings that are not fixed, dismissed or put off."""
+        return [finding for finding in self.findings if finding.status not in CLOSED]
+
+    def _with(self, changed: Finding) -> "Ledger":
+        """A new list with this finding in place of the one with its id."""
+        return Ledger(tuple(changed if item.id == changed.id else item for item in self.findings))
 
     def make_blocking(self, finding_id: str, *, by: str) -> "Ledger":
         """A new list in which the finding blocks, because an approver said so."""

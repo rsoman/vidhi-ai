@@ -1,5 +1,7 @@
 """Setting names and GitHub logins that several parts of the harness share."""
 
+# The issue a put-off finding becomes carries this.
+FOLLOW_UP_LABEL = "follow-up"
 # GitHub's own login for workflow jobs that post with GITHUB_TOKEN (for example walkthrough.yml).
 ACTIONS_BOT = "github-actions[bot]"
 

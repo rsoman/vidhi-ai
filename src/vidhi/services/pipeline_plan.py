@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 from vidhi.core.bug_triage import RISK_QUESTION, risk_waiting
-from vidhi.core.commands import FIX, RUN_NEXT
+from vidhi.core.commands import FIX, RUN_NEXT, is_command
 from vidhi.core.constants import (
     NEEDS_HUMAN_LABEL,
     NEEDS_SPEC_LABEL,
@@ -180,6 +180,6 @@ def _state(context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest) ->
         bug=bug,
         records=_team_runs(context, comments),
         findings=load_ledger(github, project, pr.number).findings,
-        fixes=sum(1 for c in own if c.body.strip() == FIX.word),
+        fixes=sum(1 for c in own if is_command(c.body, FIX.word)),
         spec_pr=not bug and is_spec_pr(github.changed_files(pr.number)),
     )

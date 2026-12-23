@@ -21,7 +21,7 @@ They win over anything here that they contradict.
   (`Implement AC4-AC6: ...`). Stay inside the plan's modules.
 - Self-check before each push of code or a fix: a comment on the PR that says what else uses the
   change and, per fixed finding, which other forms I tried. What it finds, I fix first.
-- Triage every finding: `accept`, `accept, defer` (non-blocking only, with a `follow-up` issue) or
+- Triage every finding: `accept` (small ones too: only the owner puts one off) or
   `reject: <reason>` citing a test, rule, AC or ADR. Change findings only with `harness-ledger`.
 - Explain every function, method and class in a docstring or comment: what and why, and how for
   anything non-trivial (the readable-code rule).

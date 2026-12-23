@@ -8,8 +8,13 @@ from pathlib import Path
 
 from vidhi.adapters.git import commit_id, diff_text, lines, run_git
 from vidhi.adapters.processes import run_command
+from vidhi.core.commands import FIX, is_command
+from vidhi.core.context import PrContext
+from vidhi.core.github import Comment, GitHub
 from vidhi.core.ledger import Finding, Ledger
+from vidhi.core.owner import is_approver_comment
 from vidhi.core.project import Project, Runner
+from vidhi.core.run_record import read_run_records
 
 
 @dataclass(frozen=True)
@@ -176,3 +181,19 @@ def _overlap(first: Finding, second: Finding) -> bool:
 def _commit_id(repo: Path, sha: str) -> str:
     """The full id of the commit sha names, or ValueError; see vidhi.adapters.git.commit_id."""
     return commit_id(repo, sha)
+
+
+def fix_instructions(context: PrContext[GitHub], comments: list[Comment]) -> tuple[str, ...]:
+    """What the owner wrote under the latest /fix that no fix round has used yet."""
+    text = ""
+    for comment in comments:
+        if comment.author in context.trusted and any(
+            record.fields["step"] == "fix"
+            for record in read_run_records(
+                [comment], project=context.project.id, trusted=context.trusted
+            )
+        ):
+            text = ""
+        elif is_command(comment.body, FIX.word) and is_approver_comment(comment, context.approvers):
+            text = comment.body.strip().removeprefix(FIX.word).strip()
+    return (f"\nThe owner wrote with {FIX.word}:\n{text}",) if text else ()

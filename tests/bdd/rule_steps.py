@@ -112,6 +112,16 @@ def edits_comment(github: FakeGitHub, text: str) -> None:
     ]
 
 
+@given(parsers.parse('the finding "{finding_id}" was fixed'))
+def was_fixed(github: FakeGitHub, finding_id: str) -> None:
+    """A review saw the finding fixed."""
+    for comment in github.stored:
+        ledger = Ledger.from_comment(comment.body, project="example")
+        if ledger is not None:
+            body = ledger.check(finding_id, fixed=True).to_comment("example")
+            github.update_comment(comment.id, body)
+
+
 @when(parsers.parse("the harness is asked to mark PR {pr:d} ready"))
 def ask_ready(github: FakeGitHub, state: dict[str, object], pr: int) -> None:
     """`harness-ledger ready <pr>`, as the engineer's implement step runs it."""

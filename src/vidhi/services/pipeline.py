@@ -13,7 +13,7 @@ from vidhi.core.constants import (
 )
 from vidhi.core.context import PrContext
 from vidhi.core.github import Issue, PipelineGitHub
-from vidhi.core.ledger import LedgerError, parse_ruling
+from vidhi.core.ledger import LedgerError, parse_defer, parse_ruling
 from vidhi.core.markers import read_markers
 from vidhi.core.next_step import Stop, for_pipeline
 from vidhi.core.outcome import Outcome
@@ -97,16 +97,21 @@ def _accept_gate(context: PrContext[PipelineGitHub], trigger: Trigger) -> Accept
     if _refused_plan_comment(context, trigger):
         return Accepted(outcome)
     ruling = parse_ruling(trigger.comment.body)
-    if ruling is not None:
+    deferral = parse_defer(trigger.comment.body)
+    if ruling is not None or deferral is not None:
+        before = load_ledger(github, context.project, pr)
         applied = apply_owner_commands(context, pr=pr)
         outcome.include(applied)
         if applied.code:
             return _not_applied(context, pr, applied)
+        # A request to put off that changed nothing was answered, and starts no work.
+        if deferral is not None and load_ledger(github, context.project, pr) == before:
+            return Accepted(outcome)
     if not is_approver_comment(trigger.comment, context.approvers):
         return Accepted(outcome)
     # Noted now, because the team may push to the PR before the next step starts.
     note_spec_approval(context, pr=pr, comments=github.comments(pr))
-    if ruling is not None and load_ledger(github, context.project, pr).undecided():
+    if (ruling or deferral) and load_ledger(github, context.project, pr).undecided():
         outcome.say("The owner still has findings to decide; the work waits for all of them.")
         return Accepted(outcome)
     github.remove_label(pr, STUCK_LABEL)

@@ -1,6 +1,6 @@
 ---
 name: triage
-description: Answer every open finding with accept, accept-defer or reject with evidence, and fix the accepted ones. Usage /vidhi:triage <pr>.
+description: Answer every open finding with accept or reject with evidence, and fix the accepted ones. Usage /vidhi:triage <pr>.
 disable-model-invocation: true
 ---
 
@@ -12,11 +12,11 @@ Spec 002 AC17, AC18.
    `${CLAUDE_PLUGIN_ROOT}/agents/engineer.md` and act as the engineer.
 2. `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger show <pr>`; work on findings with status
    `open`. Leave one with `owner_decides` alone: the owner answers it.
-3. For each, reply in one PR comment: `R1 accept`, `R2 accept, defer: #<follow-up issue>`
-   (non-blocking only; open the issue labelled `follow-up`), or `R3 reject: <reason>` citing a test,
-   rule, AC or ADR.
+3. For each, reply in one PR comment: `R1 accept` or `R3 reject: <reason>` citing a test, rule,
+   AC or ADR. A small finding is fixed like any other; only the owner can put one off, with
+   `/defer <id>`.
 4. Record each answer: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger move <pr> <id>
-   accepted|deferred|disputed --reply "..."`.
+   accepted|disputed --reply "..."`.
 5. Any rejected: the harness labels the PR `ai:disputed` when the move is saved. Fix the accepted
    ones now; disputes do not wait. The owner rules with `/uphold <id>` or `/dismiss <id>`.
    The harness's comment "Explanations in the code" names places with no explanation? Add a one-line

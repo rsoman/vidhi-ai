@@ -12,7 +12,7 @@ import subprocess
 from pathlib import Path
 from typing import Any, cast
 
-from vidhi.adapters.github_rest import GitHubClient
+from vidhi.adapters.github_issues import IssueClient
 from vidhi.cli.output import fail, finish
 from vidhi.config.env import (
     approvers,
@@ -44,7 +44,7 @@ from vidhi.services.review import (
 from vidhi.services.run_step import ClaudeRun
 
 
-def _client(token_names: tuple[str, ...]) -> GitHubClient:
+def _client(token_names: tuple[str, ...]) -> IssueClient:
     """A GitHub client for GITHUB_REPOSITORY with the first token set among token_names; exits 2
     naming them when none is."""
     env = environment()
@@ -52,7 +52,7 @@ def _client(token_names: tuple[str, ...]) -> GitHubClient:
     repository = env.get("GITHUB_REPOSITORY", "")
     if not token or not repository:
         fail(f"Set GITHUB_REPOSITORY and one of {', '.join(token_names)}.", 2)
-    return GitHubClient(token=token, repository=repository)
+    return IssueClient(token=token, repository=repository)
 
 
 def _write_output(name: str, value: str) -> None:

@@ -11,7 +11,7 @@ from tests.test_pipeline_moves import CHECKED, finding, run
 from tests.test_review_on_github import _ok
 from vidhi.core.commands import FIX, is_command, owner_command_pattern
 from vidhi.core.context import PrContext
-from vidhi.core.ledger import Finding, Ledger, LedgerError
+from vidhi.core.ledger import Finding, Ledger
 from vidhi.core.pipeline import next_move
 from vidhi.core.pipeline_trigger import read_trigger
 from vidhi.core.project import Project, load_project
@@ -291,7 +291,7 @@ def test_every_stop_at_a_limit_is_known() -> None:
 
 
 @pytest.mark.spec055_AC9
-@pytest.mark.parametrize("body", ["/fix", "/fix\nR2: the plan change stands", "/fix R2 stands"])
+@pytest.mark.parametrize("body", ["/fix", "/fix\nR2: the plan change stands"])
 def test_fix_counts_with_text(body: str) -> None:
     assert is_command(body, FIX.word)
     event = {
@@ -308,7 +308,7 @@ def test_the_engineer_gets_the_text(project: Project) -> None:
     for _ in range(2):
         github.create_comment(
             7,
-            "<!-- harness-run v1 project=example role=engineer step=fix round=1 outcome=ok head=h -->",
+            "<!-- harness-run v1 project=example role=x step=fix round=1 outcome=ok head=h -->",
         )
     github.post_as(OWNER, "/fix\nR2: the plan change stands")
     seen: list[str] = []

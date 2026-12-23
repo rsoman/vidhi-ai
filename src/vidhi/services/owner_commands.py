@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from vidhi.adapters.git import diff_text, hunks
+from vidhi.core.commands import DEFER
 from vidhi.core.constants import DISPUTED_LABEL, READY_TO_MERGE_LABEL, STUCK_LABEL
 from vidhi.core.context import PrContext
 from vidhi.core.evidence import admit
@@ -19,6 +20,7 @@ from vidhi.core.ledger import (
     LedgerError,
     Ruling,
     check_letter,
+    parse_defer,
     parse_ruling,
     save_ledger,
 )
@@ -31,6 +33,7 @@ from vidhi.core.root_steps import BY_REVIEWER, parse_root
 from vidhi.core.run_record import read_run_records
 from vidhi.core.spec_pr import given_up
 from vidhi.core.steps import PLAN_CHALLENGE
+from vidhi.services.defer_finding import defer_reply
 from vidhi.services.fix_loop import check_regression, matches_resolved
 from vidhi.services.root_commands import latest_roots, root_reply
 
@@ -79,7 +82,7 @@ def add_findings(
             admitted = admit(finding, round_number=round_number, changed=changed)
             ledger = ledger.add(replace(admitted, round=round_number, root_set_by=BY_REVIEWER))
     except (json.JSONDecodeError, LedgerError, TypeError) as error:
-        return _refused(f"Ledger unchanged: {error}")
+        return refused(f"Ledger unchanged: {error}")
     save_ledger(github, pr=pr, ledger=ledger, project=project.id)
     return Outcome()
 
@@ -125,7 +128,7 @@ def move_finding(
             move.finding_id, move.status, reply=move.reply, regression_checked=checked
         )
     except LedgerError as error:
-        return _refused(f"Ledger unchanged: {error}")
+        return refused(f"Ledger unchanged: {error}")
     save_ledger(github, pr=pr, ledger=ledger, project=project.id)
     # A dispute opened or settled here shows on the PR the same way as by comment.
     outcome = Outcome()
@@ -141,13 +144,13 @@ def apply_owner_commands(context: PrContext[GitHub], *, pr: int) -> Outcome:
         comments = github.comments(pr)
         ledger = load_ledger(github, project, pr)
     except LedgerError as error:
-        return _refused(f"Owner commands not applied: {error}")
+        return refused(f"Owner commands not applied: {error}")
     except GitHubError as error:
         # A refused token is not a problem with the commands: the caller names it, as it does for
         # every other call that token makes.
         if error.status in (401, 403):
             raise
-        return _refused(f"Owner commands not applied: {error}")
+        return refused(f"Owner commands not applied: {error}")
     answered = {
         int(marker.fields["comment"])
         for comment in comments
@@ -164,18 +167,26 @@ def apply_owner_commands(context: PrContext[GitHub], *, pr: int) -> Outcome:
     )
     before = ledger
     replies: list[str] = []
-    for comment in waiting:
-        answer = _answer(ledger, comment, known)
-        if answer is None:
-            continue
-        ledger, text = answer
-        marker = f"<!-- harness-command v1 project={project.id} comment={comment.id} -->"
-        replies.append(f"{text}\n{marker}")
+    try:
+        for comment in waiting:
+            deferral = parse_defer(comment.body)
+            answer = (
+                defer_reply(context, pr, ledger, comment, deferral)
+                if deferral
+                else _answer(ledger, comment, known)
+            )
+            if answer is None:
+                continue
+            ledger, text = answer
+            marker = f"<!-- harness-command v1 project={project.id} comment={comment.id} -->"
+            replies.append(f"{text}\n{marker}")
+    except GitHubError as error:
+        return refused(f"Owner commands not applied: could not open the issue: {error}")
     if ledger != before:
         try:
             save_ledger(github, pr=pr, ledger=ledger, project=project.id)
         except GitHubError as error:
-            return _refused(
+            return refused(
                 f"Owner commands not applied: could not save the findings record: {error}"
             )
     for reply in replies:
@@ -307,22 +318,28 @@ def mark_ready(github: GitHub, project: Project, *, pr: int, label: bool) -> Out
         ledger = load_ledger(github, project, pr)
         waiting = [finding.id for finding in ledger.undecided()]
         if waiting:
-            return _refused(
+            return refused(
                 f"Not marked ready: disputes still open on PR {pr}: {', '.join(waiting)}. "
                 "An approver rules on each with /uphold <id> or /dismiss <id>."
+            )
+        left = [finding.id for finding in ledger.unclosed()]
+        if left:
+            return refused(
+                f"Not marked ready: findings still open on PR {pr}: {', '.join(left)}. "
+                f"Fix each, or an approver puts it off with {DEFER.word} <id>."
             )
         if github.pull_request(pr).draft:
             github.mark_ready(pr)
         if label:
             github.add_labels(pr, [READY_TO_MERGE_LABEL])
     except (LedgerError, GitHubError) as error:
-        return _refused(f"Not marked ready: {error}")
+        return refused(f"Not marked ready: {error}")
     outcome = Outcome()
     sync_disputed_label(github, pr, ledger, outcome)
     return outcome
 
 
-def _refused(message: str) -> Outcome:
+def refused(message: str) -> Outcome:
     """A refusal: the message as an error line and code 1."""
     outcome = Outcome(code=1)
     outcome.warn(message)
