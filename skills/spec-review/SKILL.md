@@ -32,6 +32,10 @@ engineer's review on a PR that only changes specs and product pages.
      does not define and add to the glossary;
    - cannot be shown by a scenario and does not say `Not testable by a scenario: <reason>`. Ask of
      each criterion: can be tested by someone who has only the spec?
+   Also raise one for each proof table row that would not show its criterion (it only repeats it, names
+   no way to cause the case, or leaves out the text of a message), and for each term that is used and not
+   defined in the spec or the glossary. A spec written before the proof table has none; do not ask for
+   it.
 6. Findings `Q1`, `Q2`... with the spec criterion or rule they rest on (for example `spec 018`),
    the exact spec line, and a confidence (`low` never blocks; at most 5 non-blocking). A finding
    that stops the spec being built right is blocking. You change no file.

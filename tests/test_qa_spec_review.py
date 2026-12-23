@@ -415,7 +415,8 @@ def test_a_vague_word_next_to_a_number_is_not_a_warning() -> None:
 @pytest.mark.spec037_AC12
 def test_the_check_still_passes_and_prints_the_warnings(tmp_path: Path) -> None:
     (tmp_path / "specs").mkdir()
-    (tmp_path / "specs" / "900-example.md").write_text(_spec(["It is easy."]), encoding="utf-8")
+    text = _spec(["It is easy."]) + "\n## Proof\n\n| AC1 | Open the page | One button |\n"
+    (tmp_path / "specs" / "900-example.md").write_text(text, encoding="utf-8")
     result = check_spec_file(tmp_path, "specs/900-example.md")
     assert result.passed
     assert "Warning" in result.message

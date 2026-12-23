@@ -1,6 +1,6 @@
 # 047: Each criterion is proven before QA reads the spec
 
-- **Status:** draft
+- **Status:** approved (owner, PR #186); built (issue #184)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #184)
 - **Technical plan:** `docs/plans/047-each-criterion-is-proven-before-qa-reads-it.md` (written by

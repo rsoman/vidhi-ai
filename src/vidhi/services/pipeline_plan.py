@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 from vidhi.core.bug_triage import RISK_QUESTION, risk_waiting
-from vidhi.core.commands import APPROVE_SPEC, FIX, RUN_NEXT, is_command
+from vidhi.core.commands import FIX, RUN_NEXT
 from vidhi.core.constants import (
     NEEDS_HUMAN_LABEL,
     NEEDS_SPEC_LABEL,
@@ -18,6 +18,7 @@ from vidhi.core.owner import is_approver_comment
 from vidhi.core.pipeline import Move, PrState, next_move
 from vidhi.core.run_record import read_run_records
 from vidhi.core.screens import screens_check
+from vidhi.core.spec_approval import counting_approvals
 from vidhi.core.spec_pr import is_spec_pr
 from vidhi.services.owner_commands import load_ledger, mark_ready
 from vidhi.services.plan import current_standing, plan_review_needed, waiting_revisions
@@ -126,7 +127,11 @@ def _state(context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest) ->
         for marker in read_markers(c.body, kind="walkthrough", project=project.id)
     )
     return PrState(
-        spec_approved=any(is_command(c.body, APPROVE_SPEC.word) for c in own),
+        spec_approved=bool(
+            counting_approvals(
+                comments, project=project.id, trusted=context.trusted, approvers=approvers
+            )
+        ),
         head=pr.head_sha,
         # A label someone else changed still blocks: the gates refuse it, so design is waited for.
         screens=screens.changes_screens or bool(screens.overridden),

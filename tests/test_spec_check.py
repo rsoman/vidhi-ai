@@ -52,6 +52,17 @@ None.
 """
 
 
+# A new spec also says how each criterion is shown.
+PROOF = """
+## Proof
+
+| AC | How to cause it | What is seen |
+|---|---|---|
+| AC1 | Open the page | A list |
+| AC2 | Send nothing | An error |
+"""
+
+
 def _kinds(text: str) -> list[str]:
     """The kind of each problem found, in report order."""
     return [problem.kind for problem in find_problems(text)]
@@ -275,9 +286,9 @@ def test_the_command_exits_one_on_problems_and_zero_when_clean(
 ) -> None:
     spec = git_repo / "specs" / "900-example.md"
     spec.parent.mkdir()
-    spec.write_text(GOOD, encoding="utf-8")
+    spec.write_text(GOOD + PROOF, encoding="utf-8")
     assert _run_cli(git_repo, monkeypatch, "--spec", "specs/900-example.md") == 0
-    spec.write_text(GOOD.replace("Nothing.", "No\u2014thing."), encoding="utf-8")
+    spec.write_text(GOOD.replace("Nothing.", "No\u2014thing.") + PROOF, encoding="utf-8")
     assert _run_cli(git_repo, monkeypatch, "--spec", "specs/900-example.md") == 1
 
 
@@ -286,7 +297,7 @@ def test_the_command_checks_a_pr_from_its_base(
     git_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     base = _commit(git_repo, "README.md", "x\n", "readme")
-    _commit(git_repo, "specs/900-new.md", GOOD, "new spec")
+    _commit(git_repo, "specs/900-new.md", GOOD + PROOF, "new spec")
     assert _run_cli(git_repo, monkeypatch, "--base", base) == 0
 
 

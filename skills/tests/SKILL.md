@@ -17,8 +17,9 @@ plan's approval where the spec needs one.
 3. Read the approved plan, `docs/plans/NNN-name.md`: write the tests its `## Tests` list names.
    The plan must change? Update it in the same PR and say why in a comment.
 4. Scenarios from the ACs through the public API or UI, each tagged `@ACn`; every AC has at least
-   one. Tag the Feature line (or each scenario) `@spec-NNN` with the spec's number, because every
-   spec numbers its ACs from AC1 and the tag says which spec a scenario belongs to. Put `@ACn` only
+   one. Use the spec's proof table: each row says how to cause the case and what is seen, so each
+   row gets a scenario with those exact messages. An older spec has no table. Tag the Feature line
+   (or each scenario) `@spec-NNN` with the spec's number, because every spec numbers its ACs from AC1 and the tag says which spec a scenario belongs to. Put `@ACn` only
    on scenarios, never on the Feature or in prose. Commit `Scenarios: <spec>`.
 5. Tests plus stubs only (`NotImplementedError`, 501 routes). Run them; they must fail by assertion
    or `NotImplementedError`. Commit `Red: <spec>`, push, and paste the failing output under "Red

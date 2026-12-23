@@ -7,9 +7,11 @@ from pathlib import Path
 from vidhi.adapters.git import commit_id
 from vidhi.core.outcome import Outcome
 from vidhi.core.plan_gate import PLAN_STEP
+from vidhi.core.spec_pr import SPEC_REVIEW
 from vidhi.core.steps import DESIGN_APPROVAL_STEPS, PLAN_APPROVAL_STEPS, PLAN_CHALLENGE
 from vidhi.services.answer_check import TRIAGE_QUESTIONS, check_answers
 from vidhi.services.design_comments import pin_approved_design, reply_to_empty_approvals
+from vidhi.services.early_spec_approval import answer_early_approvals
 from vidhi.services.gates import GateInput, gate_refusal
 from vidhi.services.new_tests import check_new_tests
 from vidhi.services.owner_commands import load_ledger
@@ -74,8 +76,12 @@ def check_after(
 
 
 def answer_after(gate: GateInput, checked: Outcome | None) -> None:
-    """After a plan run that passed its checks, mark the requests that were waiting before it."""
-    if gate.step != PLAN_STEP or (checked and checked.code):
+    """After a run that finished and passed its checks, answer the owner's comments it settled:
+    requests to revise the plan, or spec approvals that came before QA's review ended."""
+    if checked and checked.code:
         return
-    waiting = waiting_revisions(gate.context, gate.comments).waiting
-    mark_revisions_answered(gate.context, pr=gate.pr, waiting=waiting)
+    if gate.step == PLAN_STEP:
+        waiting = waiting_revisions(gate.context, gate.comments).waiting
+        mark_revisions_answered(gate.context, pr=gate.pr, waiting=waiting)
+    if gate.step == SPEC_REVIEW:
+        answer_early_approvals(gate.context, pr=gate.pr)

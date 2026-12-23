@@ -596,7 +596,8 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   `vidhi.config.env.take_workflow_approvers` first, which copies it under the project's
   `owner_variable` unless that one is already set.
 - Gates (spec 002 AC8, AC12, AC24): `run_step` calls `gate_refusal` (`vidhi.services.gates`) before Claude runs. `tests`
-  needs a comment whose whole first line is `/approve-spec` from an approver; approvals from
+  needs a comment whose whole first line is `/approve-spec` from an approver
+  (`vidhi.core.spec_approval`, which the pipeline uses too); approvals from
   anyone else, the agent App included, are named as ignored in the refusal; with no approver
   named it says which variable to set. `implement` is refused while an open blocking `T` finding
   is in the ledger, and the refusal names it. Exit 1, nothing posted. `fix` is refused while a
@@ -668,7 +669,11 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   `- **Plan review:**` line, open-decision words (`decision needed`, `open question`,
   `to be decided`, `TBD`, `TODO`) and em dashes. In CI it reads every `specs/NNN-*.md` the PR adds
   or modifies; a spec that exists at the base counts only problems its base version did not have,
-  matched by kind and criterion or text, not by line. Exit 0 passed or nothing to check, 1
+  matched by kind and criterion or text, not by line. It also reads the table under `## Proof`
+  (`vidhi.core.proof_table`): a criterion with no row, an empty cell, or a row for a criterion the
+  spec does not have. The table is checked in a spec that is not on the default branch yet or that
+  has a table there. In CI the PR's base is compared; by hand `origin/HEAD`, and a checkout without
+  that ref counts the spec as new. Exit 0 passed or nothing to check, 1
   problems, 2 a file or commit that cannot be read. The rules are `vidhi.core.spec_check` (it
   reuses the coverage check's criterion patterns); git is `vidhi.services.spec_check`.
 - Red check (spec 002 AC10): `vidhi.services.red_check`, run by `harness-step` after a clean `tests` step
@@ -958,7 +963,9 @@ engineer's review does not run by hand either. In the pipeline `_spec_review` ru
 on each new commit, then `spec-answer` while findings are open, and `_approvals` names the blocking
 ones instead of asking for the approval; the `design` and `tests` gates refuse the same way. A
 finding of the spec review keeps `step` spec-review in the ledger, which is how both tell it from a
-code finding on the same PR later. Unfinished runs go through the same clean-up as any review. The
+code finding on the same PR later. When a spec review finishes with a finding open, blocking or not,
+`services.early_spec_approval` answers every `/approve-spec` posted before that moment with a
+`harness-command` marker, and an answered approval never counts. Unfinished runs go through the same clean-up as any review. The
 spec check prints `find_warnings` after its verdict: more than 12 criteria, and fast, clear, easy
 or properly with no number in the criterion.
 

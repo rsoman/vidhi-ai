@@ -15,6 +15,8 @@ Spec 002 AC11.
 3. For each AC: is there a scenario that really tests it (not just a tag)? Negative and edge ACs
    covered? Assertions on observable behaviour, wording matching the AC, thin steps, deterministic,
    the testing rule followed? Does the contract make sense?
+   Raise a finding for each row of the proof table that no scenario covers, unless its criterion is
+   marked `Not testable by a scenario`.
 4. Post one comment: an AC coverage table (AC, scenarios, verdict), then findings `T1`, `T2`...
    ending with `<!-- harness-test-review v1 project=<id> blocking=<n> nonblocking=<m> -->` (`<id>`
    from `.harness/project.toml`).
