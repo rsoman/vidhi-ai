@@ -71,6 +71,10 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | SPEC-52 | Only an approver's create command after the draft creates the issue, links it and closes the interview issue; closing or unlabelling stops it; the short marker asks for the short Q&A. | [spec 026 AC4 to AC7](../../specs/026-issue-interview-on-github.md#acceptance-criteria) | built |
 | SPEC-53 | Runs on one interview issue take turns; nothing runs while the pipeline is off; each run is a team step with a run record; the label, command and marker are documented. | [spec 026 AC8 to AC11](../../specs/026-issue-interview-on-github.md#acceptance-criteria) | built |
 | SPEC-54 | The spec check warns, without failing, about more than 12 criteria and about vague words with no number. | [spec 037 AC12](../../specs/037-qa-reviews-each-spec.md#acceptance-criteria) | built |
+| SPEC-55 | Every new spec ends with a proof table: for each criterion, how a tester causes the case and what is then seen, with the exact text of any message. The spec check names what is missing; older specs need none. | [spec 047 AC1, AC2, AC4 to AC6](../../specs/047-each-criterion-is-proven-before-qa-reads-it.md#acceptance-criteria) | planned |
+| SPEC-56 | The product owner defines each term a criterion relies on, or asks the owner what it means. | [spec 047 AC3](../../specs/047-each-criterion-is-proven-before-qa-reads-it.md#acceptance-criteria) | planned |
+| SPEC-57 | QA checks that each row would show its criterion, and the test review that each row has a scenario. | [spec 047 AC7, AC8](../../specs/047-each-criterion-is-proven-before-qa-reads-it.md#acceptance-criteria) | planned |
+| SPEC-58 | A spec approval posted before QA's review finished counts only when that review leaves no finding open. Changes REV-54. | [spec 047 AC9](../../specs/047-each-criterion-is-proven-before-qa-reads-it.md#acceptance-criteria) | planned |
 
 ## History
 

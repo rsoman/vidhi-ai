@@ -33,6 +33,10 @@ These words mean one thing each, in every spec, page and decision record of the 
 | **root step** | The step where the mistake behind a finding was made: spec, design, plan, tests, code or unknown. | The step that found it. |
 | **question round** | Every question one step asked about one issue, counted together. | One comment or one question. |
 | **page criterion** | A numbered criterion on a product page, such as `BUG-1`. | A spec's AC, which records a change. |
+| **plan challenge** | The lead engineer's critical reading of a plan before the owner is asked to approve it. | The plan review, which is the owner's own. |
+| **plan promise** | One numbered thing a plan says the build will do, change or answer. | A criterion, which the spec holds. |
+| **proof table** | The last section of a spec: for each criterion, how a tester causes the case and what is then seen. | The tests themselves. |
+| **self-check** | The engineer's written check of its own change before pushing it. | The lead engineer's review. |
 | **own issue** | An issue that a terminal interview itself created. | An issue another interview, person or run opened while the interview ran. |
 
 ## Capabilities
