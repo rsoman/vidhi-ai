@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from vidhi.services import plugin_check
+from vidhi.services import guard_sign, plugin_check
 
 EXAMPLE_SETTINGS = """
 [project]
@@ -85,10 +85,30 @@ def plugin_loads(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(plugin_check, "PREFLIGHT", lambda command, env: json.dumps(init))
 
 
+REAL_SIGN_CHECK = guard_sign.was_called
+
+
+@pytest.fixture(autouse=True)
+def guard_starts(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pretend the guard was called in every run, because a stand-in for Claude calls no hook.
+    Tests of that check use guard_really_checked."""
+    monkeypatch.setattr(guard_sign, "was_called", lambda env: True)
+
+
+@pytest.fixture
+def guard_really_checked(guard_starts: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Look for the guard's sign as in a real run."""
+    monkeypatch.setattr(guard_sign, "was_called", REAL_SIGN_CHECK)
+
+
 def pytest_configure(config: pytest.Config) -> None:
     """Register the @ACn tags from feature files, so each test is traceable to its spec AC."""
     config.addinivalue_line("markers", "spec-044: scenarios of spec 044")
     for number in range(1, 200):
+        for spec in ("051", "052"):
+            config.addinivalue_line(
+                "markers", f"spec{spec}_AC{number}: spec {spec} acceptance criterion {number}"
+            )
         config.addinivalue_line(
             "markers", f"spec044_AC{number}: spec 044 acceptance criterion {number}"
         )
@@ -109,9 +129,6 @@ def pytest_configure(config: pytest.Config) -> None:
         )
         config.addinivalue_line(
             "markers", f"spec049_AC{number}: spec 049 acceptance criterion {number}"
-        )
-        config.addinivalue_line(
-            "markers", f"spec051_AC{number}: spec 051 acceptance criterion {number}"
         )
         config.addinivalue_line(
             "markers", f"spec012_AC{number}: spec 012 acceptance criterion {number}"

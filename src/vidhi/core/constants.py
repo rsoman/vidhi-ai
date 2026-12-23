@@ -45,3 +45,7 @@ SCREENS_LABEL = "screens"
 # The issue that holds an architecture review's report. Only the agent's own issue counts: the label
 # alone is no proof, because anyone who can triage can add it.
 ARCHITECTURE_REVIEW_LABEL = "ai:architecture-review"
+
+
+# Where the guard leaves a file the first time it is called in a team run. Harness-step sets it.
+GUARD_SIGN_VARIABLE = "VIDHI_GUARD_SIGN"

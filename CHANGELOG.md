@@ -57,6 +57,14 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
   Upgrade: nothing to change.
 
+- **Setup creates the labels the harness uses** (spec 052, issue #169). `harness-init` shows the
+  missing ones as one change and creates them when you say yes; `harness-doctor --github` fails while
+  one is missing. A step in which the harness's guard did not start now counts as failed and says so,
+  and a guard installed from older files of the same version is installed again.
+
+  Upgrade: run `harness-init` of the new version once in each project, choose the GitHub settings, and
+  say yes to the change named `labels`.
+
 - **Carry on the GitHub pipeline with `/run-next`** (spec 045, issue #177). After answering the
   team's questions or blocking a finding, comment `/run-next` on the issue or PR; answers go on
   the lines below it. vidhi-ai now runs its own pipeline from its default branch.

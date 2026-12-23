@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from vidhi.adapters.claude_cli import minimal_env, step_model_env
+from vidhi.core.constants import GUARD_SIGN_VARIABLE
 from vidhi.core.project import Project
 
 
@@ -26,4 +27,5 @@ def team_env(
             source, role=role, gh_config=gh_config, keep=(project.owner_variable,), home=home
         )
         env.update(step_model_env(model))
+        env[GUARD_SIGN_VARIABLE] = str(Path(scratch) / "guard-was-called")
         yield env

@@ -63,7 +63,7 @@ list) instead.
 | SAFE-40 | A shell or interpreter handed a heredoc as input, or a heredoc that never ends, is blocked as code the guard cannot read. | [spec 029 AC3, AC4](../../specs/029-guard-reads-heredoc-text-as-text.md#acceptance-criteria) | built |
 | SAFE-41 | Text in single quotes, or in a heredoc whose marker is in quotes, goes through whatever it holds; command substitution the shell would run stays blocked, with a reason that says how to pass the text. Changes SAFE-39. | [spec 051 AC8 to AC11](../../specs/051-a-step-says-ok-only-when-its-result-is-there.md#acceptance-criteria) | built |
 | SAFE-42 | A blocked command stays blocked when it follows text that only looks like the start of a heredoc, or is written inside `eval` or as a git alias on the command line. | [spec 051 AC13](../../specs/051-a-step-says-ok-only-when-its-result-is-there.md#acceptance-criteria) | built |
-| SAFE-43 | A step in which the guard did not start is not finished, and says so. | [spec 052 AC9](../../specs/052-setup-creates-the-labels.md#acceptance-criteria) | planned |
+| SAFE-43 | A step in which the guard did not start is not finished, and says so. | [spec 052 AC9](../../specs/052-setup-creates-the-labels.md#acceptance-criteria) | built |
 
 ## History
 

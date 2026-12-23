@@ -10,12 +10,14 @@ from vidhi.core.constants import ACTIONS_BOT
 # project. The number is that account's GitHub user id; with it in the noreply address, GitHub
 # shows the commit as the bot's. It gives no access: the push is allowed by the checkout's key.
 ACTIONS_BOT_ID = 41898282
-IDENTITY = (
-    "-c",
-    f"user.name={ACTIONS_BOT}",
-    "-c",
-    f"user.email={ACTIONS_BOT_ID}+{ACTIONS_BOT}@users.noreply.github.com",
-)
+ADDRESS = f"{ACTIONS_BOT_ID}+{ACTIONS_BOT}@users.noreply.github.com"
+# Set in the environment, because git takes a name from there before one from its settings.
+IDENTITY = {
+    "GIT_AUTHOR_NAME": ACTIONS_BOT,
+    "GIT_AUTHOR_EMAIL": ADDRESS,
+    "GIT_COMMITTER_NAME": ACTIONS_BOT,
+    "GIT_COMMITTER_EMAIL": ADDRESS,
+}
 
 
 class PublishError(Exception):
@@ -42,7 +44,8 @@ def publish_files(repo: Path, branch: str, files: dict[str, Path], message: str)
         if parent and run_git(repo, "rev-parse", f"{parent}^{{tree}}").strip() == tree:
             return False
         parents = ("-p", parent) if parent else ()
-        commit = run_git(repo, *IDENTITY, "commit-tree", tree, *parents, "-m", message).strip()
+        words = ("commit-tree", tree, *parents, "-m", message)
+        commit = run_git(repo, *words, added_env=IDENTITY).strip()
         # Never forced, so a branch that moved in the meantime is refused, not overwritten.
         run_git(repo, "push", "--quiet", "origin", f"{commit}:{ref}")
     except subprocess.CalledProcessError as error:

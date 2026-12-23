@@ -162,6 +162,21 @@ def test_c3_publishing_creates_a_branch_with_only_the_two_files(project_repo: Pa
 
 
 @pytest.mark.spec010_AC4
+def test_c3_another_author_in_the_environment_is_not_used(
+    project_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The commit is the bot's, also where git is told to use someone else's name."""
+    for role in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{role}_NAME", "someone")
+        monkeypatch.setenv(f"GIT_{role}_EMAIL", "someone@example.invalid")
+    assert run(project_repo, Source(record(1))).code == 0
+    names = on_branch(project_repo, "log", "-1", "--format=%an|%cn|%ae|%ce", BRANCH)
+    bot = "github-actions[bot]"
+    address = f"41898282+{bot}@users.noreply.github.com"
+    assert names == f"{bot}|{bot}|{address}|{address}"
+
+
+@pytest.mark.spec010_AC4
 def test_c3_a_changed_run_adds_one_commit_on_top(project_repo: Path) -> None:
     """Earlier files stay readable in the history."""
     run(project_repo, Source(record(1)))
@@ -291,7 +306,7 @@ def test_c7_a_branch_that_moved_is_not_overwritten(
     run(project_repo, Source(record(1)))
     other: list[str] = []
 
-    def moving(repo: Path, *args: str) -> str:
+    def moving(repo: Path, *args: str, **options: dict[str, str]) -> str:
         """Git as usual, but the branch gains a commit on origin just before the push."""
         if args[0] == "push":
             tree = on_branch(project_repo, "rev-parse", f"{BRANCH}^{{tree}}")
@@ -299,7 +314,7 @@ def test_c7_a_branch_that_moved_is_not_overwritten(
             commit = (*identity, "commit-tree", tree, "-p", BRANCH, "-m", "other")
             other.append(on_branch(project_repo, *commit))
             on_branch(project_repo, "update-ref", f"refs/heads/{BRANCH}", other[0])
-        return run_git(repo, *args)
+        return run_git(repo, *args, **options)
 
     monkeypatch.setattr("vidhi.adapters.git_branch.run_git", moving)
     outcome = run(project_repo, Source(record(1), record(2)))

@@ -26,7 +26,7 @@ from vidhi.core.run_record import (
     step_rules_hash,
 )
 from vidhi.core.steps import FREEZE_STEPS, ISSUE_STEPS, PAGE_STATUS, STEP_ROLES
-from vidhi.services import plugin_check
+from vidhi.services import guard_sign, plugin_check
 from vidhi.services.around_step import (
     answer_after,
     check_after,
@@ -117,6 +117,7 @@ def run_step(
         started = utc_now()
         output = claude(command, env)
         ended = utc_now()
+        guarded = guard_sign.was_called(env)
     known = tuple(env[name] for name in ("GH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN") if name in env)
     outcome.last_message = shown_last_words(last_words(output), known=known)
     # The file name says which run it is; no ":" in the time, which Windows does not allow.
@@ -128,6 +129,7 @@ def run_step(
         outcome.warn("Claude produced no result message; no run record posted.")
         return _stop(outcome, 1, outcome.last_message)
 
+    claude_ended = _claude_ended(outcome, result, guarded=guarded)
     models = tuple(cast(dict[str, Any], result.get("modelUsage") or {}))
     details = RunDetails(
         provider=provider_of(models),
@@ -142,10 +144,9 @@ def run_step(
         model=model.name,
         model_from=model.source,
     )
-    ending = Ended(outcome_of(result) == "ok", outcome.last_message)
-    checked = check_after(gate, run.repo, before, ending)
+    checked = check_after(gate, run.repo, before, Ended(claude_ended == "ok", outcome.last_message))
     # Work that fails its checks is not done yet, so the run is not ok.
-    ended_as = "error" if checked and checked.code else outcome_of(result)
+    ended_as = "error" if checked and checked.code else claude_ended
     record = format_record(
         project,
         role=role,
@@ -161,11 +162,21 @@ def run_step(
         ran_by=place.ran_by,
     )
     github.create_comment(pr, record)
-    if outcome_of(result) == "ok":
+    if claude_ended == "ok":
         return _finished(outcome, gate, checked)
-    outcome.warn(f"Step '{step}' did not finish (outcome: {outcome_of(result)}).")
+    outcome.warn(f"Step '{step}' did not finish (outcome: {claude_ended}).")
     _explain_refused_model(outcome, result, model)
     return _stop(outcome, 1, outcome.last_message)
+
+
+def _claude_ended(outcome: Outcome, result: dict[str, Any], *, guarded: bool) -> str:
+    """How the run ended. One in which the guard was never called failed, and the message says so
+    before anything else."""
+    if guarded:
+        return outcome_of(result)
+    outcome.warn(guard_sign.NOT_STARTED)
+    outcome.last_message = f"{guard_sign.NOT_STARTED}\n\n{outcome.last_message}".strip()
+    return "error"
 
 
 def _freezes_tests(gate: GateInput) -> bool:
