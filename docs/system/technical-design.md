@@ -331,6 +331,12 @@ this has no `ran_by`, and the weekly file shows `unknown`. The weekly file also 
 `step:login` once) and `runs_usage_unknown`. The interview in the terminal posts its record
 afterwards, on each issue it created (`vidhi.services.interview_record`).
 
+**The figures in the first line (spec 050).** `format_record` writes the time, turns and estimated
+cost after the outcome, from the same `Usage` as the hidden line (`vidhi.core.run_figures`). A
+figure that is zero or not known is left out. Turns and cost are left out too when the hidden line
+may not hold them (`Usage.holds_numbers`): the usage is not known, or another issue holds the
+numbers. No reader takes a value from these words.
+
 **Which issues are the interview's own (spec 044, plan 044).** The harness opens an account, a
 temporary file of JSON lines (`vidhi.adapters.issue_account`), and names it in
 `VIDHI_ISSUE_ACCOUNT`. `harness-issue create` (`vidhi.cli.issue`, `vidhi.services.create_issue`)
