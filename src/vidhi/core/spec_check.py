@@ -55,7 +55,7 @@ class SpecCheckResult:
 
 
 @dataclass(frozen=True)
-class _Entry:
+class Entry:
     """One well-formed criterion: its number, the line it starts on and its text on one line."""
 
     number: int
@@ -66,7 +66,7 @@ class _Entry:
 def find_problems(text: str) -> list[Problem]:
     """Every layout problem in a spec, in line order."""
     lines = text.splitlines()
-    entries, misshapen = _criteria(lines)
+    entries, misshapen = criteria_entries(lines)
     problems = [
         *_missing_sections(lines),
         *_plan_review(lines),
@@ -83,7 +83,7 @@ def find_warnings(text: str) -> list[Problem]:
     """Things that need a person's judgement, such as too many criteria or a vague word. They never
     fail the check.
     """
-    entries, _ = _criteria(text.splitlines())
+    entries, _ = criteria_entries(text.splitlines())
     warnings: list[Problem] = []
     if len(entries) > MAX_CRITERIA:
         warnings.append(
@@ -161,10 +161,10 @@ def _plan_review(lines: list[str]) -> list[Problem]:
     ]
 
 
-def _criteria(lines: list[str]) -> tuple[list[_Entry], list[Problem]]:
+def criteria_entries(lines: list[str]) -> tuple[list[Entry], list[Problem]]:
     """The well-formed criteria of a spec, and a problem for each badly formed one."""
     start, level = _criteria_heading(lines)
-    entries: list[_Entry] = []
+    entries: list[Entry] = []
     misshapen: list[Problem] = []
     if start < 0:
         return entries, misshapen
@@ -177,7 +177,7 @@ def _criteria(lines: list[str]) -> tuple[list[_Entry], list[Problem]]:
         bullet = CRITERION.match(line)
         if bullet:
             words = [bullet.group(2).strip()]
-            entries.append(_Entry(int(bullet.group(1)), index + 1, ""))
+            entries.append(Entry(int(bullet.group(1)), index + 1, ""))
         elif words and line.startswith((" ", "\t")) and line.strip():
             words.append(line.strip())
         else:
@@ -186,7 +186,7 @@ def _criteria(lines: list[str]) -> tuple[list[_Entry], list[Problem]]:
                 misshapen.append(_misshapen(index + 1, line))
         if words and entries:
             last = entries[-1]
-            entries[-1] = _Entry(last.number, last.line, " ".join(w for w in words if w))
+            entries[-1] = Entry(last.number, last.line, " ".join(w for w in words if w))
     return entries, misshapen
 
 
@@ -210,7 +210,7 @@ def _misshapen(line_number: int, line: str) -> Problem:
     )
 
 
-def _numbering(entries: list[_Entry]) -> list[Problem]:
+def _numbering(entries: list[Entry]) -> list[Problem]:
     """A problem for each criterion whose number is not the next one: 1, 2, 3 in order."""
     return [
         Problem(
@@ -226,7 +226,7 @@ def _numbering(entries: list[_Entry]) -> list[Problem]:
     ]
 
 
-def _sources(entries: list[_Entry]) -> list[Problem]:
+def _sources(entries: list[Entry]) -> list[Problem]:
     """A problem for each criterion whose text does not end with its source in brackets."""
     return [
         Problem(
