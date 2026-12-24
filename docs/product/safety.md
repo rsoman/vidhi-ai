@@ -64,6 +64,9 @@ list) instead.
 | SAFE-41 | Text in single quotes, or in a heredoc whose marker is in quotes, goes through whatever it holds; command substitution the shell would run stays blocked, with a reason that says how to pass the text. Changes SAFE-39. | [spec 051 AC8 to AC11](../../specs/051-a-step-says-ok-only-when-its-result-is-there.md#acceptance-criteria) | built |
 | SAFE-42 | A blocked command stays blocked when it follows text that only looks like the start of a heredoc, or is written inside `eval` or as a git alias on the command line. | [spec 051 AC13](../../specs/051-a-step-says-ok-only-when-its-result-is-there.md#acceptance-criteria) | built |
 | SAFE-43 | A step in which the guard did not start is not finished, and says so. | [spec 052 AC9](../../specs/052-setup-creates-the-labels.md#acceptance-criteria) | built |
+| SAFE-44 | A project runs on a Claude subscription or on an API key, on GitHub and on a computer; with both, no team run starts and the message says to remove one; a run with only a key says it is billed to it. | [spec 060 AC1 to AC3](../../specs/060-api-key-or-subscription.md#acceptance-criteria) | planned |
+| SAFE-45 | The API key is given only to Claude, is never posted or stored, and the tests the team writes do not receive it. Changes SAFE-13. | [spec 060 AC6](../../specs/060-api-key-or-subscription.md#acceptance-criteria) | planned |
+| SAFE-46 | A refused key or one without credit is named as such and stops further pipeline steps; each run record says whether a subscription or an API key was used. | [spec 060 AC7, AC8](../../specs/060-api-key-or-subscription.md#acceptance-criteria) | planned |
 
 ## History
 
