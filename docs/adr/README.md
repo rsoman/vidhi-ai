@@ -16,3 +16,4 @@ Only the old record's status line changes, to name the new one.
 | 0008 | [Public repositories allow the harness's pull_request_target callers in an Actions policy](0008-actions-policy-for-pull-request-target.md) | accepted, amended by 0009 |
 | 0009 | [The architecture review needs no pull request event](0009-architecture-review-needs-no-pull-request-event.md) | accepted |
 | 0010 | [A team run uses a Claude subscription or an API key, never both](0010-subscription-or-api-key.md) | proposed |
+| 0011 | [On GitHub, the project's code runs in a Docker container without keys](0011-project-code-runs-in-a-container.md) | proposed |
