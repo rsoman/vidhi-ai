@@ -5,12 +5,12 @@ plans are the changes that produce it; this folder is the result. Each criterion
 (`ADOPT-1`) and names the spec AC it came from. When a spec changes a criterion, the page is updated
 in the same PR and the old wording moves to the page's History.
 
-**Status today (2026-12-20):** mostly built, per criterion below. Every criterion is `planned` until the PR
-that delivers it merges; then it becomes `built`. v0.1.0 was released on 14 Dec 2026 (spec 001).
-Still planned: the command that moves a project to another
-version (spec 013), issues from a requirements document (spec 015), the
-design check of built screens (DES-3), and parts of the knowledge base (KB-2 to KB-4). `built` means built and tested in this
-repository; most of the GitHub side has not yet run in a project.
+**Status today (2026-12-24):** mostly built, per criterion below. Every criterion is `planned` until the PR
+that delivers it merges; then it becomes `built`. v0.2.0 was released on 21 Dec 2026; what `main`
+holds beyond it is listed under 0.3.0 in the [changelog](../../CHANGELOG.md). Still planned: issues
+from a requirements document (spec 015), the design check of built screens (DES-3), and parts of
+the knowledge base (KB-2 to KB-4). `built` means built and tested in this repository; much of the
+GitHub side has not yet run in a second project.
 
 ## Words used
 

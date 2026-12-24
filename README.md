@@ -8,32 +8,66 @@ It ships as a Claude Code plugin, GitHub reusable workflows and a Python CLI, al
 one version tag. A project pins a version, keeps its own settings, secrets and data, and replaces
 or extends the generic rules where it needs to.
 
-Status: [v0.2.0](https://github.com/rsoman/vidhi-ai/releases/tag/v0.2.0) is released, as a trial
-before the first project (v0.1.0 on 2026-12-14). What changed: [`CHANGELOG.md`](CHANGELOG.md). First project: Vaikhari
-(`rsoman/vaikhari-ai`), not yet moved onto the harness.
+## Status
+
+- **Latest release:** [v0.2.0](https://github.com/rsoman/vidhi-ai/releases/tag/v0.2.0), a trial.
+- **On `main`, not released yet (0.3.0):** see the [changelog](CHANGELOG.md). This page describes
+  `main`, so parts of it, such as `harness-move` and the plan challenge, are not in v0.2.0.
+- **Known risk in v0.2.0:** a `.mcp.json` file in a branch can start a program that sees a team
+  run's secrets. It is fixed on `main`.
+- **Open on `main`:** tests written by the team run with the Claude and GitHub tokens in reach
+  ([#218](https://github.com/rsoman/vidhi-ai/issues/218)).
+- **Not yet tried:** no second project uses the harness yet, much of the GitHub side has not run
+  in one, and no architecture review on GitHub has finished successfully. The first project will be
+  Vaikhari.
+
+## What you need to use it
+
+- A Claude subscription, and Claude Code 2.1.295 or later.
+- `git`, [`uv`](https://docs.astral.sh/uv/getting-started/installation/) and the GitHub CLI `gh`.
+- A GitHub repository you administer, and your own GitHub App for the team to post under.
+
+## Quick start
+
+Follow the [setup guide for v0.2.0](https://github.com/rsoman/vidhi-ai/blob/v0.2.0/docs/setup-guide.md).
+In short:
+
+1. Install the tools and sign in with `gh auth login` (step 1).
+2. Create your GitHub App, keep its key outside the repository and set the three variables (steps 2
+   and 3).
+3. In your project folder, run the setup command and answer its questions (step 4):
+
+   ```
+   uvx --from git+https://github.com/rsoman/vidhi-ai@v0.2.0 harness-init
+   ```
+
+4. Check the files, set up GitHub and run a first small issue (steps 5 to 8).
+
+To change the harness itself, see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## How a feature flows
 
 Each box is a fresh Claude Code run in one role; the agents hand off only through GitHub. The
 owner decides at the gates (marked GATE) and is the only one who merges.
+In the diagram, the **bold** line in a box is the step and the *italic* line says who does it.
 
 ```mermaid
 flowchart TD
-  idea[Rough line] --> interview["Issue interview<br/>product-owner"] --> issue[Issue]
-  issue --> spec["Spec and ACs<br/>product-owner"]
+  idea[Rough line] --> interview["<b>Issue interview</b><br/><i>by product-owner</i>"] --> issue[Issue]
+  issue --> spec["<b>Spec and ACs</b><br/><i>by product-owner</i>"]
   spec --> g1{{"GATE 1: /approve-spec"}}
-  g1 -->|screens change| design["Design<br/>designer"] --> g1b{{"GATE 1b: /approve-design"}}
+  g1 -->|screens change| design["<b>Design</b><br/><i>by designer</i>"] --> g1b{{"GATE 1b: /approve-design"}}
   g1 -->|no screen change| plan
-  g1b --> plan["Plan<br/>engineer"] --> pc["Plan challenge<br/>lead-engineer"]
+  g1b --> plan["<b>Plan</b><br/><i>by engineer</i>"] --> pc["<b>Plan challenge</b><br/><i>by lead-engineer</i>"]
   pc -->|findings| plan
   pc -->|no open finding| g1c{{"GATE 1c: /approve-plan"}}
-  g1c --> tests["Failing tests<br/>engineer"]
-  tests --> rt["Review tests<br/>lead-engineer"] --> impl["Implement<br/>engineer"]
-  impl --> rq["Review, then QA<br/>lead-engineer, qa"] --> tri["Triage, fix<br/>engineer"]
+  g1c --> tests["<b>Failing tests</b><br/><i>by engineer</i>"]
+  tests --> rt["<b>Review tests</b><br/><i>by lead-engineer</i>"] --> impl["<b>Implement</b><br/><i>by engineer</i>"]
+  impl --> rq["<b>Review, then QA</b><br/><i>by lead-engineer, qa</i>"] --> tri["<b>Triage, fix</b><br/><i>by engineer</i>"]
   tri -->|"fix, at most 2 rounds"| rq
   tri -->|rejected finding| gd{{"GATE: owner rules on dispute"}}
-  tri -->|nothing open| ps["Page status<br/>the harness"] --> g2{{"GATE 2: owner merges"}}
-  g2 -.- wt["Walkthrough<br/>when the owner asks"]
+  tri -->|nothing open| ps["<b>Page status</b><br/><i>by the harness</i>"] --> g2{{"GATE 2: owner merges"}}
+  g2 -.- wt["<b>Walkthrough</b><br/><i>when the owner asks</i>"]
 ```
 
 The owner rules on a dispute with a PR comment, `/uphold R3` or `/dismiss R3: reason`. Each step

@@ -1,6 +1,6 @@
 # 0007: The weekly metrics run writes its branch with a deploy key
 
-- **Status:** proposed (merging the PR that adds it accepts it)
+- **Status:** accepted (by merging the PR that added it)
 - **Date:** 2026-12-16
 - **Supersedes:** ADR 0001 section 5, for `metrics.yml` only: its inputs, its secrets ("none") and
   its caller trigger. The rest of ADR 0001 stays in force, including passing secrets by name.

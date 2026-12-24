@@ -1,6 +1,6 @@
 # 0009: The architecture review needs no pull request event
 
-- **Status:** proposed
+- **Status:** accepted (by merging the PR that added it)
 - **Date:** 2026-12-21
 - **Supersedes:** none. Amends ADR 0008 without editing it: the Actions policy now covers only the
   automatic review's caller.
