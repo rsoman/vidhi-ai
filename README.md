@@ -49,24 +49,25 @@ To change the harness itself, see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 Each box is a fresh Claude Code run in one role; the agents hand off only through GitHub. The
 owner decides at the gates (marked GATE) and is the only one who merges.
+In the diagram, the **bold** line in a box is the step and the *italic* line says who does it.
 
 ```mermaid
 flowchart TD
-  idea[Rough line] --> interview["Issue interview<br/>product-owner"] --> issue[Issue]
-  issue --> spec["Spec and ACs<br/>product-owner"]
+  idea[Rough line] --> interview["<b>Issue interview</b><br/><i>by product-owner</i>"] --> issue[Issue]
+  issue --> spec["<b>Spec and ACs</b><br/><i>by product-owner</i>"]
   spec --> g1{{"GATE 1: /approve-spec"}}
-  g1 -->|screens change| design["Design<br/>designer"] --> g1b{{"GATE 1b: /approve-design"}}
+  g1 -->|screens change| design["<b>Design</b><br/><i>by designer</i>"] --> g1b{{"GATE 1b: /approve-design"}}
   g1 -->|no screen change| plan
-  g1b --> plan["Plan<br/>engineer"] --> pc["Plan challenge<br/>lead-engineer"]
+  g1b --> plan["<b>Plan</b><br/><i>by engineer</i>"] --> pc["<b>Plan challenge</b><br/><i>by lead-engineer</i>"]
   pc -->|findings| plan
   pc -->|no open finding| g1c{{"GATE 1c: /approve-plan"}}
-  g1c --> tests["Failing tests<br/>engineer"]
-  tests --> rt["Review tests<br/>lead-engineer"] --> impl["Implement<br/>engineer"]
-  impl --> rq["Review, then QA<br/>lead-engineer, qa"] --> tri["Triage, fix<br/>engineer"]
+  g1c --> tests["<b>Failing tests</b><br/><i>by engineer</i>"]
+  tests --> rt["<b>Review tests</b><br/><i>by lead-engineer</i>"] --> impl["<b>Implement</b><br/><i>by engineer</i>"]
+  impl --> rq["<b>Review, then QA</b><br/><i>by lead-engineer, qa</i>"] --> tri["<b>Triage, fix</b><br/><i>by engineer</i>"]
   tri -->|"fix, at most 2 rounds"| rq
   tri -->|rejected finding| gd{{"GATE: owner rules on dispute"}}
-  tri -->|nothing open| ps["Page status<br/>the harness"] --> g2{{"GATE 2: owner merges"}}
-  g2 -.- wt["Walkthrough<br/>when the owner asks"]
+  tri -->|nothing open| ps["<b>Page status</b><br/><i>by the harness</i>"] --> g2{{"GATE 2: owner merges"}}
+  g2 -.- wt["<b>Walkthrough</b><br/><i>when the owner asks</i>"]
 ```
 
 The owner rules on a dispute with a PR comment, `/uphold R3` or `/dismiss R3: reason`. Each step
