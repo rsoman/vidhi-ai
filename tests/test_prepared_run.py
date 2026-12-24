@@ -60,13 +60,21 @@ def test_a_key_run_is_said_to_be_billed(tmp_path: Path, caplog: pytest.LogCaptur
         assert API_KEY.billed in caplog.text
 
 
-@pytest.mark.parametrize("module", ["run_step", "interactive_step"])
-def test_no_flow_builds_its_own_run_settings(module: str) -> None:
-    tree = ast.parse((SERVICES / f"{module}.py").read_text(encoding="utf-8"))
-    imported = {
-        name.name
-        for node in ast.walk(tree)
-        if isinstance(node, ast.ImportFrom)
-        for name in node.names
-    }
-    assert not imported & {"team_env", "minimal_env"}
+# The modules that may build run settings themselves: the shared preparation, the one it uses, and
+# two that start no team run (asking who is signed in, and running the new tests).
+MAY_BUILD_SETTINGS = {"prepared_run", "team_env", "sign_in", "red_check"}
+
+
+def test_no_flow_builds_its_own_run_settings() -> None:
+    builders = []
+    for path in SERVICES.glob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        imported = {
+            name.name.rsplit(".", 1)[-1]
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ImportFrom | ast.Import)
+            for name in node.names
+        }
+        if imported & {"team_env", "minimal_env"}:
+            builders.append(path.stem)
+    assert set(builders) <= MAY_BUILD_SETTINGS
