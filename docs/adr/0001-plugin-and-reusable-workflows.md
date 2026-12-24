@@ -2,7 +2,8 @@
 
 - **Status:** accepted (owner, 2026-12-07, by merging PR #1). Amended by
   [ADR 0003](0003-amendments-to-adr-0001.md) and, for `metrics.yml`, superseded in part by
-  [ADR 0007](0007-metrics-write-key.md).
+  [ADR 0007](0007-metrics-write-key.md). Amended by
+  [ADR 0010](0010-subscription-or-api-key.md).
 - **Date:** 2026-12-07
 - **Supersedes:** none. Vaikhari ADR 0006 is carried over as ADR 0002 and stays in force for how
   the team works; this record covers only how the harness is packaged and adopted.
