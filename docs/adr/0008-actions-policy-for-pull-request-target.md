@@ -1,6 +1,6 @@
 # 0008: Public repositories allow the harness's pull_request_target callers in an Actions policy
 
-- **Status:** proposed (merging the PR that adds it accepts it), amended by ADR 0009
+- **Status:** accepted (by merging the PR that added it), amended by ADR 0009
 - **Date:** 2026-12-20
 - **Supersedes:** none. Amends ADR 0005 (the review's caller trigger) without editing it: the
   trigger stays, and a public repository now also needs the policy below.

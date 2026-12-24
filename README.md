@@ -8,9 +8,38 @@ It ships as a Claude Code plugin, GitHub reusable workflows and a Python CLI, al
 one version tag. A project pins a version, keeps its own settings, secrets and data, and replaces
 or extends the generic rules where it needs to.
 
-Status: [v0.2.0](https://github.com/rsoman/vidhi-ai/releases/tag/v0.2.0) is released, as a trial
-before the first project (v0.1.0 on 2026-12-14). What changed: [`CHANGELOG.md`](CHANGELOG.md). First project: Vaikhari
-(`rsoman/vaikhari-ai`), not yet moved onto the harness.
+## Status
+
+- **Latest release:** [v0.2.0](https://github.com/rsoman/vidhi-ai/releases/tag/v0.2.0), a trial.
+- **On `main`, not released yet (0.3.0):** see the [changelog](CHANGELOG.md). This page describes
+  `main`, so parts of it, such as `harness-move` and the plan challenge, are not in v0.2.0.
+- **Known risk in v0.2.0:** a `.mcp.json` file in a branch can start a program that sees a team
+  run's secrets. It is fixed on `main`.
+- **Open on `main`:** tests written by the team run with the Claude and GitHub tokens in reach
+  ([#218](https://github.com/rsoman/vidhi-ai/issues/218)).
+- **Not yet tried:** no second project uses the harness yet, much of the GitHub side has not run
+  in one, and no architecture review on GitHub has finished successfully. The first project will be
+  Vaikhari.
+
+## What you need to use it
+
+- A Claude subscription, and Claude Code 2.1.295 or later.
+- `git`, [`uv`](https://docs.astral.sh/uv/getting-started/installation/) and the GitHub CLI `gh`.
+- A GitHub repository you administer, and your own GitHub App for the team to post under.
+
+## Quick start
+
+1. Read step 2 and step 3 of the [setup guide](docs/setup-guide.md) and create your GitHub App.
+2. In your project folder, run the setup command and answer its questions:
+
+   ```
+   uvx --from git+https://github.com/rsoman/vidhi-ai@v0.2.0 harness-init
+   ```
+
+3. Finish the guide from step 5: check the files, set up GitHub and run a first small issue. Read
+   the guide at the tag of the version you use, `v0.2.0` here.
+
+To change the harness itself, see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## How a feature flows
 

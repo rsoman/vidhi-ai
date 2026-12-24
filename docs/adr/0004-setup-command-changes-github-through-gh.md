@@ -1,6 +1,6 @@
 # 0004: The setup command reads and changes GitHub through the owner's gh
 
-- **Status:** proposed (merging the PR that adds it accepts it)
+- **Status:** accepted (by merging the PR that added it)
 - **Date:** 2026-12-15
 - **Supersedes:** none
 

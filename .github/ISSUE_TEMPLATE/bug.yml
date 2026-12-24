@@ -1,0 +1,45 @@
+name: Bug
+description: Something that does not work as a spec says.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where (browser, device, screen size)
+  - type: dropdown
+    id: how_often
+    attributes:
+      label: How often
+      options: ["Every time", "Sometimes", "Once"]
+  - type: input
+    id: since
+    attributes:
+      label: Since when, or which PR
+  - type: textarea
+    id: decisions
+    attributes:
+      label: Decisions from the interview
+      description: Each decision with the owner's answer, numbered, so the spec can cite them.
+  - type: textarea
+    id: open_decisions
+    attributes:
+      label: Open decisions and assumptions
+      description: What the interview left open, and what the product owner assumed.

@@ -3,11 +3,9 @@
 The current description of the system, in engineer voice. ADRs record why; this folder records
 what is there now. Each PR that changes code, workflows or the plugin updates the page it touches.
 
-**Status today (2026-12-20):** built through spec 026: the v0.1.0 port, the setup command, review,
-pipeline, metrics and architecture review on GitHub, the issue interview and the v0.2.0 fixes. Still
-planned: the version move command (spec 013) and issues from a
-requirements document (spec 015). Most GitHub workflows have not yet run in a project; each section
-says what is unverified.
+**Status today (2026-12-24):** built through spec 059. v0.2.0 is released and `main` holds the
+unreleased 0.3.0. Still planned: issues from a requirements document (spec 015). Much of the GitHub
+side has not yet run in a second project; each section says what is unverified.
 
 - [architecture.md](architecture.md): context, parts, what stays in a project, identity and trust
   boundaries, how a step runs, versions
