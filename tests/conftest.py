@@ -45,6 +45,33 @@ command = ["python3", "{path}"]
 """
 
 
+def walkthrough_text() -> str:
+    """A walkthrough with every part it needs."""
+    names = (
+        "What you can do now",
+        "How it works",
+        "Decisions and trade-offs",
+        "What could break it",
+        "Tests",
+        "Asks for you",
+        "Where to look",
+    )
+    return "# Walkthrough\n\n" + "".join(f"## {name}\n\nSome words.\n\n" for name in names)
+
+
+def plan_opening() -> str:
+    """The opening every full plan needs, with a few words in each part."""
+    names = (
+        "The problem",
+        "How it works",
+        "Approaches",
+        "The choice",
+        "Design",
+        "What could break it",
+    )
+    return "".join(f"## {name}\n\nSome words.\n\n" for name in names)
+
+
 def issue_body(notes: str) -> str:
     """A body with every part an issue needs, ending in the given technical notes."""
     names = ("In short", "What happens today", "Why it matters", "What should happen", "Done when")

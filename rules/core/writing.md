@@ -9,7 +9,7 @@ comments. **B** = blocking, **N** = non-blocking.
 |---|---|---|
 | product owner | issues, specs, product pages | functional and plain: who, what, why, journeys, ACs; no code, file or library names unless the owner asks |
 | designer | screen notes | visual terms from the design record; per screen, which AC and state |
-| engineer | plans, tests, PR text, walkthroughs | technical; walkthroughs give the user-facing effect first, then how the code does it |
+| engineer | plans, tests, PR text, walkthroughs | technical; plans and walkthroughs explain the logic and the design, never file by file |
 | lead engineer, QA | findings and reports | precise and short: rule or AC, file and line, evidence, fix |
 
 ## Every text

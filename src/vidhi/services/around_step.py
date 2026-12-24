@@ -41,6 +41,7 @@ from vidhi.services.plan import (
     waiting_revisions,
 )
 from vidhi.services.plan_challenge import Before, close_challenge
+from vidhi.services.plan_refusal import note_half_plan
 from vidhi.services.self_check import before_code, check_self_check
 from vidhi.services.spec_standing import note_late_approval, note_spec_approval, spec_standing
 from vidhi.services.step_result import Ended, before_result, check_result
@@ -125,13 +126,22 @@ def check_after(gate: GateInput, repo: Path | None, before: Before, ended: Ended
     if finished and gate.step in RESULT_STEPS:
         missing = check_result(gate, repo, before, ended)
         if missing:
+            _note_half_plan(gate, repo, before)
             return missing
     if gate.step == UPDATE and repo and before.merge:
         return check_merge(gate.context, gate.pr, repo, before.merge, finished=finished)
+    if not finished:
+        _note_half_plan(gate, repo, before)
     checked = _check_step(gate, repo, before, finished=finished)
     if finished and repo and gate.step in PUSH_STEPS:
         report_pushed(gate.context, gate.pr, repo)
     return checked
+
+
+def _note_half_plan(gate: GateInput, repo: Path | None, before: Before) -> None:
+    """A plan step that is not done may have left a plan with parts missing."""
+    if gate.step == PLAN_STEP and repo:
+        note_half_plan(gate.context, gate.pr, repo, before=before.commit)
 
 
 def _check_step(

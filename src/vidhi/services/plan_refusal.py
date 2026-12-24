@@ -1,0 +1,60 @@
+"""Says on the PR what stops a plan, and which parts a plan is missing."""
+
+import re
+from pathlib import Path
+
+from vidhi.adapters.git import run_git
+from vidhi.core.commands import REVISE_PLAN
+from vidhi.core.context import PrContext
+from vidhi.core.document_parts import plan_problems
+from vidhi.core.github import GitHub
+from vidhi.core.outcome import Outcome
+from vidhi.core.plan_gate import INCOMPLETE_KIND, review_needed
+
+PLANS_FOLDER = "docs/plans/"
+# A plan is named after the number of its spec.
+PLAN_FILE = re.compile(r"^docs/plans/(\d+)-[^/]*\.md$")
+
+
+def note_half_plan(context: PrContext[GitHub], pr: int, repo: Path, *, before: str) -> None:
+    """After a plan run that is not done, say what a plan it left half written misses."""
+    changed = run_git(repo, "diff", "--name-only", before, "--", PLANS_FOLDER).split()
+    missing = missing_parts(repo, changed)
+    if missing:
+        refuse_plan(context, pr, missing, [])
+
+
+def refuse_plan(
+    context: PrContext[GitHub], pr: int, missing: list[str], problems: list[str]
+) -> Outcome:
+    """Say on the PR what stops the plan. Missing parts also stop every approval of it."""
+    blocks: list[str] = []
+    if missing:
+        blocks.append(
+            f"The plan does not count: {'; '.join(missing)}. Comment `{REVISE_PLAN.word}` to "
+            "have it completed."
+        )
+    if problems:
+        listed = "\n".join(f"- {p}" for p in problems)
+        blocks.append(f"The plan is not ready for review:\n\n{listed}")
+    message = "\n\n".join(blocks)
+    mark = f"\n<!-- harness-{INCOMPLETE_KIND} v1 project={context.project.id} -->"
+    context.github.create_comment(pr, message + (mark if missing else ""))
+    outcome = Outcome(code=1)
+    outcome.warn(message)
+    return outcome
+
+
+def missing_parts(repo: Path, changed: list[str]) -> list[str]:
+    """What the changed plans lack in their opening. Each is sized by its own spec."""
+    found: list[tuple[str, str]] = []
+    for path in dict.fromkeys(changed):
+        match = PLAN_FILE.match(path)
+        if match and (repo / path).is_file():
+            specs = sorted((repo / "specs").glob(f"{match[1]}-*.md"))
+            small = not review_needed([spec.read_text(encoding="utf-8") for spec in specs])
+            text = (repo / path).read_text(encoding="utf-8")
+            found += [(path, problem) for problem in plan_problems(text, small=small)]
+    # The file is named only when more than one plan has something missing.
+    several = len({path for path, _ in found}) > 1
+    return [f"{path}: {problem}" if several else problem for path, problem in found]

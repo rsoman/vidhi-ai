@@ -143,6 +143,8 @@ def _plan_approved(gate: GateInput) -> str | None:
     needed, the lead engineer has challenged it and an approver approved it after that."""
     context = gate.context
     state = current_standing(context, pr=gate.pr, comments=gate.comments)
+    if state.incomplete:
+        return f"{state.incomplete} The tests wait."
     if state.version is None:
         return (
             f"No plan has been written yet on PR {gate.pr}, so the tests wait. Run the plan step."
@@ -177,7 +179,7 @@ def _plan_to_challenge(gate: GateInput) -> str | None:
     state = current_standing(context, pr=gate.pr, comments=gate.comments)
     if state.version is None:
         return f"No plan has been written yet on PR {gate.pr}. Run the plan step first."
-    if state.to_answer or waiting_revisions(context, gate.comments).waiting:
+    if state.to_answer or state.incomplete or waiting_revisions(context, gate.comments).waiting:
         return f"The engineer has the plan on PR {gate.pr} to answer first. Run the plan step."
     if state.challenged:
         return f"The lead engineer has already read the latest plan on PR {gate.pr}."

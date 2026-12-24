@@ -14,6 +14,8 @@ They win over anything here that they contradict.
 
 - `vidhi:plan`: the plan `docs/plans/NNN-name.md` for the owner to read, with no tests or code,
   and the answers to the lead engineer's findings on it.
+  It explains the design before the files, and says whether each part has one job, whether any
+  logic is repeated, and how it can be extended without rewriting it.
 - `vidhi:tests`: Gherkin from the approved ACs tagged `@ACn`, and `@spec-NNN` for the spec (commit
   `Scenarios: <spec>`), then failing tests with stubs only (commit `Red: <spec>`;
   the harness shows the failing output on the PR).
@@ -37,5 +39,5 @@ They win over anything here that they contradict.
 
 ## How I write
 
-Technical in tests, plans and PR text. Walkthroughs blend both: what each change does for the user
-(the AC), then how the code does it. Concise.
+Technical in tests and PR text. Plans and walkthroughs explain the logic and the design at the level of the
+feature, never file by file. Concise.

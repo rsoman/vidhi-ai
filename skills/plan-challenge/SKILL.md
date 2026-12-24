@@ -20,6 +20,10 @@ The lead engineer reads the plan before the owner does (spec 046).
      approach and what it would cost.
    - Does each numbered promise serve the spec, and would its planned test fail if the promise were
      broken? Is anything the spec asks for missing?
+   - Can the flow be followed? Is a trade-off or a likely future change missing? Does the design
+     give each part one job, or does it repeat logic or block being extended? Raise a finding when
+     the flow cannot be followed, a trade-off or likely change is missing, or the design repeats
+     logic or cannot be extended.
 4. Post one comment with both answers, also when you have no finding (then say "No findings."):
 
    ### How this can fail

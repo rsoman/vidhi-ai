@@ -155,6 +155,16 @@ clean run `harness-step` checks the checkout (`vidhi.services.plan.check_plan`):
 marked as untestable and every number under `## Promises`. An open plan finding, or an accepted or
 upheld one with an unchanged plan, fails the check too. A problem is posted on the PR and the run record says error.
 
+Each plan the run changed must also open with the parts in `vidhi.core.document_parts` ("The problem",
+"How it works", "Approaches", "The choice", "Design", "What could break it"; three of them when no
+spec of that plan needs a plan review), each with text, before any other section
+(`vidhi.services.plan_refusal`). The comment that names what is missing carries a
+`harness-plan-incomplete` line. While it is newer than the last finished plan run,
+`plan_standing.incomplete` is set: no approval counts, the tests and challenge gates refuse, an
+approval gets that sentence back and the pipeline's next step is `plan`. A plan run that did not
+finish but changed a plan is checked the same way. A plan no run has changed keeps its approval.
+The harness checks that the parts are there, not what they say.
+
 `harness-step tests` then needs a finished plan run and, unless every spec the PR changes says
 `- **Plan review:** not needed`, a plan the lead engineer challenged and an approver's
 `/approve-plan` after that (see the next section; `vidhi.core.step_approval` is shared with the
@@ -1212,7 +1222,9 @@ only while the variable `VIDHI_PIPELINE` is `on`.
   run left: comments of trusted accounts newer than its start, the findings it added, and the PR
   or commit there now (`vidhi.core.step_result`). `spec` and `bug-repro` need an open PR that closes
   the issue or a comment on it; `plan` a comment; each review its comment with the hidden line of its
-  kind; `walkthrough` the one of the current commit. A comment with only a hidden line, or one of the
+  kind; `walkthrough` the one of the current commit, which must also have every part in
+  `vidhi.core.document_parts` and name at most 10 files under "Where to look", or a comment says why
+  it does not count. A comment with only a hidden line, or one of the
   harness's own, does not count. A review's hidden line must also name as many findings as it added;
   older findings of that step that are still open may be counted too, and the check is left out when
   the loop was stopped. Otherwise the run is recorded with `outcome=error` and does not freeze the

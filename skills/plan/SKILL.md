@@ -15,12 +15,23 @@ on a screen change.
    If the PR has a `Design approved` comment, the newest one names the screens to build.
 3. Write or revise `docs/plans/NNN-name.md`, NNN being the spec's number, from
    `docs/plans/_template.md` if the project has one, else
-   `${CLAUDE_PLUGIN_ROOT}/templates/plan.md`. Start with how your approach can fail and with the
-   simplest approach that removes the whole kind of problem; if you do not take it, say why. Under
-   `## Promises`, number each thing the plan says the build will do, change or answer
+   `${CLAUDE_PLUGIN_ROOT}/templates/plan.md`. It opens with "The problem", "How it works",
+   "Approaches", "The choice", "Design" and "What could break it", under exactly those headings and
+   in that order, before any list of files. A spec that needs no plan review may open with only
+   "The problem", "How it works" and "The choice". The step fails when a needed part is missing or
+   empty.
+   - "Approaches": what speaks for and against each. Weigh the simplest way that removes the whole
+     kind of problem. When there is only one sensible way, say so and why; make no other up.
+   - "Design": say whether each part has one job, whether any logic is repeated, and how it can be
+     extended without rewriting it.
+   - "What could break it": each future change that would make the design fail or need a rewrite,
+     what would break, how likely it is, where it is known from, and whether it is handled or why
+     the risk is accepted. Build nothing for a requirement that does not exist.
+
+   Under `## Promises`, number each thing the plan says the build will do, change or answer
    (`1. ...`). Say what the spec leaves open and do not restate the
-   spec: the parts that change and why; new or changed types, functions and data; the tests you
-   will write for each AC; the risks; and the options you rejected, each with its reason. Under
+   spec. Then give the parts that change and why; new or changed types, functions and data; and the
+   tests you will write for each AC. Under
    `## Tests`, give every AC and every promise a line (`- AC1: ...`, `- Promise 3: ...`, or
    `- AC1, Promise 3: ...`) with its test, or with the reason why no test is possible. The step
    fails when one is missing.

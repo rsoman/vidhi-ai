@@ -9,6 +9,7 @@ from vidhi.core.outcome import Outcome
 from vidhi.core.step_result import (
     ISSUE_RESULT_STEPS,
     REVIEW_KINDS,
+    WALKTHROUGH_REFUSED,
     Left,
     what_is_missing,
     without_added,
@@ -52,6 +53,9 @@ def check_result(
     branch = _pushed_branch(repo, before) if repo and gate.step in ISSUE_RESULT_STEPS else ""
     if branch:
         missing += f" Its work is on the branch `{branch}`."
+    # The owner asked for the walkthrough on the PR, so the reason it does not count goes there.
+    if missing.startswith(WALKTHROUGH_REFUSED):
+        github.create_comment(gate.pr, missing)
     outcome = Outcome(code=1)
     outcome.warn(missing)
     outcome.warn(ended.last_message)
