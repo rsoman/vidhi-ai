@@ -47,6 +47,7 @@ These words mean one thing each, in every spec, page and decision record of the 
 | **test dispute** | The engineer's reasoned request to change a frozen test. | A dispute about a finding. |
 | **status comment** | The one comment that always shows what the pipeline is doing. | The next-step message, which asks the owner for something. |
 | **own issue** | An issue that a terminal interview itself created. | An issue another interview, person or run opened while the interview ran. |
+| **Claude sign-in** | What lets a team run use Claude: a subscription (its token, or a sign-in Claude Code saved) or an API key. | A GitHub sign-in or the agent App's key. |
 
 ## Capabilities
 

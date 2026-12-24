@@ -61,6 +61,8 @@ The project owner, who sets the harness up in the project, approves at the gates
 | ADOPT-41 | The setup command creates the labels the harness uses, on the owner's yes, and never changes one that exists. | [spec 052 AC1 to AC6, AC10](../../specs/052-setup-creates-the-labels.md#acceptance-criteria) | built |
 | ADOPT-42 | The health check that looks at GitHub fails when labels of the harness are missing, names them all and says which command creates them. | [spec 052 AC7, AC8](../../specs/052-setup-creates-the-labels.md#acceptance-criteria) | built |
 | ADOPT-43 | Saying no to the proposed files still leads to the GitHub settings, and setup says what was left out. | [spec 058 AC1 to AC3](../../specs/058-setup-goes-on-without-the-files.md#acceptance-criteria) | built |
+| ADOPT-44 | Setting up and the health check accept exactly one of a subscription token or an API key, name both when none or both are there, and say a key is billed for what it uses. A subscription project needs no file change. | [spec 060 AC4, AC5, AC10, AC11](../../specs/060-api-key-or-subscription.md#acceptance-criteria) | planned |
+| ADOPT-45 | Workflow files older than the version that brought API keys say to take the new files, and start no run, when a project has only a key. | [spec 060 AC6](../../specs/060-api-key-or-subscription.md#acceptance-criteria) | planned |
 
 ## History
 
