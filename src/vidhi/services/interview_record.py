@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+from vidhi.core.claude_sign_in import Kind
 from vidhi.core.github import GitHubError
 from vidhi.core.interview_usage import InterviewUsage
 from vidhi.core.issue_account import IssueAccount
@@ -56,7 +57,7 @@ class InterviewRun:
     generic_dir: Path | None
     usage: InterviewUsage
     account: IssueAccount
-    sign_in: str = ""
+    sign_in: Kind | None = None
 
 
 def post_interview_records(

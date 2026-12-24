@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from vidhi.adapters.claude_cli import minimal_env, saved_sign_in
-from vidhi.core.claude_sign_in import API_KEY, BILLED, SignIn, choose
+from vidhi.core.claude_sign_in import SignIn, choose
 
 log = logging.getLogger(__name__)
 
@@ -15,7 +15,8 @@ def _saved(environ: Mapping[str, str]) -> str:
     """How Claude Code is signed in, seen the way a team run sees it, without token or key."""
     with tempfile.TemporaryDirectory(prefix="vidhi-sign-in-") as scratch:
         home = Path(scratch)
-        env = minimal_env(dict(environ), role="engineer", gh_config=home, home=home, sign_in="")
+        nobody = SignIn()
+        env = minimal_env(dict(environ), role="engineer", gh_config=home, home=home, sign_in=nobody)
         return saved_sign_in(env)
 
 
@@ -30,6 +31,6 @@ def run_sign_in(environ: Mapping[str, str]) -> SignIn:
 
 def say_billing(signed: SignIn) -> None:
     """Say that the run is billed to the owner's API key, when it is."""
-    if signed.kind == API_KEY:
+    if signed.kind and signed.kind.billed:
         # Said now, not with the result, so it is seen before any money is spent.
-        log.warning(BILLED)
+        log.warning(signed.kind.billed)

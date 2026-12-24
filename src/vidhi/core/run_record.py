@@ -10,7 +10,7 @@ from pathlib import Path, PureWindowsPath
 from typing import Any, cast
 from urllib.parse import quote
 
-from vidhi.core.claude_sign_in import API_KEY, SUBSCRIPTION
+from vidhi.core.claude_sign_in import Kind
 from vidhi.core.github import Comment
 from vidhi.core.markers import Marker, read_markers
 from vidhi.core.project import Project
@@ -173,12 +173,6 @@ def _without_folders(command: tuple[str, ...]) -> list[str]:
     return words
 
 
-# What the summary says about who paid.
-SIGN_IN_WORDS = {API_KEY: " Used an API key.", SUBSCRIPTION: " Used a subscription."}
-
-
-# Exempt from the argument limit: one argument per field of the run record, each named at
-# every call.
 def format_record(  # noqa: PLR0913
     project: Project,
     *,
@@ -193,7 +187,7 @@ def format_record(  # noqa: PLR0913
     rules: str = "none",
     details: RunDetails | None = None,
     ran_by: str = "unknown",
-    sign_in: str = "",
+    sign_in: Kind | None = None,
 ) -> str:
     """The run record comment: a summary line for people and a hidden line for the harness."""
     parts = [
@@ -212,7 +206,7 @@ def format_record(  # noqa: PLR0913
     if details is not None:
         parts += details.fields()
     if sign_in:
-        parts.append(f"sign_in={sign_in}")
+        parts.append(f"sign_in={sign_in.name}")
     if freeze:
         parts.append(f"freeze={freeze}")
     name = STEP_NAMES.get(step, step)
@@ -222,7 +216,8 @@ def format_record(  # noqa: PLR0913
         summary += f" {figures}."
     if details is not None:
         summary += details.summary()
-    summary += SIGN_IN_WORDS.get(sign_in, "")
+    if sign_in:
+        summary += f" {sign_in.record_words}"
     return f"{summary}\n<!-- harness-run v1 {' '.join(parts)} -->"
 
 

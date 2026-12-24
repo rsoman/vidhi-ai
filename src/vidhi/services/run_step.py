@@ -102,9 +102,9 @@ def run_step(
     outcome = Outcome()
     # Settled before anything is read or changed.
     signed = run_sign_in(environment())
-    cannot = _cannot_start(step, signed)
-    if cannot:
-        return _stop(outcome, *cannot)
+    refusal = _start_refusal(step, signed)
+    if refusal:
+        return _stop(outcome, *refusal)
     role = STEP_ROLES[step]
     comments = github.comments(pr)
     earlier = read_run_records(comments, project=project.id, trusted=context.trusted)
@@ -129,7 +129,7 @@ def run_step(
     )
     say_billing(signed)
     source = with_agent_token(dict(environment()), project)
-    with team_env(source, project, role=role, model=model.name, sign_in=signed.kind) as env:
+    with team_env(source, project, role=role, model=model.name, sign_in=signed) as env:
         # Never let the team work without its rules and guard.
         problem = plugin_check.plugin_problem(
             step, model=model.name, plugin_dir=plugin_dir, env=env
@@ -201,7 +201,7 @@ def run_step(
     return _stop(outcome, 1, outcome.last_message)
 
 
-def _cannot_start(step: str, signed: SignIn) -> tuple[int, str] | None:
+def _start_refusal(step: str, signed: SignIn) -> tuple[int, str] | None:
     """The exit code and reason when the step cannot start at all, or None."""
     if step not in STEP_ROLES:
         return 2, f"Unknown step '{step}'. Steps: {', '.join(sorted(STEP_ROLES))}"

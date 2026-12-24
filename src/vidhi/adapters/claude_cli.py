@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from vidhi.core.base_list import team_settings
-from vidhi.core.claude_sign_in import API_KEY, KEY_VARIABLE, SUBSCRIPTION, SUBSCRIPTION_VARIABLE
+from vidhi.core.claude_sign_in import ON_SUBSCRIPTION, SIGN_IN_VARIABLES, SignIn
 from vidhi.core.constants import AGENT_SLUG_VARIABLE, AGENT_TOKEN_VARIABLE
 from vidhi.core.secret_scan import mask
 
@@ -134,7 +134,7 @@ def minimal_env(  # noqa: PLR0913 (each is one choice about what a team run may 
     gh_config: Path,
     keep: tuple[str, ...] = (),
     home: Path | None = None,
-    sign_in: str = SUBSCRIPTION,
+    sign_in: SignIn = ON_SUBSCRIPTION,
 ) -> dict[str, str]:
     """The whole environment a team run gets, built from a short allowed list so the owner's tokens
     and sign-ins stay out. It is not a sandbox.
@@ -142,10 +142,8 @@ def minimal_env(  # noqa: PLR0913 (each is one choice about what a team run may 
     env = {name: source[name] for name in BASICS if name in source}
     if AGENT_TOKEN_VARIABLE in source:
         env["GH_TOKEN"] = source[AGENT_TOKEN_VARIABLE]
-    # Claude gets only the sign-in in use; none at all when sign_in is empty.
-    name = {SUBSCRIPTION: SUBSCRIPTION_VARIABLE, API_KEY: KEY_VARIABLE}.get(sign_in, "")
-    if source.get(name):
-        env[name] = source[name]
+    # Claude gets only the sign-in in use; none at all when its kind is not known.
+    env.update(sign_in.env_from(source))
     env["GH_CONFIG_DIR"] = str(gh_config)
     # An empty value switches off any saved git sign-in.
     env["GIT_CONFIG_COUNT"] = "1"
@@ -193,9 +191,7 @@ def _own_home(env: dict[str, str], source: dict[str, str], home: Path) -> None:
 
 def secret_values(env: dict[str, str]) -> tuple[str, ...]:
     """The run's own tokens and key, to be hidden wherever its words are shown or kept."""
-    return tuple(
-        env[name] for name in ("GH_TOKEN", SUBSCRIPTION_VARIABLE, KEY_VARIABLE) if env.get(name)
-    )
+    return tuple(env[name] for name in ("GH_TOKEN", *SIGN_IN_VARIABLES) if env.get(name))
 
 
 def saved_sign_in(env: dict[str, str]) -> str:

@@ -565,7 +565,10 @@ environment (default branch only); the checks run only in a project that has the
   same hash `harness-rules show <role>` prints for the step's role), and `harness=<hash>` over the
   version, that rules hash, `.claude/settings.json`, `.harness/project.toml`, the step's model and
   the step's cap. `harness-step` refuses to start (exit 2) when it cannot find the generic rules.
-- Claude sign-in (spec 060 AC1 to AC8, ADR 0010): `core/claude_sign_in.choose` allows a
+- Claude sign-in (spec 060 AC1 to AC8, ADR 0010): `core/claude_sign_in` owns every sign-in
+  decision. Each kind (`SUBSCRIPTION`, `API_KEY`) holds its variable, record words, billing line
+  and refusal messages, and `SignIn.env_from` and `without_sign_in` say what a child process may
+  get; other modules pass the object on. `choose` allows a
   subscription or an API key, never both. It reads `CLAUDE_CODE_OAUTH_TOKEN` and
   `ANTHROPIC_API_KEY` (empty counts as unset); on a computer (not `GITHUB_ACTIONS`) it also asks
   `claude auth status`, run in the team run's environment with neither variable, for a saved

@@ -11,7 +11,7 @@ from typing import Any, cast
 from vidhi.adapters.claude_cli import ClaudeOutput, result_message, run_claude_process
 from vidhi.adapters.git import replace_folder_from
 from vidhi.config.env import environment
-from vidhi.core.claude_sign_in import KEY_VARIABLE, REFUSED_KEY
+from vidhi.core.claude_sign_in import kind_given
 from vidhi.core.constants import DISPUTED_LABEL, PIPELINE_LABEL, STUCK_LABEL
 from vidhi.core.context import PrContext
 from vidhi.core.github import GitHubError, LabelEvent, PullRequest, ReviewGitHub
@@ -274,15 +274,9 @@ def _unfinished(output: ClaudeOutput | None) -> _Unfinished | None:
             f"{AGAIN}",
         )
     failed = result is None or outcome_of(result) != "ok" or bool(result.get("is_error"))
-    if failed and CLAUDE_REFUSED.search(said) and environment().get(KEY_VARIABLE):
-        return _Unfinished(f"{REFUSED_KEY} Recorded findings are unchanged.", "")
     if failed and CLAUDE_REFUSED.search(said):
-        return _Unfinished(
-            "Claude refused the subscription token: renew CLAUDE_CODE_OAUTH_TOKEN "
-            "(`claude setup-token`) and update the repository secret. Recorded findings are "
-            "unchanged.",
-            "",
-        )
+        refused = kind_given(environment()).refused
+        return _Unfinished(f"{refused} Recorded findings are unchanged.", "")
     if failed:
         return _Unfinished("The review ended with an error; recorded findings are unchanged.", "")
     return None

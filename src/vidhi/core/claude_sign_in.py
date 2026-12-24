@@ -3,10 +3,10 @@
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
-SUBSCRIPTION = "subscription"
-API_KEY = "api-key"
 SUBSCRIPTION_VARIABLE = "CLAUDE_CODE_OAUTH_TOKEN"
 KEY_VARIABLE = "ANTHROPIC_API_KEY"
+# Everything that can sign Claude in, to be kept out of test runs and hidden in output.
+SIGN_IN_VARIABLES = (SUBSCRIPTION_VARIABLE, KEY_VARIABLE)
 # What `claude auth status` calls no sign-in, and a saved subscription. The names for a saved
 # subscription are not seen on a real one yet; any other name stops a run that has a key.
 NO_SIGN_IN = "none"
@@ -21,16 +21,69 @@ MISSING = (
     f"{KEY_VARIABLE} (an API key): as a repository secret on GitHub, which the project's "
     "workflow files must pass on, or on your computer, where signing in to Claude Code also works."
 )
-BILLED = "This run uses your API key and is billed to it."
-REFUSED_KEY = "Claude refused the API key: check the key, its credit and its limits."
+
+
+@dataclass(frozen=True)
+class Kind:
+    """One way of signing in, with everything that differs between the ways."""
+
+    name: str
+    variable: str
+    record_words: str
+    refused: str
+    next_step: str
+    billed: str = ""
+
+
+SUBSCRIPTION = Kind(
+    name="subscription",
+    variable=SUBSCRIPTION_VARIABLE,
+    record_words="Used a subscription.",
+    refused=(
+        f"Claude refused the subscription token: renew {SUBSCRIPTION_VARIABLE} "
+        "(`claude setup-token`) and update the repository secret."
+    ),
+    next_step=(
+        "Wait until your Claude limit is back, or put a new token in the secret "
+        f"`{SUBSCRIPTION_VARIABLE}` in the repository's settings."
+    ),
+)
+API_KEY = Kind(
+    name="api-key",
+    variable=KEY_VARIABLE,
+    record_words="Used an API key.",
+    refused="Claude refused the API key: check the key, its credit and its limits.",
+    next_step="Claude refused the API key: check the key, its credit and its limits.",
+    billed="This run uses your API key and is billed to it.",
+)
 
 
 @dataclass(frozen=True)
 class SignIn:
-    """The sign-in a run uses, or why it may not start."""
+    """The sign-in a run uses, or why it may not start. No kind means it is not known."""
 
-    kind: str = ""
+    kind: Kind | None = None
     problem: str = ""
+
+    def env_from(self, source: Mapping[str, str]) -> dict[str, str]:
+        """The one sign-in setting Claude may get from source, if there is one."""
+        if self.kind is None or not source.get(self.kind.variable):
+            return {}
+        return {self.kind.variable: source[self.kind.variable]}
+
+
+# A run on a subscription, the usual case.
+ON_SUBSCRIPTION = SignIn(SUBSCRIPTION)
+
+
+def without_sign_in(source: Mapping[str, str]) -> dict[str, str]:
+    """A copy of the settings that cannot sign Claude in."""
+    return {name: value for name, value in source.items() if name not in SIGN_IN_VARIABLES}
+
+
+def kind_given(environ: Mapping[str, str]) -> Kind:
+    """Which way of signing in the settings point to, to say what to fix when Claude refuses."""
+    return API_KEY if environ.get(KEY_VARIABLE) else SUBSCRIPTION
 
 
 def _has(environ: Mapping[str, str], name: str) -> bool:
@@ -67,13 +120,3 @@ def _saved_only(method: str) -> SignIn:
         return SignIn(API_KEY)
     # Some other way of signing in: run as before, without saying who pays.
     return SignIn()
-
-
-def limit_action(environ: Mapping[str, str]) -> str:
-    """What the owner does when Claude refused the pipeline's work."""
-    if environ.get(KEY_VARIABLE):
-        return REFUSED_KEY
-    return (
-        "Wait until your Claude limit is back, or put a new token in the secret "
-        f"`{SUBSCRIPTION_VARIABLE}` in the repository's settings."
-    )

@@ -15,14 +15,14 @@ from tests.fakes import BOT, FakeGitHub
 from vidhi.adapters.claude_cli import minimal_env
 from vidhi.core.claude_sign_in import (
     API_KEY,
-    BILLED,
     BOTH,
     CANNOT_TELL,
     MISSING,
-    REFUSED_KEY,
     SUBSCRIPTION,
+    Kind,
+    SignIn,
     choose,
-    limit_action,
+    kind_given,
 )
 from vidhi.core.context import PrContext
 from vidhi.core.outcome import Outcome
@@ -49,10 +49,10 @@ def _never() -> str:
     [
         ({**ON_GITHUB, "CLAUDE_CODE_OAUTH_TOKEN": SUB_VALUE}, SUBSCRIPTION, ""),
         ({**ON_GITHUB, "ANTHROPIC_API_KEY": KEY}, API_KEY, ""),
-        ({**ON_GITHUB, "ANTHROPIC_API_KEY": KEY, "CLAUDE_CODE_OAUTH_TOKEN": SUB_VALUE}, "", BOTH),
-        ({**ON_GITHUB, "ANTHROPIC_API_KEY": "", "CLAUDE_CODE_OAUTH_TOKEN": " "}, "", MISSING),
+        ({**ON_GITHUB, "ANTHROPIC_API_KEY": KEY, "CLAUDE_CODE_OAUTH_TOKEN": SUB_VALUE}, None, BOTH),
+        ({**ON_GITHUB, "ANTHROPIC_API_KEY": "", "CLAUDE_CODE_OAUTH_TOKEN": " "}, None, MISSING),
         ({"CLAUDE_CODE_OAUTH_TOKEN": SUB_VALUE, "ANTHROPIC_API_KEY": ""}, SUBSCRIPTION, ""),
-        ({"CLAUDE_CODE_OAUTH_TOKEN": SUB_VALUE, "ANTHROPIC_API_KEY": KEY}, "", BOTH),
+        ({"CLAUDE_CODE_OAUTH_TOKEN": SUB_VALUE, "ANTHROPIC_API_KEY": KEY}, None, BOTH),
     ],
 )
 def test_the_variables_decide_without_looking_for_a_saved_sign_in(
@@ -66,18 +66,18 @@ def test_the_variables_decide_without_looking_for_a_saved_sign_in(
     ("environ", "saved", "kind", "problem"),
     [
         ({"ANTHROPIC_API_KEY": KEY}, "none", API_KEY, ""),
-        ({"ANTHROPIC_API_KEY": KEY}, "claude.ai", "", BOTH),
-        ({"ANTHROPIC_API_KEY": KEY}, "", "", CANNOT_TELL),
-        ({"ANTHROPIC_API_KEY": KEY}, "something-new", "", CANNOT_TELL),
+        ({"ANTHROPIC_API_KEY": KEY}, "claude.ai", None, BOTH),
+        ({"ANTHROPIC_API_KEY": KEY}, "", None, CANNOT_TELL),
+        ({"ANTHROPIC_API_KEY": KEY}, "something-new", None, CANNOT_TELL),
         ({}, "claude.ai", SUBSCRIPTION, ""),
         ({}, "oauth_token", SUBSCRIPTION, ""),
         # A key named in Claude Code's own settings is a key, and is said to be one.
         ({}, "api_key", API_KEY, ""),
         ({}, "api_key_helper", API_KEY, ""),
         # Signed in some other way: it runs as before, without calling it a subscription.
-        ({}, "something-new", "", ""),
-        ({}, "none", "", MISSING),
-        ({}, "", "", MISSING),
+        ({}, "something-new", None, ""),
+        ({}, "none", None, MISSING),
+        ({}, "", None, MISSING),
     ],
 )
 def test_on_a_computer_the_saved_sign_in_counts(
@@ -92,12 +92,12 @@ def test_on_a_computer_the_saved_sign_in_counts(
     [
         (SUBSCRIPTION, {"CLAUDE_CODE_OAUTH_TOKEN": SUB_VALUE}),
         (API_KEY, {"ANTHROPIC_API_KEY": KEY}),
-        ("", {}),
+        (None, {}),
     ],
 )
-def test_claude_gets_only_the_sign_in_in_use(sign: str, expected: dict[str, str]) -> None:
+def test_claude_gets_only_the_sign_in_in_use(sign: Kind | None, expected: dict[str, str]) -> None:
     source = {"CLAUDE_CODE_OAUTH_TOKEN": SUB_VALUE, "ANTHROPIC_API_KEY": KEY}
-    env = minimal_env(source, role="engineer", gh_config=Path("/gh"), sign_in=sign)
+    env = minimal_env(source, role="engineer", gh_config=Path("/gh"), sign_in=SignIn(sign))
     assert {name: env[name] for name in source if name in env} == expected
 
 
@@ -167,7 +167,7 @@ def test_a_key_run_says_it_is_billed_and_records_it_without_the_value(
         """Notes whether the billing line was already out when Claude started."""
 
         def __call__(self, command: list[str], env: dict[str, str]) -> str:
-            said_before.append(BILLED in caplog.text)
+            said_before.append(API_KEY.billed in caplog.text)
             return super().__call__(command, env)
 
     claude = Watching(f"my key is {KEY}")
@@ -178,7 +178,7 @@ def test_a_key_run_says_it_is_billed_and_records_it_without_the_value(
     posted = "\n".join(comment.body for comment in github.comments(7))
     assert KEY not in posted and "Used an API key." in posted
     (record,) = read_run_records(github.comments(7), project="example", trusted=TRUSTED)
-    assert record.fields["sign_in"] == API_KEY
+    assert record.fields["sign_in"] == API_KEY.name
 
 
 def test_a_subscription_run_is_recorded_as_one(
@@ -187,7 +187,7 @@ def test_a_subscription_run_is_recorded_as_one(
     _set(monkeypatch, CLAUDE_CODE_OAUTH_TOKEN=SUB_VALUE)
     github, _ = _run(tmp_path, Claude())
     (record,) = read_run_records(github.comments(7), project="example", trusted=TRUSTED)
-    assert record.fields["sign_in"] == SUBSCRIPTION
+    assert record.fields["sign_in"] == SUBSCRIPTION.name
 
 
 @pytest.mark.parametrize("said", ["Credit balance is too low", "You have hit your spend limit"])
@@ -199,14 +199,14 @@ def test_a_key_without_credit_or_over_its_limit_counts_as_refused(said: str) -> 
 @pytest.mark.parametrize(
     ("environ", "advice"),
     [
-        ({"ANTHROPIC_API_KEY": KEY}, REFUSED_KEY),
+        ({"ANTHROPIC_API_KEY": KEY}, API_KEY.next_step),
         ({"CLAUDE_CODE_OAUTH_TOKEN": SUB_VALUE}, "CLAUDE_CODE_OAUTH_TOKEN"),
     ],
 )
 def test_a_halted_pipeline_names_the_sign_in_to_look_at(
     environ: dict[str, str], advice: str
 ) -> None:
-    assert advice in limit_action(environ)
+    assert advice in kind_given(environ).next_step
 
 
 def test_a_fix_is_tested_without_any_claude_sign_in(

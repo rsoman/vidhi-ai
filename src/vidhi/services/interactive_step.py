@@ -58,7 +58,7 @@ def run_interactive_step(step: str, line: str, *, short: bool, run: InteractiveR
     command = claude_interactive_command(prompt, model=model.name, plugin_dir=run.plugin_dir)
     say_billing(signed)
     role = STEP_ROLES[step]
-    with team_env(source, project, role=role, model=model.name, sign_in=signed.kind) as env:
+    with team_env(source, project, role=role, model=model.name, sign_in=signed) as env:
         # Never let the team work without its rules and guard.
         problem = plugin_check.plugin_problem(
             step, model=model.name, plugin_dir=run.plugin_dir, env=env

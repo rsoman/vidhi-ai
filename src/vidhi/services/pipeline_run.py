@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 
 from vidhi.adapters.claude_cli import Claude, ClaudeOutput, result_message
 from vidhi.config.env import environment
-from vidhi.core.claude_sign_in import limit_action
+from vidhi.core.claude_sign_in import kind_given
 from vidhi.core.constants import (
     HALTED_LABEL,
     NEEDS_HUMAN_LABEL,
@@ -190,7 +190,7 @@ def run_claimed(
         github.add_labels(number, [HALTED_LABEL])
         github.remove_label(number, RUNNING_LABEL)
         _hand_back(context, number)
-        action = limit_action(environment())
+        action = kind_given(environment()).next_step
         why = f"Claude refused the {taken.step} step, so the pipeline is halted for every issue."
         comment = github.create_comment(target, for_pipeline(Stop((action,), why)))
         url = comment_url(context, target, comment)

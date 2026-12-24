@@ -1,5 +1,6 @@
 """The run record of a step that stopped because the harness's plugin did not load."""
 
+from vidhi.core.claude_sign_in import Kind
 from vidhi.core.context import PrContext
 from vidhi.core.github import GitHub
 from vidhi.core.run_record import Usage, format_record
@@ -12,7 +13,7 @@ def post_record_without_plugin(  # noqa: PLR0913, PLR0917 (the facts of one shor
     step: str,
     round_number: int,
     ran_by: str,
-    sign_in: str,
+    sign_in: Kind | None,
 ) -> None:
     """Leave a failed run record saying the step stopped because the plugin did not load."""
     record = format_record(

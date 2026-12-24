@@ -17,7 +17,7 @@ import pytest
 
 from tests.fakes import BOT, FakeGitHub, with_result
 from vidhi.adapters.claude_cli import ClaudeOutput
-from vidhi.core.claude_sign_in import BOTH, REFUSED_KEY
+from vidhi.core.claude_sign_in import API_KEY, BOTH
 from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, GitHubError, LabelEvent
 from vidhi.core.ledger import Finding, Ledger
@@ -1035,5 +1035,5 @@ def test_claude_refusing_an_api_key_says_to_check_the_key(
     output = ClaudeOutput(stdout=_result(is_error=True, text="Credit balance is too low"))
     outcome = _review_outcome(project, FakeGitHub(), Runner(output))
     assert outcome.code == 1
-    assert REFUSED_KEY in outcome.stderr
+    assert API_KEY.refused in outcome.stderr
     assert "subscription token" not in outcome.stderr

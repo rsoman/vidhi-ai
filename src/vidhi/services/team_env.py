@@ -8,13 +8,14 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from vidhi.adapters.claude_cli import minimal_env, step_model_env
+from vidhi.core.claude_sign_in import SignIn
 from vidhi.core.constants import GUARD_SIGN_VARIABLE
 from vidhi.core.project import Project
 
 
 @contextmanager
 def team_env(
-    source: dict[str, str], project: Project, *, role: str, model: str, sign_in: str
+    source: dict[str, str], project: Project, *, role: str, model: str, sign_in: SignIn
 ) -> Generator[dict[str, str]]:
     """Give the settings for a run as a role, with temporary empty folders that are removed
     afterwards.
