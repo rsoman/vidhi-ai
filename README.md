@@ -29,15 +29,19 @@ or extends the generic rules where it needs to.
 
 ## Quick start
 
-1. Read step 2 and step 3 of the [setup guide](docs/setup-guide.md) and create your GitHub App.
-2. In your project folder, run the setup command and answer its questions:
+Follow the [setup guide for v0.2.0](https://github.com/rsoman/vidhi-ai/blob/v0.2.0/docs/setup-guide.md).
+In short:
+
+1. Install the tools and sign in with `gh auth login` (step 1).
+2. Create your GitHub App, keep its key outside the repository and set the three variables (steps 2
+   and 3).
+3. In your project folder, run the setup command and answer its questions (step 4):
 
    ```
    uvx --from git+https://github.com/rsoman/vidhi-ai@v0.2.0 harness-init
    ```
 
-3. Finish the guide from step 5: check the files, set up GitHub and run a first small issue. Read
-   the guide at the tag of the version you use, `v0.2.0` here.
+4. Check the files, set up GitHub and run a first small issue (steps 5 to 8).
 
 To change the harness itself, see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 

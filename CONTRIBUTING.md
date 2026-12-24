@@ -47,7 +47,10 @@ Code is kept simple, with a short plain docstring on every function and class.
 
 ## Things to know
 
-- No pull request here gets an AI review on its own. Ask for a review.
+- No pull request here gets an AI review on its own. Ask for a review in a comment on the pull
+  request; a maintainer arranges it.
+- A maintainer reviews and merges. An approver (the `HARNESS_OWNER` repository variable) is someone
+  who can start the AI team with comments. Being a maintainer does not make you one.
 - The AI team and the architecture review on this repository start only for approvers, and run on
   the repository owner's Claude subscription.
 - Never commit secrets, keys or `.env`.

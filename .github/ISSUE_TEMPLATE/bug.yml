@@ -1,5 +1,5 @@
 name: Bug
-description: Something that does not work as a spec says.
+description: Something that does not work as described.
 labels: ["bug"]
 body:
   - type: textarea
@@ -23,7 +23,7 @@ body:
   - type: input
     id: where
     attributes:
-      label: Where (browser, device, screen size)
+      label: Where (harness version, operating system, your computer or GitHub)
   - type: dropdown
     id: how_often
     attributes:
@@ -33,13 +33,3 @@ body:
     id: since
     attributes:
       label: Since when, or which PR
-  - type: textarea
-    id: decisions
-    attributes:
-      label: Decisions from the interview
-      description: Each decision with the owner's answer, numbered, so the spec can cite them.
-  - type: textarea
-    id: open_decisions
-    attributes:
-      label: Open decisions and assumptions
-      description: What the interview left open, and what the product owner assumed.
