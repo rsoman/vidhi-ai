@@ -41,6 +41,7 @@ from vidhi.services.plan import (
     waiting_revisions,
 )
 from vidhi.services.plan_challenge import Before, close_challenge
+from vidhi.services.plan_refusal import note_unfinished_plan
 from vidhi.services.self_check import before_code, check_self_check
 from vidhi.services.spec_standing import note_late_approval, note_spec_approval, spec_standing
 from vidhi.services.step_result import Ended, before_result, check_result
@@ -128,6 +129,8 @@ def check_after(gate: GateInput, repo: Path | None, before: Before, ended: Ended
             return missing
     if gate.step == UPDATE and repo and before.merge:
         return check_merge(gate.context, gate.pr, repo, before.merge, finished=finished)
+    if gate.step == PLAN_STEP and repo and not finished:
+        note_unfinished_plan(gate.context, gate.pr, repo, before=before.commit)
     checked = _check_step(gate, repo, before, finished=finished)
     if finished and repo and gate.step in PUSH_STEPS:
         report_pushed(gate.context, gate.pr, repo)

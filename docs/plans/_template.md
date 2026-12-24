@@ -1,7 +1,44 @@
 # Plan NNN: Feature name, technical design
 
-Technical plan for `specs/NNN-name.md`, written by the engineer in `/tests` before the scenarios.
-The spec says what and why; this plan says how. Engineer voice.
+Technical plan for `specs/NNN-name.md`, written by the engineer in `vidhi:plan` before any test.
+The spec says what and why; this plan says how, and does not restate it. It is written for a person
+who decides on the design, so it explains the logic before it names any file. Keep it short.
+
+## The problem
+
+What is wrong today, in plain words, with one example.
+
+## How it works
+
+The flow, step by step, with a diagram (a Mermaid block). A small change may leave the diagram out.
+
+## Approaches
+
+Each way considered, with what speaks for it and against it, and how it can fail. When there is only one sensible way,
+say so and why; do not make up another.
+
+## The choice
+
+The way taken, why, and what is given up.
+
+## Design
+
+Which part is responsible for what. Say whether each part has one job, whether any logic is
+repeated, and how it can be extended without rewriting it.
+
+## What could break it
+
+Each future change that would make the design fail or need an extensive rewrite: what would break,
+how likely it is, where it is known from, and whether the design handles it or why the risk is
+accepted. Build nothing for a requirement that does not exist.
+
+## Promises
+
+1. The first promise.
+
+## Tests
+
+- AC1, Promise 1: what the test does.
 
 ## Contract
 

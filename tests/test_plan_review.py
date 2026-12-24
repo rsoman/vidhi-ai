@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.conftest import git
+from tests.conftest import git, plan_opening
 from tests.fakes import BOT, FakeGitHub, with_result
 from tests.test_review_on_github import _ok
 from vidhi.core.context import PrContext
@@ -43,7 +43,7 @@ SPEC_TEXT = """# 001: Greeting
 """
 SMALL = SPEC_TEXT.replace("**Plan review:** needed", "**Plan review:** not needed")
 PLAN_TEXT = (
-    "# Plan 001\n\n## Promises\n\n1. One function greets.\n\n"
+    "# Plan 001\n\n" + plan_opening() + "## Promises\n\n1. One function greets.\n\n"
     "## Tests\n\n- AC1, Promise 1: greets by name.\n- AC2: rejects an empty name.\n"
 )
 
@@ -356,7 +356,8 @@ def _words(*parts: str) -> str:
 
 @pytest.mark.spec012_AC2
 @pytest.mark.parametrize(
-    "part", ["## tests", "## changes", "## risks", "## rejected options", "types, functions"]
+    "part",
+    ["## tests", "## changes", "## what could break it", "## approaches", "types, functions"],
 )
 def test_the_plan_template_covers_what_the_spec_leaves_open(part: str) -> None:
     assert part in _words("templates", "plan.md")

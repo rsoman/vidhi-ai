@@ -42,9 +42,10 @@ def plan_of(names: tuple[str, ...], **texts: str) -> str:
     return "# Plan 001\n\n" + "\n\n".join(sections) + "\n"
 
 
-def walkthrough_of(names: tuple[str, ...] = (), **texts: str) -> str:
-    names = names or WALKTHROUGH_PARTS
-    sections = [f"## {name}\n\n{texts.get(name, 'Some words.')}" for name in names]
+def walkthrough_of(
+    names: tuple[str, ...] = WALKTHROUGH_PARTS, texts: dict[str, str] | None = None
+) -> str:
+    sections = [f"## {name}\n\n{(texts or {}).get(name, 'Some words.')}" for name in names]
     return "# Walkthrough\n\n" + "\n\n".join(sections) + "\n\n<!-- harness-walkthrough v1 -->\n"
 
 
@@ -76,14 +77,15 @@ def test_each_missing_part_of_a_walkthrough_is_named(name: str) -> None:
 
 
 def test_a_hidden_line_does_not_fill_the_last_part() -> None:
-    text = walkthrough_of(**{"Where to look": ""})
+    text = walkthrough_of(texts={"Where to look": ""})
     assert walkthrough_problems(text) == ['"Where to look" is empty']
 
 
 def test_at_most_ten_files_are_named() -> None:
     files = "\n".join(f"- `src/{n}.py`: why." for n in range(10))
-    assert walkthrough_problems(walkthrough_of(**{"Where to look": "Start here:\n" + files})) == []
-    eleven = walkthrough_of(**{"Where to look": files + "\n- `x.py`: why."})
+    ten = walkthrough_of(texts={"Where to look": "Start here:\n" + files})
+    assert walkthrough_problems(ten) == []
+    eleven = walkthrough_of(texts={"Where to look": files + "\n- `x.py`: why."})
     assert walkthrough_problems(eleven) == ['"Where to look" names 11 files, at most 10']
 
 
@@ -121,7 +123,8 @@ def _start(repo: Path, spec: str = SPEC_TEXT) -> FakeGitHub:
     (repo / SPEC).write_text(spec, encoding="utf-8")
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", "Spec")
-    github = FakeGitHub(head_sha=git(repo, "rev-parse", "HEAD"), files=[SPEC], file_texts={SPEC: spec})
+    github = FakeGitHub(head_sha=git(repo, "rev-parse", "HEAD"), files=[SPEC])
+    github.contents[SPEC] = spec
     github.post_as(OWNER, "/approve-spec")
     return github
 
@@ -132,7 +135,7 @@ def _run_plan(repo: Path, github: FakeGitHub, plan: str) -> int:
     def write() -> None:
         (repo / PLAN).parent.mkdir(parents=True, exist_ok=True)
         (repo / PLAN).write_text(plan, encoding="utf-8")
-        git(repo, "add", "-A")
+        git(repo, "add", "docs")
         git(repo, "commit", "-qm", "Plan", "--allow-empty")
         github.head_sha = git(repo, "rev-parse", "HEAD")
 
@@ -143,20 +146,20 @@ def _run_plan(repo: Path, github: FakeGitHub, plan: str) -> int:
 
 def _tests_refusal(repo: Path, github: FakeGitHub) -> str | None:
     context = PrContext(load_project(repo), github, APPROVERS, TRUSTED)
-    return gate_refusal(GateInput(context, "tests", 7, github.comments(7)))
+    return gate_refusal(GateInput("tests", context, 7, github.comments(7)))
 
 
 def _said(github: FakeGitHub) -> str:
     return "\n".join(c.body for c in github.stored)
 
 
-def _without_choice(text: str) -> str:
-    return text.replace("## The choice", "## Something else")
+def _without(text: str, name: str = "The choice") -> str:
+    return text.replace(f"## {name}\n\nSome words.\n\n", "")
 
 
 def test_a_plan_that_misses_a_part_is_refused_with_every_part_named(git_repo: Path) -> None:
     github = _start(git_repo)
-    bad = _without_choice(PLAN_TEXT).replace("## Design", "## Other")
+    bad = _without(_without(PLAN_TEXT), "Design")
     assert _run_plan(git_repo, github, bad) == 1
     notice = f'{NOTICE} "The choice" is missing; "Design" is missing.'
     assert notice in _said(github)
@@ -169,7 +172,7 @@ def test_after_a_rejected_revision_no_approval_counts(git_repo: Path, spec: str)
     github = _start(git_repo, spec)
     assert _run_plan(git_repo, github, PLAN_TEXT) == 0
     github.create_comment(7, _challenge())
-    assert _run_plan(git_repo, github, _without_choice(PLAN_TEXT)) == 1
+    assert _run_plan(git_repo, github, _without(PLAN_TEXT)) == 1
     github.post_as(OWNER, APPROVE)
     refusal = _tests_refusal(git_repo, github)
     assert refusal is not None and NOTICE in refusal
@@ -181,7 +184,7 @@ def test_after_a_rejected_revision_no_approval_counts(git_repo: Path, spec: str)
 
 def test_an_early_approval_of_a_rejected_plan_gets_the_same_reply(git_repo: Path) -> None:
     github = _start(git_repo)
-    _run_plan(git_repo, github, _without_choice(PLAN_TEXT))
+    _run_plan(git_repo, github, _without(PLAN_TEXT))
     github.post_as(OWNER, APPROVE)
     _tests_refusal(git_repo, github)
     context = PrContext(load_project(git_repo), github, APPROVERS, TRUSTED)
@@ -231,5 +234,6 @@ def test_a_walkthrough_that_misses_a_part_does_not_count(git_repo: Path) -> None
     context = PrContext(load_project(git_repo), github, APPROVERS, TRUSTED)
     outcome = run_step("walkthrough", 7, context, ClaudeRun(_claude(post), repo=git_repo))
     assert outcome.code == 1
-    message = 'The walkthrough does not count: "Tests" is missing. Comment `/walkthrough` to try again.'
+    message = 'The walkthrough does not count: "Tests" is missing.'
+    message += " Comment `/walkthrough` to try again."
     assert [c.body for c in github.stored if c.body.startswith("The walkthrough does")] == [message]

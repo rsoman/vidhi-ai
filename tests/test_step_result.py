@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.conftest import git, write_settings
+from tests.conftest import git, plan_opening, walkthrough_text, write_settings
 from tests.fakes import BOT, FakeGitHub, leave_result
 from tests.test_pipeline import OWNER, Claude, Hub, ready, said, step
 from tests.test_plan_challenge import plan_finding
@@ -120,7 +120,7 @@ def good_result(hub: Hub, name: str) -> Act:
         return lambda: _post(hub, PR, "The plan is in docs/plans/001-x.md.")
     if name == "walkthrough":
         line = "<!-- harness-walkthrough v1 project=example head=h1 -->"
-        return lambda: _post(hub, PR, f"# Walkthrough\n{line}")
+        return lambda: _post(hub, PR, f"{walkthrough_text()}\n{line}")
     return lambda: _post(hub, PR, review_text(name))
 
 
@@ -428,7 +428,11 @@ def test_a_plan_revised_by_an_unfinished_run_counts_as_revised_in_the_next(git_r
     """The first run revises the plan and posts nothing; the second only posts its comment."""
     plan = "docs/plans/001-x.md"
     _commit(git_repo, "specs/001-x.md", "- **AC1** It greets.\n")
-    _commit(git_repo, plan, "## Promises\n\n1. A.\n\n## Tests\n\n- AC1, Promise 1: a.\n")
+    _commit(
+        git_repo,
+        plan,
+        _plan("A"),
+    )
     github = FakeGitHub(head_sha=git(git_repo, "rev-parse", "HEAD"), files=["specs/001-x.md"])
     github.post_as(OWNER, "/approve-spec")
     found = plan_finding(status="accepted")
@@ -437,13 +441,23 @@ def test_a_plan_revised_by_an_unfinished_run_counts_as_revised_in_the_next(git_r
 
     def revise() -> None:
         """Change the plan and push it."""
-        _commit(git_repo, plan, "## Promises\n\n1. B.\n\n## Tests\n\n- AC1, Promise 1: b.\n")
+        _commit(
+            git_repo,
+            plan,
+            _plan("B"),
+        )
         github.head_sha = git(git_repo, "rev-parse", "HEAD")
 
     assert run_step("plan", 7, context, ClaudeRun(Team(revise), repo=git_repo)).code == 1
     second = Team(lambda: leave_result(github, "plan"))
     outcome = run_step("plan", 7, context, ClaudeRun(second, repo=git_repo))
     assert outcome.code == 0, outcome.stderr
+
+
+def _plan(promise: str) -> str:
+    """A complete plan with one promise."""
+    tests = f"## Tests\n\n- AC1, Promise 1: {promise.lower()}.\n"
+    return f"{plan_opening()}## Promises\n\n1. {promise}.\n\n{tests}"
 
 
 def _commit(repo: Path, name: str, text: str) -> None:

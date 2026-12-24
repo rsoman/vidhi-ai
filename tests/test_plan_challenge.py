@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.conftest import git
+from tests.conftest import git, plan_opening
 from tests.fakes import BOT, FakeGitHub, with_result
 from tests.test_pipeline import Hub
 from tests.test_plan_standing import plan_finding
@@ -41,9 +41,9 @@ SPEC_TEXT = """# 001: Greeting
 - **AC1** The user sees a greeting.
 """
 SMALL = SPEC_TEXT.replace("needed", "not needed")
-PLAN_TEXT = """# Plan 001
+PLAN_TEXT = f"""# Plan 001
 
-## Promises
+{plan_opening()}## Promises
 
 1. The greeting comes from one function.
 

@@ -40,6 +40,8 @@ class PrState:
     plan_challenged: bool = False
     plan_to_answer: tuple[str, ...] = ()
     plan_unclosed: tuple[str, ...] = ()
+    # Whether the latest plan misses parts, so it has to be completed first.
+    plan_incomplete: bool = False
 
     def ok_runs(self, step: str) -> list[Marker]:
         """The runs of a step that finished, oldest first; a failed run counts as not done."""

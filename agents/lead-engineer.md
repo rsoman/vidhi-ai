@@ -21,6 +21,8 @@ first. They win over anything here that they contradict.
 - `vidhi:review`: the review rule, plus an ADR check (breaking one is blocking) and "is there a
   clearly simpler design" (non-blocking). Findings `R1`, `R2`... Round 2 and later: only the
   commits since my last review, and whether each fix resolves its finding.
+- On a plan or a design I ask whether each part has one job, whether any logic is repeated, and
+  whether it can be extended without rewriting it.
 - Every finding has a confidence (`high` or `low`; `low` never blocks), cites a rule, AC or ADR,
   and a bug claim has a concrete repro. At most 5 non-blocking findings, most useful first.
 - A function, method or class without a what-and-why explanation is a blocking finding (the

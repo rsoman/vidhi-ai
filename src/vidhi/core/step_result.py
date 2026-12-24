@@ -3,6 +3,7 @@
 import re
 from dataclasses import dataclass
 
+from vidhi.core.document_parts import walkthrough_problems
 from vidhi.core.ledger import CLOSED, Ledger
 from vidhi.core.markers import MARKER, Marker, read_markers
 from vidhi.core.spec_pr import SPEC_REVIEW
@@ -27,11 +28,15 @@ HARNESS_KINDS = {
     "pipeline",
     "design-pin",
     "plan-pin",
+    "plan-incomplete",
     "spec-pin",
     "test-dispute",
     "fix-said",
     "status",
 }
+# How a walkthrough with a part missing is refused.
+WALKTHROUGH_REFUSED = "The walkthrough does not count:"
+TRY_AGAIN = "Comment `/walkthrough` to try again."
 # How the harness's own message starts when a review goes in circles.
 LOOP_STOPPED = "Loop stopped:"
 
@@ -58,14 +63,28 @@ def what_is_missing(step: str, number: int, left: Left, *, project: str) -> str:
         found = any(map(_is_teams_comment, left.comments))
         return "" if found else f"{start}: it posted no comment on the PR."
     if step == "walkthrough":
-        heads = [line.fields["head"] for line in _lines(left, "walkthrough", project)]
-        found = left.head in heads
-        return "" if found else f"{start}: it posted no walkthrough of the latest commit."
+        latest = _walkthroughs_of_head(left, project)
+        if not latest:
+            return f"{start}: it posted no walkthrough of the latest commit."
+        problems = walkthrough_problems(latest[-1])
+        return f"{WALKTHROUGH_REFUSED} {'; '.join(problems)}. {TRY_AGAIN}" if problems else ""
     reviews = _lines(left, REVIEW_KINDS[step], project)
     if not reviews:
         return f"{start}: it posted no review comment."
     wrong = _unsaid(step, left) or _wrong_count(step, reviews[-1], left)
     return f"{start}. {wrong}" if wrong else ""
+
+
+def _walkthroughs_of_head(left: Left, project: str) -> list[str]:
+    """The run's walkthroughs that are about the PR's latest commit."""
+    return [
+        text
+        for text in left.comments
+        if any(
+            line.fields["head"] == left.head
+            for line in read_markers(text, kind="walkthrough", project=project)
+        )
+    ]
 
 
 def without_added(before: Ledger, after: Ledger) -> Ledger:

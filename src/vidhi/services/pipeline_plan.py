@@ -206,6 +206,7 @@ def _state(context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest) ->
         plan_challenged=plan.challenged,
         plan_to_answer=plan.to_answer,
         plan_unclosed=plan.unclosed,
+        plan_incomplete=bool(plan.incomplete),
         plan_review=not waiting or plan_review_needed(github, pr.number),
         revision_waiting=bool(waiting_revisions(context, comments).waiting),
         bug=bug,

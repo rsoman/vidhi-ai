@@ -8,6 +8,15 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **Plans and walkthroughs explain the design** (spec 062, issue #251). A plan opens with the
+  problem, how it works, the approaches, the choice, the design and what could break it, before any
+  file list. A walkthrough explains the logic of the feature and names at most 10 files. The harness
+  refuses one with a part missing or empty. A plan approved before the upgrade stays approved; a plan
+  changed after it needs the new parts.
+
+  Upgrade: if the project has its own `docs/plans/_template.md`, give it the headings from the
+  harness template, or its plans are refused.
+
 - **Every issue has the same parts** (spec 061, issue #241). Issues from the interview and from
   onboarding now have "In short", "What happens today", "Why it matters", "What should happen",
   "Done when", "Not included" and "Technical notes". The harness does not show or create a draft that

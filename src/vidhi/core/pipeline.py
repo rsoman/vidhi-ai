@@ -161,7 +161,7 @@ def _plan_first(state: PrState, _fresh: bool) -> Move | None:
     engineer and approved by the owner."""
     if state.bug or state.frozen() or state.ok_runs("tests"):
         return None
-    if not state.plan_posted or state.revision_waiting:
+    if not state.plan_posted or state.revision_waiting or state.plan_incomplete:
         return Move("plan")
     if not state.plan_review or state.plan_approved:
         return None

@@ -28,8 +28,7 @@ from vidhi.core.step_approval import first_finished
 from vidhi.core.steps import PLAN_CHALLENGE
 from vidhi.services.design_comments import unanswered_approvals
 from vidhi.services.owner_commands import load_ledger
-
-PLANS_FOLDER = "docs/plans/"
+from vidhi.services.plan_refusal import PLANS_FOLDER, missing_parts, refuse_plan
 
 
 def plan_review_needed(github: GitHub, pr: int) -> bool:
@@ -59,14 +58,16 @@ def reply_to_early_approvals(
     """Answer, once, each approval written before the lead engineer read the plan or while a plan
     finding was open. Returns the ids of the comments answered here."""
     waiting = unanswered_approvals(context, comments=comments, command=APPROVE_PLAN)
-    if not waiting or not plan_review_needed(context.github, pr):
+    if not waiting:
         return set()
+    reviewed = plan_review_needed(context.github, pr)
     now = current_standing(context, pr=pr, comments=comments)
     answered: set[int] = set()
     for comment in waiting:
         up_to_it = [c for c in comments if c.id <= comment.id]
         then = current_standing(context, pr=pr, comments=up_to_it)
-        reason = early_approval(comment, then, now)
+        # A plan with parts missing is refused also when nobody has to approve it.
+        reason = early_approval(comment, then, now) if reviewed else then.incomplete
         if reason:
             context.github.create_comment(
                 pr, f"{reason}\n{_answered_marker(context.project.id, comment)}"
@@ -83,6 +84,10 @@ def reply_to_empty_plan_approvals(
     project = context.project.id
     first = first_finished(comments, step=PLAN_STEP, project=project, trusted=context.trusted)
     for comment in waiting:
+        up_to_it = [c for c in comments if c.id <= comment.id]
+        # An approval of an unfinished plan is answered with what the plan misses.
+        if current_standing(context, pr=pr, comments=up_to_it).incomplete:
+            continue
         if first is None or comment.id < first:
             context.github.create_comment(
                 pr,
@@ -128,9 +133,10 @@ def refused_plan_comment(context: PrContext[GitHub], pr: int, comment: Comment) 
             return False
         # Open findings need an answer or a ruling, so nothing starts. A plan nobody has read yet
         # does carry on, with its challenge.
-        return (
-            comment.id in early and current_standing(context, pr=pr, comments=comments).challenged
-        )
+        if comment.id not in early:
+            return False
+        standing = current_standing(context, pr=pr, comments=comments)
+        return standing.challenged or bool(standing.incomplete)
     return False
 
 
@@ -195,13 +201,11 @@ def check_plan(context: PrContext[GitHub], pr: int, repo: Path, *, before: str) 
     findings = load_ledger(github, context.project, pr).findings
     revised = any(changed) or _revised_by_unfinished_run(context, pr, repo)
     problems += _answer_problems(findings, revised=revised)
-    if not problems:
+    # A plan nobody touched keeps the shape it was approved in.
+    missing = missing_parts(repo, specs) if revised else []
+    if not problems and not missing:
         return Outcome()
-    message = "The plan is not ready for review:\n\n" + "\n".join(f"- {p}" for p in problems)
-    github.create_comment(pr, message)
-    outcome = Outcome(code=1)
-    outcome.warn(message)
-    return outcome
+    return refuse_plan(context, pr, missing, problems)
 
 
 def _revised_by_unfinished_run(context: PrContext[GitHub], pr: int, repo: Path) -> bool:
