@@ -15,6 +15,7 @@ from vidhi.core.context import PrContext
 from vidhi.core.project import load_project
 from vidhi.core.run_output import CAP, loaded_plugins, shown_last_words
 from vidhi.services import plugin_check
+from vidhi.services.interactive_step import InteractiveRun, run_interactive_step
 from vidhi.services.run_step import ClaudeRun, run_step
 
 # A token shape the secret patterns know, so masking can be seen.
@@ -135,9 +136,21 @@ def test_a_step_without_the_plugin_leaves_a_failed_run_record(
 
 
 @pytest.mark.spec027_AC1
-def test_the_interview_in_the_terminal_checks_the_plugin_too() -> None:
-    source = Path("src/vidhi/services/interactive_step.py").read_text(encoding="utf-8")
-    assert "plugin_check.plugin_problem(" in source
+def test_the_interview_in_the_terminal_checks_the_plugin_too(
+    example_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(plugin_check, "PREFLIGHT", lambda command, env: "")
+    opened: list[list[str]] = []
+    owner = {"CLAUDE_CODE_OAUTH_TOKEN": "claude-token", "VIDHI_AGENT_TOKEN": "app-token"}
+    run = InteractiveRun(
+        lambda command, env: opened.append(command) or 0,
+        interactive=True,
+        folder=example_repo,
+        environ=owner,
+    )
+    outcome = run_interactive_step("issue", "save a lesson", short=False, run=run)
+    assert outcome.code == 1
+    assert opened == []
 
 
 @pytest.mark.spec027_AC4

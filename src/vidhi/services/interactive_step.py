@@ -16,12 +16,12 @@ from vidhi.core.constants import AGENT_TOKEN_VARIABLE
 from vidhi.core.issue_account import IssueAccount, read_account
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import Project, ProjectConfigError, load_project
-from vidhi.core.steps import GITHUB_LABELS, OPTIONAL_LINE_STEPS, STEP_ROLES
-from vidhi.services import guard_sign, plugin_check
+from vidhi.core.steps import GITHUB_LABELS, OPTIONAL_LINE_STEPS
+from vidhi.services import guard_sign
 from vidhi.services.interview_record import ClientFor, InterviewRun, post_interview_records
+from vidhi.services.prepared_run import prepared_run
 from vidhi.services.run_step import utc_now
-from vidhi.services.sign_in import run_sign_in, say_billing
-from vidhi.services.team_env import team_env
+from vidhi.services.sign_in import run_sign_in
 
 # How the owner gives the line, shown when it is missing.
 USAGE = 'harness-step issue "<rough line>" (with --short before the line for the short Q&A)'
@@ -56,17 +56,14 @@ def run_interactive_step(step: str, line: str, *, short: bool, run: InteractiveR
     prompt = " ".join([f"/vidhi:{step}", *(word for word in words if word)])
     model = project.model_for(step)
     command = claude_interactive_command(prompt, model=model.name, plugin_dir=run.plugin_dir)
-    say_billing(signed)
-    role = STEP_ROLES[step]
-    with team_env(source, project, role=role, model=model.name, sign_in=signed) as env:
-        # Never let the team work without its rules and guard.
-        problem = plugin_check.plugin_problem(
-            step, model=model.name, plugin_dir=run.plugin_dir, env=env
-        )
-        if problem:
+    with prepared_run(
+        project, source, step=step, model=model.name, plugin_dir=run.plugin_dir, signed=signed
+    ) as ready:
+        if ready.problem:
             outcome = Outcome(code=1)
-            outcome.warn(problem)
+            outcome.warn(ready.problem)
             return outcome
+        env = ready.env
         # Only the issue step has issues of its own to record on; onboarding opens a PR, which
         # the owner reviews.
         records = step == "issue" and run.client is not None
@@ -78,7 +75,7 @@ def run_interactive_step(step: str, line: str, *, short: bool, run: InteractiveR
             started = utc_now()
             code = run.claude(command, {**env, **added})
             ended = utc_now()
-            guarded = guard_sign.was_called(env)
+            guarded = ready.guard_called()
             noted = read_account(account.read()) if account else IssueAccount()
     outcome = Outcome()
     if code is None:

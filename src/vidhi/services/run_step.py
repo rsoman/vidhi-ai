@@ -35,7 +35,7 @@ from vidhi.core.run_record import (
     step_rules_hash,
 )
 from vidhi.core.steps import FREEZE_STEPS, ISSUE_STEPS, PAGE_STATUS, STEP_ROLES
-from vidhi.services import guard_sign, plugin_check
+from vidhi.services import guard_sign
 from vidhi.services.around_step import (
     answer_after,
     check_after,
@@ -47,9 +47,9 @@ from vidhi.services.gates import GateInput, open_blocking_tests
 from vidhi.services.owner_commands import apply_owner_commands
 from vidhi.services.page_status import run_page_status
 from vidhi.services.plugin_record import post_record_without_plugin
-from vidhi.services.sign_in import run_sign_in, say_billing
+from vidhi.services.prepared_run import prepared_run
+from vidhi.services.sign_in import run_sign_in
 from vidhi.services.step_result import Ended
-from vidhi.services.team_env import team_env
 
 # The run record's transcript pointer when a run on GitHub keeps none: the repository is public, and
 # GitHub lets every signed-in user download a public repository's run files.
@@ -79,6 +79,8 @@ class ClaudeRun[C: Claude]:
     plugin_dir: Path | None = None
     place: RunPlace = LOCAL
     arguments: tuple[str, ...] = ()
+    # Set when the flow has already decided it, so it is not asked twice.
+    sign_in: SignIn | None = None
 
 
 def _prompt(
@@ -101,7 +103,7 @@ def run_step(
     claude, plugin_dir, place = run.claude, run.plugin_dir, run.place
     outcome = Outcome()
     # Settled before anything is read or changed.
-    signed = run_sign_in(environment())
+    signed = run.sign_in or run_sign_in(environment())
     cannot_start = _start_refusal(step, signed)
     if cannot_start:
         return _stop(outcome, *cannot_start)
@@ -127,16 +129,14 @@ def run_step(
     command = claude_command(
         prompt, model=model.name, max_turns=project.caps.get(step), plugin_dir=plugin_dir
     )
-    say_billing(signed)
     source = with_agent_token(dict(environment()), project)
-    with team_env(source, project, role=role, model=model.name, sign_in=signed) as env:
-        # Never let the team work without its rules and guard.
-        problem = plugin_check.plugin_problem(
-            step, model=model.name, plugin_dir=plugin_dir, env=env
-        )
-        if problem:
+    with prepared_run(
+        project, source, step=step, model=model.name, plugin_dir=plugin_dir, signed=signed
+    ) as ready:
+        if ready.problem:
             post_record_without_plugin(context, pr, step, round_number, place.ran_by, signed.kind)
-            return _stop(outcome, 1, problem)
+            return _stop(outcome, 1, ready.problem)
+        env = ready.env
         before = look_before(gate, run.repo, env)
         if before.merge and before.merge.refusal:
             return _stop(outcome, 1, before.merge.refusal)
@@ -144,7 +144,7 @@ def run_step(
         undo = partial(check_after, gate, run.repo, before, Ended(finished=False))
         output = _ask(partial(claude, command, env), undo if before.merge else None)
         ended = utc_now()
-        guarded = guard_sign.was_called(env)
+        guarded = ready.guard_called()
     known = secret_values(env)
     outcome.last_message = shown_last_words(last_words(output), known=known)
     # The file name says which run it is; no ":" in the time, which Windows does not allow.

@@ -14,6 +14,7 @@ from vidhi.core.context import PrContext
 from vidhi.core.project import ProjectConfigError, load_project
 from vidhi.core.run_record import read_run_records
 from vidhi.core.steps import STEP_ROLES
+from vidhi.services import sign_in
 from vidhi.services.architecture_review import post_draft, start_review
 from vidhi.services.run_step import ClaudeRun
 
@@ -390,3 +391,16 @@ def test_with_both_sign_ins_no_report_issue_is_opened(
     assert code == 1
     assert BOTH in err
     assert hub.issues == {}
+
+
+def test_the_architecture_review_asks_for_the_sign_in_once(
+    repo: Path, hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[int] = []
+    monkeypatch.setattr(sign_in, "SAVED", lambda environ: asked.append(1) or "none")
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+    code, _out, _err = start(repo, hub, Reviewer(hub, repo))
+    assert code == 0
+    assert len(asked) == 1

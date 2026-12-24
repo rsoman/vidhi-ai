@@ -1,6 +1,7 @@
 """Starts an architecture review: the report issue, the run and what is kept."""
 
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -73,6 +74,7 @@ def start_review(
         outcome.warn(signed.problem)
         outcome.code = 1
         return outcome
+    run = replace(run, sign_in=signed)
     files = source_files(tracked_files(repo), project.secrets)
     page_found = (repo / project.architecture_page).is_file()
     earlier = last_complete_report(context)
