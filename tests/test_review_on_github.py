@@ -25,6 +25,7 @@ from vidhi.core.markers import Marker, read_markers
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import Project, load_project
 from vidhi.core.spec_pr import review_step
+from vidhi.services import sign_in
 from vidhi.services.review import (
     RE_REVIEW,
     TimedClaude,
@@ -1037,3 +1038,16 @@ def test_claude_refusing_an_api_key_says_to_check_the_key(
     assert outcome.code == 1
     assert API_KEY.refused in outcome.stderr
     assert "subscription token" not in outcome.stderr
+
+
+def test_the_review_asks_for_the_sign_in_once(
+    project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[int] = []
+    monkeypatch.setattr(sign_in, "SAVED", lambda environ: asked.append(1) or "none")
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+    outcome = _review_outcome(project, FakeGitHub(), Runner(_ok()))
+    assert outcome.code == 0
+    assert len(asked) == 1
