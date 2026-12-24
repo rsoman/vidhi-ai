@@ -189,11 +189,9 @@ class Finding:
             data = {**data, "history": tuple(cast(list[Any], data["history"]))}
         if "root_step" in data:
             data = {**data, "root_step": clean_root_step(data["root_step"])}
-        if data.get("plain") is not None:
-            try:
-                data = {**data, "plain": read_plain_words(data["plain"])}
-            except ValueError as error:
-                raise LedgerError(str(error)) from error
+        if "plain" in data:
+            words = read_plain_words(data["plain"])
+            data = {**data, "plain": None if words == PlainWords() else words}
         finding = Finding(**data)
         _check_types(finding)
         return finding
@@ -482,13 +480,16 @@ class Ledger:
     def to_comment(self, project: str) -> str:
         """The ledger as the body of its single PR comment: a marker line that names the project, a
         heading, and the findings as a JSON block. One comment per project, edited in place. When
-        that is too big for GitHub, closed findings lose their plain words.
+        that is too big for GitHub, closed findings lose their plain words, then all of them.
         """
         body = _comment_body(project, self.findings)
         if len(body) <= LONGEST_COMMENT:
             return body
         trimmed = [replace(f, plain=None) if f.status in CLOSED else f for f in self.findings]
-        return _comment_body(project, trimmed)
+        body = _comment_body(project, trimmed)
+        if len(body) <= LONGEST_COMMENT:
+            return body
+        return _comment_body(project, [replace(f, plain=None) for f in self.findings])
 
     @staticmethod
     def from_comment(text: str, *, project: str) -> "Ledger | None":

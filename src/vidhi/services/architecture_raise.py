@@ -77,7 +77,7 @@ def _make_issue(context: PrContext[ArchitectureGitHub], report: int, finding: Fi
     )
     parts = {name: quote_finding(text) for name, text in words.by_part().items()}
     notes = _notes(report, finding.id, quote_finding(without_plain_words(finding.text + "\n")))
-    return context.github.create_issue(title, write_body(parts, notes), [])
+    return context.github.create_issue(title[:120], write_body(parts, notes), [])
 
 
 def _notes(report: int, finding_id: str, quoted: str) -> str:

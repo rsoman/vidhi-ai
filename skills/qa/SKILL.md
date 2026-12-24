@@ -19,10 +19,6 @@ Spec 002 AC15, AC16.
 5. Post one report: sign-off table (every AC: pass or fail, evidence; for a bug PR tied to a page criterion, that criterion), findings `D1`, `D2`... with
    exact repro and confidence, ending with `<!-- harness-qa v1 project=<id> blocking=<n>
    nonblocking=<m> -->`.
-   Add `plain` to each finding: what a person who has never seen this change can read, used for the
-   issue if the finding is put off. It is an object with `title`, `in_short`, `what_happens`,
-   `why_it_matters`, `what_should_happen` and `done_when`, each one or two plain sentences, with no
-   code names and every term explained.
 6. Hand findings to `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger add <pr>`. Give each finding a `root_step`: the earliest step that could have
    prevented it, which is often not the step you are reviewing (`spec`, `design`, `plan`, `tests` or
    `code`, and `unknown` when you cannot tell). For `spec` or `plan` add `root_line`: the line that is
@@ -33,6 +29,10 @@ Spec 002 AC15, AC16.
    not touch it. Use it for that only, never to save work.
    Leave the tree
    clean (`git status` shows nothing).
+   Add `plain` to each finding: what a person who has never seen this change can read, used for the
+   issue if the finding is put off. It is an object with `title`, `in_short`, `what_happens`,
+   `why_it_matters`, `what_should_happen` and `done_when`, each one or two plain sentences, with no
+   code names and every term explained.
 
 Before you finish, say for each finding that was not closed when you started whether it is fixed
 now, also when the owner fixed it by hand: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger check

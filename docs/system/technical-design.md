@@ -112,7 +112,7 @@ the team still writes the scenarios and tests. A project with none has no hand-w
   (`core.plain_words`, each cut to one line of 300 characters), with "Not written" for what is
   missing; the evidence goes under "Technical notes". `/raise` does the same from the matching
   `- Name: value` lines of a report finding. A list over 65,536 characters drops the words of closed
-  findings, and a report too long for an issue drops those lines. `/fix` counts when
+  findings, then of all, and a wrong entry in `plain` is ignored; and a report too long for an issue drops those lines. `/fix` counts when
   it is the first line, and the text below it goes into the next fix round's prompt, once (a hidden
   `harness-fix-said` line). The pipeline's accept job applies `/defer` on any open PR of the
   repository, also with the pipeline off; the review on GitHub leaves it, because its token may not

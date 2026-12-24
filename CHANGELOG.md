@@ -14,7 +14,7 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
   misses one. An onboarding run can open an issue only with `harness-issue create`.
   Put-off findings (`/defer`) and raised report items (`/raise`) get the same parts: the reviewer
   writes a title and five plain sentences with each finding, and what nobody wrote says
-  "Not written". When the list of findings is too big for one comment, closed findings lose them.
+  "Not written". When the list of findings is too big for one comment, closed findings lose them first.
 
   Upgrade: copy the new issue forms from the template if you want hand-written issues to offer the
   same parts. A draft shown before the upgrade may be refused at `/create`: comment to have it

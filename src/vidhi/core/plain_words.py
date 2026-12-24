@@ -39,16 +39,16 @@ PART_NAMES = {
 
 
 def read_plain_words(data: object) -> PlainWords:
-    """The plain words in this JSON data, each on one line and cut to the limit."""
+    """The plain words in this JSON data, each on one line and cut to the limit. A wrong entry is
+    left out, so a mistake in the wording never loses a finding.
+    """
     if not isinstance(data, dict):
-        raise ValueError("plain must be an object")
+        return PlainWords()
     entries = cast(dict[str, Any], data)
-    unknown = set(entries) - {item.name for item in fields(PlainWords)}
-    if unknown:
-        raise ValueError(f"Unknown plain words: {', '.join(sorted(unknown))}")
-    if not all(isinstance(value, str) for value in entries.values()):
-        raise ValueError("Every plain word entry must be text")
-    return PlainWords(**{key: _tidy(value) for key, value in entries.items()})
+    names = {item.name for item in fields(PlainWords)}
+    return PlainWords(
+        **{k: _tidy(v) for k, v in entries.items() if k in names and isinstance(v, str)}
+    )
 
 
 def words_of_report(lines: Mapping[str, str]) -> PlainWords:

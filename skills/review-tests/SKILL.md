@@ -21,18 +21,18 @@ Spec 002 AC11.
 4. Post one comment: an AC coverage table (AC, scenarios, verdict), then findings `T1`, `T2`...
    ending with `<!-- harness-test-review v1 project=<id> blocking=<n> nonblocking=<m> -->` (`<id>`
    from `.harness/project.toml`).
-   Add `plain` to each finding: what a person who has never seen this change can read, used for the
-   issue if the finding is put off. It is an object with `title`, `in_short`, `what_happens`,
-   `why_it_matters`, `what_should_happen` and `done_when`, each one or two plain sentences, with no
-   code names and every term explained.
 5. Hand the findings to the ledger: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger add <pr>`
    with a JSON list on stdin (the fields of a finding: id, step, round, blocking, confidence, rule,
-   file, line_start, line_end, evidence, bug, repro).
+   file, line_start, line_end, evidence, bug, repro, plain).
    Also give each finding a `root_step`: the earliest step that could have
    prevented it, which is often not the step you are reviewing (`spec`, `design`, `plan`, `tests` or
    `code`, and `unknown` when you cannot tell). For `spec` or `plan` add `root_line`: the line that is
    wrong, or the one after which the missing words belong, such as `docs/plans/012-name.md:31`.
    Without it the step is recorded as unknown.
+   Add `plain` to each finding: what a person who has never seen this change can read, used for the
+   issue if the finding is put off. It is an object with `title`, `in_short`, `what_happens`,
+   `why_it_matters`, `what_should_happen` and `done_when`, each one or two plain sentences, with no
+   code names and every term explained.
 
 Before you finish, say for each finding that was not closed when you started whether it is fixed
 now, also when the owner fixed it by hand: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger check

@@ -41,14 +41,14 @@ The lead engineer reads the plan before the owner does (spec 046).
    `upheld` finding say whether the revision solves it. If it does: `uvx --from
    "${CLAUDE_PLUGIN_ROOT}" harness-ledger move <pr> <id> resolved --reply "..."`. If it does not,
    leave it and say in the comment what is missing. Do not raise it again.
+7. Last, hand the new findings to `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger add <pr>` as a
+   JSON list on stdin (id, step, round, blocking, confidence, rule, file, line_start, line_end,
+   evidence, root_step, root_line, plain). Each has `"step": "plan-challenge"`. `root_step` is the earliest step
+   that could have prevented it: `spec` when the spec itself is wrong or silent, else `plan`. For
+   `spec`, `root_line` is the line there, such as `specs/012-name.md:31`; without it the step is
+   recorded as unknown. Never set `bug`.
    Add `plain` to each finding: what a person who has never seen this change can read, used for the
    issue if the finding is put off. It is an object with `title`, `in_short`, `what_happens`,
    `why_it_matters`, `what_should_happen` and `done_when`, each one or two plain sentences, with no
    code names and every term explained.
-7. Last, hand the new findings to `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger add <pr>` as a
-   JSON list on stdin (id, step, round, blocking, confidence, rule, file, line_start, line_end,
-   evidence, root_step, root_line). Each has `"step": "plan-challenge"`. `root_step` is the earliest step
-   that could have prevented it: `spec` when the spec itself is wrong or silent, else `plan`. For
-   `spec`, `root_line` is the line there, such as `specs/012-name.md:31`; without it the step is
-   recorded as unknown. Never set `bug`.
 8. You change no file (`git status` shows nothing), rule on no dispute and post no owner command.
