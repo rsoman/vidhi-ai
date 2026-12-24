@@ -180,7 +180,7 @@ class TimedClaude:
         return self.last.stdout
 
 
-def _why_not_review(state: PullRequest, pr: int, problems: list[str]) -> str:
+def _review_refusal(state: PullRequest, pr: int, problems: list[str]) -> str:
     """Why this PR cannot be reviewed now, or empty when it can."""
     if state.state != "open":
         return f"PR {pr} is {'merged' if state.merged else 'closed'}."
@@ -205,7 +205,7 @@ def review_on_github(
     github, project = context.github, context.project
     try:
         state = github.pull_request(pr)
-        refusal = _why_not_review(state, pr, problems)
+        refusal = _review_refusal(state, pr, problems)
         if refusal:
             _note(github, pr, "refused", f"The review did not start: {refusal}", outcome)
             outcome.code = 1
