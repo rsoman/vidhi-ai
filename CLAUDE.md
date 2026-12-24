@@ -18,7 +18,8 @@ harness does it or not.
 
 1. Spec first: numbered ACs, approved by the owner in a spec-only PR, before any code.
 2. Strict TDD: tests from the ACs first, shown failing, then code. Never weaken a test to get green.
-3. Nothing merges without the owner's review and an independent reviewer on the PR.
+3. Nothing merges without a maintainer's approval (`.github/CODEOWNERS`) and an independent reviewer on
+   the PR.
 4. Stack is Python and TypeScript. New tech needs an ADR, its own style section and the owner's OK
    (ADR 0001 section 6).
 5. No feature is added for a second project until one exists (spec 001, out of scope).

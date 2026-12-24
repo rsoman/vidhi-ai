@@ -1,0 +1,10 @@
+# The maintainers. A pull request needs the approval of one of them, and nobody can approve their
+# own. This takes effect when the protect-main ruleset has "Require review from Code Owners" on.
+#
+# To add a maintainer:
+#   1. Invite them in Settings > Collaborators and wait until they accept. GitHub ignores a name
+#      here that has no write access.
+#   2. Add their login to the line below, for example: * @rsoman @their-login
+#   3. Open a pull request with that change.
+
+* @rsoman
