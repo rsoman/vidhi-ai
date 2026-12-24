@@ -23,6 +23,16 @@ MISSING = (
 )
 
 
+def secret_problem(environ: Mapping[str, str]) -> str:
+    """What is wrong with the sign-in secrets a workflow handed over, or "" when one is set."""
+    given = [f"secret {name}" for name in SIGN_IN_VARIABLES if _has(environ, name)]
+    if len(given) == 1:
+        return ""
+    if given:
+        return f"{' and '.join(given)} (keep only one)"
+    return " or ".join(f"secret {name}" for name in SIGN_IN_VARIABLES)
+
+
 @dataclass(frozen=True)
 class Kind:
     """One way of signing in, with everything that differs between the ways."""

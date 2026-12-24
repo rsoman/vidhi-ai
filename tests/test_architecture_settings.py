@@ -31,7 +31,7 @@ def test_each_missing_value_is_named_by_kind_and_name_only() -> None:
     assert found == [
         "variable HARNESS_OWNER",
         "variable VIDHI_AGENT_APP_ID",
-        "secret CLAUDE_CODE_OAUTH_TOKEN",
+        "secret CLAUDE_CODE_OAUTH_TOKEN or secret ANTHROPIC_API_KEY",
     ]
     assert "secret-value" not in " ".join(found)
 
@@ -39,7 +39,9 @@ def test_each_missing_value_is_named_by_kind_and_name_only() -> None:
 def test_the_claude_token_is_asked_for_only_where_claude_runs() -> None:
     env = {k: v for k, v in ALL.items() if k != "CLAUDE_CODE_OAUTH_TOKEN"}
     assert missing_settings(env, claude=False) == []
-    assert missing_settings(env, claude=True) == ["secret CLAUDE_CODE_OAUTH_TOKEN"]
+    assert missing_settings(env, claude=True) == [
+        "secret CLAUDE_CODE_OAUTH_TOKEN or secret ANTHROPIC_API_KEY"
+    ]
 
 
 def test_spaces_do_not_count_and_the_app_id_must_be_digits() -> None:

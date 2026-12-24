@@ -21,4 +21,5 @@ jobs:
       agent_app_id: ${{ vars.VIDHI_AGENT_APP_ID }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       VIDHI_AGENT_KEY: ${{ secrets.VIDHI_AGENT_KEY }}

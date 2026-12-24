@@ -18,6 +18,7 @@ from vidhi.services.doctor import check_project
 from vidhi.services.existing_code import has_existing_code
 from vidhi.services.github_settings import (
     APP_ID_VARIABLE,
+    CLAUDE_SECRETS,
     GUIDE_SECTION,
     REQUIRED_CHECKS,
     REQUIRED_SECRETS,
@@ -487,6 +488,7 @@ def _by_hand(out: TextIO, guide: str) -> None:
     """Name what the owner must add by hand, because the command never handles a secret."""
     out.write(
         f"Set by hand (the guide shows how): variable {APP_ID_VARIABLE}; secrets "
+        f"{CLAUDE_SECRETS} (only one; a key is billed for what it uses), "
         f"{', '.join(REQUIRED_SECRETS)}; a deploy key with write access, its private half as "
         f"{SECRET} in the environment {ENVIRONMENT}. {guide}\n"
     )

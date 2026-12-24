@@ -33,4 +33,5 @@ jobs:
       auto_review: ${{ vars.VIDHI_AUTO_REVIEW }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       VIDHI_AGENT_KEY: ${{ secrets.VIDHI_AGENT_KEY }}

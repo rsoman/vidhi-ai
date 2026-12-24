@@ -570,8 +570,8 @@ environment (default branch only); the checks run only in a project that has the
   early (the review, the architecture review) passes it to `run_step` in `ClaudeRun.sign_in`, so
   Claude Code is asked once.
 - Claude sign-in (spec 060 AC1 to AC8, ADR 0010): `core/claude_sign_in` owns the sign-in
-  decisions. The words that show Claude refused a run are still listed in `review` and
-  `pipeline_run`, and the setup checks still name the token themselves. Each kind (`SUBSCRIPTION`, `API_KEY`) holds its variable, record words, billing line
+  decisions. The words that show Claude refused a run are listed in `review` and
+  `pipeline_refusal`. Each kind (`SUBSCRIPTION`, `API_KEY`) holds its variable, record words, billing line
   and refusal messages, and `SignIn.env_from` and `without_sign_in` say what a child process may
   get; other modules pass the object on. `choose` allows a
   subscription or an API key, never both. It reads `CLAUDE_CODE_OAUTH_TOKEN` and
@@ -581,13 +581,16 @@ environment (default branch only); the checks run only in a project that has the
   both are there, and any other answer stops the run. With no variable at all, `claude.ai` or
   `oauth_token` is a subscription, `api_key` or `api_key_helper` (a key named in Claude Code's own
   settings) counts and is billed as a key, `none` or no answer stops the run, and any other answer
-  runs without a `sign_in` in the record. A failed interview's record has none either, and on
-  GitHub the labelling jobs do not check yet. `run_step`, the terminal interview, the
-  GitHub review and the architecture review check this before they change anything. The run record
+  runs without a `sign_in` in the record. `run_step`, the terminal interview, the GitHub review
+  and the architecture review check this before they change anything, and so do the pipeline's
+  `accept` and `claim`, `/walkthrough`, the interview and onboarding on GitHub. The steps of
+  `step.yml` that run no Claude are given the word `set` for each secret that exists, never its
+  value. `secret_problem` names what a workflow's secrets lack or have twice, for the settings
+  checks, and `services/sign_in.key_conflict` is what `harness-doctor` asks. The run record
   holds `sign_in=subscription|api-key`, and a key run logs that it is billed before Claude starts.
   Claude gets only the variable in use; the owner's test commands (`fix_loop`, `red_check`) get
-  neither, and both values are masked in output. The workflows do not pass `ANTHROPIC_API_KEY`
-  yet, so on GitHub only a subscription works.
+  neither, and both values are masked in output. `review.yml`, `step.yml` and `architecture.yml`
+  take both as optional secrets.
 - Minimal environment (spec 001 AC26, AC30): Claude gets only the basics that are present (`PATH`,
   `HOME`, `USER`, `SHELL`, temp and locale; on Windows `USERPROFILE`, `SYSTEMROOT`, `WINDIR`,
   `COMSPEC`, `PATHEXT`), `VIDHI_AGENT_TOKEN` passed on as `GH_TOKEN`, the one Claude sign-in variable in use (below),

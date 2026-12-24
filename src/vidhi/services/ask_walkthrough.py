@@ -5,6 +5,7 @@ from pathlib import Path
 
 from vidhi.adapters.claude_cli import Claude
 from vidhi.adapters.git import replace_folder_from
+from vidhi.config.env import environment
 from vidhi.core.commands import WALKTHROUGH
 from vidhi.core.constants import AI_BUILT_LABEL, RUNNING_LABEL
 from vidhi.core.context import PrContext
@@ -14,6 +15,7 @@ from vidhi.core.outcome import Outcome
 from vidhi.core.owner import is_approver_comment, not_approver_reason
 from vidhi.services.review import use_default_branch_settings
 from vidhi.services.run_step import ClaudeRun, run_step
+from vidhi.services.sign_in import run_sign_in
 
 UNFINISHED = (
     f"The walkthrough did not finish. Comment `{WALKTHROUGH.word}` to try again. "
@@ -64,6 +66,9 @@ def _refusal(
             f"{NOT_STARTED} the pipeline on GitHub is switched off. "
             f"Run `harness-step walkthrough {number}` on your computer."
         )
+    problem = run_sign_in(environment()).problem
+    if problem:
+        return f"{NOT_STARTED} {problem}"
     if not on_pr:
         return f"`{WALKTHROUGH.word}` works on a pull request, not on an issue."
     pull = context.github.pull_request(number)

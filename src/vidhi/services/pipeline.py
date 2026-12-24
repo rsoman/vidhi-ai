@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from vidhi.config.env import environment
 from vidhi.core.commands import ALLOW_TEST_CHANGE, RUN_NEXT
 from vidhi.core.constants import (
     HALTED_LABEL,
@@ -24,6 +25,7 @@ from vidhi.core.status_comment import behind_text
 from vidhi.services.owner_commands import apply_owner_commands, load_ledger
 from vidhi.services.pipeline_plan import plan_feature
 from vidhi.services.plan import refused_plan_comment
+from vidhi.services.sign_in import run_sign_in
 from vidhi.services.spec_standing import note_spec_approval
 from vidhi.services.status_comment import show
 from vidhi.services.test_dispute import disputes_of
@@ -54,6 +56,11 @@ def accept(
     """Act on one event: queue the feature, or answer and do nothing. No Claude
     work happens here.
     """
+    # Said before any label or record changes, to someone who could have started the work.
+    if enabled and trigger.comment.author in context.approvers:
+        problem = run_sign_in(environment()).problem
+        if problem:
+            return _reply(context, trigger.number, problem)
     if trigger.kind == "ready":
         return _accept_ready(context, trigger)
     if trigger.kind == "next":

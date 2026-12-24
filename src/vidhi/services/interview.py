@@ -7,6 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from vidhi.config.env import environment
 from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, DraftGitHub, GitHubError, Issue
 from vidhi.core.interview import (
@@ -34,6 +35,7 @@ from vidhi.core.markers import read_markers
 from vidhi.core.outcome import Outcome
 from vidhi.services.interview_create import create_from_draft, note
 from vidhi.services.run_step import ClaudeRun, run_step
+from vidhi.services.sign_in import run_sign_in
 
 # A hidden draft line, with any spacing the reader accepts.
 DRAFT_LINE = re.compile(rf"<!--\s*harness-{DRAFT_KIND}")
@@ -92,6 +94,11 @@ def run_interview(  # noqa: PLR0913
         ) or shown_draft(comments, team, project.id)
         if draft is not None:
             return create_from_draft(context, issue, draft, event.comment.id)
+    problem = run_sign_in(environment()).problem
+    if problem:
+        note(context, issue, problem)
+        outcome.say(f"Issue {issue}: {problem}")
+        return outcome
     return _ask(context, found, comments, run, step_runner)
 
 

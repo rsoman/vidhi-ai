@@ -415,7 +415,7 @@ def test_no_stop_in_the_code_is_left_out_here(
 ) -> None:
     write_settings(tmp_path)
     project = load_project(tmp_path)
-    for cause in (*RUNS, pr_not_ready, by_hand_fails, by_hand_unreadable):
+    for cause in (*RUNS, pr_not_ready, sign_in_lost, by_hand_fails, by_hand_unreadable):
         hub = Hub()
         hub.add_issue(ISSUE)
         people = (frozenset({OWNER}), frozenset({OWNER, BOT}))
@@ -424,6 +424,16 @@ def test_no_stop_in_the_code_is_left_out_here(
         next_move(state)
     explain_first(["No explanation: `f` in a.py, line 1."], sent_back=True)
     assert _stop_lines() - stops_made == set()
+
+
+def sign_in_lost(hub: Hub, context: PrContext[Hub]) -> None:
+    """The sign-in secret is gone while a feature holds the running slot."""
+    hub.queued(ISSUE)
+    hub.add_labels(ISSUE, ["ai:running"])
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("GITHUB_ACTIONS", "true")
+        patch.delenv("CLAUDE_CODE_OAUTH_TOKEN")
+        claim(context, ISSUE, hops=1, dispatch=lambda feature, hops: None)
 
 
 def pr_not_ready(hub: Hub, context: PrContext[Hub]) -> None:

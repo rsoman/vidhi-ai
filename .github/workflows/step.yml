@@ -52,6 +52,8 @@ on:
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN:
         required: false
+      ANTHROPIC_API_KEY:
+        required: false
       VIDHI_AGENT_KEY:
         required: false
 
@@ -104,6 +106,9 @@ jobs:
       - name: Accept
         id: accept
         env:
+          # Only whether each is set: this step runs no Claude.
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' && 'set' || '' }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' && 'set' || '' }}
           GH_TOKEN: ${{ steps.token.outputs.token }}
           VIDHI_AGENT_SLUG: ${{ steps.token.outputs.app-slug }}
           HARNESS_OWNER: ${{ inputs.approvers }}
@@ -156,6 +161,9 @@ jobs:
       - name: Claim
         id: claim
         env:
+          # Only whether each is set: this step runs no Claude.
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' && 'set' || '' }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' && 'set' || '' }}
           GH_TOKEN: ${{ steps.token.outputs.token }}
           VIDHI_AGENT_SLUG: ${{ steps.token.outputs.app-slug }}
           VIDHI_DISPATCH_TOKEN: ${{ github.token }}
@@ -188,6 +196,7 @@ jobs:
           VIDHI_AGENT_TOKEN: ${{ steps.token.outputs.token }}
           VIDHI_AGENT_SLUG: ${{ steps.token.outputs.app-slug }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           HARNESS_OWNER: ${{ inputs.approvers }}
           VIDHI_PLUGIN_DIR: ${{ runner.temp }}/vidhi
           VIDHI_TRANSCRIPTS_DIR: ${{ runner.temp }}/vidhi-transcripts
@@ -313,6 +322,7 @@ jobs:
           VIDHI_AGENT_TOKEN: ${{ steps.token.outputs.token }}
           VIDHI_AGENT_SLUG: ${{ steps.token.outputs.app-slug }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           HARNESS_OWNER: ${{ inputs.approvers }}
           VIDHI_PLUGIN_DIR: ${{ runner.temp }}/vidhi
           VIDHI_TRANSCRIPTS_DIR: ${{ runner.temp }}/vidhi-transcripts
@@ -479,6 +489,7 @@ jobs:
           VIDHI_AGENT_TOKEN: ${{ steps.token.outputs.token }}
           VIDHI_AGENT_SLUG: ${{ steps.token.outputs.app-slug }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           HARNESS_OWNER: ${{ inputs.approvers }}
           VIDHI_PLUGIN_DIR: ${{ runner.temp }}/vidhi
           VIDHI_TRANSCRIPTS_DIR: ${{ runner.temp }}/vidhi-transcripts
@@ -495,6 +506,9 @@ jobs:
       - name: Say what was left undone
         if: failure() || cancelled()
         env:
+          # Only whether each is set: this step runs no Claude.
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' && 'set' || '' }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' && 'set' || '' }}
           GH_TOKEN: ${{ steps.token.outputs.token }}
           VIDHI_AGENT_SLUG: ${{ steps.token.outputs.app-slug }}
           HARNESS_OWNER: ${{ inputs.approvers }}
@@ -570,6 +584,7 @@ jobs:
           VIDHI_AGENT_TOKEN: ${{ steps.token.outputs.token }}
           VIDHI_AGENT_SLUG: ${{ steps.token.outputs.app-slug }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           HARNESS_OWNER: ${{ inputs.approvers }}
           VIDHI_PLUGIN_DIR: ${{ runner.temp }}/vidhi
           VIDHI_TRANSCRIPTS_DIR: ${{ runner.temp }}/vidhi-transcripts

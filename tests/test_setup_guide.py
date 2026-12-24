@@ -10,7 +10,12 @@ from pathlib import Path
 
 import pytest
 
-from vidhi.services.github_settings import OPTIONAL_VARIABLES, REQUIRED_SECRETS, REQUIRED_VARIABLES
+from vidhi.services.github_settings import (
+    OPTIONAL_VARIABLES,
+    REQUIRED_SECRETS,
+    REQUIRED_VARIABLES,
+    SIGN_IN_SECRETS,
+)
 from vidhi.services.metrics_settings import ENVIRONMENT_SECRETS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -66,10 +71,11 @@ def test_the_key_stays_on_the_owners_computer_and_each_secret_names_its_workflow
     text = _guide()
     assert "private key stays on your computer" in text
     assert "VIDHI_AGENT_KEY_FILE" in text
-    assert set(REQUIRED_SECRETS) == {"CLAUDE_CODE_OAUTH_TOKEN", "VIDHI_AGENT_KEY"}
+    assert set(REQUIRED_SECRETS) == {"VIDHI_AGENT_KEY"}
+    assert set(SIGN_IN_SECRETS) == {"CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"}
     review = (ROOT / ".github" / "workflows" / "review.yml").read_text(encoding="utf-8")
     table = text.split("### GitHub settings this version needs", 1)[1].split("\n## ", 1)[0]
-    for name, what in REQUIRED_SECRETS.items():
+    for name, what in {**REQUIRED_SECRETS, **SIGN_IN_SECRETS}.items():
         assert f"secrets.{name}" in review or f"{name}:\n        required" in review, name
         assert "review.yml" in what, name
         row = next(line for line in table.splitlines() if f"`{name}`" in line)
@@ -91,7 +97,7 @@ def test_every_setting_a_workflow_reads_is_in_the_settings_and_the_guide() -> No
         listed = (
             {**REQUIRED_VARIABLES, **OPTIONAL_VARIABLES}
             if kind == "vars"
-            else {**REQUIRED_SECRETS, **ENVIRONMENT_SECRETS}
+            else {**REQUIRED_SECRETS, **SIGN_IN_SECRETS, **ENVIRONMENT_SECRETS}
         )
         assert name in listed, f"{kind}.{name} is read by a workflow but not in ghsettings"
         assert f"`{name}`" in table, f"{kind}.{name} is read by a workflow but not in the guide"

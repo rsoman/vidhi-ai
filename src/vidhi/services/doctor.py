@@ -139,13 +139,15 @@ def _unused_settings(root: Path) -> list[str]:
     ]
 
 
-def diagnose(
+# Exempt from the argument limit: each is one thing the check may look at.
+def diagnose(  # noqa: PLR0913
     root: Path,
     *,
     generic_dir: Path | None,
     running_version: str,
     github: Gh | None = None,
     app_slug: Callable[[], str] | None = None,
+    key_problem: str = "",
 ) -> Outcome:
     """Turn the problems into printed lines and an exit code. With github, check the GitHub settings
     too.
@@ -154,8 +156,10 @@ def diagnose(
     problems = check_project(root, generic_dir=generic_dir, running_version=running_version)
     for problem in problems:
         outcome.warn(problem)
-    failed = bool(problems)
-    if not problems:
+    if key_problem:
+        outcome.warn(key_problem)
+    failed = bool(problems) or bool(key_problem)
+    if not failed:
         project = load_project(root)
         outcome.say(
             f"vidhi {project.vidhi_version} everywhere: plugin pin, workflows and settings; rules "
