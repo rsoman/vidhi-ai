@@ -4,14 +4,14 @@ clean-up after it.
 
 import re
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, cast
 
 from vidhi.adapters.claude_cli import ClaudeOutput, result_message, run_claude_process
 from vidhi.adapters.git import replace_folder_from
 from vidhi.config.env import environment
-from vidhi.core.claude_sign_in import kind_given
+from vidhi.core.claude_sign_in import SignIn, kind_given
 from vidhi.core.constants import DISPUTED_LABEL, PIPELINE_LABEL, STUCK_LABEL
 from vidhi.core.context import PrContext
 from vidhi.core.github import GitHubError, LabelEvent, PullRequest, ReviewGitHub
@@ -180,14 +180,14 @@ class TimedClaude:
         return self.last.stdout
 
 
-def _review_refusal(state: PullRequest, pr: int, problems: list[str]) -> str:
+def _review_refusal(state: PullRequest, pr: int, problems: list[str], signed: SignIn) -> str:
     """Why this PR cannot be reviewed now, or empty when it can."""
     if state.state != "open":
         return f"PR {pr} is {'merged' if state.merged else 'closed'}."
     if problems:
         lines = "\n".join(f"- {problem}" for problem in problems)
         return f"the project's harness setup has problems (harness-doctor):\n\n{lines}"
-    return run_sign_in(environment()).problem
+    return signed.problem
 
 
 def review_on_github(
@@ -203,9 +203,10 @@ def review_on_github(
     """
     outcome = Outcome()
     github, project = context.github, context.project
+    signed = run_sign_in(environment())
     try:
         state = github.pull_request(pr)
-        refusal = _review_refusal(state, pr, problems)
+        refusal = _review_refusal(state, pr, problems, signed)
         if refusal:
             _note(github, pr, "refused", f"The review did not start: {refusal}", outcome)
             outcome.code = 1
@@ -223,7 +224,9 @@ def review_on_github(
     except GitHubError as error:
         return github_refused(error)
     try:
-        step = run_step(review_step(github.changed_files(pr)), pr, context, run, commands=False)
+        asked = replace(run, sign_in=signed)
+        kind = review_step(github.changed_files(pr))
+        step = run_step(kind, pr, context, asked, commands=False)
         outcome.include(step)
         outcome.code = step.code
         unfinished = _unfinished(run.claude.last)

@@ -5,13 +5,13 @@ from contextlib import AbstractContextManager
 from pathlib import Path
 
 import pytest
-from vidhi.services.prepared_run import PreparedRun, prepared_run
 
-from tests.conftest import write_settings
+from tests.conftest import REAL_SIGN_CHECK, write_settings
 from vidhi.core.claude_sign_in import API_KEY, ON_SUBSCRIPTION, SignIn
 from vidhi.core.constants import GUARD_SIGN_VARIABLE
 from vidhi.core.project import load_project
-from vidhi.services import plugin_check
+from vidhi.services import guard_sign, plugin_check
+from vidhi.services.prepared_run import PreparedRun, prepared_run
 
 SERVICES = Path(__file__).resolve().parents[1] / "src" / "vidhi" / "services"
 SOURCE = {"PATH": "/usr/bin", "CLAUDE_CODE_OAUTH_TOKEN": "claude-token"}
@@ -25,7 +25,11 @@ def _prepare(root: Path, signed: SignIn = ON_SUBSCRIPTION) -> AbstractContextMan
     )
 
 
-def test_a_prepared_run_has_the_locked_down_settings(tmp_path: Path) -> None:
+def test_a_prepared_run_has_the_locked_down_settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Every other test pretends the guard was called; this one looks for real.
+    monkeypatch.setattr(guard_sign, "was_called", REAL_SIGN_CHECK)
     with _prepare(tmp_path) as run:
         assert run.problem == ""
         assert run.env["HARNESS_ROLE"] == "lead-engineer"
