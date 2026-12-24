@@ -2,11 +2,10 @@
 time.
 """
 
-import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from vidhi.adapters.claude_cli import Claude, ClaudeOutput, result_message
+from vidhi.adapters.claude_cli import Claude
 from vidhi.config.env import environment
 from vidhi.core.claude_sign_in import kind_given
 from vidhi.core.constants import (
@@ -22,28 +21,20 @@ from vidhi.core.ledger import LedgerError
 from vidhi.core.next_step import Stop, for_pipeline, team_asks, unreadable
 from vidhi.core.outcome import Outcome
 from vidhi.core.pipeline import Move
-from vidhi.core.run_record import outcome_of
 from vidhi.core.status_comment import running_text, stopped_text, waiting_text
 from vidhi.services.pipeline import queue
 from vidhi.services.pipeline_plan import plan_feature
+from vidhi.services.pipeline_refusal import refused_work
 from vidhi.services.pipeline_status import show_closed, show_waiting, tell_waiting
 from vidhi.services.questions import example_answer
 from vidhi.services.run_start import title_for
 from vidhi.services.run_step import ClaudeRun, run_step
+from vidhi.services.sign_in import run_sign_in
 from vidhi.services.status_comment import comment_url, open_pr, show
 
 # The most runs that follow one another without the owner doing anything: a last backstop against
 # a loop that spends the subscription.
 MAX_HOPS = 20
-# What Claude says when it will take no more work: a refused token or a reached limit. Inferred
-# from Claude Code's messages, not a documented contract.
-NO_MORE_WORK = re.compile(
-    r"invalid api key|oauth token|authentication_error|failed to authenticate|run /login"
-    r"|credit balance is too low|spend(?:ing)? limit"
-    r"|usage limit|hit your (?:[\w-]+ )?limit|limit reached|rate_limit_error",
-    re.IGNORECASE,
-)
-
 # Starts the next run: the feature to continue (0 for the next one waiting) and the hop count.
 Dispatch = Callable[[int, int], None]
 
@@ -81,12 +72,12 @@ def claim(  # noqa: PLR0913
         return _stand_down(context, running, log)
     issue = _pick(context, running, feature)
     if issue is None:
-        if feature:
-            show_closed(context, feature, log)
-        # The feature to continue was closed or released: do not leave the others waiting.
-        if feature and not running and queue(context):
-            dispatch(0, 0)
-        return _nothing("Nothing to run.", log)
+        return _nothing_to_take(context, running, feature, dispatch, log)
+    problem = run_sign_in(environment()).problem
+    if problem:
+        # Left waiting, so it starts once the owner has set the sign-in right.
+        github.create_comment(issue.number, problem)
+        return _nothing(f"Feature {issue.number}: {problem}", log)
     github.add_labels(issue.number, [RUNNING_LABEL])
     github.remove_label(issue.number, QUEUED_LABEL)
     on_taken(issue.number)
@@ -119,6 +110,22 @@ def claim(  # noqa: PLR0913
     show(context, issue.number, pr, running_text(move.step, run_url), taken.outcome)
     show_waiting(context, issue.number, taken.outcome)
     return taken
+
+
+def _nothing_to_take(
+    context: PrContext[PipelineGitHub],
+    running: list[Issue],
+    feature: int,
+    dispatch: Dispatch,
+    log: Outcome,
+) -> Claim:
+    """End a run that found no feature, without leaving the waiting ones behind."""
+    if feature:
+        show_closed(context, feature, log)
+    # The feature to continue was closed or released: do not leave the others waiting.
+    if feature and not running and queue(context):
+        dispatch(0, 0)
+    return _nothing("Nothing to run.", log)
 
 
 def _stand_down(context: PrContext[PipelineGitHub], running: list[Issue], log: Outcome) -> Claim:
@@ -186,7 +193,7 @@ def run_claimed(
     github, number = context.github, taken.feature
     target = taken.pr or number
     outcome = run_step(taken.step, target, context, run)
-    if outcome.code and _refused_work(run):
+    if outcome.code and refused_work(run):
         github.add_labels(number, [HALTED_LABEL])
         github.remove_label(number, RUNNING_LABEL)
         _hand_back(context, number)
@@ -207,19 +214,6 @@ def run_claimed(
         return outcome
     _carry_on(context, taken, dispatch, outcome)
     return outcome
-
-
-def _refused_work(run: ClaudeRun[Claude]) -> bool:
-    """Whether the run failed because Claude will take no more work."""
-    last: ClaudeOutput | None = getattr(run.claude, "last", None)
-    if last is None:
-        return False
-    # Only what Claude said about the run, never the transcript, which quotes files and comments.
-    result = result_message(last.stdout) or {}
-    # A run Claude finished cleanly was not refused, whatever its words.
-    if result and outcome_of(result) == "ok":
-        return False
-    return bool(NO_MORE_WORK.search(last.stderr + str(result.get("result", ""))))
 
 
 def _carry_on(

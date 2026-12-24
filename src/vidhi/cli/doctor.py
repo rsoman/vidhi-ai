@@ -3,16 +3,18 @@ resolve, and optionally the GitHub settings.
 """
 
 import argparse
+import shutil
 from collections.abc import Callable
 from pathlib import Path
 
 from vidhi.adapters.github_cli import Gh, GhCli
 from vidhi.cli.output import finish
-from vidhi.config.env import generic_dir
+from vidhi.config.env import environment, generic_dir
 from vidhi.config.wiring import local_app_slug
 from vidhi.core.project import ProjectConfigError, load_project
 from vidhi.core.run_record import vidhi_version
 from vidhi.services.doctor import diagnose
+from vidhi.services.sign_in import key_conflict
 
 
 def main() -> None:
@@ -36,5 +38,6 @@ def main() -> None:
             running_version=vidhi_version(),
             github=github,
             app_slug=app,
+            key_problem=key_conflict(environment(), installed=shutil.which("claude") is not None),
         )
     )

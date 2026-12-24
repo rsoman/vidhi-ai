@@ -11,7 +11,7 @@ from typing import Any, cast
 from vidhi.adapters.claude_cli import ClaudeOutput, result_message, run_claude_process
 from vidhi.adapters.git import replace_folder_from
 from vidhi.config.env import environment
-from vidhi.core.claude_sign_in import SignIn, kind_given
+from vidhi.core.claude_sign_in import SignIn, kind_given, secret_problem
 from vidhi.core.constants import DISPUTED_LABEL, PIPELINE_LABEL, STUCK_LABEL
 from vidhi.core.context import PrContext
 from vidhi.core.github import GitHubError, LabelEvent, PullRequest, ReviewGitHub
@@ -37,7 +37,6 @@ STARTING_ACTIONS = frozenset({"opened", "ready_for_review", "labeled"})
 PR_EVENTS = frozenset({"pull_request", "pull_request_target"})
 # What the review needs, as the workflow hands it over: (kind, name) in the order named.
 NEEDED = (
-    ("secret", "CLAUDE_CODE_OAUTH_TOKEN"),
     ("secret", "VIDHI_AGENT_KEY"),
     ("variable", "VIDHI_AGENT_APP_ID"),
     ("variable", "HARNESS_OWNER"),
@@ -133,7 +132,8 @@ def _automatic_refusal(event: Mapping[str, Any], switch: str) -> str | None:
 
 def missing_settings(environ: Mapping[str, str]) -> list[str]:
     """Each missing or unusable setting, by name and never by value."""
-    missing: list[str] = []
+    sign_in_secret = secret_problem(environ)
+    missing: list[str] = [sign_in_secret] if sign_in_secret else []
     for kind, name in NEEDED:
         value = environ.get(name, "").strip()
         if not value:

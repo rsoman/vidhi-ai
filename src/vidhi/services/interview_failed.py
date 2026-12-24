@@ -2,6 +2,7 @@
 
 from urllib.parse import quote
 
+from vidhi.config.env import environment
 from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, DraftGitHub
 from vidhi.core.interview import NOTE_KIND, interview_is_on, is_create
@@ -10,6 +11,7 @@ from vidhi.core.outcome import Outcome
 from vidhi.core.run_record import Usage, format_record, read_run_records
 from vidhi.services.interview import READY
 from vidhi.services.interview_create import not_finished, note
+from vidhi.services.sign_in import run_sign_in
 
 
 # Exempt from the argument limit: each is one fact of the failed job.
@@ -74,6 +76,7 @@ def _record_once(
         head="",
         usage=Usage(None, 0, 0, 0, 0, 0, 0.0, counted=False),
         outcome="error",
+        sign_in=run_sign_in(environment()).kind,
     )
     # The record says it ran on GitHub, and where, as every run there does.
     context.github.create_comment(

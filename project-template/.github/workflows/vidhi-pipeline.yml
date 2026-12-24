@@ -52,4 +52,5 @@ jobs:
       title: ${{ inputs.title || '' }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       VIDHI_AGENT_KEY: ${{ secrets.VIDHI_AGENT_KEY }}

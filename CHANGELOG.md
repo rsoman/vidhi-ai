@@ -8,6 +8,15 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **Subscription or API key** (spec 060, issue #244). A project can run on an Anthropic API key
+  instead of a Claude subscription, on GitHub and on a computer, never both at once. The setup guide
+  (`docs/setup-guide.md`) says how. The API key has not been tried with a real key.
+
+  Upgrade: to use a key, copy the new workflow files from the template (they pass
+  `ANTHROPIC_API_KEY` on) and set that secret in place of `CLAUDE_CODE_OAUTH_TOKEN`. A subscription
+  project needs no file change. An `ANTHROPIC_API_KEY` that you keep on your computer for other
+  tools now stops team runs while you are signed in with a subscription: remove it from that shell.
+
 - **The GitHub interview keeps one issue** (spec 059, issue #215). `/create` now writes the draft
   onto the interview issue instead of opening a new one, and starts no Claude run. The weekly
   metrics now count interviews run on GitHub.

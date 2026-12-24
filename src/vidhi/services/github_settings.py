@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from typing import Any, cast
 
 from vidhi.adapters.github_cli import AppCheckError, Gh, reason
+from vidhi.core.claude_sign_in import KEY_VARIABLE, SUBSCRIPTION_VARIABLE, secret_problem
 from vidhi.core.project import Project
 from vidhi.core.secret_scan import mask
 
@@ -27,9 +28,14 @@ OPTIONAL_VARIABLES: dict[str, str] = {
 # first: it runs Claude on the owner's subscription and posts as the agent App, so it needs the
 # subscription token and the App's private key.
 REQUIRED_SECRETS: dict[str, str] = {
-    "CLAUDE_CODE_OAUTH_TOKEN": "the owner's Claude token, read by review.yml and step.yml",
     "VIDHI_AGENT_KEY": "the agent App's private key (the .pem), read by review.yml and step.yml",
 }
+# The secrets that sign Claude in: a project sets exactly one of them.
+SIGN_IN_SECRETS: dict[str, str] = {
+    SUBSCRIPTION_VARIABLE: "the owner's Claude token, read by review.yml and step.yml",
+    KEY_VARIABLE: "an Anthropic API key instead of the token, read by review.yml and step.yml",
+}
+CLAUDE_SECRETS = " or ".join(SIGN_IN_SECRETS)
 APP_ID_VARIABLE = "VIDHI_AGENT_APP_ID"
 # The checks a PR must pass before merge: the test guard's check run (the caller job's name, a
 # slash, the reusable workflow's job name).
@@ -421,10 +427,13 @@ def _secrets_check(gh: Gh, repository: str) -> Check:
         str(item["name"]) for item in cast(list[dict[str, Any]], data.get("secrets", []))
     )
     missing = [name for name in REQUIRED_SECRETS if name not in names]
+    sign_in_secret = secret_problem({name: "set" for name in names})
+    if sign_in_secret:
+        missing.insert(0, sign_in_secret)
     present = ", ".join(names) or "none"
     if missing:
         return Check("secrets", "missing", f"needed: {', '.join(missing)}; present: {present}")
-    needed = ", ".join(REQUIRED_SECRETS) or "none"
+    needed = ", ".join([CLAUDE_SECRETS, *REQUIRED_SECRETS])
     return Check("secrets", "ok", f"needed: {needed}; present: {present}")
 
 

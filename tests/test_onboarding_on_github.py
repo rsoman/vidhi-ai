@@ -213,7 +213,7 @@ def test_runs_on_one_issue_take_turns() -> None:
 def test_the_run_gets_no_secret_but_the_teams_own() -> None:
     job = _job()
     secrets = set(re.findall(r"secrets\.([A-Z_]+)", job))
-    assert secrets == {"VIDHI_AGENT_KEY", "CLAUDE_CODE_OAUTH_TOKEN"}
+    assert secrets == {"VIDHI_AGENT_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"}
     assert "harness-pipeline onboard" in job
     assert "ISSUE_NUMBER: ${{ github.event.issue.number }}" in job
     run_lines = [line for line in job.splitlines() if "run:" in line or "uvx" in line]

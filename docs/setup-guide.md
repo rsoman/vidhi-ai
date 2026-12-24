@@ -27,7 +27,8 @@ took will be recorded here.
 `uv`. You install nothing from the harness itself: Claude Code fetches the plugin, and `uvx` runs
 the tools from the version's tag.
 
-1. Claude Code 2.1.295 or later, signed in with your Claude subscription.
+1. Claude Code 2.1.295 or later, signed in with your Claude subscription, or an Anthropic API key
+   in `ANTHROPIC_API_KEY` (see [Subscription or API key](#subscription-or-api-key)).
 2. `uv` on PATH ([install guide](https://docs.astral.sh/uv/getting-started/installation/)).
    It brings its own Python.
 3. `git` on PATH.
@@ -214,16 +215,32 @@ which and why, keeps what it already made, and you can run it again to finish.
 | Agent App ID | repository variable | `VIDHI_AGENT_APP_ID` | the App ID from step 2 (a number); read by `review.yml` and `step.yml` |
 | Pipeline switch | repository variable, optional | `VIDHI_PIPELINE` | `on` lets your `ready` label and gate comments run steps; unset or anything else keeps it off. Read by `step.yml` |
 | Automatic review switch | repository variable, optional | `VIDHI_AUTO_REVIEW` | `off` stops reviews from starting on their own; unset or `on` keeps them on. Read by `review.yml` |
-| Claude subscription token | repository secret | `CLAUDE_CODE_OAUTH_TOKEN` | the token `claude setup-token` prints; read by `review.yml` and `step.yml`, which run Claude on your subscription |
+| Claude subscription token (this or the API key, never both) | repository secret | `CLAUDE_CODE_OAUTH_TOKEN` | the token `claude setup-token` prints; read by `review.yml` and `step.yml`, which run Claude on your subscription |
+| Anthropic API key (instead of the token) | repository secret | `ANTHROPIC_API_KEY` | a key from the Claude Console, billed for what it uses; read by `review.yml` and `step.yml` |
 | Agent App key | repository secret | `VIDHI_AGENT_KEY` | the whole contents of the `.pem` file from step 3; read by `review.yml` and `step.yml`, which work as your agent App |
 | Default branch | repository ruleset | `vidhi: default branch` | target the default branch; require a pull request with 1 approval; require the status check `test-guard / test-guard`; bypass list: Repository admin only |
 | Metrics branch | repository ruleset | `vidhi: metrics branch` | target the branch `vidhi-metrics`; restrict creations, updates and deletions and block force pushes; bypass list: Deploy keys and Repository admin |
 | Metrics environment | environment | `vidhi-metrics` | deployment branches: the default branch only |
 | Metrics write key | environment secret, in `vidhi-metrics` | `VIDHI_METRICS_KEY` | the private half of a deploy key with write access; read by `metrics.yml` |
 
-The two repository secrets are read only by `review.yml` and `step.yml`, and the environment's secret only by
+The repository secrets are read only by `review.yml`, `step.yml` and `architecture.yml`, and the environment's secret only by
 `metrics.yml`. The setup command never sets or prints a secret: add them by hand. Each review on GitHub uses part
-of your Claude subscription's limits, like a review on your computer.
+of your Claude subscription's limits, or is billed to your API key, like a review on your computer.
+
+#### Subscription or API key
+
+A project uses one of the two, on GitHub and on each computer. With both, no team run starts and
+the message says to remove one.
+
+- **Subscription:** the secret `CLAUDE_CODE_OAUTH_TOKEN` on GitHub; on a computer, your Claude Code
+  sign-in.
+- **API key:** the secret `ANTHROPIC_API_KEY` on GitHub; on a computer, the environment variable of
+  that name. A key is billed for what it uses. Anthropic sets spending limits for it
+  ([rate and spend limits](https://platform.claude.com/docs/en/api/rate-limits)); the harness has no
+  limit of its own.
+
+On a computer, a key beside a signed-in subscription stops the run, also when you keep the key only
+for other tools. The API key support has not been tried with a real key yet.
 
 By hand:
 
@@ -231,8 +248,8 @@ By hand:
    each variable above.
 2. **Settings > Secrets and variables > Actions > Secrets > New repository secret**, once for each
    secret. With `gh`, from the project folder: `gh secret set VIDHI_AGENT_KEY < <path of the .pem>`
-   and `gh secret set CLAUDE_CODE_OAUTH_TOKEN` (it asks for the value, so it never lands in your
-   shell history).
+   and `gh secret set CLAUDE_CODE_OAUTH_TOKEN` or `gh secret set ANTHROPIC_API_KEY` (it asks for the
+   value, so it never lands in your shell history).
 3. **Settings > Rules > Rulesets > New ruleset > New branch ruleset**: name it, set
    **Enforcement status** to Active, add **Repository admin** to the bypass list, add the target
    **Include default branch**, tick **Require a pull request before merging** with 1 required
@@ -495,7 +512,8 @@ anyone signed in to GitHub could download it.
 With the variable `VIDHI_PIPELINE` set to `on`, you work from GitHub: label an issue `ready` and
 the team writes the spec and stops for you. After each of your gate comments (`/approve-spec`,
 `/approve-design`, `/approve-plan`, `/revise-plan`, `/uphold`, `/dismiss`, `/defer`, `/fix`) it carries on to the next gate. It is off until
-you set the variable; see one feature through by hand first. It runs on your Claude subscription.
+you set the variable; see one feature through by hand first. It runs on your Claude subscription or
+API key.
 
 - Your agent App needs Contents, Issues and Pull requests read and write (step 2).
 - One feature runs at a time. Others wait, and their issue says behind which.
@@ -642,6 +660,8 @@ plan, but no challenge, and the tests start without your approval.
   project.
 - **The review run says Claude refused the subscription token:** run `claude setup-token` again
   and replace the `CLAUDE_CODE_OAUTH_TOKEN` secret.
+- **The run says Claude refused the API key:** check the key, its credit and its limits in the
+  Claude Console, then replace the `ANTHROPIC_API_KEY` secret if needed.
 - **The metrics run fails naming `VIDHI_METRICS_KEY`:** add the key to the environment (step 6).
   A push refused by a rule means the deploy key is missing, has no write access, or the ruleset's
   bypass list lacks Deploy keys.

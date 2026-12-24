@@ -91,7 +91,8 @@ out of the shipped package.
 owner-only areas, extra secret files, caps, `[rules] stack`, `vidhi_version`), `.harness/rules/`, workflow callers, issue
 forms, repository variables (`HARNESS_OWNER` as the approver list, `VIDHI_AGENT_SLUG`,
 `VIDHI_AGENT_APP_ID`, optional `VIDHI_AUTO_REVIEW`), two secrets that only `review.yml` and `step.yml` read
-(`CLAUDE_CODE_OAUTH_TOKEN`, `VIDHI_AGENT_KEY`, spec 004 AC16), the default branch's ruleset, for
+(`CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`, never both, and `VIDHI_AGENT_KEY`, spec 004
+AC16), the default branch's ruleset, for
 the weekly metrics a deploy key, its private half as `VIDHI_METRICS_KEY` in the environment
 `vidhi-metrics`, and the ruleset of the branch `vidhi-metrics` (ADR 0007), and all data: ledger and
 run records on PRs, metrics files. On the owner's computer the App key stays

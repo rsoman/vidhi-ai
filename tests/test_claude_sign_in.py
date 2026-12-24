@@ -29,7 +29,7 @@ from vidhi.core.outcome import Outcome
 from vidhi.core.project import Runner, load_project
 from vidhi.core.run_record import read_run_records
 from vidhi.services import fix_loop, sign_in
-from vidhi.services.pipeline_run import NO_MORE_WORK
+from vidhi.services.pipeline_refusal import NO_MORE_WORK
 from vidhi.services.review import CLAUDE_REFUSED
 from vidhi.services.run_step import ClaudeRun, run_step
 

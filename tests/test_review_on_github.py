@@ -377,7 +377,7 @@ def test_all_settings_present_means_nothing_missing() -> None:
 def test_each_missing_setting_is_named_with_its_kind() -> None:
     given = {"VIDHI_AGENT_APP_ID": "123456", "CLAUDE_CODE_OAUTH_TOKEN": "  "}
     assert missing_settings(given) == [
-        "secret CLAUDE_CODE_OAUTH_TOKEN",
+        "secret CLAUDE_CODE_OAUTH_TOKEN or secret ANTHROPIC_API_KEY",
         "secret VIDHI_AGENT_KEY",
         "variable HARNESS_OWNER",
     ]
