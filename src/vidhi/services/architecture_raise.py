@@ -1,13 +1,15 @@
 """Turns chosen findings of an architecture report into issues, with /raise A2 A5."""
 
-from vidhi.core.architecture_report import parse_report
+from vidhi.core.architecture_report import FindingBlock, parse_report, without_plain_words
 from vidhi.core.architecture_review import RAISED_KIND, REVIEW_KIND, parse_raise, quote_finding
 from vidhi.core.constants import ARCHITECTURE_REVIEW_LABEL
 from vidhi.core.context import PrContext
 from vidhi.core.github import ArchitectureGitHub, Comment, Issue
+from vidhi.core.issue_shape import write_body
 from vidhi.core.markers import read_markers
 from vidhi.core.outcome import Outcome
 from vidhi.core.owner import is_approver_comment
+from vidhi.core.plain_words import words_of_report
 
 
 def raise_findings(context: PrContext[ArchitectureGitHub], issue: int, comment: Comment) -> Outcome:
@@ -33,12 +35,7 @@ def raise_findings(context: PrContext[ArchitectureGitHub], issue: int, comment: 
         elif finding_id in raised:
             lines.append(f"{finding_id} was already raised as #{raised[finding_id]}.")
         else:
-            block = findings[finding_id]
-            made = context.github.create_issue(
-                f"{quote_finding(block.title)} (architecture review #{issue}, {finding_id})",
-                _issue_body(issue, finding_id, quote_finding(block.text)),
-                [],
-            )
+            made = _make_issue(context, issue, findings[finding_id])
             lines.append(
                 f"{finding_id} raised as #{made}.\n"
                 f"<!-- harness-{RAISED_KIND} v1 project={context.project.id} "
@@ -72,9 +69,20 @@ def _raised(context: PrContext[ArchitectureGitHub], issue: int) -> dict[str, int
     return found
 
 
-def _issue_body(report: int, finding_id: str, quoted: str) -> str:
-    """The text of an issue made from a finding: where it came from and the finding, quoted."""
-    quote = "\n".join(f"> {line}" for line in quoted.splitlines())
+def _make_issue(context: PrContext[ArchitectureGitHub], report: int, finding: FindingBlock) -> int:
+    """Open the issue for one finding of the report and give its number."""
+    words = words_of_report(finding.fields)
+    title = quote_finding(words.title) or (
+        f"{quote_finding(finding.title)} (architecture review #{report}, {finding.id})"
+    )
+    parts = {name: quote_finding(text) for name, text in words.by_part().items()}
+    notes = _notes(report, finding.id, quote_finding(without_plain_words(finding.text + "\n")))
+    return context.github.create_issue(title[:120], write_body(parts, notes), [])
+
+
+def _notes(report: int, finding_id: str, quoted: str) -> str:
+    """The technical notes of a raised issue: where it came from and the finding, quoted."""
+    quote = "\n".join(f"> {line}" for line in quoted.strip().splitlines())
     return (
         f"Raised from the architecture review in #{report}, finding {finding_id}.\n\n"
         f"{quote}\n\n"

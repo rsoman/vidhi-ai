@@ -29,6 +29,10 @@ Spec 002 AC15, AC16.
    not touch it. Use it for that only, never to save work.
    Leave the tree
    clean (`git status` shows nothing).
+   Add `plain` to each finding: what a person who has never seen this change can read, used for the
+   issue if the finding is put off. It is an object with `title`, `in_short`, `what_happens`,
+   `why_it_matters`, `what_should_happen` and `done_when`, each one or two plain sentences, with no
+   code names and every term explained.
 
 Before you finish, say for each finding that was not closed when you started whether it is fixed
 now, also when the owner fixed it by hand: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger check

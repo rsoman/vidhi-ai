@@ -5,6 +5,8 @@ read.
 import re
 from dataclasses import dataclass
 
+from vidhi.core.plain_words import PART_NAMES
+
 IMPACTS = ("high", "medium", "low")
 CONFIDENCES = ("high", "medium", "low")
 FIELDS = ("Impact", "Files", "Breaks", "Evidence", "Confidence", "Cost", "Status")
@@ -16,7 +18,7 @@ MISSING_PAGE = "Missing architecture page"
 
 SECTION = re.compile(r"^##\s+(.+?)\s*$")
 FINDING = re.compile(r"^###\s+(A\d+):\s*(.*)$")
-FIELD = re.compile(r"^-\s+([A-Za-z]+):\s*(.*)$")
+FIELD = re.compile(r"^-\s+([A-Za-z]+(?: [A-Za-z]+)*):\s*(.*)$")
 READ_LINE = re.compile(r"Read\s+(\d+)\s+of\s+(\d+)\s+source files", re.IGNORECASE)
 FILES_READ = re.compile(r"^Files read:\s*(.*)$", re.IGNORECASE | re.MULTILINE)
 SINCE_LINE = re.compile(r"^-\s+(A\d+):\s*(fixed|still open)\b", re.IGNORECASE | re.MULTILINE)
@@ -97,6 +99,12 @@ def drop_unevidenced(text: str) -> tuple[str, list[str]]:
         if finding.id in dropped:
             kept = kept.replace(finding.text, "", 1)
     return re.sub(r"\n{3,}", "\n\n", kept), dropped
+
+
+def without_plain_words(text: str) -> str:
+    """The report without the lines that give each finding in plain words, to make it shorter."""
+    names = "|".join(PART_NAMES.values())
+    return re.sub(rf"^- (?:{names}):.*\n(?:[ \t]+.*\n)*", "", text, flags=re.MULTILINE)
 
 
 def check_report(report: Report, expect: Expect) -> list[str]:

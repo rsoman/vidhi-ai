@@ -23,6 +23,10 @@ Spec 002 AC26.
    `code`, and `unknown` when you cannot tell). For `spec` or `plan` add `root_line`: the line that is
    wrong, or the one after which the missing words belong, such as `docs/plans/012-name.md:31`.
    Without it the step is recorded as unknown.
+   Add `plain` to each finding: what a person who has never seen this change can read, used for the
+   issue if the finding is put off. It is an object with `title`, `in_short`, `what_happens`,
+   `why_it_matters`, `what_should_happen` and `done_when`, each one or two plain sentences, with no
+   code names and every term explained.
 
 Before you finish, say for each finding that was not closed when you started whether it is fixed
 now, also when the owner fixed it by hand: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger check

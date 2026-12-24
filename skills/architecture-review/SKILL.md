@@ -54,6 +54,9 @@ files there are, where the architecture page is and which earlier report to comp
      `- Evidence: a count, an import, a duplicated passage (a finding with no evidence is dropped)`,
      `- Confidence: high|medium|low`, `- Cost: S|M|L and a few words`,
      `- Status: new` (or `still open (was #<report> A<n>)` when an earlier report had it).
+     Then what a person who has never seen the code can read, used if it is raised as an issue:
+     `- Title: ...`, `- In short: ...`, `- What happens today: ...`, `- Why it matters: ...`,
+     `- What should happen: ...`, `- Done when: ...`, each one or two plain sentences.
      Impact never rises down the list.
    - `## Keep`: one to five bullets on what the codebase does well that the fixes should keep.
    - `## Since the last review` (only when an earlier report exists): one line per earlier finding,

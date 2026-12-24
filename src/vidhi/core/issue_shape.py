@@ -1,6 +1,7 @@
 """What every issue the team writes looks like, so someone new to it can read it."""
 
 import re
+from collections.abc import Mapping
 
 from vidhi.core.named_parts import part_problems, read_parts, text_before_parts
 
@@ -25,6 +26,8 @@ MOST_WORDS = 300
 LEVELS = (2,)
 # A list's dash or number, which is not a word.
 LIST_MARK = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s", re.MULTILINE)
+# What a part says when nobody wrote it.
+NOT_WRITTEN = "Not written"
 
 
 def shape_problems(body: str) -> list[str]:
@@ -44,3 +47,10 @@ def shape_problems(body: str) -> list[str]:
     if words > MOST_WORDS:
         problems.append(f'{words} words before "{NOTES}", at most {MOST_WORDS}')
     return problems
+
+
+def write_body(words: Mapping[str, str], notes: str) -> str:
+    """An issue with every part, from the text given under each part's name and the notes."""
+    names = [name for name in PARTS if name not in (NOTES, *DECISION_LISTS)]
+    parts = [f"## {name}\n\n{words.get(name) or NOT_WRITTEN}" for name in names]
+    return "\n\n".join([*parts, f"## {NOTES}\n\n{notes}"])

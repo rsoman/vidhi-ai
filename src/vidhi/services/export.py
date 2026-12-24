@@ -4,7 +4,6 @@ judged later without GitHub. Only trusted comments count.
 
 import json
 import re
-from dataclasses import asdict
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -135,7 +134,7 @@ def _finding_line(
 ) -> dict[str, object]:
     """One finding as a line: every ledger field, plus the owner's judgements on it."""
     line: dict[str, object] = {"kind": "finding", "project": project, "pr": pr}
-    line.update(asdict(finding))
+    line.update(finding.as_data())
     line["history"] = list(finding.history)
     line["judgements"] = judgements(finding, comments, approvers)
     return line

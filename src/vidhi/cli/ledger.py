@@ -11,7 +11,6 @@ uv run harness-ledger ready <pr> [--label]          (refused while a dispute is 
 import argparse
 import json
 import sys
-from dataclasses import asdict
 from pathlib import Path
 
 from vidhi.cli.output import fail, finish
@@ -39,7 +38,7 @@ def _run(args: argparse.Namespace, project: Project, github: GitHub, root: Path)
     if args.command == "show":
         ledger = load_ledger(github, project, args.pr)
         outcome = Outcome()
-        outcome.say(json.dumps([asdict(f) for f in ledger.findings], indent=1))
+        outcome.say(json.dumps([f.as_data() for f in ledger.findings], indent=1))
     elif args.command == "add":
         trusted = trusted_accounts(project)
         records = read_run_records(github.comments(args.pr), project=project.id, trusted=trusted)
