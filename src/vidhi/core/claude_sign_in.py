@@ -48,12 +48,13 @@ SUBSCRIPTION = Kind(
         f"`{SUBSCRIPTION_VARIABLE}` in the repository's settings."
     ),
 )
+_KEY_REFUSED = "Claude refused the API key: check the key, its credit and its limits."
 API_KEY = Kind(
     name="api-key",
     variable=KEY_VARIABLE,
     record_words="Used an API key.",
-    refused="Claude refused the API key: check the key, its credit and its limits.",
-    next_step="Claude refused the API key: check the key, its credit and its limits.",
+    refused=_KEY_REFUSED,
+    next_step=_KEY_REFUSED,
     billed="This run uses your API key and is billed to it.",
 )
 
@@ -74,6 +75,8 @@ class SignIn:
 
 # A run on a subscription, the usual case.
 ON_SUBSCRIPTION = SignIn(SUBSCRIPTION)
+# For a child process that must not sign Claude in.
+NOTHING_GIVEN = SignIn()
 
 
 def without_sign_in(source: Mapping[str, str]) -> dict[str, str]:
@@ -83,7 +86,7 @@ def without_sign_in(source: Mapping[str, str]) -> dict[str, str]:
 
 def kind_given(environ: Mapping[str, str]) -> Kind:
     """Which way of signing in the settings point to, to say what to fix when Claude refuses."""
-    return API_KEY if environ.get(KEY_VARIABLE) else SUBSCRIPTION
+    return API_KEY if _has(environ, KEY_VARIABLE) else SUBSCRIPTION
 
 
 def _has(environ: Mapping[str, str], name: str) -> bool:

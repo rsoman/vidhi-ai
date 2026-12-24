@@ -13,7 +13,7 @@ from vidhi.adapters.claude_cli import minimal_env
 from vidhi.adapters.git import run_git
 from vidhi.adapters.processes import run_command
 from vidhi.config.env import environment
-from vidhi.core.claude_sign_in import SignIn
+from vidhi.core.claude_sign_in import NOTHING_GIVEN
 from vidhi.core.project import Project, Runner
 
 # Exception types that mean "the code is not there yet": the right reason to fail.
@@ -71,7 +71,9 @@ def red_check(
 
 def _team_env(gh_config: Path) -> dict[str, str]:
     """A team run's minimal environment, built from this process's own (role engineer)."""
-    return minimal_env(dict(environment()), role="engineer", gh_config=gh_config, sign_in=SignIn())
+    return minimal_env(
+        dict(environment()), role="engineer", gh_config=gh_config, sign_in=NOTHING_GIVEN
+    )
 
 
 def changed_test_files(repo: Path, base: str) -> list[tuple[str, str]]:

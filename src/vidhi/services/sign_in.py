@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from vidhi.adapters.claude_cli import minimal_env, saved_sign_in
-from vidhi.core.claude_sign_in import SignIn, choose
+from vidhi.core.claude_sign_in import NOTHING_GIVEN, SignIn, choose
 
 log = logging.getLogger(__name__)
 
@@ -15,8 +15,9 @@ def _saved(environ: Mapping[str, str]) -> str:
     """How Claude Code is signed in, seen the way a team run sees it, without token or key."""
     with tempfile.TemporaryDirectory(prefix="vidhi-sign-in-") as scratch:
         home = Path(scratch)
-        nobody = SignIn()
-        env = minimal_env(dict(environ), role="engineer", gh_config=home, home=home, sign_in=nobody)
+        env = minimal_env(
+            dict(environ), role="engineer", gh_config=home, home=home, sign_in=NOTHING_GIVEN
+        )
         return saved_sign_in(env)
 
 

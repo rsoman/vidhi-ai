@@ -102,9 +102,9 @@ def run_step(
     outcome = Outcome()
     # Settled before anything is read or changed.
     signed = run_sign_in(environment())
-    refusal = _start_refusal(step, signed)
-    if refusal:
-        return _stop(outcome, *refusal)
+    cannot_start = _start_refusal(step, signed)
+    if cannot_start:
+        return _stop(outcome, *cannot_start)
     role = STEP_ROLES[step]
     comments = github.comments(pr)
     earlier = read_run_records(comments, project=project.id, trusted=context.trusted)
