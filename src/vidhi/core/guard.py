@@ -224,8 +224,8 @@ def decide(
     *,
     interview: bool = False,
 ) -> Decision:
-    """Allow or block one tool call for a role. interview is true in a terminal interview, which
-    has extra limits on how issues are created.
+    """Allow or block one tool call for a role. interview is true in a run that may open issues
+    only with the harness's own command, such as a terminal interview.
     """
     if role is None:
         return ALLOW

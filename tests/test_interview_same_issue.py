@@ -33,13 +33,15 @@ from vidhi.services.interview import run_interview
 from vidhi.services.interview_failed import report_failed
 from vidhi.services.run_step import ClaudeRun
 
+from .conftest import issue_body
+
 ROOT = Path(__file__).resolve().parents[1]
 OWNER = "the-owner"
 APPROVERS = frozenset({OWNER})
 TEAM = frozenset({BOT, "github-actions[bot]"})
 PROJECT = "example"
 TOKEN = "ghp_" + "a" * 36
-BODY = "## Goal\nSave a lesson.\n\nSay `/create` here. <!-- harness-run v1 project=example -->"
+BODY = issue_body("Save a lesson.\n\nSay `/create` here. <!-- harness-run v1 project=example -->")
 LINE = "let learners save a lesson"
 UPDATED = "This issue now holds the full requirement. Add the ready label to start the work."
 
@@ -152,7 +154,7 @@ def _draft(*bodies: str, labels: tuple[str, ...] = ("feature",), milestone: str 
     """A draft with one issue per body."""
     issues = tuple(
         DraftIssue(f"Save a lesson {n}", body, labels, milestone)
-        for n, body in enumerate(bodies or (BODY,), start=1)
+        for n, body in enumerate(map(issue_body, bodies) if bodies else [BODY], start=1)
     )
     return Draft(issues, questions=4)
 
@@ -309,7 +311,7 @@ def test_a_secret_in_a_draft_is_masked_before_it_is_shown(example_repo: Path) ->
     hub = _drafted(example_repo, _draft(f"token {TOKEN}"))
     assert all(TOKEN not in c.body for c in hub.stored)
     _serve(example_repo, hub, comment=CREATE.word)
-    assert TOKEN not in hub.body and hub.body.startswith("token ")
+    assert TOKEN not in hub.body and "\ntoken " in hub.body
 
 
 # The create command.
@@ -361,9 +363,11 @@ def test_the_issue_keeps_its_milestone_when_the_draft_names_none(example_repo: P
 def test_a_split_line_updates_this_issue_and_opens_the_others(example_repo: Path) -> None:
     hub = _drafted(example_repo, _draft("first", "second"))
     _serve(example_repo, hub, comment=CREATE.word)
-    assert hub.body == "first"
+    assert hub.body == issue_body("first")
     ((number, title, body, labels),) = hub.issues_made
-    assert (title, labels) == ("Save a lesson 2", ["feature"]) and body.startswith("second")
+    assert (title, labels) == ("Save a lesson 2", ["feature"]) and body.startswith(
+        issue_body("second")
+    )
     assert f"#{number}" in _said(hub, UPDATED)[0].body
     counts = [
         m for c in hub.stored for m in read_markers(c.body, kind="questions", project=PROJECT)
@@ -390,7 +394,7 @@ def test_a_refused_part_is_named_and_done_by_the_next_create(
     changed = _serve(example_repo, hub, comment="change the title")
     assert changed.runs == []
     _serve(example_repo, hub, comment=CREATE.word)
-    assert INTERVIEW not in hub.labels and hub.body == "first"
+    assert INTERVIEW not in hub.labels and hub.body == issue_body("first")
     assert len(hub.issues_made) == 1
     assert len(_said(hub, "The title and body before the interview:")) == 1
     assert LINE in _said(hub, "The title and body before the interview:")[0].body

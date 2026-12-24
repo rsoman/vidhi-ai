@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, TextIO, cast
 
 from vidhi.adapters import launcher
-from vidhi.config.env import environment, generic_dir, in_terminal_interview
+from vidhi.config.env import environment, generic_dir, issues_by_command_only
 from vidhi.core.constants import CONFLICTS_VARIABLE, GUARD_SIGN_VARIABLE
 from vidhi.core.guard import also_writes, decide
 from vidhi.core.project import ProjectConfigError, load_project
@@ -206,7 +206,7 @@ def main() -> None:
             project_dir=project_dir,
             rules_dir=generic_dir(),
             ensure_launcher=_installed_launcher,
-            interview=in_terminal_interview(),
+            interview=issues_by_command_only(),
             sign=lambda: leave_sign(os.environ),
         )
     except Exception as error:  # fail closed on anything unexpected

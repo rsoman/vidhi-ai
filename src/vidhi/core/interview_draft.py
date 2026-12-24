@@ -10,6 +10,7 @@ from typing import Any, cast
 from urllib.parse import quote, unquote
 
 from vidhi.core.commands import CREATE
+from vidhi.core.issue_shape import shape_problems
 from vidhi.core.labels import LABELS
 from vidhi.core.markers import read_markers
 from vidhi.core.secret_scan import mask
@@ -103,6 +104,9 @@ def draft_problems(
                 problems.append(f"There is no label `{label}`.")
         if issue.milestone and issue.milestone not in milestones:
             problems.append(f"There is no open milestone `{issue.milestone}`.")
+        shape = shape_problems(issue.body)
+        if shape:
+            problems.append(f"'{issue.title}': {'; '.join(shape)}.")
     if len(draft_comment(draft, project)) > LONGEST_COMMENT:
         problems.append("The draft is too long for one comment; make it shorter.")
     return problems

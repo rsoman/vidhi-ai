@@ -26,6 +26,8 @@ from vidhi.services.review import place_from_env
 from vidhi.services.run_by import ran_by_from_sign_in
 from vidhi.services.run_step import ClaudeRun, RunPlace, run_step
 
+from .conftest import issue_body
+
 TRUSTED = frozenset({BOT, "the-owner"})
 RESULT: dict[str, Any] = {
     "type": "result",
@@ -223,7 +225,7 @@ def create_through_command(
 
     return run_issue(
         ["create", "--title", title, "--label", "feature", *extra],
-        stdin=io.StringIO("Learners can save a lesson."),
+        stdin=io.StringIO(issue_body("Learners can save a lesson.")),
         environ=env,
         folder=folder,
         client=client,

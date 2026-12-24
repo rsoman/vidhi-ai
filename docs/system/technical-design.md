@@ -288,7 +288,8 @@ it in a headless run. Every team command line also passes `--settings` with
 which hold whatever the hook answers. The guard refuses the same list first, so the reason says
 "base list". Outside a team run the hook approves nothing and no settings file is passed.
 
-In a terminal interview (`VIDHI_ISSUE_ACCOUNT` is set) the guard also refuses every other way of
+In a terminal interview (`VIDHI_ISSUE_ACCOUNT` is set) and in an onboarding run
+(`VIDHI_ISSUES_BY_COMMAND` is set) the guard also refuses every other way of
 creating an issue than `harness-issue create` (`gh issue create`, with or without options before
 `create`; a `gh api` write to `repos/.../issues`, also with the repository in a variable; the
 GraphQL `createIssue`; a connected tool that creates issues), in Bash and PowerShell, and any
@@ -356,7 +357,9 @@ temporary file of JSON lines (`vidhi.adapters.issue_account`, one writer at a ti
 lock on a file beside it, because processes adding at once can lose a line on Windows; CI runs
 these tests on Windows too), and names it in
 `VIDHI_ISSUE_ACCOUNT`. `harness-issue create` (`vidhi.cli.issue`, `vidhi.services.create_issue`)
-notes `asked` before the request to GitHub and `created` with the number after it. After the run,
+checks the body's parts, and in the interview notes `asked` before the request to GitHub and
+`created` with the number after it. It also works in an onboarding run, with nothing to note.
+After the run,
 `vidhi.core.issue_account` reads it: the `created` numbers are the known own issues. The interview
 is unsure when a request has no number (any 4XX or 5XX, a dropped connection) or the account is
 missing or damaged. A request refused before it is sent writes nothing. An account that cannot be
@@ -1164,7 +1167,10 @@ only while the variable `VIDHI_PIPELINE` is `on`.
     owner posts one question, or writes the draft file in a temporary folder. A run that leaves
     neither, or a draft that cannot be posted, is said on the issue.
   - **Draft.** After a run that ended well the harness checks the file and posts it as one comment
-    (`vidhi.core.interview_draft`). The visible text is the data: a hidden line holds titles,
+    (`vidhi.core.interview_draft`). A draft whose body misses a part of an issue is not shown.
+    `vidhi.core.issue_shape` is the one list of parts, their order and the 300 word limit, used by
+    this check and by `harness-issue`; `vidhi.core.named_parts` reads the headings. The visible text
+    is the data: a hidden line holds titles,
     labels, milestone, the question count, the length of each body and a check sum. Harness hidden
     lines inside the text are spoilt. The guard refuses a team command that holds the draft line,
     and a draft line a run posted itself is spoilt.

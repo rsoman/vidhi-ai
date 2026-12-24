@@ -3,23 +3,51 @@ description: Something that does not work as a spec says (vidhi spec 002 AC2).
 labels: ["bug"]
 body:
   - type: textarea
+    id: in_short
+    attributes:
+      label: In short
+      description: At most two sentences.
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happens today
+      description: What you see now.
+    validations:
+      required: true
+  - type: textarea
     id: steps
     attributes:
       label: Steps to reproduce
     validations:
       required: true
   - type: textarea
+    id: why
+    attributes:
+      label: Why it matters
+  - type: textarea
     id: expected
     attributes:
-      label: Expected
+      label: What should happen
     validations:
       required: true
   - type: textarea
-    id: actual
+    id: done_when
     attributes:
-      label: Actual
-    validations:
-      required: true
+      label: Done when
+  - type: textarea
+    id: out_of_scope
+    attributes:
+      label: Not included
+  - type: textarea
+    id: decisions
+    attributes:
+      label: Decisions from the interview
+      description: Each decision with the owner's answer, numbered, so the spec can cite them (vidhi spec 005 AC7).
+  - type: textarea
+    id: open_decisions
+    attributes:
+      label: Open decisions and assumptions
+      description: What the interview left open, and what the product owner assumed (vidhi spec 005 AC5).
   - type: input
     id: where
     attributes:
@@ -34,12 +62,6 @@ body:
     attributes:
       label: Since when, or which PR
   - type: textarea
-    id: decisions
+    id: notes
     attributes:
-      label: Decisions from the interview
-      description: Each decision with the owner's answer, numbered, so the spec can cite them (vidhi spec 005 AC7).
-  - type: textarea
-    id: open_decisions
-    attributes:
-      label: Open decisions and assumptions
-      description: What the interview left open, and what the product owner assumed (vidhi spec 005 AC5).
+      label: Technical notes

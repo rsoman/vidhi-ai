@@ -1,5 +1,5 @@
-"""What a terminal interview may not do: create an issue in any way but the harness's own command,
-or touch the account that command keeps. Otherwise an issue could be created and never counted.
+"""What the product owner may not do: open an issue in any way but the harness's own command,
+which checks its parts, or touch the account a terminal interview keeps of them.
 """
 
 import re
@@ -13,7 +13,7 @@ from vidhi.core.shell_text import UnreadableCommand, read_command
 from vidhi.core.shell_words import show
 
 SHELL_TOOLS = ("Bash", "PowerShell")
-USE_COMMAND = "In the terminal interview, create issues only with `harness-issue create`."
+USE_COMMAND = "Create issues only with `harness-issue create`, which checks their parts."
 ACCOUNT_REASON = f"Commands may not name {ACCOUNT_VARIABLE}: it is the harness's account."
 # The names connected tools give to "create an issue", such as mcp__github__create_issue.
 CREATE_TOOL = re.compile(r"(?:create_(?:an_)?issue|issue_create|issue_write)$", re.IGNORECASE)

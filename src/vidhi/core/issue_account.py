@@ -8,6 +8,8 @@ from typing import Any, cast
 
 # Names the account file. Only the interview in the terminal sets it.
 ACCOUNT_VARIABLE = "VIDHI_ISSUE_ACCOUNT"
+# Set in a run that has no account but may open issues only with the harness's command.
+BY_COMMAND_VARIABLE = "VIDHI_ISSUES_BY_COMMAND"
 UNANSWERED = "a request to create an issue got no clear answer"
 UNREADABLE = "the account of what the interview did is missing or cannot be read"
 

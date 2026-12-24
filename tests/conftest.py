@@ -45,6 +45,13 @@ command = ["python3", "{path}"]
 """
 
 
+def issue_body(notes: str) -> str:
+    """A body with every part an issue needs, ending in the given technical notes."""
+    names = ("In short", "What happens today", "Why it matters", "What should happen", "Done when")
+    parts = [f"## {name}\n\nSome plain words." for name in names]
+    return "\n\n".join([*parts, f"## Technical notes\n\n{notes}"])
+
+
 def write_settings(root: Path, extra: str = "") -> None:
     """Write the example settings into root/.harness/project.toml, with extra TOML appended (for
     example one more [[runners]] entry)."""

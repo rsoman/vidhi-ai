@@ -1,4 +1,4 @@
-"""Creates one issue for the interview in the terminal and notes what was asked and answered."""
+"""Creates one issue for the team, noting it for a terminal interview."""
 
 import secrets
 from collections.abc import Callable
@@ -35,12 +35,14 @@ class NewIssue:
     milestone: int | None
 
 
-def create_noted_issue(github: IssueMaker, account: Path, issue: NewIssue) -> int:
-    """Note the request, ask GitHub, then note the number it gave. When GitHub gives none, only
-    the request stays noted.
+def create_issue(github: IssueMaker, account: Path | None, issue: NewIssue) -> int:
+    """Ask GitHub for the issue. In a terminal interview, note the request before and the number
+    after, so that when GitHub gives none only the request stays noted.
     """
     ask = secrets.token_hex(8)
-    append_to_account(account, asked_line(ask))
+    if account:
+        append_to_account(account, asked_line(ask))
     number = github.create_issue(issue.title, issue.body, issue.labels, issue.milestone)
-    append_to_account(account, created_line(ask, number))
+    if account:
+        append_to_account(account, created_line(ask, number))
     return number

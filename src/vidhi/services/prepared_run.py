@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from vidhi.core.claude_sign_in import SignIn
+from vidhi.core.issue_account import BY_COMMAND_VARIABLE
 from vidhi.core.project import Project
 from vidhi.core.steps import STEP_ROLES
 from vidhi.services import guard_sign, plugin_check
@@ -42,5 +43,7 @@ def prepared_run(  # noqa: PLR0913 (each names one thing about the run, at both 
     """
     say_billing(signed)
     with team_env(source, project, role=STEP_ROLES[step], model=model, sign_in=signed) as env:
+        if step == "onboard":
+            env[BY_COMMAND_VARIABLE] = "1"
         problem = plugin_check.plugin_problem(step, model=model, plugin_dir=plugin_dir, env=env)
         yield PreparedRun(env, problem or "")

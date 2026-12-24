@@ -238,6 +238,6 @@ def _refuse_draft(context: PrContext[DraftGitHub], issue: int, problems: list[st
     marker = f"<!-- harness-{REFUSED_KIND} v1 project={context.project.id} -->"
     context.github.create_comment(
         issue,
-        f"The draft could not be used: {' '.join(problems)} Answer in a comment to have a new one "
-        f"written.\n\n{marker}",
+        f"The draft was not shown: {' '.join(problems)} Comment again to have it rewritten."
+        f"\n\n{marker}",
     )

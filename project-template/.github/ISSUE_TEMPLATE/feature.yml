@@ -3,40 +3,38 @@ description: Something a user should be able to do (vidhi spec 002 AC2).
 labels: ["feature"]
 body:
   - type: textarea
+    id: in_short
+    attributes:
+      label: In short
+      description: At most two sentences.
+  - type: textarea
+    id: today
+    attributes:
+      label: What happens today
+      description: One concrete example.
+  - type: textarea
     id: who
     attributes:
-      label: Who is it for, and what do they want to do?
-      placeholder: "As a <user>, I want to ..."
+      label: Why it matters
+      description: Who it is for, what they want to do, and which milestone.
     validations:
       required: true
   - type: textarea
-    id: why
-    attributes:
-      label: Why, and which milestone?
-  - type: textarea
     id: journey
     attributes:
-      label: The journey, in your words
+      label: What should happen
+      description: The journey, in your words.
   - type: textarea
     id: must_haves
     attributes:
-      label: Must-haves
+      label: Done when
       description: What has to be true for this to be done.
     validations:
       required: true
   - type: textarea
     id: out_of_scope
     attributes:
-      label: Out of scope
-  - type: textarea
-    id: constraints
-    attributes:
-      label: Known constraints
-  - type: textarea
-    id: links
-    attributes:
-      label: Links
-      description: Designs, specs, ADRs.
+      label: Not included
   - type: textarea
     id: decisions
     attributes:
@@ -47,3 +45,8 @@ body:
     attributes:
       label: Open decisions and assumptions
       description: What the interview left open, and what the product owner assumed (vidhi spec 005 AC5).
+  - type: textarea
+    id: links
+    attributes:
+      label: Technical notes
+      description: Constraints, designs, specs, ADRs.
