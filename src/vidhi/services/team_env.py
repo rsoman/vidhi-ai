@@ -14,7 +14,7 @@ from vidhi.core.project import Project
 
 @contextmanager
 def team_env(
-    source: dict[str, str], project: Project, *, role: str, model: str
+    source: dict[str, str], project: Project, *, role: str, model: str, sign_in: str
 ) -> Generator[dict[str, str]]:
     """Give the settings for a run as a role, with temporary empty folders that are removed
     afterwards.
@@ -24,7 +24,12 @@ def team_env(
         gh_config.mkdir()
         home.mkdir()
         env = minimal_env(
-            source, role=role, gh_config=gh_config, keep=(project.owner_variable,), home=home
+            source,
+            role=role,
+            gh_config=gh_config,
+            keep=(project.owner_variable,),
+            home=home,
+            sign_in=sign_in,
         )
         env.update(step_model_env(model))
         env[GUARD_SIGN_VARIABLE] = str(Path(scratch) / "guard-was-called")

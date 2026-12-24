@@ -10,6 +10,8 @@ from typing import Any, cast
 
 from vidhi.adapters.claude_cli import ClaudeOutput, result_message, run_claude_process
 from vidhi.adapters.git import replace_folder_from
+from vidhi.config.env import environment
+from vidhi.core.claude_sign_in import KEY_VARIABLE, REFUSED_KEY
 from vidhi.core.constants import DISPUTED_LABEL, PIPELINE_LABEL, STUCK_LABEL
 from vidhi.core.context import PrContext
 from vidhi.core.github import GitHubError, LabelEvent, PullRequest, ReviewGitHub
@@ -21,6 +23,7 @@ from vidhi.core.spec_pr import is_spec_pr, review_step
 from vidhi.services.owner_commands import apply_owner_commands
 from vidhi.services.run_by import ran_by_from_environment
 from vidhi.services.run_step import ClaudeRun, RunPlace, run_step
+from vidhi.services.sign_in import run_sign_in
 
 # The label the owner adds to ask for another review.
 RE_REVIEW = "re-review"
@@ -47,7 +50,8 @@ NOTE_MARKER = "<!-- vidhi-review-note kind={kind} -->"
 # for a bad or expired login ("Invalid API key · Please run /login", "OAuth token has expired", "API
 # Error: 401 ... authentication_error"); not a documented contract.
 CLAUDE_REFUSED = re.compile(
-    r"invalid api key|oauth token|authentication_error|failed to authenticate|run /login|\b401\b",
+    r"invalid api key|oauth token|authentication_error|failed to authenticate|run /login|\b401\b"
+    r"|credit balance is too low|spend(?:ing)? limit",
     re.IGNORECASE,
 )
 # Labels harness-ledger itself sets and clears under its own rules, with the same App token as the
@@ -176,6 +180,16 @@ class TimedClaude:
         return self.last.stdout
 
 
+def _why_not_review(state: PullRequest, pr: int, problems: list[str]) -> str:
+    """Why this PR cannot be reviewed now, or empty when it can."""
+    if state.state != "open":
+        return f"PR {pr} is {'merged' if state.merged else 'closed'}."
+    if problems:
+        lines = "\n".join(f"- {problem}" for problem in problems)
+        return f"the project's harness setup has problems (harness-doctor):\n\n{lines}"
+    return run_sign_in(environment()).problem
+
+
 def review_on_github(
     pr: int,
     context: PrContext[ReviewGitHub],
@@ -191,21 +205,9 @@ def review_on_github(
     github, project = context.github, context.project
     try:
         state = github.pull_request(pr)
-        if state.state != "open":
-            word = "merged" if state.merged else "closed"
-            _note(github, pr, "refused", f"The review did not start: PR {pr} is {word}.", outcome)
-            outcome.code = 1
-            return outcome
-        if problems:
-            lines = "\n".join(f"- {problem}" for problem in problems)
-            _note(
-                github,
-                pr,
-                "refused",
-                "The review did not start: the project's harness setup has problems "
-                f"(harness-doctor):\n\n{lines}",
-                outcome,
-            )
+        refusal = _why_not_review(state, pr, problems)
+        if refusal:
+            _note(github, pr, "refused", f"The review did not start: {refusal}", outcome)
             outcome.code = 1
             return outcome
         # This token may not open issues, so a /defer is left to the pipeline or a local step.
@@ -272,6 +274,8 @@ def _unfinished(output: ClaudeOutput | None) -> _Unfinished | None:
             f"{AGAIN}",
         )
     failed = result is None or outcome_of(result) != "ok" or bool(result.get("is_error"))
+    if failed and CLAUDE_REFUSED.search(said) and environment().get(KEY_VARIABLE):
+        return _Unfinished(f"{REFUSED_KEY} Recorded findings are unchanged.", "")
     if failed and CLAUDE_REFUSED.search(said):
         return _Unfinished(
             "Claude refused the subscription token: renew CLAUDE_CODE_OAUTH_TOKEN "

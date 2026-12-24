@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from vidhi.core.base_list import team_settings
+from vidhi.core.claude_sign_in import API_KEY, KEY_VARIABLE, SUBSCRIPTION, SUBSCRIPTION_VARIABLE
 from vidhi.core.constants import AGENT_SLUG_VARIABLE, AGENT_TOKEN_VARIABLE
 from vidhi.core.secret_scan import mask
 
@@ -126,13 +127,14 @@ def result_message(stdout: str) -> dict[str, Any] | None:
     return found
 
 
-def minimal_env(
+def minimal_env(  # noqa: PLR0913 (each is one choice about what a team run may see)
     source: dict[str, str],
     *,
     role: str,
     gh_config: Path,
     keep: tuple[str, ...] = (),
     home: Path | None = None,
+    sign_in: str = SUBSCRIPTION,
 ) -> dict[str, str]:
     """The whole environment a team run gets, built from a short allowed list so the owner's tokens
     and sign-ins stay out. It is not a sandbox.
@@ -140,8 +142,10 @@ def minimal_env(
     env = {name: source[name] for name in BASICS if name in source}
     if AGENT_TOKEN_VARIABLE in source:
         env["GH_TOKEN"] = source[AGENT_TOKEN_VARIABLE]
-    if "CLAUDE_CODE_OAUTH_TOKEN" in source:
-        env["CLAUDE_CODE_OAUTH_TOKEN"] = source["CLAUDE_CODE_OAUTH_TOKEN"]
+    # Claude gets only the sign-in in use; none at all when sign_in is empty.
+    name = {SUBSCRIPTION: SUBSCRIPTION_VARIABLE, API_KEY: KEY_VARIABLE}.get(sign_in, "")
+    if source.get(name):
+        env[name] = source[name]
     env["GH_CONFIG_DIR"] = str(gh_config)
     # An empty value switches off any saved git sign-in.
     env["GIT_CONFIG_COUNT"] = "1"
@@ -187,6 +191,28 @@ def _own_home(env: dict[str, str], source: dict[str, str], home: Path) -> None:
     env["GIT_CONFIG_COUNT"] = str(first + len(extra))
 
 
+def secret_values(env: dict[str, str]) -> tuple[str, ...]:
+    """The run's own tokens and key, to be hidden wherever its words are shown or kept."""
+    return tuple(
+        env[name] for name in ("GH_TOKEN", SUBSCRIPTION_VARIABLE, KEY_VARIABLE) if env.get(name)
+    )
+
+
+def saved_sign_in(env: dict[str, str]) -> str:
+    """How Claude Code says it is signed in with these settings, or "" when it cannot be read."""
+    try:
+        completed = subprocess.run(
+            ["claude", "auth", "status"],  # noqa: S607 (fixed command, no shell)
+            env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
+            check=False, timeout=60,
+        )  # fmt: skip
+        # It ends with an error code when nobody is signed in, so only the text is read.
+        said: Any = json.loads(completed.stdout)
+    except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError):
+        return ""
+    return str(cast(dict[str, Any], said).get("authMethod") or "") if isinstance(said, dict) else ""
+
+
 def run_claude_process(
     command: list[str], env: dict[str, str], *, timeout_s: float | None = None
 ) -> ClaudeOutput:
@@ -208,8 +234,7 @@ def run_claude_process(
         stdout, stderr = _text(stopped.stdout), _text(stopped.stderr)
     if stderr:
         # The run's own tokens are masked by value too, whatever their shape.
-        known = tuple(env[name] for name in ("GH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN") if name in env)
-        stderr = mask(stderr, known=known)
+        stderr = mask(stderr, known=secret_values(env))
         log.warning("%s", stderr)
     return ClaudeOutput(stdout=stdout, stderr=stderr, timed_out=timed_out)
 

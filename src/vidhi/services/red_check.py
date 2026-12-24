@@ -70,7 +70,7 @@ def red_check(
 
 def _team_env(gh_config: Path) -> dict[str, str]:
     """A team run's minimal environment, built from this process's own (role engineer)."""
-    return minimal_env(dict(environment()), role="engineer", gh_config=gh_config)
+    return minimal_env(dict(environment()), role="engineer", gh_config=gh_config, sign_in="")
 
 
 def changed_test_files(repo: Path, base: str) -> list[tuple[str, str]]:

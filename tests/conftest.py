@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from vidhi.services import guard_sign, plugin_check
+from vidhi.services import guard_sign, plugin_check, sign_in
 
 EXAMPLE_SETTINGS = """
 [project]
@@ -84,6 +84,16 @@ def plugin_loads(monkeypatch: pytest.MonkeyPatch) -> None:
     Tests of the plugin check replace this."""
     init = {"type": "system", "subtype": "init", "plugins": [{"name": "vidhi"}]}
     monkeypatch.setattr(plugin_check, "PREFLIGHT", lambda command, env: json.dumps(init))
+
+
+@pytest.fixture(autouse=True)
+def claude_sign_in(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every test runs on a subscription token, whatever this computer has, and never asks the
+    real Claude Code who is signed in.
+    """
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "test-token")
+    monkeypatch.setattr(sign_in, "SAVED", lambda environ: "claude.ai")
 
 
 REAL_SIGN_CHECK = guard_sign.was_called

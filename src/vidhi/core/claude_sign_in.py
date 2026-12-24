@@ -1,0 +1,67 @@
+"""Which Claude sign-in a run uses: a subscription or an API key, never both."""
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+
+SUBSCRIPTION = "subscription"
+API_KEY = "api-key"
+SUBSCRIPTION_VARIABLE = "CLAUDE_CODE_OAUTH_TOKEN"
+KEY_VARIABLE = "ANTHROPIC_API_KEY"
+# What `claude auth status` calls no sign-in, and a saved subscription. The names for a saved
+# subscription are not seen on a real one yet; any other name stops a run that has a key.
+NO_SIGN_IN = "none"
+SAVED_SUBSCRIPTION = frozenset({"claude.ai", "oauth_token"})
+
+BOTH = "Found both a subscription and an API key. Remove one, then run again."
+CANNOT_TELL = "Cannot tell whether a subscription is signed in, so the API key is not used."
+MISSING = (
+    f"No Claude sign-in. Set {SUBSCRIPTION_VARIABLE} (a subscription) or "
+    f"{KEY_VARIABLE} (an API key): as a repository secret on GitHub, which the project's "
+    "workflow files must pass on, or on your computer, where signing in to Claude Code also works."
+)
+BILLED = "This run uses your API key and is billed to it."
+REFUSED_KEY = "Claude refused the API key: check the key, its credit and its limits."
+
+
+@dataclass(frozen=True)
+class SignIn:
+    """The sign-in a run uses, or why it may not start."""
+
+    kind: str = ""
+    problem: str = ""
+
+
+def _has(environ: Mapping[str, str], name: str) -> bool:
+    """Whether a setting holds something."""
+    return bool(environ.get(name, "").strip())
+
+
+def choose(environ: Mapping[str, str], *, saved: Callable[[], str]) -> SignIn:
+    """Pick the sign-in from what is there. saved says how Claude Code is signed in on this
+    computer, or "" when it cannot be read; it is asked only when needed.
+    """
+    key, token = _has(environ, KEY_VARIABLE), _has(environ, SUBSCRIPTION_VARIABLE)
+    if key and token:
+        return SignIn(problem=BOTH)
+    if token:
+        return SignIn(SUBSCRIPTION)
+    if environ.get("GITHUB_ACTIONS") == "true":
+        return SignIn(API_KEY) if key else SignIn(problem=MISSING)
+    method = saved()
+    if not key:
+        if method in ("", NO_SIGN_IN):
+            return SignIn(problem=MISSING)
+        return SignIn(SUBSCRIPTION)
+    if method == NO_SIGN_IN:
+        return SignIn(API_KEY)
+    return SignIn(problem=BOTH if method in SAVED_SUBSCRIPTION else CANNOT_TELL)
+
+
+def limit_action(environ: Mapping[str, str]) -> str:
+    """What the owner does when Claude refused the pipeline's work."""
+    if environ.get(KEY_VARIABLE):
+        return REFUSED_KEY
+    return (
+        "Wait until your Claude limit is back, or put a new token in the secret "
+        f"`{SUBSCRIPTION_VARIABLE}` in the repository's settings."
+    )

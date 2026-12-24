@@ -7,10 +7,17 @@ from functools import partial
 from pathlib import Path
 from typing import Any, cast
 
-from vidhi.adapters.claude_cli import Claude, claude_command, model_refused, result_message
+from vidhi.adapters.claude_cli import (
+    Claude,
+    claude_command,
+    model_refused,
+    result_message,
+    secret_values,
+)
 from vidhi.adapters.transcripts import provider_of, save_transcript
 from vidhi.config.env import environment, transcripts_folder
 from vidhi.config.wiring import with_agent_token
+from vidhi.core.claude_sign_in import SignIn
 from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, GitHub
 from vidhi.core.outcome import Outcome
@@ -39,6 +46,8 @@ from vidhi.services.fix_loop import fix_instructions, note_fix_used
 from vidhi.services.gates import GateInput, open_blocking_tests
 from vidhi.services.owner_commands import apply_owner_commands
 from vidhi.services.page_status import run_page_status
+from vidhi.services.plugin_record import post_record_without_plugin
+from vidhi.services.sign_in import run_sign_in, say_billing
 from vidhi.services.step_result import Ended
 from vidhi.services.team_env import team_env
 
@@ -91,21 +100,20 @@ def run_step(
     project, github = context.project, context.github
     claude, plugin_dir, place = run.claude, run.plugin_dir, run.place
     outcome = Outcome()
-    role = STEP_ROLES.get(step)
-    if role is None:
-        return _stop(outcome, 2, f"Unknown step '{step}'. Steps: {', '.join(sorted(STEP_ROLES))}")
+    # Settled before anything is read or changed.
+    signed = run_sign_in(environment())
+    cannot = _cannot_start(step, signed)
+    if cannot:
+        return _stop(outcome, *cannot)
+    role = STEP_ROLES[step]
     comments = github.comments(pr)
     earlier = read_run_records(comments, project=project.id, trusted=context.trusted)
     round_number = 1 + sum(1 for record in earlier if record.fields["step"] == step)
     head = "" if step in ISSUE_STEPS else github.pull_request(pr).head_sha
     # On a PR, the owner's `block R3` and ruling comments first, so the gates below see the findings
     # they changed. A ledger that cannot be read or saved stops the step.
-    if commands and step not in ISSUE_STEPS:
-        applied = apply_owner_commands(context, pr=pr)
-        outcome.include(applied)
-        if applied.code:
-            outcome.code = 1
-            return outcome
+    if commands and step not in ISSUE_STEPS and not _apply_commands(context, pr, outcome):
+        return outcome
     gate = GateInput(step, context, pr, comments, round_number, head)
     refusal = pass_gates(gate)
     if refusal:
@@ -119,15 +127,15 @@ def run_step(
     command = claude_command(
         prompt, model=model.name, max_turns=project.caps.get(step), plugin_dir=plugin_dir
     )
-    with team_env(
-        with_agent_token(dict(environment()), project), project, role=role, model=model.name
-    ) as env:
+    say_billing(signed)
+    source = with_agent_token(dict(environment()), project)
+    with team_env(source, project, role=role, model=model.name, sign_in=signed.kind) as env:
         # Never let the team work without its rules and guard.
         problem = plugin_check.plugin_problem(
             step, model=model.name, plugin_dir=plugin_dir, env=env
         )
         if problem:
-            _post_record_without_plugin(context, pr, step, round_number, place.ran_by)
+            post_record_without_plugin(context, pr, step, round_number, place.ran_by, signed.kind)
             return _stop(outcome, 1, problem)
         before = look_before(gate, run.repo, env)
         if before.merge and before.merge.refusal:
@@ -137,7 +145,7 @@ def run_step(
         output = _ask(partial(claude, command, env), undo if before.merge else None)
         ended = utc_now()
         guarded = guard_sign.was_called(env)
-    known = tuple(env[name] for name in ("GH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN") if name in env)
+    known = secret_values(env)
     outcome.last_message = shown_last_words(last_words(output), known=known)
     # The file name says which run it is; no ":" in the time, which Windows does not allow.
     transcript = _keep_transcript(
@@ -183,6 +191,7 @@ def run_step(
         freeze=head if ended_as == "ok" and _freezes_tests(gate) else None,
         details=details,
         ran_by=place.ran_by,
+        sign_in=signed.kind,
     )
     github.create_comment(pr, record)
     if claude_ended == "ok":
@@ -190,6 +199,25 @@ def run_step(
     outcome.warn(f"Step '{step}' did not finish (outcome: {claude_ended}).")
     _explain_refused_model(outcome, result, model)
     return _stop(outcome, 1, outcome.last_message)
+
+
+def _cannot_start(step: str, signed: SignIn) -> tuple[int, str] | None:
+    """The exit code and reason when the step cannot start at all, or None."""
+    if step not in STEP_ROLES:
+        return 2, f"Unknown step '{step}'. Steps: {', '.join(sorted(STEP_ROLES))}"
+    # Updating a page's status calls no Claude, so it needs no sign-in.
+    if signed.problem and step != PAGE_STATUS:
+        return 1, signed.problem
+    return None
+
+
+def _apply_commands(context: PrContext[GitHub], pr: int, outcome: Outcome) -> bool:
+    """Apply the owner's comments on the PR, and say whether the step may go on."""
+    applied = apply_owner_commands(context, pr=pr)
+    outcome.include(applied)
+    if applied.code:
+        outcome.code = 1
+    return not applied.code
 
 
 def _ask[Said](ask: Callable[[], Said], undo: Callable[[], object] | None) -> Said:
@@ -229,26 +257,6 @@ def _finished(outcome: Outcome, gate: GateInput, checked: Outcome | None) -> Out
     if gate.step == "fix" and not outcome.code:
         note_fix_used(gate.context, gate.pr, gate.comments)
     return outcome
-
-
-def _post_record_without_plugin(
-    context: PrContext[GitHub], pr: int, step: str, round_number: int, ran_by: str
-) -> None:
-    """Leave a failed run record saying the step stopped because the plugin did not load."""
-    record = format_record(
-        context.project,
-        role=STEP_ROLES[step],
-        step=step,
-        round_number=round_number,
-        harness="none",
-        head="",
-        usage=Usage(0, 0, 0, 0, 0, 0, 0.0),
-        outcome="error",
-        ran_by=ran_by,
-    )
-    summary, marker = record.split("\n", 1)
-    note = "The harness's plugin did not load, so the team did not run."
-    context.github.create_comment(pr, f"{summary} {note}\n{marker}")
 
 
 def _stop(outcome: Outcome, code: int, message: str) -> Outcome:

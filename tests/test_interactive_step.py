@@ -20,6 +20,7 @@ from vidhi.adapters.claude_cli import Claude
 from vidhi.adapters.claude_interactive import claude_interactive_command, run_claude_interactive
 from vidhi.cli import issue, step
 from vidhi.core.base_list import team_settings
+from vidhi.core.claude_sign_in import BOTH
 from vidhi.core.outcome import Outcome
 from vidhi.services.interactive_step import InteractiveRun, run_interactive_step
 from vidhi.services.run_step import ClaudeRun
@@ -354,3 +355,12 @@ def test_the_interview_creates_its_issue_through_the_command() -> None:
     step_ten = _folded(ISSUE_SKILL).split(" 10. ")[1].split(" 11. ")[0]
     assert "harness-issue create" in step_ten
     assert "-f title=" not in step_ten
+
+
+def test_with_both_sign_ins_the_terminal_step_does_not_open(example_repo: Path) -> None:
+    claude = FakeClaude()
+    both = {**OWNER_ENV, "ANTHROPIC_API_KEY": "sk-ant-test"}
+    code, printed = _run(example_repo, claude, environ=both)
+    assert code == 2
+    assert claude.runs == []
+    assert BOTH in printed

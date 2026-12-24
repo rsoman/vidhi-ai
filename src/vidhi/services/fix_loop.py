@@ -8,6 +8,8 @@ from pathlib import Path
 
 from vidhi.adapters.git import commit_id, diff_text, lines, run_git
 from vidhi.adapters.processes import run_command
+from vidhi.config.env import environment
+from vidhi.core.claude_sign_in import KEY_VARIABLE, SUBSCRIPTION_VARIABLE
 from vidhi.core.commands import FIX, is_command
 from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, GitHub
@@ -130,7 +132,9 @@ def _run(runner: Runner, checkout: Path, test_path: str) -> bool:
     cwd = checkout / runner.cwd
     relative = (checkout / test_path).relative_to(cwd).as_posix()
     command = [part.replace("{path}", relative) for part in runner.command]
-    return run_command(command, cwd=cwd) == 0
+    # The test was written by the team, so it gets no Claude sign-in.
+    env = {k: v for k, v in environment().items() if k not in (SUBSCRIPTION_VARIABLE, KEY_VARIABLE)}
+    return run_command(command, cwd=cwd, env=env) == 0
 
 
 def find_reverts(repo: Path, fix_shas: list[str]) -> str | None:

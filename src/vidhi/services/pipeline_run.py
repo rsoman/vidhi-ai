@@ -7,6 +7,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from vidhi.adapters.claude_cli import Claude, ClaudeOutput, result_message
+from vidhi.config.env import environment
+from vidhi.core.claude_sign_in import limit_action
 from vidhi.core.constants import (
     HALTED_LABEL,
     NEEDS_HUMAN_LABEL,
@@ -37,6 +39,7 @@ MAX_HOPS = 20
 # from Claude Code's messages, not a documented contract.
 NO_MORE_WORK = re.compile(
     r"invalid api key|oauth token|authentication_error|failed to authenticate|run /login"
+    r"|credit balance is too low|spend(?:ing)? limit"
     r"|usage limit|hit your (?:[\w-]+ )?limit|limit reached|rate_limit_error",
     re.IGNORECASE,
 )
@@ -187,10 +190,7 @@ def run_claimed(
         github.add_labels(number, [HALTED_LABEL])
         github.remove_label(number, RUNNING_LABEL)
         _hand_back(context, number)
-        action = (
-            "Wait until your Claude limit is back, or put a new token in the secret "
-            "`CLAUDE_CODE_OAUTH_TOKEN` in the repository's settings."
-        )
+        action = limit_action(environment())
         why = f"Claude refused the {taken.step} step, so the pipeline is halted for every issue."
         comment = github.create_comment(target, for_pipeline(Stop((action,), why)))
         url = comment_url(context, target, comment)

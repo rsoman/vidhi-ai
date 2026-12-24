@@ -20,6 +20,7 @@ from vidhi.core.steps import GITHUB_LABELS, OPTIONAL_LINE_STEPS, STEP_ROLES
 from vidhi.services import guard_sign, plugin_check
 from vidhi.services.interview_record import ClientFor, InterviewRun, post_interview_records
 from vidhi.services.run_step import utc_now
+from vidhi.services.sign_in import run_sign_in, say_billing
 from vidhi.services.team_env import team_env
 
 # How the owner gives the line, shown when it is missing.
@@ -42,6 +43,9 @@ class InteractiveRun:
 def run_interactive_step(step: str, line: str, *, short: bool, run: InteractiveRun) -> Outcome:
     """Check that the interview can start, then open Claude Code with the owner's first line."""
     problems, project, source = _problems(step, line, run)
+    signed = run_sign_in(run.environ)
+    if signed.problem:
+        problems.append(signed.problem)
     if problems or project is None:
         outcome = Outcome(code=2)
         outcome.warn(f"The {step} step did not start:")
@@ -52,7 +56,9 @@ def run_interactive_step(step: str, line: str, *, short: bool, run: InteractiveR
     prompt = " ".join([f"/vidhi:{step}", *(word for word in words if word)])
     model = project.model_for(step)
     command = claude_interactive_command(prompt, model=model.name, plugin_dir=run.plugin_dir)
-    with team_env(source, project, role=STEP_ROLES[step], model=model.name) as env:
+    say_billing(signed)
+    role = STEP_ROLES[step]
+    with team_env(source, project, role=role, model=model.name, sign_in=signed.kind) as env:
         # Never let the team work without its rules and guard.
         problem = plugin_check.plugin_problem(
             step, model=model.name, plugin_dir=run.plugin_dir, env=env
@@ -96,6 +102,7 @@ def run_interactive_step(step: str, line: str, *, short: bool, run: InteractiveR
             run.generic_dir,
             counter.usage(),
             noted,
+            signed.kind,
         )
         post_interview_records(
             interview,

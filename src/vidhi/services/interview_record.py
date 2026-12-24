@@ -56,6 +56,7 @@ class InterviewRun:
     generic_dir: Path | None
     usage: InterviewUsage
     account: IssueAccount
+    sign_in: str = ""
 
 
 def post_interview_records(
@@ -169,6 +170,7 @@ def _record(run: InterviewRun, ran_by: str, *, usage_on: int) -> str:
         outcome="ok" if run.ended_well else "error",
         details=details,
         ran_by=ran_by,
+        sign_in=run.sign_in,
     )
 
 
