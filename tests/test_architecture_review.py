@@ -9,6 +9,7 @@ import pytest
 
 from vidhi.adapters.claude_cli import ClaudeOutput
 from vidhi.core.architecture_review import DRAFT_MARKER, REFUSED_HEADING, review_marker
+from vidhi.core.claude_sign_in import BOTH
 from vidhi.core.context import PrContext
 from vidhi.core.project import ProjectConfigError, load_project
 from vidhi.core.run_record import read_run_records
@@ -379,3 +380,13 @@ def test_a_refused_report_lists_its_problems_one_per_line(repo: Path, hub: Hub) 
     problem_lines = [line for line in body.splitlines() if line.startswith("- ")]
     assert code == 1
     assert len(problem_lines) >= 2
+
+
+def test_with_both_sign_ins_no_report_issue_is_opened(
+    repo: Path, hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+    code, _out, err = start(repo, hub, Reviewer(hub, repo))
+    assert code == 1
+    assert BOTH in err
+    assert hub.issues == {}

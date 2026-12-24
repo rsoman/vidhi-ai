@@ -17,6 +17,7 @@ import pytest
 
 from tests.fakes import BOT, FakeGitHub, with_result
 from vidhi.adapters.claude_cli import ClaudeOutput
+from vidhi.core.claude_sign_in import API_KEY, BOTH
 from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, GitHubError, LabelEvent
 from vidhi.core.ledger import Finding, Ledger
@@ -1010,3 +1011,29 @@ def test_a_review_that_leaves_nothing_says_so_in_one_note(project: Project) -> N
     (note,) = _notes(github)
     assert "did not finish" in note.body
     assert "Add the `re-review` label" in note.body
+
+
+def test_with_both_sign_ins_the_review_does_not_start(
+    project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+    github, runner = FakeGitHub(), Runner(_ok())
+    github.labels = [RE_REVIEW]
+    outcome = _review_outcome(project, github, runner)
+    assert outcome.code == 1
+    assert runner.calls == []
+    assert github.labels == [RE_REVIEW]
+    assert BOTH in github.comments(7)[-1].body
+
+
+def test_claude_refusing_an_api_key_says_to_check_the_key(
+    project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+    output = ClaudeOutput(stdout=_result(is_error=True, text="Credit balance is too low"))
+    outcome = _review_outcome(project, FakeGitHub(), Runner(output))
+    assert outcome.code == 1
+    assert API_KEY.refused in outcome.stderr
+    assert "subscription token" not in outcome.stderr

@@ -6,6 +6,7 @@ from pathlib import Path
 
 from vidhi.adapters.claude_cli import Claude
 from vidhi.adapters.git import commit_id, tracked_files, working_state
+from vidhi.config.env import environment
 from vidhi.core.architecture_report import (
     Expect,
     check_report,
@@ -30,6 +31,7 @@ from vidhi.core.github import ArchitectureGitHub, GitHubError, Issue
 from vidhi.core.markers import read_markers
 from vidhi.core.outcome import Outcome
 from vidhi.services.run_step import ClaudeRun, run_step
+from vidhi.services.sign_in import run_sign_in
 
 STEP = "architecture-review"
 # A GitHub issue body holds at most 65536 characters; a little room is left for the edit.
@@ -64,6 +66,11 @@ def start_review(
         outcome.warn(
             f"Only approvers can start an architecture review ({actor or 'unknown'} is not one)."
         )
+        outcome.code = 1
+        return outcome
+    signed = run_sign_in(environment())
+    if signed.problem:
+        outcome.warn(signed.problem)
         outcome.code = 1
         return outcome
     files = source_files(tracked_files(repo), project.secrets)

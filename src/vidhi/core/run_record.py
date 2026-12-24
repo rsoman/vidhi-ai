@@ -10,6 +10,7 @@ from pathlib import Path, PureWindowsPath
 from typing import Any, cast
 from urllib.parse import quote
 
+from vidhi.core.claude_sign_in import Kind
 from vidhi.core.github import Comment
 from vidhi.core.markers import Marker, read_markers
 from vidhi.core.project import Project
@@ -188,6 +189,7 @@ def format_record(  # noqa: PLR0913
     rules: str = "none",
     details: RunDetails | None = None,
     ran_by: str = "unknown",
+    sign_in: Kind | None = None,
 ) -> str:
     """The run record comment: a summary line for people and a hidden line for the harness."""
     parts = [
@@ -205,6 +207,8 @@ def format_record(  # noqa: PLR0913
     ]
     if details is not None:
         parts += details.fields()
+    if sign_in:
+        parts.append(f"sign_in={sign_in.name}")
     if freeze:
         parts.append(f"freeze={freeze}")
     name = STEP_NAMES.get(step, step)
@@ -214,6 +218,8 @@ def format_record(  # noqa: PLR0913
         summary += f" {figures}."
     if details is not None:
         summary += details.summary()
+    if sign_in:
+        summary += f" {sign_in.record_words}"
     return f"{summary}\n<!-- harness-run v1 {' '.join(parts)} -->"
 
 

@@ -66,8 +66,8 @@ Feature: Each run record shows time, turns and estimated cost
   Scenario: A terminal interview whose cost is not known shows the time only
     Given a terminal interview of 90 seconds whose cost is not known
     When it creates issues 41 and 42
-    Then the record on issue 41 has the first line "Run record: Write the issue, round 1 by product-owner, ok. 1 min 30 s."
-    And the record on issue 42 has the first line "Run record: Write the issue, round 1 by product-owner, ok. 1 min 30 s."
+    Then the record on issue 41 has the first line "Run record: Write the issue, round 1 by product-owner, ok. 1 min 30 s. Used a subscription."
+    And the record on issue 42 has the first line "Run record: Write the issue, round 1 by product-owner, ok. 1 min 30 s. Used a subscription."
 
   @AC7
   Scenario: Marking page rows as built shows no figures
@@ -79,14 +79,14 @@ Feature: Each run record shows time, turns and estimated cost
   Scenario: A step stopped because the plugin did not load shows no figures
     Given the plugin does not load
     When the review step is started
-    Then the first line is "Run record: Review the code, round 1 by lead-engineer, error. The harness's plugin did not load, so the team did not run."
+    Then the first line is "Run record: Review the code, round 1 by lead-engineer, error. Used a subscription. The harness's plugin did not load, so the team did not run."
     And a run record for 42 seconds, 16 turns and a cost of 0.2612 shows "42 s, 16 turns, estimated cost $0.26"
 
   @AC8
   Scenario: A run that reaches its turn limit shows every figure it reported
     Given a run that reaches its turn limit after 300 seconds, 60 turns and a cost of 2
     When "implement" runs on the owner's computer
-    Then the first line is "Run record: Write the code, round 1 by engineer, stuck. 5 min 0 s, 60 turns, estimated cost $2.00."
+    Then the first line is "Run record: Write the code, round 1 by engineer, stuck. 5 min 0 s, 60 turns, estimated cost $2.00. Used a subscription."
 
   @AC9
   Scenario: A run on GitHub and one on the computer write the figures the same way
@@ -98,8 +98,8 @@ Feature: Each run record shows time, turns and estimated cost
   Scenario: A terminal interview shows its cost only on the record that holds it
     Given a terminal interview of 90 seconds that costs 0.30
     When it creates issues 41 and 42
-    Then the record on issue 41 has the first line "Run record: Write the issue, round 1 by product-owner, ok. 1 min 30 s, estimated cost $0.30."
-    And the record on issue 42 has the first line "Run record: Write the issue, round 1 by product-owner, ok. 1 min 30 s."
+    Then the record on issue 41 has the first line "Run record: Write the issue, round 1 by product-owner, ok. 1 min 30 s, estimated cost $0.30. Used a subscription."
+    And the record on issue 42 has the first line "Run record: Write the issue, round 1 by product-owner, ok. 1 min 30 s. Used a subscription."
 
   @AC11
   Scenario Outline: The hidden part is the same as before

@@ -565,9 +565,28 @@ environment (default branch only); the checks run only in a project that has the
   same hash `harness-rules show <role>` prints for the step's role), and `harness=<hash>` over the
   version, that rules hash, `.claude/settings.json`, `.harness/project.toml`, the step's model and
   the step's cap. `harness-step` refuses to start (exit 2) when it cannot find the generic rules.
+- Claude sign-in (spec 060 AC1 to AC8, ADR 0010): `core/claude_sign_in` owns the sign-in
+  decisions. The words that show Claude refused a run are still listed in `review` and
+  `pipeline_run`, and the setup checks still name the token themselves. Each kind (`SUBSCRIPTION`, `API_KEY`) holds its variable, record words, billing line
+  and refusal messages, and `SignIn.env_from` and `without_sign_in` say what a child process may
+  get; other modules pass the object on. `choose` allows a
+  subscription or an API key, never both. It reads `CLAUDE_CODE_OAUTH_TOKEN` and
+  `ANTHROPIC_API_KEY` (empty counts as unset); on a computer (not `GITHUB_ACTIONS`) it also asks
+  `claude auth status`, run in the team run's environment with neither variable, for a saved
+  sign-in. With a key, only the answer `none` allows its use; `claude.ai` or `oauth_token` means
+  both are there, and any other answer stops the run. With no variable at all, `claude.ai` or
+  `oauth_token` is a subscription, `api_key` or `api_key_helper` (a key named in Claude Code's own
+  settings) counts and is billed as a key, `none` or no answer stops the run, and any other answer
+  runs without a `sign_in` in the record. A failed interview's record has none either, and on
+  GitHub the labelling jobs do not check yet. `run_step`, the terminal interview, the
+  GitHub review and the architecture review check this before they change anything. The run record
+  holds `sign_in=subscription|api-key`, and a key run logs that it is billed before Claude starts.
+  Claude gets only the variable in use; the owner's test commands (`fix_loop`, `red_check`) get
+  neither, and both values are masked in output. The workflows do not pass `ANTHROPIC_API_KEY`
+  yet, so on GitHub only a subscription works.
 - Minimal environment (spec 001 AC26, AC30): Claude gets only the basics that are present (`PATH`,
   `HOME`, `USER`, `SHELL`, temp and locale; on Windows `USERPROFILE`, `SYSTEMROOT`, `WINDIR`,
-  `COMSPEC`, `PATHEXT`), `VIDHI_AGENT_TOKEN` passed on as `GH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`,
+  `COMSPEC`, `PATHEXT`), `VIDHI_AGENT_TOKEN` passed on as `GH_TOKEN`, the one Claude sign-in variable in use (below),
   `VIDHI_AGENT_SLUG` and the variable named by `owner_variable` (so `harness-ledger` inside the
   run knows whom to trust; only a name ending in `OWNER` may be kept, anything else is refused), and
   `HARNESS_ROLE` set from the step. `GH_CONFIG_DIR` points at an empty temporary folder and
