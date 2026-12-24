@@ -1,4 +1,4 @@
-"""harness-issue: the command the terminal interview creates its issues with.
+"""harness-issue: the command the team creates its issues with.
 
 harness-issue create --title T [--label L]... [--milestone N]   (the body on standard input)
 """
@@ -14,9 +14,10 @@ from vidhi.cli.output import finish
 from vidhi.config.env import environment
 from vidhi.core.github import GitHubError
 from vidhi.core.issue_account import ACCOUNT_VARIABLE
+from vidhi.core.issue_shape import shape_problems
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import ProjectConfigError, load_project
-from vidhi.services.create_issue import ClientFor, NewIssue, create_noted_issue
+from vidhi.services.create_issue import ClientFor, NewIssue, create_issue
 
 
 def run_issue(
@@ -37,8 +38,8 @@ def run_issue(
         return _not_created("the command could not be read (see above).")
     account = environ.get(ACCOUNT_VARIABLE, "")
     token = environ.get("GH_TOKEN") or environ.get("GITHUB_TOKEN", "")
-    if not account:
-        return _not_created("this command works only inside `harness-step issue`.")
+    if not account and not environ.get("HARNESS_ROLE"):
+        return _not_created("this command works only inside `harness-step issue` or a team run.")
     if not args.title.strip():
         return _not_created("give it a title with --title.")
     if not token:
@@ -48,9 +49,12 @@ def run_issue(
     except ProjectConfigError as error:
         return _not_created(str(error))
     issue = NewIssue(args.title.strip(), stdin.read(), args.label, args.milestone)
+    shape = shape_problems(issue.body)
+    if shape:
+        return _not_created(f"The draft is not ready: {'; '.join(shape)}.")
     outcome = Outcome()
     try:
-        number = create_noted_issue(client(project, token), Path(account), issue)
+        number = create_issue(client(project, token), Path(account) if account else None, issue)
     except (GitHubError, ValueError, KeyError) as error:
         outcome.code = 1
         outcome.warn(

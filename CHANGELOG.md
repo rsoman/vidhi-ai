@@ -8,6 +8,15 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **Every issue has the same parts** (spec 061, issue #241). Issues from the interview and from
+  onboarding now have "In short", "What happens today", "Why it matters", "What should happen",
+  "Done when", "Not included" and "Technical notes". The harness does not show or create a draft that
+  misses one. An onboarding run can open an issue only with `harness-issue create`.
+
+  Upgrade: copy the new issue forms from the template if you want hand-written issues to offer the
+  same parts. A draft shown before the upgrade may be refused at `/create`: comment to have it
+  rewritten.
+
 - **Subscription or API key** (spec 060, issue #244). A project can run on an Anthropic API key
   instead of a Claude subscription, on GitHub and on a computer, never both at once. The setup guide
   (`docs/setup-guide.md`) says how. The API key has not been tried with a real key.

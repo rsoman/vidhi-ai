@@ -6,11 +6,13 @@ from pathlib import Path
 import pytest
 
 from vidhi.cli.issue import run_issue
-from vidhi.core.guard import decide
+from vidhi.core.claude_sign_in import ON_SUBSCRIPTION
 from vidhi.core.interview_draft import Draft, DraftIssue, draft_problems
+from vidhi.core.issue_account import BY_COMMAND_VARIABLE
 from vidhi.core.issue_shape import shape_problems
 from vidhi.core.named_parts import read_parts
 from vidhi.core.project import load_project
+from vidhi.services.prepared_run import prepared_run
 
 from .conftest import write_settings
 
@@ -69,7 +71,7 @@ def test_parts_in_another_order_are_refused() -> None:
     text = body()
     first, second = "## Why it matters", "## What happens today"
     text = text.replace(first, "## X").replace(second, first).replace("## X", second)
-    assert shape_problems(text) == [f'"What happens today" is out of order']
+    assert shape_problems(text) == ['"What happens today" is out of order']
 
 
 def test_the_limit_is_300_words_and_decisions_and_notes_do_not_count() -> None:
@@ -90,13 +92,15 @@ def test_a_heading_inside_code_or_a_quote_is_not_a_part() -> None:
 def test_a_draft_names_what_an_issue_lacks() -> None:
     draft = Draft((DraftIssue("Save a lesson", body(without="Done when"), ("feature",)),))
     problems = draft_problems(draft, frozenset({"feature"}), frozenset(), "example")
-    assert problems == ['\'Save a lesson\': "Done when" is missing.']
+    assert problems == ["'Save a lesson': \"Done when\" is missing."]
 
 
 class Maker:
     """A GitHub that opens issues and remembers them."""
 
-    made: list[str] = []
+    def __init__(self) -> None:
+        """Start with no issues."""
+        self.made: list[str] = []
 
     def create_issue(
         self, title: str, body: str, labels: list[str], milestone: int | None = None
@@ -110,7 +114,6 @@ def create(tmp_path: Path, text: str, **environ: str) -> tuple[int, str, list[st
     """Run harness-issue create in a team run and return its code, output and issues made."""
     write_settings(tmp_path)
     maker = Maker()
-    maker.made = []
     outcome = run_issue(
         ["create", "--title", "Save a lesson"],
         stdin=io.StringIO(text),
@@ -133,14 +136,20 @@ def test_an_issue_that_lacks_a_part_is_not_created(tmp_path: Path) -> None:
     assert 'The draft is not ready: "In short" is missing.' in said
 
 
-@pytest.mark.parametrize("command", ["gh issue create -t x -b y", "gh api repos/a/b/issues -f t=x"])
-def test_a_product_owner_opens_issues_only_with_the_command(tmp_path: Path, command: str) -> None:
+@pytest.mark.parametrize(("step", "by_command"), [("onboard", True), ("spec", False)])
+def test_an_onboarding_opens_issues_only_with_the_command(
+    tmp_path: Path, step: str, by_command: bool
+) -> None:
     write_settings(tmp_path)
-    decision = decide(
-        "product-owner", "Bash", {"command": command}, load_project(tmp_path), interview=False
-    )
-    assert not decision.allowed
-    assert "harness-issue create" in decision.reason
+    with prepared_run(
+        load_project(tmp_path),
+        {"PATH": "/usr/bin"},
+        step=step,
+        model="sonnet",
+        plugin_dir=None,
+        signed=ON_SUBSCRIPTION,
+    ) as ready:
+        assert (BY_COMMAND_VARIABLE in ready.env) is by_command
 
 
 @pytest.mark.parametrize("name", ["feature.yml", "bug.yml"])

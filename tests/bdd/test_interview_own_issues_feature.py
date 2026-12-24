@@ -21,6 +21,8 @@ from vidhi.core.outcome import Outcome
 from vidhi.core.project import Project
 from vidhi.services.interactive_step import InteractiveRun, run_interactive_step
 
+from ..conftest import issue_body
+
 scenarios("interview_own_issues.feature")
 
 ACCOUNT = "VIDHI_ISSUE_ACCOUNT"
@@ -330,7 +332,7 @@ def ran_by(interview: Interview, number: int, who: str) -> None:
 def got_everything(interview: Interview) -> None:
     """Nothing given to the command was lost or changed."""
     [(title, body, labels, milestone)] = interview.team.created
-    assert (title, body.strip()) == ("Save a lesson", "Learners can save a lesson.")
+    assert (title, body.strip()) == ("Save a lesson", issue_body("Learners can save a lesson."))
     assert (labels, milestone) == (["feature", "cli"], 2)
 
 

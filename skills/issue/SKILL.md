@@ -28,8 +28,9 @@ applies; see
    asks for the short Q&A before your first question, run the short Q&A instead: in step 7 ask a
    few questions at a time, each with a suggested answer, following the form's fields, as in
    v0.1.0. Steps 3, 4, 5, 8 and 9 apply to both.
-3. Decide feature or bug from the line. The matching issue form in `.github/ISSUE_TEMPLATE/` lists
-   the fields; the required ones must all be answered.
+3. Decide feature or bug from the line. The matching issue form in `.github/ISSUE_TEMPLATE/` shows
+   what must be answered. The issue you write has the parts your role file lists, under
+   "How I write an issue"; the harness does not create a draft that misses one.
 4. Before your first question, read what the project already says: `specs/`, `docs/product/`,
    `docs/adr/`, any design records (`docs/design/`), and the open issues
    (`gh api -X GET search/issues -f q='repo:<repository> is:open <terms>'`, the repository from
@@ -59,8 +60,8 @@ applies; see
 8. Before the draft, show the understanding you reached: each decision with the owner's answer, one
    line each, numbered, plus the open decisions and assumptions from step 7. On a correction, fix
    it and show the list again.
-9. Show the full draft: title, body in the form's layout with the decisions list in its
-   "Decisions from the interview" field (so the spec can cite each answer), labels (`feature` or
+9. Show the full draft: title, body in those parts with the decisions list under
+   `## Decisions from the interview` (so the spec can cite each answer), labels (`feature` or
    `bug`, an area label, milestone if known).
 10. Create it only after the owner says yes, with the harness's command, the body on standard
     input:
@@ -103,7 +104,8 @@ on GitHub, and no one is in this session to answer. Step 1 applies as written. T
   ```json
   {"questions": 4, "issues": [{"title": "...", "body": "...", "labels": ["feature"], "milestone": ""}]}
   ```
-  - `body`: the form's layout, with the decisions of step 8 in "Decisions from the interview".
+  - `body`: the parts of "How I write an issue", each headed `## <name>`, with the decisions of
+    step 8 under `## Decisions from the interview`.
   - `labels`: exactly one of `feature` or `bug`, and an area label if one fits. No other label of
     the harness.
   - `milestone`: the name of an open milestone, or "" to leave the issue's own.

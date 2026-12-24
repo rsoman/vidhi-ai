@@ -7,7 +7,7 @@ from pathlib import Path
 
 from vidhi.adapters.transcripts import DEFAULT_FOLDER, FOLDER_VARIABLE
 from vidhi.core.constants import ACTIONS_BOT, AGENT_SLUG_VARIABLE
-from vidhi.core.issue_account import ACCOUNT_VARIABLE
+from vidhi.core.issue_account import ACCOUNT_VARIABLE, BY_COMMAND_VARIABLE
 from vidhi.core.project import Project
 
 # App slugs are lower-case letters, digits and hyphens, starting with a letter or digit.
@@ -71,9 +71,11 @@ def run_role() -> str | None:
     return os.environ.get("HARNESS_ROLE") or None
 
 
-def in_terminal_interview() -> bool:
-    """Whether this is a terminal interview, which keeps an account of the issues it creates."""
-    return bool(os.environ.get(ACCOUNT_VARIABLE))
+def issues_by_command_only() -> bool:
+    """Whether this run may open issues only with the harness's command: a terminal interview,
+    which keeps an account of them, or an onboarding.
+    """
+    return bool(os.environ.get(ACCOUNT_VARIABLE) or os.environ.get(BY_COMMAND_VARIABLE))
 
 
 def plugin_folder() -> Path | None:

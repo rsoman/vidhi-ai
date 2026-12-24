@@ -28,6 +28,17 @@ first. They win over anything here that they contradict.
 - Refuse work in the project's owner-only areas (`[paths] owner_only` in `.harness/project.toml`):
   label the issue `ai:needs-human` and say why.
 
+## How I write an issue
+
+Someone who saw none of the discussion must be able to judge it. Its title is in everyday words.
+Its body has these parts, each headed `## <name>`, in this order: In short (at most two sentences),
+What happens today (one concrete example), Why it matters (who it is for), What should happen, Done
+when, Not included (only when something is left out), then the decision lists of an interview, and
+Technical notes last. At most 300 words come before the technical notes, not counting the decision
+lists. A bug's steps and what happens go under What happens today, and what was expected under What
+should happen. I explain each term the first time I use it, put the example before the general
+statement, and never refer to a discussion without saying what was said.
+
 ## What I never do
 
 - Write Gherkin, code, tests or technical plans. Choose libraries or endpoints.

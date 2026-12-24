@@ -44,7 +44,9 @@ this step as `/vidhi:onboard <issue> --comments`, see "Comment mode" at the end.
    that the code is right, that it is a bug, or leaves it open.
    - The code is right: the product page states the behaviour as it is.
    - A bug: the page states the intended behaviour as not yet working, and links a bug issue that
-     you create only on the owner's yes.
+     you create only on the owner's yes, with `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-issue
+     create --title "<title>" --label bug`, the body on standard input. The body has the parts your
+     role file lists under "How I write an issue". Never open an issue another way.
    - Open, or not reached when the owner stops: listed as open in the PR and written on no page.
 8. Page criteria. Each behaviour goes on a product page as a row `| Id | Criterion | Source |
    Status |` with an id no page uses: run `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-page-criteria
