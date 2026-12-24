@@ -199,29 +199,29 @@ def check_plan(context: PrContext[GitHub], pr: int, repo: Path, *, before: str) 
     for spec in specs:
         problems += _test_list_problems(repo, spec)
     findings = load_ledger(github, context.project, pr).findings
-    revised = any(changed) or _revised_by_unfinished_run(context, pr, repo)
-    problems += _answer_problems(findings, revised=revised)
+    revised = [path for path in changed if path] + _revised_by_unfinished_run(context, pr, repo)
+    problems += _answer_problems(findings, revised=bool(revised))
     # A plan nobody touched keeps the shape it was approved in.
-    missing = missing_parts(repo, specs) if revised else []
+    missing = missing_parts(repo, revised)
     if not problems and not missing:
         return Outcome()
     return refuse_plan(context, pr, missing, problems)
 
 
-def _revised_by_unfinished_run(context: PrContext[GitHub], pr: int, repo: Path) -> bool:
-    """Whether the plan runs right before this one, which did not finish, changed the plan."""
+def _revised_by_unfinished_run(context: PrContext[GitHub], pr: int, repo: Path) -> list[str]:
+    """The plan files changed by the plan runs right before this one, which did not finish."""
     records = read_run_records(
         context.github.comments(pr), project=context.project.id, trusted=context.trusted
     )
     runs = [r for r in records if r.fields["step"] == PLAN_STEP]
     if not runs or runs[-1].fields["outcome"] == "ok":
-        return False
+        return []
     try:
         began = commit_id(repo, work_began_at(runs, PLAN_STEP) or "")
     except ValueError:
         # The commit is gone, for example after a force push.
-        return False
-    return bool(run_git(repo, "diff", "--name-only", began, "--", PLANS_FOLDER))
+        return []
+    return run_git(repo, "diff", "--name-only", began, "--", PLANS_FOLDER).split()
 
 
 def _answer_problems(findings: tuple[Finding, ...], *, revised: bool) -> list[str]:

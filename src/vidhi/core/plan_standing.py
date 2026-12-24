@@ -9,14 +9,12 @@ from vidhi.core.github import Comment
 from vidhi.core.ledger import CLOSED, Finding, parse_ruling
 from vidhi.core.markers import read_markers
 from vidhi.core.owner import is_approver_comment
-from vidhi.core.plan_gate import PLAN_STEP, plan_state
+from vidhi.core.plan_gate import INCOMPLETE_KIND, PLAN_STEP, plan_state
 from vidhi.core.run_record import read_run_records
 from vidhi.core.step_approval import step_runs
 from vidhi.core.steps import PLAN_CHALLENGE
 
 NOT_READ = "This approval does not count: the lead engineer has not read this plan yet."
-# The hidden line on the comment that says which parts a plan misses.
-INCOMPLETE_KIND = "plan-incomplete"
 
 
 @dataclass(frozen=True)

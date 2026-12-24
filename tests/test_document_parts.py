@@ -14,9 +14,10 @@ from vidhi.core.document_parts import (
 )
 from vidhi.core.project import load_project
 from vidhi.services.gates import GateInput, gate_refusal
+from vidhi.services.plan import waiting_revisions
 from vidhi.services.run_step import ClaudeRun, run_step
 
-from .conftest import git
+from .conftest import git, plan_opening
 from .fakes import BOT, FakeGitHub, with_result
 from .test_plan_review import (
     APPROVE,
@@ -237,3 +238,59 @@ def test_a_walkthrough_that_misses_a_part_does_not_count(git_repo: Path) -> None
     message = 'The walkthrough does not count: "Tests" is missing.'
     message += " Comment `/walkthrough` to try again."
     assert [c.body for c in github.stored if c.body.startswith("The walkthrough does")] == [message]
+
+
+def test_revise_plan_works_after_a_first_plan_was_refused(git_repo: Path) -> None:
+    github = _start(git_repo)
+    _run_plan(git_repo, github, _without(PLAN_TEXT))
+    github.post_as(OWNER, "/revise-plan add it")
+    context = PrContext(load_project(git_repo), github, APPROVERS, TRUSTED)
+    waiting = waiting_revisions(context, github.comments(7))
+    assert [c.body for c in waiting.waiting] == ["/revise-plan add it"]
+
+
+def test_an_incomplete_revision_with_no_comment_still_leaves_the_notice(git_repo: Path) -> None:
+    github = _start(git_repo, SMALL)
+    assert _run_plan(git_repo, github, PLAN_TEXT) == 0
+
+    def revise_and_say_nothing(command: list[str], env: dict[str, str]) -> str:
+        (git_repo / PLAN).write_text("# Plan\n\n## The problem\n\nHalf.\n", encoding="utf-8")
+        git(git_repo, "add", "docs")
+        git(git_repo, "commit", "-qm", "Revise")
+        return _claude()(command, env)
+
+    context = PrContext(load_project(git_repo), github, APPROVERS, TRUSTED)
+    run = ClaudeRun(revise_and_say_nothing, repo=git_repo)
+    assert run_step("plan", 7, context, run).code == 1
+    refusal = _tests_refusal(git_repo, github)
+    assert refusal is not None and NOTICE in refusal
+
+
+def test_a_plan_the_run_did_not_change_is_not_checked(git_repo: Path) -> None:
+    github = _start(git_repo)
+    (git_repo / "specs" / "000-old.md").write_text("- **AC1** Old.\n", encoding="utf-8")
+    (git_repo / "docs" / "plans").mkdir(parents=True)
+    (git_repo / "docs" / "plans" / "000-old.md").write_text(
+        "## Promises\n\n1. A.\n\n## Tests\n\n- AC1, Promise 1: a.\n", encoding="utf-8"
+    )
+    git(git_repo, "add", "specs", "docs")
+    git(git_repo, "commit", "-qm", "Old work")
+    github.files = ["specs/000-old.md", SPEC]
+    github.contents["specs/000-old.md"] = "- **AC1** Old.\n"
+    assert _run_plan(git_repo, github, PLAN_TEXT) == 0
+
+
+def test_a_small_spec_keeps_its_three_parts_beside_a_reviewed_one(git_repo: Path) -> None:
+    github = _start(git_repo, SMALL)
+    (git_repo / "specs" / "000-big.md").write_text("- **AC1** Big.\n", encoding="utf-8")
+    git(git_repo, "add", "specs")
+    git(git_repo, "commit", "-qm", "Another spec")
+    github.files = ["specs/000-big.md", SPEC]
+    github.contents["specs/000-big.md"] = "- **AC1** Big.\n"
+    big = plan_opening() + "## Promises\n\n1. A.\n\n## Tests\n\n- AC1, Promise 1: a.\n"
+    (git_repo / "docs" / "plans").mkdir(parents=True)
+    (git_repo / "docs" / "plans" / "000-big.md").write_text(big, encoding="utf-8")
+    small = PLAN_TEXT
+    for name in ("Approaches", "Design", "What could break it"):
+        small = _without(small, name)
+    assert _run_plan(git_repo, github, small) == 0, _said(github)

@@ -12,6 +12,8 @@ from vidhi.core.project import Project
 from vidhi.core.step_approval import Approval, approval_state, first_finished, step_runs
 
 PLAN_STEP = "plan"
+# The hidden line on the comment that says which parts a plan misses.
+INCOMPLETE_KIND = "plan-incomplete"
 # The line in a spec that says the owner need not approve the plan. The template's
 # "needed | not needed" does not match.
 SKIPS_REVIEW = re.compile(r"^-\s+\*\*Plan review:\*\*\s+not needed\b(?!\s*\|)", re.MULTILINE)
@@ -99,6 +101,14 @@ def revision_requests(
         for marker in read_markers(comment.body, kind="command", project=project)
     }
     first_plan = first_finished(comments, step=PLAN_STEP, project=project, trusted=trusted)
+    # A plan refused for missing parts is there to revise, though no run of it finished.
+    refused_plans = (
+        c.id
+        for c in comments
+        if c.author in trusted and read_markers(c.body, kind=INCOMPLETE_KIND, project=project)
+    )
+    known = [*refused_plans, *([first_plan] if first_plan else [])]
+    first_plan = min(known) if known else None
     tested = first_finished(comments, step="tests", project=project, trusted=trusted)
     waiting: list[Comment] = []
     refused: list[tuple[Comment, str]] = []

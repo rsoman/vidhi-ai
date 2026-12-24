@@ -155,9 +155,9 @@ clean run `harness-step` checks the checkout (`vidhi.services.plan.check_plan`):
 marked as untestable and every number under `## Promises`. An open plan finding, or an accepted or
 upheld one with an unchanged plan, fails the check too. A problem is posted on the PR and the run record says error.
 
-A plan the run changed must also open with the parts in `vidhi.core.document_parts` ("The problem",
+Each plan the run changed must also open with the parts in `vidhi.core.document_parts` ("The problem",
 "How it works", "Approaches", "The choice", "Design", "What could break it"; three of them when no
-spec needs a plan review), each with text, before any other section
+spec of that plan needs a plan review), each with text, before any other section
 (`vidhi.services.plan_refusal`). The comment that names what is missing carries a
 `harness-plan-incomplete` line. While it is newer than the last finished plan run,
 `plan_standing.incomplete` is set: no approval counts, the tests and challenge gates refuse, an
