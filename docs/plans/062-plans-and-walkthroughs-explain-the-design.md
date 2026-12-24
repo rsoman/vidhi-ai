@@ -56,8 +56,10 @@ only the challenge and you stop it.
 - **Named parts** (from plan 061): the one heading check, used by issues, plans and walkthroughs.
 - **The plan check** already lists what is wrong with a plan; it gets the part list for this spec,
   full or small, and writes the note when it rejects.
-- **The plan's standing** (which approval counts) reads the note. This stays the single place that
-  decides it.
+- **The plan's standing** (which approval counts) reads the note, so the reply to an early approval
+  comes from the same place. The **gate before the tests step** and the pipeline's choice of next
+  step read it too, because a spec that needs no plan review never asks about approval.
+- A plan run that stops early can leave half a plan. The same check runs then and leaves the note.
 - **The step result check** already decides whether a walkthrough was posted; it also reads its
   parts.
 - The words of each part live in the templates. The code holds only the names.
@@ -77,14 +79,16 @@ only the challenge and you stop it.
 One PR, stacked on plan 061's: `templates/plan.md`, `docs/plans/_template.md`,
 `templates/walkthrough.md`, `skills/plan`, `skills/plan-challenge`, `skills/walkthrough`,
 `agents/engineer.md`, `rules/core/writing.md`; `services/plan.py` and `core/plan_standing.py` (the
-check and the note); `core/step_result.py` (the walkthrough's parts); product and system pages;
+check and the note); `services/gates.py`, `services/pipeline_plan.py`, `services/around_step.py`;
+`core/step_result.py` (the walkthrough's parts); product and system pages;
 release note.
 
 ## Promises
 
 1. A full plan and a small plan each have their own list of needed parts.
 2. A rejected plan or walkthrough makes the step not ok, with one comment naming every missing part.
-3. After a rejected plan no approval counts until a complete one; the tests step waits.
+3. After a rejected or half-written plan no approval counts until a complete one; the tests step
+   waits, also for a spec that needs no plan review.
 4. A plan approved before the release stays approved.
 5. The shipped templates pass their own check.
 
@@ -97,5 +101,6 @@ release note.
 - AC7: 10 and 11 files.
 - AC8, Promise 2, Promise 3: a rejected revision, then `/approve-plan`, then a complete one.
 - AC9: the challenge instructions hold the reasons.
+- AC8, Promise 3: a small spec with a rejected revision; a plan run that did not finish.
 - AC10, Promise 4: an approved old plan with no note still starts the tests step.
 - Promise 5: each template is read by the check.
