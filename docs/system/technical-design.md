@@ -570,7 +570,11 @@ environment (default branch only); the checks run only in a project that has the
   `ANTHROPIC_API_KEY` (empty counts as unset); on a computer (not `GITHUB_ACTIONS`) it also asks
   `claude auth status`, run in the team run's environment with neither variable, for a saved
   sign-in. With a key, only the answer `none` allows its use; `claude.ai` or `oauth_token` means
-  both are there, and any other answer stops the run. `run_step`, the terminal interview, the
+  both are there, and any other answer stops the run. With no variable at all, `claude.ai` or
+  `oauth_token` is a subscription, `api_key` or `api_key_helper` (a key named in Claude Code's own
+  settings) counts and is billed as a key, `none` or no answer stops the run, and any other answer
+  runs without a `sign_in` in the record. A failed interview's record has none either, and on
+  GitHub the labelling jobs do not check yet. `run_step`, the terminal interview, the
   GitHub review and the architecture review check this before they change anything. The run record
   holds `sign_in=subscription|api-key`, and a key run logs that it is billed before Claude starts.
   Claude gets only the variable in use; the owner's test commands (`fix_loop`, `red_check`) get

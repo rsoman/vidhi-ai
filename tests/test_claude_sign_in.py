@@ -1,9 +1,10 @@
-"""A run uses a Claude subscription or an API key, never both (spec 060, plan 060).
+"""A run uses a Claude subscription or an API key, never both.
 
 GitHub and Claude are stand-ins, and no real key is used anywhere.
 """
 
 import json
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -69,7 +70,12 @@ def test_the_variables_decide_without_looking_for_a_saved_sign_in(
         ({"ANTHROPIC_API_KEY": KEY}, "", "", CANNOT_TELL),
         ({"ANTHROPIC_API_KEY": KEY}, "something-new", "", CANNOT_TELL),
         ({}, "claude.ai", SUBSCRIPTION, ""),
-        ({}, "something-new", SUBSCRIPTION, ""),
+        ({}, "oauth_token", SUBSCRIPTION, ""),
+        # A key named in Claude Code's own settings is a key, and is said to be one.
+        ({}, "api_key", API_KEY, ""),
+        ({}, "api_key_helper", API_KEY, ""),
+        # Signed in some other way: it runs as before, without calling it a subscription.
+        ({}, "something-new", "", ""),
         ({}, "none", "", MISSING),
         ({}, "", "", MISSING),
     ],
@@ -212,3 +218,34 @@ def test_a_fix_is_tested_without_any_claude_sign_in(
     runner = Runner("tests/", ".", ("pytest", "{path}"))
     assert fix_loop._run(runner, tmp_path, "tests/test_a.py")
     assert "ANTHROPIC_API_KEY" not in seen[0] and "CLAUDE_CODE_OAUTH_TOKEN" not in seen[0]
+
+
+# What a signed-in subscriber's computer printed, with the personal fields left out.
+SIGNED_IN = (Path(__file__).parent / "fixtures" / "claude_auth_status_subscription.json").read_text(
+    encoding="utf-8"
+)
+
+
+@pytest.mark.parametrize(
+    ("printed", "code", "method"),
+    [
+        (SIGNED_IN, 0, "claude.ai"),
+        ('{"loggedIn": false, "authMethod": "none"}', 1, "none"),
+        ("not json", 0, ""),
+        ("[]", 0, ""),
+    ],
+)
+def test_the_saved_sign_in_is_read_without_the_token_or_the_key(
+    monkeypatch: pytest.MonkeyPatch, printed: str, code: int, method: str
+) -> None:
+    seen: list[dict[str, str]] = []
+
+    def claude(command: list[str], *, env: dict[str, str], **rest: object) -> object:
+        """Stands in for `claude auth status`."""
+        seen.append(env)
+        return subprocess.CompletedProcess(command, code, printed, "")
+
+    monkeypatch.setattr(subprocess, "run", claude)
+    environ = {"CLAUDE_CODE_OAUTH_TOKEN": SUB_VALUE, "ANTHROPIC_API_KEY": KEY}
+    assert sign_in._saved(environ) == method
+    assert "CLAUDE_CODE_OAUTH_TOKEN" not in seen[0] and "ANTHROPIC_API_KEY" not in seen[0]

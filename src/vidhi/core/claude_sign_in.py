@@ -11,6 +11,8 @@ KEY_VARIABLE = "ANTHROPIC_API_KEY"
 # subscription are not seen on a real one yet; any other name stops a run that has a key.
 NO_SIGN_IN = "none"
 SAVED_SUBSCRIPTION = frozenset({"claude.ai", "oauth_token"})
+# A key that Claude Code's own settings point to.
+SAVED_KEY = {"api_key", "api_key_helper"}
 
 BOTH = "Found both a subscription and an API key. Remove one, then run again."
 CANNOT_TELL = "Cannot tell whether a subscription is signed in, so the API key is not used."
@@ -49,12 +51,22 @@ def choose(environ: Mapping[str, str], *, saved: Callable[[], str]) -> SignIn:
         return SignIn(API_KEY) if key else SignIn(problem=MISSING)
     method = saved()
     if not key:
-        if method in ("", NO_SIGN_IN):
-            return SignIn(problem=MISSING)
-        return SignIn(SUBSCRIPTION)
+        return _saved_only(method)
     if method == NO_SIGN_IN:
         return SignIn(API_KEY)
     return SignIn(problem=BOTH if method in SAVED_SUBSCRIPTION else CANNOT_TELL)
+
+
+def _saved_only(method: str) -> SignIn:
+    """The sign-in when neither variable is set, going by what Claude Code has saved."""
+    if method in ("", NO_SIGN_IN):
+        return SignIn(problem=MISSING)
+    if method in SAVED_SUBSCRIPTION:
+        return SignIn(SUBSCRIPTION)
+    if method in SAVED_KEY:
+        return SignIn(API_KEY)
+    # Some other way of signing in: run as before, without saying who pays.
+    return SignIn()
 
 
 def limit_action(environ: Mapping[str, str]) -> str:
