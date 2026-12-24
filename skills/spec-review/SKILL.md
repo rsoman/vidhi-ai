@@ -53,3 +53,7 @@ engineer's review on a PR that only changes specs and product pages.
    example a choice between two meanings of the request. The owner is asked at once, and the product owner
    does not touch it. Use it for that only, never to save work.
    Leave the tree clean (`git status` shows nothing).
+   Add `plain` to each finding: what a person who has never seen this change can read, used for the
+   issue if the finding is put off. It is an object with `title`, `in_short`, `what_happens`,
+   `why_it_matters`, `what_should_happen` and `done_when`, each one or two plain sentences, with no
+   code names and every term explained.

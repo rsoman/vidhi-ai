@@ -4,12 +4,14 @@ refused change leaves the old one as it was.
 
 import json
 import re
+from collections.abc import Sequence
 from dataclasses import MISSING, asdict, dataclass, fields, replace
 from itertools import pairwise
 from typing import Any, Literal, Protocol, cast
 
 from vidhi.core.commands import BLOCK, DEFER, DISMISS, FINDING_ID, UPHOLD
 from vidhi.core.markers import read_ledger
+from vidhi.core.plain_words import PlainWords, read_plain_words
 from vidhi.core.root_steps import BY_APPROVER, BY_REVIEWER, ROOT_STEPS, clean_root_step
 from vidhi.core.steps import FINDING_LETTERS, PLAN_CHALLENGE
 
@@ -42,6 +44,8 @@ PLAN_RULE = re.compile(r"\b(?:promise \d+|AC\d+)\b", re.IGNORECASE)
 # The JSON block of a ledger comment. \r?\n because a comment saved from the GitHub web editor
 # can come back with Windows line endings.
 JSON_BLOCK = re.compile(r"```json\r?\n(.*?)\r?\n```", re.DOTALL)
+# The most characters GitHub keeps in one comment.
+LONGEST_COMMENT = 65536
 
 
 # The owner's request to put findings off: "/defer R5 after the release".
@@ -145,6 +149,15 @@ class Finding:
     owner_decides: bool = False
     # How many review and QA rounds said whether it is fixed.
     checks: int = 0
+    # What anyone can read about it, for the issue made if it is put off.
+    plain: PlainWords | None = None
+
+    def as_data(self) -> dict[str, Any]:
+        """The finding as JSON data. Empty plain words are left out."""
+        data = asdict(self)
+        if self.plain is None:
+            del data["plain"]
+        return data
 
     @property
     def asks_owner(self) -> bool:
@@ -176,6 +189,11 @@ class Finding:
             data = {**data, "history": tuple(cast(list[Any], data["history"]))}
         if "root_step" in data:
             data = {**data, "root_step": clean_root_step(data["root_step"])}
+        if data.get("plain") is not None:
+            try:
+                data = {**data, "plain": read_plain_words(data["plain"])}
+            except ValueError as error:
+                raise LedgerError(str(error)) from error
         finding = Finding(**data)
         _check_types(finding)
         return finding
@@ -205,6 +223,7 @@ FIELD_TYPES: dict[str, tuple[type, ...]] = {
     "root_line": (str,),
     "owner_decides": (bool,),
     "checks": (int,),
+    "plain": (PlainWords, type(None)),
 }
 
 
@@ -462,14 +481,14 @@ class Ledger:
 
     def to_comment(self, project: str) -> str:
         """The ledger as the body of its single PR comment: a marker line that names the project, a
-        heading, and the findings as a JSON block. One comment per project, edited in place.
+        heading, and the findings as a JSON block. One comment per project, edited in place. When
+        that is too big for GitHub, closed findings lose their plain words.
         """
-        data = [asdict(finding) for finding in self.findings]
-        return (
-            f"<!-- harness-ledger v1 project={project} -->\n"
-            "**Finding ledger** (kept by the harness; do not edit by hand)\n\n"
-            f"```json\n{json.dumps(data, indent=1)}\n```"
-        )
+        body = _comment_body(project, self.findings)
+        if len(body) <= LONGEST_COMMENT:
+            return body
+        trimmed = [replace(f, plain=None) if f.status in CLOSED else f for f in self.findings]
+        return _comment_body(project, trimmed)
 
     @staticmethod
     def from_comment(text: str, *, project: str) -> "Ledger | None":
@@ -491,6 +510,16 @@ class Ledger:
                 raise LedgerError("Each ledger entry must be an object")
             ledger = ledger.add(Finding.from_dict(cast(dict[str, Any], item)))
         return ledger
+
+
+def _comment_body(project: str, findings: Sequence[Finding]) -> str:
+    """The list's comment: the marker line, the heading and the findings as JSON."""
+    data = [finding.as_data() for finding in findings]
+    return (
+        f"<!-- harness-ledger v1 project={project} -->\n"
+        "**Finding ledger** (kept by the harness; do not edit by hand)\n\n"
+        f"```json\n{json.dumps(data, indent=1)}\n```"
+    )
 
 
 class CommentStore(Protocol):

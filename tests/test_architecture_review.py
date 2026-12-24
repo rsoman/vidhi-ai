@@ -404,3 +404,14 @@ def test_the_architecture_review_asks_for_the_sign_in_once(
     code, _out, _err = start(repo, hub, Reviewer(hub, repo))
     assert code == 0
     assert len(asked) == 1
+
+
+def test_a_report_too_long_only_for_its_plain_words_is_published_without_them(
+    repo: Path, hub: Hub
+) -> None:
+    words = "- What should happen: " + "w" * 70000 + "\n"
+    draft = GOOD.replace("- Impact:", words + "- Impact:", 1)
+    code, _, err = start(repo, hub, Reviewer(hub, repo, draft=draft))
+    assert (code, err) == (0, "")
+    body = hub.issue(report_issue(hub)).body
+    assert "w" * 100 not in body and "- Impact:" in body

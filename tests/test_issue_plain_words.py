@@ -149,7 +149,9 @@ def test_a_raised_report_item_becomes_a_readable_issue(tmp_path: Path) -> None:
         )
     )
     text = GOOD.replace("- Impact:", lines + "- Impact:", 1)
-    number = hub.add_report("<!-- harness-architecture-review v1 project=example state=complete -->\n" + text)
+    number = hub.add_report(
+        "<!-- harness-architecture-review v1 project=example state=complete -->\n" + text
+    )
     raise_for(context, number, "/raise A1")
     made = next(i for n, i in hub.issues.items() if n != number)
     assert made.title == WORDS["title"]
@@ -161,7 +163,9 @@ def test_a_raised_report_item_becomes_a_readable_issue(tmp_path: Path) -> None:
 def test_a_report_made_before_still_gets_every_part(tmp_path: Path) -> None:
     hub = Hub()
     context = context_for(tmp_path, hub)
-    number = hub.add_report("<!-- harness-architecture-review v1 project=example state=complete -->\n" + GOOD)
+    number = hub.add_report(
+        "<!-- harness-architecture-review v1 project=example state=complete -->\n" + GOOD
+    )
     raise_for(context, number, "/raise A1")
     made = next(i for n, i in hub.issues.items() if n != number)
     assert "Environment read in a service" in made.title

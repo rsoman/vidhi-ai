@@ -21,6 +21,10 @@ Spec 002 AC11.
 4. Post one comment: an AC coverage table (AC, scenarios, verdict), then findings `T1`, `T2`...
    ending with `<!-- harness-test-review v1 project=<id> blocking=<n> nonblocking=<m> -->` (`<id>`
    from `.harness/project.toml`).
+   Add `plain` to each finding: what a person who has never seen this change can read, used for the
+   issue if the finding is put off. It is an object with `title`, `in_short`, `what_happens`,
+   `why_it_matters`, `what_should_happen` and `done_when`, each one or two plain sentences, with no
+   code names and every term explained.
 5. Hand the findings to the ledger: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger add <pr>`
    with a JSON list on stdin (the fields of a finding: id, step, round, blocking, confidence, rule,
    file, line_start, line_end, evidence, bug, repro).

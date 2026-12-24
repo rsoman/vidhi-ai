@@ -1,13 +1,16 @@
 """An approver's /defer: the finding becomes an issue of its own and is put off."""
 
+from vidhi.core.architecture_review import defuse_report
 from vidhi.core.commands import DEFER, REVISE_PLAN
 from vidhi.core.constants import FOLLOW_UP_LABEL
 from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, GitHub
+from vidhi.core.issue_shape import write_body
 from vidhi.core.ledger import CLOSED, Deferral, Finding, Ledger
 from vidhi.core.markers import read_markers
 from vidhi.core.next_step import one_line
 from vidhi.core.owner import is_approver_comment, not_approver_reason
+from vidhi.core.plain_words import PlainWords
 from vidhi.core.steps import PLAN_CHALLENGE
 
 KIND = "deferred"
@@ -68,14 +71,22 @@ def _issue_for(context: PrContext[GitHub], pr: int, finding: Finding, reason: st
             m.fields.get("pr") == str(pr) and m.fields.get("finding") == finding.id for m in marks
         ):
             return issue.number
-    lines = [f"Left from PR #{pr}, finding {finding.id}.", "", finding.evidence]
+    body = _issue_body(pr, finding, reason)
+    body += f"\n\n<!-- harness-{KIND} v1 project={project} pr={pr} finding={finding.id} -->"
+    words = finding.plain or PlainWords()
+    title = defuse_report(words.title) or f"{finding.id} from PR #{pr}: {one_line(finding)}"
+    return context.github.create_issue(title[:120], body, [FOLLOW_UP_LABEL])
+
+
+def _issue_body(pr: int, finding: Finding, reason: str) -> str:
+    """Every part of the issue: the reviewer's plain words, then what an engineer needs."""
+    notes = [f"Left from PR #{pr}, finding {finding.id}.", "", finding.evidence]
     if finding.file:
         place = finding.file
         if finding.line_start:
             place += f", line {finding.line_start}"
-        lines += ["", f"Where: {place}"]
+        notes += ["", f"Where: {place}"]
     if reason:
-        lines += ["", f"Why later: {reason}"]
-    lines += ["", f"<!-- harness-{KIND} v1 project={project} pr={pr} finding={finding.id} -->"]
-    title = f"{finding.id} from PR #{pr}: {one_line(finding)}"[:120]
-    return context.github.create_issue(title, "\n".join(lines), [FOLLOW_UP_LABEL])
+        notes += ["", f"Why later: {reason}"]
+    words = (finding.plain or PlainWords()).by_part()
+    return write_body({name: defuse_report(text) for name, text in words.items()}, "\n".join(notes))

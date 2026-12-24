@@ -15,6 +15,7 @@ from vidhi.core.architecture_report import (
     files_not_read,
     parse_report,
     verdict_note,
+    without_plain_words,
 )
 from vidhi.core.architecture_review import (
     DRAFT_KIND,
@@ -102,15 +103,10 @@ def start_review(
     previous = earlier.number if earlier else None
     body = ""
     if not reason:
-        note = verdict_note(parse_report(kept))
-        body = final_body(
-            project.id,
-            defuse_report(kept) + (f"\n\n{note}" if note else ""),
-            total=len(files),
-            previous=previous,
-            dropped=dropped,
-            not_read=files_not_read(parse_report(kept), expect),
-        )
+        body = _report_body(project.id, kept, expect, previous, dropped)
+        # The plain words only help later, so they go first when the report is too long.
+        if len(body) > MAX_REPORT:
+            body = _report_body(project.id, without_plain_words(kept), expect, previous, dropped)
         # Measured on the real body, after the marker, the notes and the defusing are added.
         if len(body) > MAX_REPORT:
             reason = f"the report is too long for a GitHub issue ({len(body)} characters)."
@@ -246,6 +242,21 @@ def _newest_draft(context: PrContext[ArchitectureGitHub], number: int) -> tuple[
         line for line in newest.body.splitlines() if not line.startswith("<!-- harness-")
     )
     return newest.id, text
+
+
+def _report_body(
+    project: str, report: str, expect: Expect, previous: int | None, dropped: list[str]
+) -> str:
+    """The issue body for this report text."""
+    note = verdict_note(parse_report(report))
+    return final_body(
+        project,
+        defuse_report(report) + (f"\n\n{note}" if note else ""),
+        total=expect.total,
+        previous=previous,
+        dropped=dropped,
+        not_read=files_not_read(parse_report(report), expect),
+    )
 
 
 def _fit(text: str) -> str:
