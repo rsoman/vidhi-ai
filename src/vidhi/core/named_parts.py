@@ -4,8 +4,9 @@ import re
 from dataclasses import dataclass
 
 # The line that opens or closes a block of code.
-FENCE = re.compile(r"^\s*(```|~~~)")
-HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*$")
+FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
+# A heading, with or without closing hashes.
+HEADING = re.compile(r"^(#{1,6})\s+(.*?)(?:\s+#+)?\s*$")
 
 
 @dataclass(frozen=True)
@@ -18,17 +19,36 @@ class Part:
 
 def read_parts(text: str, *, levels: tuple[int, ...]) -> list[Part]:
     """The parts headed at these levels, in order. Code blocks and quotes hold no headings."""
+    return [Part(name, "\n".join(lines).strip()) for name, lines in _split(text, levels)[1]]
+
+
+def text_before_parts(text: str, *, levels: tuple[int, ...]) -> str:
+    """What the reader sees before the first part, hidden comments left out."""
+    intro = "\n".join(_split(text, levels)[0])
+    return re.sub(r"<!--.*?-->", "", intro, flags=re.DOTALL).strip()
+
+
+def _split(text: str, levels: tuple[int, ...]) -> tuple[list[str], list[tuple[str, list[str]]]]:
+    """The lines before the first part, then each part's name and lines."""
+    intro: list[str] = []
     parts: list[tuple[str, list[str]]] = []
-    in_code = False
+    fence = ""
     for line in text.splitlines():
-        if FENCE.match(line):
-            in_code = not in_code
-        heading = None if in_code else HEADING.match(line)
+        heading = None
+        found = FENCE.match(line)
+        if fence:
+            # Only the same mark, at least as long, ends a block of code.
+            if found and found.group(1).startswith(fence):
+                fence = ""
+        elif found:
+            fence = found.group(1)
+        else:
+            heading = HEADING.match(line)
         if heading and len(heading.group(1)) in levels:
             parts.append((heading.group(2), []))
-        elif parts:
-            parts[-1][1].append(line)
-    return [Part(name, "\n".join(lines).strip()) for name, lines in parts]
+        else:
+            (parts[-1][1] if parts else intro).append(line)
+    return intro, parts
 
 
 def part_problems(

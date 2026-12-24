@@ -13,7 +13,7 @@ from vidhi.adapters.github_issues import IssueClient
 from vidhi.cli.output import finish
 from vidhi.config.env import environment
 from vidhi.core.github import GitHubError
-from vidhi.core.issue_account import ACCOUNT_VARIABLE
+from vidhi.core.issue_account import ACCOUNT_VARIABLE, BY_COMMAND_VARIABLE
 from vidhi.core.issue_shape import shape_problems
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import ProjectConfigError, load_project
@@ -38,8 +38,8 @@ def run_issue(
         return _not_created("the command could not be read (see above).")
     account = environ.get(ACCOUNT_VARIABLE, "")
     token = environ.get("GH_TOKEN") or environ.get("GITHUB_TOKEN", "")
-    if not account and not environ.get("HARNESS_ROLE"):
-        return _not_created("this command works only inside `harness-step issue` or a team run.")
+    if not account and not environ.get(BY_COMMAND_VARIABLE):
+        return _not_created("this command works only inside `harness-step issue` or an onboarding.")
     if not args.title.strip():
         return _not_created("give it a title with --title.")
     if not token:

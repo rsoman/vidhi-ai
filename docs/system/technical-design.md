@@ -358,7 +358,7 @@ lock on a file beside it, because processes adding at once can lose a line on Wi
 these tests on Windows too), and names it in
 `VIDHI_ISSUE_ACCOUNT`. `harness-issue create` (`vidhi.cli.issue`, `vidhi.services.create_issue`)
 checks the body's parts, and in the interview notes `asked` before the request to GitHub and
-`created` with the number after it. It also works in any other team run, with nothing to note.
+`created` with the number after it. It also works in an onboarding run, with nothing to note.
 After the run,
 `vidhi.core.issue_account` reads it: the `created` numbers are the known own issues. The interview
 is unsure when a request has no number (any 4XX or 5XX, a dropped connection) or the account is

@@ -117,14 +117,14 @@ def create(tmp_path: Path, text: str, **environ: str) -> tuple[int, str, list[st
     outcome = run_issue(
         ["create", "--title", "Save a lesson"],
         stdin=io.StringIO(text),
-        environ={"GH_TOKEN": "t", "HARNESS_ROLE": "product-owner", **environ},
+        environ={"GH_TOKEN": "t", "VIDHI_ISSUES_BY_COMMAND": "1", **environ},
         folder=tmp_path,
         client=lambda project, token: maker,
     )
     return outcome.code, outcome.stdout + outcome.stderr, maker.made
 
 
-def test_a_team_run_outside_the_interview_creates_a_checked_issue(tmp_path: Path) -> None:
+def test_an_onboarding_creates_a_checked_issue(tmp_path: Path) -> None:
     code, _said, made = create(tmp_path, body())
     assert (code, made) == (0, [body()])
 
@@ -164,3 +164,37 @@ def test_the_product_owner_is_told_how_to_write_an_issue() -> None:
     assert "explain each term the first time" in text
     assert "the example before the general statement" in text
     assert "never refer to a discussion without saying what was said" in text
+
+
+def test_a_smaller_heading_inside_a_part_is_its_text() -> None:
+    assert shape_problems(body(What_happens_today="### Steps to reproduce\n\n1. Save.")) == []
+
+
+def test_text_before_the_first_part_is_refused() -> None:
+    text = "Some words first.\n\n" + body()
+    assert shape_problems(text) == ['there is text before "In short"']
+
+
+@pytest.mark.parametrize(
+    "inside",
+    ["```\n~~~\n```", "````\n```\n## Done when\n```\n````", "~~~\n```\n~~~"],
+)
+def test_one_kind_of_code_block_does_not_end_another(inside: str) -> None:
+    assert shape_problems(body(What_should_happen=inside)) == []
+
+
+def test_closing_hashes_and_list_markers_are_not_words() -> None:
+    assert shape_problems(body().replace("## In short", "## In short ##")) == []
+    used = words(body())
+    markers = "\n".join(["- word"] * (300 - used))
+    assert shape_problems(body(Done_when=f"Some plain words.\n{markers}")) == []
+
+
+def test_the_command_is_refused_in_other_team_runs(tmp_path: Path) -> None:
+    code, _said, made = create(tmp_path, body(), VIDHI_ISSUES_BY_COMMAND="")
+    assert (code, made) == (2, [])
+
+
+def test_the_interview_reads_why_its_last_draft_was_not_shown() -> None:
+    text = " ".join((ROOT / "skills" / "issue" / "SKILL.md").read_text("utf-8").split())
+    assert "The draft was not shown" in text

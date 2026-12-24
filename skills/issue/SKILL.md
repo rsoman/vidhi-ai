@@ -91,7 +91,8 @@ on GitHub, and no one is in this session to answer. Step 1 applies as written. T
   (`gh api repos/<repository>/issues/<issue>/comments --paginate`). The title and body are the rough
   line; the approver's comments are the answers, and the product owner's earlier comments (the
   agent App's) are your earlier questions. Run records and harness replies are bookkeeping, not
-  part of the conversation.
+  part of the conversation. One exception: when the newest harness reply starts "The draft was not
+  shown", write the draft again and fix every problem it names.
 - While a question is still open, post exactly one comment on the issue per run, with
   `gh api repos/<repository>/issues/<issue>/comments -f body=...`, then stop:
   - no earlier question of yours: the opening of step 4 (duplicates, what you know, the number of
