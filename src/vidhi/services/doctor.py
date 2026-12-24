@@ -159,7 +159,7 @@ def diagnose(  # noqa: PLR0913
     if key_problem:
         outcome.warn(key_problem)
     failed = bool(problems) or bool(key_problem)
-    if not problems:
+    if not failed:
         project = load_project(root)
         outcome.say(
             f"vidhi {project.vidhi_version} everywhere: plugin pin, workflows and settings; rules "

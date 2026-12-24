@@ -75,8 +75,11 @@ def claim(  # noqa: PLR0913
         return _nothing_to_take(context, running, feature, dispatch, log)
     problem = run_sign_in(environment()).problem
     if problem:
-        # Left waiting, so it starts once the owner has set the sign-in right.
-        github.create_comment(issue.number, problem)
+        if feature:
+            # It holds the only slot, so it is stopped; /run-next starts it again.
+            _stop(context, feature, None, Move(None, Stop((), problem)), dispatch, log=log)
+        else:
+            github.create_comment(issue.number, problem)
         return _nothing(f"Feature {issue.number}: {problem}", log)
     github.add_labels(issue.number, [RUNNING_LABEL])
     github.remove_label(issue.number, QUEUED_LABEL)

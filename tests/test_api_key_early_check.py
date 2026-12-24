@@ -78,3 +78,12 @@ def test_no_onboarding_run_starts(wrong: str, example_repo: Path) -> None:
     steps, _ = board._serve(example_repo, hub)
     assert steps.runs == []
     assert wrong in hub.stored[-1].body
+
+
+def test_a_running_feature_frees_the_slot(wrong: str, hub: Hub, context: PrContext[Hub]) -> None:
+    hub.queued(1)
+    hub.add_labels(1, ["ai:running"])
+    claim(context, 1, hops=1, dispatch=lambda feature, hops: None)
+    assert "ai:running" not in hub.labels(1)
+    assert "ai:needs-human" in hub.labels(1)
+    assert wrong in said(hub, 1)

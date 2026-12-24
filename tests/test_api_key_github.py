@@ -8,8 +8,13 @@ import pytest
 from vidhi.core.claude_sign_in import BOTH, MISSING, secret_problem
 from vidhi.services import sign_in
 from vidhi.services.architecture_settings import missing_settings as architecture_missing
+from vidhi.services.doctor import diagnose
 from vidhi.services.review import missing_settings as review_missing
 from vidhi.services.sign_in import key_conflict
+
+from .test_doctor import RULES, project
+
+__all__ = ["project"]
 
 ROOT = Path(__file__).parent.parent
 SUBSCRIPTION = "CLAUDE_CODE_OAUTH_TOKEN"
@@ -101,3 +106,9 @@ def test_the_health_check_stops_a_key_beside_a_subscription(
 
 def test_the_missing_message_names_both_and_the_workflow_files() -> None:
     assert SUBSCRIPTION in MISSING and KEY in MISSING and "workflow files" in MISSING
+
+
+def test_the_health_check_does_not_also_say_all_is_well(project: Path) -> None:
+    outcome = diagnose(project, generic_dir=RULES, running_version="0.2.0", key_problem=BOTH)
+    assert outcome.code == 1
+    assert "vidhi 0.2.0 everywhere" not in outcome.stdout
