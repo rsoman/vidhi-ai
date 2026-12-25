@@ -9,7 +9,7 @@ from pathlib import Path
 from vidhi.adapters.git import add_worktree, commit_id, diff_text, lines, run_git
 from vidhi.core.commands import FIX, is_command
 from vidhi.core.context import PrContext
-from vidhi.core.fix_proof import after_problem, before_problem
+from vidhi.core.fix_proof import after_problem, failed_before
 from vidhi.core.github import Comment, GitHub
 from vidhi.core.ledger import Finding, Ledger
 from vidhi.core.markers import read_markers
@@ -80,9 +80,9 @@ def check_regression(  # noqa: C901
                     f"Runner folder {runner.cwd} does not hold {test_path}; check [[runners]] "
                     "in the project settings",
                 )
-            problem = before_problem(check.run(before, runner, test_path), runner, test_path)
-            if problem:
-                return CheckResult(False, problem)
+            old = failed_before(check.run(before, runner, test_path), runner, test_path)
+            if old.problem:
+                return CheckResult(False, old.problem)
         finally:
             run_git(repo, "worktree", "remove", "--force", str(before))
             shutil.rmtree(before, ignore_errors=True)
@@ -93,7 +93,8 @@ def check_regression(  # noqa: C901
                 return CheckResult(
                     False, f"{test_path} leads outside the repository in the fix commit"
                 )
-            problem = after_problem(check.run(after, runner, test_path), runner, test_path)
+            run = check.run(after, runner, test_path)
+            problem = after_problem(run, runner, test_path, old.names)
             if problem:
                 return CheckResult(False, problem)
         finally:

@@ -6,7 +6,7 @@ import shutil
 import stat
 import tempfile
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from vidhi.adapters import docker
@@ -107,13 +107,15 @@ class ContainerRuns:
         """Run one file without network and read its report."""
         home, report = self._folder("home"), self._folder("report")
         relative = Path(path).relative_to(runner.cwd).as_posix()
+        place = f"{REPORT}/report.xml"
         command = tuple(
-            part.replace("{path}", relative).replace("{junit}", f"{REPORT}/report.xml")
+            part.replace("{path}", relative).replace("{junit}", place)
             for part in (*runner.command, *runner.junit)
         )
+        env = tuple((name, text.replace("{junit}", place)) for name, text in runner.env.items())
         folders = ((volume, WORK), (home, HOME), (report, REPORT))
         try:
-            ran = docker.run(self._box(runner, command, folders), seconds)
+            ran = docker.run(replace(self._box(runner, command, folders), env=env), seconds)
         except TimedOut:
             return stopped_file(seconds)
         if ran.out_of_memory:

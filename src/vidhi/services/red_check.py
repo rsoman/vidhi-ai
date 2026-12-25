@@ -58,6 +58,7 @@ def _judge(
     """Run each changed test file and collect what is wrong with its new tests."""
     problems: list[str] = []
     failures: list[tuple[str, str]] = []
+    judged = 0
     for path, status in files:
         runner = kind_for(path, project.runners)
         if runner is None and project.runners:
@@ -70,13 +71,22 @@ def _judge(
         if problem:
             problems.append(problem)
             continue
+        judged += len(found)
         for case in found:
+            shown = _shown(path, case.name)
             reason = unexpected(case, runner)
             if reason:
-                problems.append(f"{path}::{case.name}: {reason}")
+                problems.append(f"{path}::{shown}: {reason}")
             if case.outcome in ("failed", "error"):
-                failures.append((f"{path}::{case.name}", case.text or case.message))
+                failures.append((f"{path}::{shown}", case.text or case.message))
+    if not problems and not judged:
+        problems.append(_nothing_found(project))
     return RedResult(not problems, tuple(problems), tuple(failures))
+
+
+def _shown(path: str, name: str) -> str:
+    """The test's name, without the file again where the tool writes it in front."""
+    return name.removeprefix(path.rsplit(".", 1)[0].replace("/", ".") + ".")
 
 
 def _new_cases(

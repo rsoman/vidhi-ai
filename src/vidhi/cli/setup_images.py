@@ -43,7 +43,8 @@ def check_image_answers(root: Path, image: str | None, installs: list[str]) -> N
     if image is not None and image.lower() != NONE and not IMAGE_NAME.fullmatch(image):
         raise SetupError(f"--image '{image}' is not an image name.")
     try:
-        prefixes = {runner.prefix for runner in load_project(root).runners}
+        runners = load_project(root).runners
+        prefixes = {key for runner in runners for key in (runner.prefix, runner.name) if key}
     except ProjectConfigError:
         prefixes = set[str]()
     for item in installs:
@@ -130,12 +131,15 @@ class ImageSetup:
         text = (self._root / SETTINGS_FILE).read_text(encoding="utf-8")
         written = tomllib.loads(text).get("runners", [])
         for number, runner in enumerate(project.runners):
-            given_here = runner.prefix in answers
+            key = runner.name if runner.name in answers else runner.prefix
+            given_here = key in answers
             # A file that says nothing stays so when no one can be asked.
             if not given_here and ("install" in written[number] or self._asker.no_input):
                 continue
-            label = f"Install command for {runner.prefix} (none if the image holds what it needs)"
-            answer = self._asker.text(label, "--install", answers.get(runner.prefix), NONE)
+            shared = [other.prefix for other in project.runners].count(runner.prefix) > 1
+            what = f"{runner.name} in {runner.prefix}" if shared and runner.name else runner.prefix
+            label = f"Install command for {what} (none if the image holds what it needs)"
+            answer = self._asker.text(label, "--install", answers.get(key), NONE)
             try:
                 words = [] if answer.lower() == NONE else shlex.split(answer)
             except ValueError as error:

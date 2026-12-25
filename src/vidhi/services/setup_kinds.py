@@ -41,10 +41,17 @@ def kind_tables(root: Path, stacks: tuple[str, ...], tests: tuple[str, ...]) -> 
 
 
 def _folder(root: Path, language: Language, tests: tuple[str, ...]) -> str:
-    """The test folder that already holds such tests, else the first one named."""
+    """The test folder that already holds such tests; else the first one inside a project of
+    this language; else a tests folder in such a project; else the first one named."""
     for folder in tests:
         if any(any((root / folder).rglob(pattern)) for pattern in language.files):
             return folder
+    for folder in tests:
+        if _working_folder(root, language, folder) != ".":
+            return folder
+    for marker in language.markers:
+        for found in sorted(root.glob(f"*/{marker}")):
+            return f"{found.parent.name}/tests/"
     return tests[0] if tests else "tests/"
 
 

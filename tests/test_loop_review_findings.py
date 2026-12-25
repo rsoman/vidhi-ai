@@ -166,7 +166,7 @@ def test_n2_runner_folder_that_does_not_hold_the_test_fails_clearly(git_repo: Pa
 def test_n2_prefix_matches_whole_folders_only(git_repo: Path) -> None:
     project = load_project(git_repo)
     assert project.runners == (Runner("pkg/", "pkg", ("python3", "{path}")),)
-    result = check_regression(git_repo, project, fix_sha="HEAD", test_path="pkg_other/t.py")
+    result = check_regression(git_repo, project, fix_sha="HEAD", test_path="pkg_other/test_t.py")
     assert not result.passed
     assert "No test runner" in result.message
 

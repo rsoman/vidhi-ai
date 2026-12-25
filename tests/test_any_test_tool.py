@@ -1,21 +1,30 @@
 """Any test tool can be used by naming it in the settings."""
 
+import io
 import json
 import sys
 import tomllib
+from contextlib import nullcontext
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from tests.conftest import git
+from vidhi.adapters import docker
+from vidhi.cli.setup_images import ImageSetup, check_image_answers
+from vidhi.core.fix_proof import after_problem, failed_before
 from vidhi.core.project import Project, ProjectConfigError, load_project, parse_project
-from vidhi.core.runners import read_runners
+from vidhi.core.runners import Runner, read_runners
 from vidhi.core.test_files import kind_for
-from vidhi.core.test_verdict import read_cases
+from vidhi.core.test_runs import FileRun
+from vidhi.core.test_verdict import Case, read_cases, unexpected
+from vidhi.services.container_runs import ContainerRuns
 from vidhi.services.doctor import check_project
 from vidhi.services.fix_loop import check_regression
 from vidhi.services.red_check import RedResult, red_check
 from vidhi.services.setup_files import Answers, plan_files, template_dir
+from vidhi.services.test_settings import settings_for_tests
 
 # A stand-in test tool: the "test file" holds the report the tool writes. It writes no report for
 # a file that says NO REPORT, and fails when the report holds a failure.
@@ -369,3 +378,152 @@ def test_setup_always_shows_a_browser_example_as_a_comment(
     assert browser.files == ("*.spec.ts",)
     assert browser.writes_report
     assert browser.errors_expected
+
+
+@pytest.mark.spec064_AC4
+def test_fixed_values_reach_a_test_in_a_container_but_not_its_install(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_a.py").write_text("", encoding="utf-8")
+    monkeypatch.setattr("vidhi.services.container_runs.export_commit", lambda *args: None)
+    boxes: list[docker.Box] = []
+
+    def run(box: docker.Box, seconds: int) -> docker.Ran:
+        """Note the container and say it ended well."""
+        boxes.append(box)
+        return docker.Ran(0)
+
+    monkeypatch.setattr(docker, "run", run)
+    monkeypatch.setattr(docker, "available", lambda: True)
+    monkeypatch.setattr(docker, "overlay", lambda *folders: nullcontext("volume"))
+    env = {"REPORT_AT": "{junit}", "DB_PASSWORD": "made-up"}
+    runner = Runner("tests/", ".", ("tool", "{path}"), install=("fetch",), env=env)
+    runs = ContainerRuns("image")
+    try:
+        runs.prepare(tmp_path, runner, seconds=60)
+        runs.run_file(tmp_path, runner, "tests/test_a.py", seconds=60)
+    finally:
+        runs.close()
+
+    install, test = boxes
+    assert install.env == ()
+    assert test.env == (("REPORT_AT", "/report/report.xml"), ("DB_PASSWORD", "made-up"))
+    assert "DB_PASSWORD=made-up" in docker._options(test)  # pyright: ignore[reportPrivateUsage]
+
+
+@pytest.mark.spec064_AC3
+def test_a_changed_test_file_that_adds_no_test_is_not_a_new_test(git_repo: Path) -> None:
+    project = _project(git_repo, _kind())
+    _add(git_repo, {"tests/test_a.py": _report(ASSERT)})
+    base = _add(git_repo, {"tests/test_a.py": _report(ASSERT) + "\n"})
+
+    result = red_check(git_repo, project, base=base)
+
+    assert result.problems == (
+        "No new tests were found. Looked for test_*.py, *.test.ts, *.test.tsx in tests/.",
+    )
+
+
+@pytest.mark.spec064_AC5
+def test_a_python_test_is_named_without_its_file_twice(git_repo: Path) -> None:
+    inner = f'<testcase classname="tests.test_a" name="test_login">{MISSING}</testcase>'
+
+    result = _red(git_repo, _kind(), {"tests/test_a.py": f"<testsuite>{inner}</testsuite>"})
+
+    assert result.problems[0].startswith("tests/test_a.py::test_login: not an expected failure")
+
+
+@pytest.mark.spec064_AC11
+@pytest.mark.parametrize(
+    ("after", "exit_code", "said"),
+    [
+        (_report("<skipped/>", ""), 0, "t0 failed before the fix and did not run after it"),
+        (_report(""), 1, "still fails after the fix"),
+    ],
+)
+def test_the_failing_test_must_run_and_the_tool_must_be_content(
+    after: str, exit_code: int, said: str
+) -> None:
+    kind = Runner("tests/", ".", ("tool",))
+    failed = failed_before(FileRun(False, _report(ASSERT, "")), kind, "tests/test_a.py")
+
+    problem = after_problem(FileRun(exit_code == 0, after), kind, "tests/test_a.py", failed.names)
+
+    assert said in problem
+
+
+@pytest.mark.spec064_AC5
+def test_an_empty_mark_accepts_nothing() -> None:
+    kind = Runner("tests/", ".", ("tool",), expected_types=("",), expected_messages=("",))
+
+    assert unexpected(Case("t", "failed", "TypeError", "boom"), kind)
+
+
+@pytest.mark.spec064_AC1
+def test_a_folder_is_a_whole_folder() -> None:
+    kind = Runner("tests", ".", ("tool",))
+
+    assert kind_for("tests/test_a.py", (kind,)) == kind
+    assert kind_for("testsx/test_a.py", (kind,)) is None
+
+
+@pytest.mark.spec064_AC4
+def test_the_fixed_values_come_from_the_default_branch(
+    git_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = _project(git_repo, _kind(extra='env = { NAME = "main" }\n'))
+    text = (git_repo / ".harness" / "project.toml").read_text(encoding="utf-8")
+
+    class DefaultBranch:
+        """Gives the settings of the default branch."""
+
+        def get_text(self, address: str) -> str:
+            """The settings file."""
+            return text
+
+    monkeypatch.setattr("vidhi.services.test_settings.uses_containers", lambda: True)
+    monkeypatch.setattr("vidhi.services.test_settings.client_for", lambda project: DefaultBranch())
+    changed = replace(project, runners=(replace(project.runners[0], env={"NAME": "branch"}),))
+
+    assert settings_for_tests(changed).runners[0].env == {"NAME": "main"}
+
+
+@pytest.mark.spec064_AC9
+def test_setup_finds_the_test_folder_of_each_language_in_its_own_project(tmp_path: Path) -> None:
+    for path in ("api/pyproject.toml", "web/package.json"):
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path).write_text("{}", encoding="utf-8")
+
+    text = _written(tmp_path, ("python", "typescript-react"), ("api/tests/",))
+
+    runners = parse_project(text, tmp_path).runners
+    assert [(r.prefix, r.cwd) for r in runners] == [("api/tests/", "api"), ("web/tests/", "web")]
+
+
+@pytest.mark.spec064_AC9
+def test_install_commands_can_be_given_by_the_name_of_a_kind(git_repo: Path) -> None:
+    _project(git_repo, _kind(extra='name = "one"\n') + _kind(extra='name = "two"\n'))
+    asked: list[str] = []
+
+    class Asker:
+        """Takes the given answers."""
+
+        out = io.StringIO()
+        no_input = True
+
+        def text(self, label: str, flag: str, given: str | None, default: str | None) -> str:
+            """The given answer."""
+            asked.append(label)
+            return given or default or ""
+
+        def confirm(self, label: str, yes: bool) -> bool:
+            """Never."""
+            return False
+
+    check_image_answers(git_repo, None, ["two=npm ci"])
+    ImageSetup(Asker(), git_repo, None, yes=True).run("none", ["two=npm ci"])
+
+    assert [r.install for r in load_project(git_repo).runners] == [(), ("npm", "ci")]
+    installs = [label for label in asked if label.startswith("Install")]
+    assert installs == ["Install command for two in tests/ (none if the image holds what it needs)"]

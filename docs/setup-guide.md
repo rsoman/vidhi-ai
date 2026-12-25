@@ -205,7 +205,7 @@ tool, such as a browser testing tool, add a table. The settings file ends with a
 
 | Setting | What it says |
 |---|---|
-| `prefix` | The folder that holds these tests |
+| `prefix` | The folder that holds these tests (a whole folder, not the start of a name) |
 | `cwd` | The folder the command runs in; it holds the tests |
 | `files` | The file names that are tests, such as `["*.spec.ts"]`. Left out: `test_*.py`, `*.test.ts`, `*.test.tsx` |
 | `command` | How to run one file; `{path}` is the file |
@@ -249,7 +249,7 @@ junit = ["--reporter=junit", "--outputFile={junit}"]
   and the test starts everything it opens.
 - Images and commands are read from the default branch, so a change on a branch counts only after it
   is merged.
-- Without questions, give `--image name:tag` and `--install prefix=command` (once per kind of test).
+- Without questions, give `--image name:tag` and `--install prefix=command` (once per kind of test; the kind's name works in place of the prefix, which is needed when two kinds share a folder).
 - Run `harness-init` again to add a missing digest or take the newer build of the same tag.
   `harness-doctor` warns when an image was built more than 60 days ago.
 

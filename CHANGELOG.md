@@ -12,7 +12,8 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
   its expected failures and fixed values for its tests, so a browser testing tool needs only a
   settings change. Setup writes a Python and a TypeScript kind.
 
-  Upgrade: nothing to do unless one of these is true.
+  Upgrade: nothing to do unless one of these is true. A `prefix` now means a whole folder:
+  `tests/test_` no longer matches `tests/test_a.py`.
   1. A test file the harness should check is in no kind's `prefix` folder, or has another name than
      `test_*.py`, `*.test.ts` or `*.test.tsx`: change `prefix` or add `files`.
   2. A kind of test writes no JUnit report: add `junit`. The proof of a bug fix now reads the report
