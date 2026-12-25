@@ -62,7 +62,7 @@ The project owner, who sets the harness up in the project, approves at the gates
 | ADOPT-42 | The health check that looks at GitHub fails when labels of the harness are missing, names them all and says which command creates them. | [spec 052 AC7, AC8](../../specs/052-setup-creates-the-labels.md#acceptance-criteria) | built |
 | ADOPT-43 | Saying no to the proposed files still leads to the GitHub settings, and setup says what was left out. | [spec 058 AC1 to AC3](../../specs/058-setup-goes-on-without-the-files.md#acceptance-criteria) | built |
 | ADOPT-44 | Setting up and the health check accept exactly one of a subscription token or an API key, name both when none or both are there, and say a key is billed for what it uses. A subscription project needs no file change. | [spec 060 AC4, AC5, AC9, AC10](../../specs/060-api-key-or-subscription.md#acceptance-criteria) | built |
-| ADOPT-45 | Setup and the guide ask for the image the project's tests run in and suggest an official one; the health check fails a project with the GitHub workflows and no image with a digest. The release notes give the upgrade steps and the limits. | [spec 063 AC10, AC11](../../specs/063-test-runs-get-no-keys.md#acceptance-criteria) | planned |
+| ADOPT-45 | Setup suggests an official image and looks up and writes its digest; the health check fails a project with the GitHub workflows and no image with a digest, and warns about an image built more than 60 days ago. The release notes give the upgrade steps and the limits. | [spec 063 AC10, AC11, AC13](../../specs/063-test-runs-get-no-keys.md#acceptance-criteria) | planned |
 
 ## History
 
