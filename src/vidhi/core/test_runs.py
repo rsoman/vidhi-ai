@@ -31,6 +31,22 @@ INSTALL_FAILED = (
     "The install command failed, so no test was run. Fix the command in the project settings."
 )
 NOT_RUN = "The test command could not be run in the container, so no test was judged."
+NO_SERVICE_DIGEST = (
+    'The service image "{image}" has no digest. Run the setup command (harness-init) to add it.'
+)
+SERVICE_NOT_FETCHED = (
+    'The image of the service "{name}" could not be fetched, so no test was run. Check its name '
+    "and digest."
+)
+SERVICE_NOT_READY = (
+    'The service "{name}" was not ready after {time}, so no test was run. Check its ready '
+    "command and its values."
+)
+SERVICE_STOPPED = (
+    'The service "{name}" stopped, so no test was run. Check the values it starts with, and that '
+    "no other service uses its port."
+)
+SERVICE_OUT_OF_MEMORY = 'The service "{name}" used more than 4 GB of memory, so no test was run.'
 # The exit code docker uses when it, not the command in the container, failed.
 DOCKER_FAILED = 125
 # From this exit code up, a command could not be started or was killed, so it judged nothing.
@@ -51,17 +67,17 @@ class FileRun:
 
 def stopped_file(seconds: int) -> FileRun:
     """A run stopped because one file took too long."""
-    said = f"The test run was stopped after {_duration(seconds)}."
+    said = f"The test run was stopped after {duration_words(seconds)}."
     return FileRun(False, problem=said, stopped=True)
 
 
 def stopped_check(seconds: int) -> FileRun:
     """A run stopped because the whole check took too long."""
-    said = f"The test run was stopped after {_duration(seconds)} in all."
+    said = f"The test run was stopped after {duration_words(seconds)} in all."
     return FileRun(False, problem=said, stopped=True)
 
 
-def _duration(seconds: int) -> str:
+def duration_words(seconds: int) -> str:
     """The time in words, in minutes when it is whole minutes."""
     count, word = seconds, "second"
     if seconds and seconds % 60 == 0:

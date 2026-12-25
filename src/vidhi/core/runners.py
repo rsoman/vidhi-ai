@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, cast
 
+from vidhi.core.service_settings import Service, read_services
 from vidhi.core.settings_values import (
     ProjectConfigError,
     image_name,
@@ -56,6 +57,7 @@ class Runner:
     errors_expected: bool = False
     # Fixed values given to the tests, as names and text.
     env: dict[str, str] = field(default_factory=dict[str, str], hash=False)
+    services: tuple[Service, ...] = ()
 
     @property
     def label(self) -> str:
@@ -100,6 +102,7 @@ def _runner(item: object) -> Runner:
         expected_messages=_list_or(table, "expected_messages", DEFAULT_MESSAGES),
         errors_expected=errors,
         env=_env(table.get("env", {})),
+        services=read_services(table.get("services", []), _env),
     )
     if runner.junit and not runner.writes_report:
         raise ProjectConfigError("A [[runners]] junit list or env value must contain {junit}.")

@@ -58,8 +58,13 @@ def _comment(line: str) -> str:
 def _check(before: str, after: str, setting: Setting) -> None:
     """Make sure the new text holds the old settings with only that one changed."""
     expected: dict[str, Any] = tomllib.loads(before)
-    found: object = expected.setdefault(setting.table, {})
-    tables = cast(list[object], found) if isinstance(found, list) else [found]
+    tables: list[object] = [expected]
+    # A dotted name such as runners.services counts through every table above it.
+    for part in setting.table.split("."):
+        below = [cast(dict[str, Any], table).setdefault(part, {}) for table in tables]
+        tables = []
+        for found in below:
+            tables += cast(list[object], found) if isinstance(found, list) else [found]
     cast(dict[str, Any], tables[setting.number])[setting.key] = setting.value
     if tomllib.loads(after) != expected:
         raise ValueError(f"{setting.key} could not be set without changing other settings.")

@@ -15,6 +15,7 @@ from vidhi.core.images import (
     parse_image,
 )
 from vidhi.core.project import SETTINGS_FILE, Project
+from vidhi.core.test_runs import NO_SERVICE_DIGEST
 from vidhi.core.toml_text import Setting, set_setting
 from vidhi.core.version_places import USES
 
@@ -29,13 +30,22 @@ def missing_images(root: Path, project: Project) -> list[str]:
     if not any(USES.search(path.read_text(encoding="utf-8")) for path in workflows):
         return []
     missing = [prefix for prefix, image in images_by_runner(project) if "@sha256:" not in image]
-    # Two kinds of test may share a folder, which is named once.
-    return [UNSET.format(prefix=prefix) for prefix in dict.fromkeys(missing)]
+    services = [image for image in service_images(project) if "@sha256:" not in image]
+    # Two kinds of test may share a folder or a service image, which is named once.
+    return [UNSET.format(prefix=prefix) for prefix in dict.fromkeys(missing)] + [
+        NO_SERVICE_DIGEST.format(image=image) for image in dict.fromkeys(services)
+    ]
+
+
+def service_images(project: Project) -> list[str]:
+    """The image of every service, in the order the settings give them."""
+    return [service.image for runner in project.runners for service in runner.services]
 
 
 def age_warnings(project: Project) -> list[str]:
     """What to say about each pinned image that is old, or whose age cannot be read."""
     named = (project.test_image, *(runner.image for runner in project.runners))
+    named += tuple(service_images(project))
     images = dict.fromkeys(image for image in named if "@" in image)
     return [said for image in images if (said := _age_warning(image))]
 

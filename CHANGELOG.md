@@ -8,6 +8,13 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **Tests can use a database and other services** (spec 065, issue #266). A kind of test names its
+  services, and the harness starts them fresh for each test file on GitHub. Services work only in
+  the harness's own checks on GitHub: the team's own test runs do not have them until issue #221.
+
+  Upgrade: nothing to do unless your tests need a service. Then add `[[runners.services]]` (see
+  the setup guide) and run `harness-init` to write its digest.
+
 - **Any test tool, by settings** (spec 064, issue #265). Each kind of test names its test files,
   its expected failures and fixed values for its tests, so a browser testing tool needs only a
   settings change. Setup writes a Python and a TypeScript kind.
@@ -26,7 +33,7 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
   full path.
 
   **Breaking, on GitHub:** tests now run in throwaway containers with no network. A test that needs
-  the network, another service such as a database, or past commits does not work there. A browser
+  the network, a service that is not named in the settings, or past commits does not work there. A browser
   test works when the image holds the browser and the test starts everything it opens. The team's
   own commands can still read the keys until issue #221.
 

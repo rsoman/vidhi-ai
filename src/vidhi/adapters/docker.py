@@ -29,6 +29,16 @@ class Box:
     network: bool = False
     # Fixed values the project gives its tests, as names and text.
     env: tuple[tuple[str, str], ...] = ()
+    # Another container whose network this one joins, to reach the services there.
+    shares: str = ""
+
+
+@dataclass(frozen=True)
+class State:
+    """How a container that was started to stay running is now."""
+
+    running: bool
+    out_of_memory: bool = False
 
 
 @dataclass(frozen=True)
@@ -95,12 +105,64 @@ def run(box: Box, seconds: int) -> Ran:
         _succeeds(["docker", "rm", "--force", "--volumes", name], ASK_SECONDS)
 
 
+def hold(image: str, user: str) -> str:
+    """Start a container that only waits, with no network, for others to join. Gives its name, or
+    an empty name when it could not be started."""
+    options = ["--network", "none", "--user", user, "--cap-drop", "ALL"]
+    options += ["--security-opt", "no-new-privileges", "--entrypoint", "sleep"]
+    return _detached(options, image, ["86400"])
+
+
+def start(holder: str, image: str, env: tuple[tuple[str, str], ...]) -> str:
+    """Start a service inside the holder's network, as its image says to, with no folder of this
+    machine. Gives its name, or an empty name when it could not be started."""
+    options = ["--network", f"container:{holder}", "--pids-limit", str(PROCESSES)]
+    options += ["--memory", MEMORY, "--memory-swap", MEMORY]
+    for name, value in env:
+        options += ["--env", f"{name}={value}"]
+    return _detached(options, image, [])
+
+
+def succeeds_in(name: str, command: tuple[str, ...], seconds: int) -> bool:
+    """Whether a command run inside a running container ends well."""
+    return _succeeds(["docker", "exec", name, *command], seconds)
+
+
+def state(name: str) -> State:
+    """Whether a container still runs, and whether it was ended for using too much memory."""
+    command = ["docker", "inspect", "--format", "{{.State.Running}} {{.State.OOMKilled}}", name]
+    try:
+        result = subprocess.run(command, capture_output=True, check=False, timeout=ASK_SECONDS)  # noqa: S603
+    except (OSError, subprocess.TimeoutExpired):
+        return State(False)
+    words = result.stdout.split()
+    return State(words[:1] == [b"true"], words[1:2] == [b"true"])
+
+
+def remove(name: str) -> None:
+    """Remove a container, running or not, with the data it stored."""
+    _succeeds(["docker", "rm", "--force", "--volumes", name], ASK_SECONDS)
+
+
+def _detached(options: list[str], image: str, words: list[str]) -> str:
+    """Start a container that keeps running and give its name, or an empty name on failure."""
+    name = f"vidhi-test-{uuid.uuid4().hex}"
+    command = ["docker", "run", "--detach", "--name", name, *options, image, *words]
+    if _succeeds(command, ASK_SECONDS):
+        return name
+    # Docker may have made it and then failed to start it.
+    remove(name)
+    return ""
+
+
 def _options(box: Box) -> Sequence[str]:
     """The docker options of a container: limits, user, folders and network."""
     options = ["--user", box.user, "--pids-limit", str(PROCESSES)]
     options += ["--memory", MEMORY, "--memory-swap", MEMORY]
     options += ["--cap-drop", "ALL", "--security-opt", "no-new-privileges"]
-    if not box.network:
+    if box.shares:
+        options += ["--network", f"container:{box.shares}"]
+    elif not box.network:
         options += ["--network", "none"]
     for folder, inside in box.folders:
         options += ["--volume", f"{folder}:{inside}"]

@@ -83,6 +83,9 @@ class ImageSetup:
         for number, runner in enumerate(project.runners):
             if runner.image:
                 self._update(runner.image, Setting("runners", "image", "", number))
+        services = [service for runner in project.runners for service in runner.services]
+        for number, service in enumerate(services):
+            self._update(service.image, Setting("runners.services", "image", "", number))
         self._install_commands(project, installs)
 
     def _separate_images(self, project: Project) -> None:
@@ -172,6 +175,8 @@ class ImageSetup:
             write_setting(self._root, setting)
         except ValueError as error:
             table = f"[{setting.table}]"
+            if setting.table == "runners.services":
+                table = f"[[runners.services]] number {setting.number + 1}"
             if setting.table == "runners":
                 table = f"[[runners]] number {setting.number + 1}"
             line = f"{setting.key} = {json.dumps(setting.value)} under {table}"

@@ -1521,6 +1521,14 @@ at 0. A run that judged nothing gives no verdict, so it is never taken for a fai
 failed or stopped answering, the command could not start or was killed (exit 125, or 126 and above).
 A run with no report is refused by the checks, which name the report setting. Installing has 15 minutes, taken from the check's 25.
 
+**Services** (`services.test_services`, plan 065): a kind of test can name services
+(`core.service_settings`). For each test file a holder container with no network is started, each
+service joins its network with the image's own command and user, never privileged, with no folder
+of the machine, 4 GB and 512 processes, and the test joins the same network, so they meet at
+`localhost` and there is no way out. Each service's `ready` command is run inside it until it
+succeeds, 2 minutes at most. A service that cannot be fetched, stops, is not ready or runs out of
+memory, before or during the test, gives no verdict. Everything is removed with its stored data.
+
 **Settings** (`services.test_settings`): in containers, images and commands come from the default
 branch, read through the GitHub API from the repository `GITHUB_REPOSITORY` names. Before a step in
 `core.steps.TEST_STEPS` starts Claude, `setup_problem` checks that each runner has an image with a
