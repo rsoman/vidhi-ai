@@ -37,10 +37,22 @@ def set_setting(text: str, setting: Setting) -> str:
         if old is None:
             lines.insert(start, entry)
         else:
-            lines[old] = entry
+            lines[old] = entry.rstrip("\n") + _comment(lines[old]) + "\n"
         changed = "".join(lines)
     _check(text, changed, setting)
     return changed
+
+
+def _comment(line: str) -> str:
+    """The comment at the end of a setting's line, with the space before it, or nothing."""
+    for found in re.finditer(r"\s*#", line):
+        try:
+            # A # inside a value leaves a line that does not read on its own.
+            tomllib.loads(line[: found.start()])
+        except tomllib.TOMLDecodeError:
+            continue
+        return line[found.start() :].rstrip("\n")
+    return ""
 
 
 def _check(before: str, after: str, setting: Setting) -> None:

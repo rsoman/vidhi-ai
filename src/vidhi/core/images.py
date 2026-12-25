@@ -46,6 +46,8 @@ def parse_image(name: str) -> ImageName:
     first, slash, rest = shown.partition("/")
     if slash and ("." in first or ":" in first or first == "localhost"):
         registry, path = first, rest
+        if registry in ("docker.io", "index.docker.io"):
+            registry = DOCKER_HUB
     else:
         registry, path = DOCKER_HUB, shown
     repository, colon, tag = path.partition(":")

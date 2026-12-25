@@ -311,15 +311,15 @@ def on_this_computer(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
-def no_image_registry(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+def no_image_registry(monkeypatch: pytest.MonkeyPatch) -> None:
     """No test asks a real image registry: every tag has one build, made just now."""
 
     def newest(image: object, *, digest: str = "") -> registry.Build:
         """The build asked for, or the only one there is."""
         return registry.Build(digest or "sha256:" + "f" * 64, datetime.now(UTC))
 
-    if not request.node.name.startswith(("test_the_digest", "test_a_registry")):
-        monkeypatch.setattr(registry, "look_up", newest)
+    # A test of the registry itself imports look_up by name, which this does not change.
+    monkeypatch.setattr(registry, "look_up", newest)
 
 
 @pytest.fixture(autouse=True)

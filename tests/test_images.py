@@ -11,7 +11,8 @@ import pytest
 from tests.ghfake import FakeGh
 from vidhi.adapters.registry import Build, RegistryError, look_up
 from vidhi.cli.setup import run
-from vidhi.core.images import ImageName, parse_image
+from vidhi.core.images import ImageName, parse_image, suggested_image
+from vidhi.core.project import Runner
 from vidhi.services.doctor import check_project, diagnose
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -310,6 +311,12 @@ def test_a_project_without_the_harness_workflows_needs_no_image(repo: Path) -> N
             "Choose a newer version.",
         ),
         (60, NEW, None),
+        (
+            61,
+            NEW,
+            "Warning: the test image node:24 was built 61 days ago. Run the setup command "
+            "(harness-init) to update it.",
+        ),
         (None, NEW, "The age of the test image node:24 was not checked."),
     ],
 )
@@ -345,5 +352,198 @@ def test_on_github_the_warning_shows_on_the_checks(
     outcome = diagnose(repo, generic_dir=RULES, running_version=VERSION)
 
     assert "::warning::The age of the test image node:24 was not checked." in [
+        line.text for line in outcome.lines
+    ]
+
+
+# Answers and settings that cannot be used ---------------------------------------------------------
+
+QUIET = (
+    "--no-input", "--yes", "--github", "manual", "--stack", "python", "--tests", "tests/",
+    "--protected", "none", "--approvers", "acme", "--checks", "none", "--id", "shop",
+)  # fmt: skip
+
+
+@pytest.mark.spec063_AC10
+@pytest.mark.parametrize(
+    ("flag", "value"),
+    [
+        ("--install", 'tests/=sh -c "a'),
+        ("--install", "nowhere/=npm ci"),
+        ("--install", "npm ci"),
+        ("--image", ".x:1"),
+        ("--image", "python:3.13@sha256:short"),
+        ("--image", "python:3.13\n::error::x"),
+    ],
+)
+def test_an_answer_that_cannot_be_used_stops_setup_before_it_writes(
+    repo: Path, flag: str, value: str
+) -> None:
+    """Nothing is dropped without a word, and nothing is half written."""
+    before = (repo / ".harness" / "project.toml").read_bytes()
+
+    code, out = _setup(repo, Script({}), *QUIET, flag, value)
+
+    assert code == 2, out
+    assert "Nothing written." in out
+    assert (repo / ".harness" / "project.toml").read_bytes() == before
+
+
+@pytest.mark.spec063_AC10
+def test_a_typed_install_command_that_cannot_be_read_is_not_written(repo: Path) -> None:
+    """Setup says so and goes on."""
+    code, out = _setup(repo, Script({"Install command for tests/": 'sh -c "a'}))
+
+    assert "That command could not be read" in out, code
+    assert "install" not in _settings(repo)["runners"][0]  # type: ignore[index]
+
+
+@pytest.mark.spec063_AC10
+def test_an_image_given_up_front_is_written_though_no_kind_of_test_needs_it(repo: Path) -> None:
+    """Also when every kind of test has its own image."""
+    path = repo / ".harness" / "project.toml"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace('cwd = "."', 'cwd = "."\nimage = "python:3.12"'), encoding="utf-8")
+
+    _setup(repo, Script({}), *QUIET, "--image", "python:3.13")
+
+    assert _settings(repo)["tests"] == {"image": f"python:3.13@{NEW}"}
+
+
+@pytest.mark.spec063_AC10
+def test_a_comment_and_windows_line_ends_stay(repo: Path) -> None:
+    """Only the value changes."""
+    path = repo / ".harness" / "project.toml"
+    text = path.read_text(encoding="utf-8").replace('a" * 64', "")
+    text = text.replace('image = "node:24@', 'image = "node:24@').replace(
+        "a" * 64 + '"', "a" * 64 + '"  # the web one'
+    )
+    path.write_bytes(text.replace("\n", "\r\n").encode("utf-8"))
+
+    _setup(repo, Script({"newer build": "y"}))
+
+    written = path.read_bytes()
+    assert f'image = "node:24@{NEW}"  # the web one\r\n'.encode() in written
+    assert written.count(b"\n") == written.count(b"\r\n")
+
+
+@pytest.mark.spec063_AC10
+def test_a_setting_written_in_an_unusual_way_is_left_and_named(repo: Path) -> None:
+    """The owner is told the line to set, and the file is not changed."""
+    path = repo / ".harness" / "project.toml"
+    text = path.read_text(encoding="utf-8").replace('image = "node', '"image" = "node')
+    path.write_text(text, encoding="utf-8")
+
+    _, out = _setup(repo, Script({"newer build": "y"}))
+
+    assert f'Set it by hand in .harness/project.toml: image = "node:24@{NEW}"' in out
+    assert f'"image" = "node:24@{OLD}"' in path.read_text(encoding="utf-8")
+
+
+@pytest.mark.spec063_AC10
+def test_an_image_is_replaced_only_on_a_yes(repo: Path) -> None:
+    """Naming another image for a project that has one asks first."""
+    _setup(repo, Script({}))
+
+    _setup(repo, Script({"Replace": "n"}), "--image", "python:3.12")
+    assert _settings(repo)["tests"] == {"image": f"python:3.13@{NEW}"}
+    _setup(repo, Script({"Replace": "y"}), "--image", "python:3.12")
+    assert _settings(repo)["tests"] == {"image": f"python:3.12@{NEW}"}
+
+
+@pytest.mark.spec063_AC10
+def test_with_no_questions_an_install_command_not_given_is_left_out(repo: Path) -> None:
+    """A file that says nothing about installing stays so."""
+    _setup(repo, Script({}), *QUIET)
+
+    assert all("install" not in runner for runner in _settings(repo)["runners"])  # type: ignore[union-attr]
+
+
+@pytest.mark.spec063_AC10
+@pytest.mark.parametrize(
+    ("command", "image"),
+    [
+        (("npx", "playwright", "test"), "mcr.microsoft.com/playwright:v1.66.1-noble"),
+        (("npm", "test"), "node:24"),
+        (("pytest",), "python:3.13"),
+    ],
+)
+def test_the_suggested_image_fits_the_tools_the_tests_use(
+    command: tuple[str, ...], image: str
+) -> None:
+    """A browser, Node or Python image."""
+    assert suggested_image((), (Runner("t/", ".", command),)) == image
+
+
+@pytest.mark.spec063_AC10
+def test_the_long_docker_hub_name_is_the_short_one() -> None:
+    """Both ways of writing it ask the same registry."""
+    assert parse_image("docker.io/library/python:3.13").registry == "registry-1.docker.io"
+
+
+@pytest.mark.spec063_AC10
+def test_a_registry_that_asks_to_sign_in_without_security_is_refused() -> None:
+    """Nothing is sent to an address that is not https."""
+    asked: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        """Ask for a token from a plain address."""
+        asked.append(request.url.scheme)
+        challenge = 'Bearer realm="http://auth.example/token"'
+        return httpx.Response(401, headers={"www-authenticate": challenge})
+
+    with pytest.raises(RegistryError):
+        look_up(parse_image("python:3.13"), transport=httpx.MockTransport(answer))
+    assert asked == ["https"]
+
+
+@pytest.mark.spec063_AC13
+@pytest.mark.parametrize(
+    ("token", "created"),
+    [({}, "2026-12-01T00:00:00Z"), ([], "2026-12-01T00:00:00Z")],
+)
+def test_a_strange_answer_from_a_registry_is_an_error_not_a_crash(
+    token: object, created: str
+) -> None:
+    """The health check then says the age was not checked."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        """Ask to sign in, then give a token answer of the wrong shape."""
+        if request.url.host == "auth.example":
+            return httpx.Response(200, json=token)
+        challenge = 'Bearer realm="https://auth.example/token"'
+        return httpx.Response(401, headers={"www-authenticate": challenge})
+
+    with pytest.raises(RegistryError):
+        look_up(parse_image("python:3.13"), transport=httpx.MockTransport(answer))
+
+
+@pytest.mark.spec063_AC13
+@pytest.mark.parametrize(
+    ("created", "expected"),
+    [("2026-12-01T00:00:00", datetime(2026, 12, 1, tzinfo=UTC)), ("1970-01-01T00:00:00Z", None)],
+)
+def test_a_date_that_means_nothing_or_lacks_a_zone_is_handled(
+    created: str, expected: datetime | None
+) -> None:
+    """Some builds carry no real date."""
+    transport, _ = _registry(created)
+
+    assert look_up(parse_image("python:3.13"), transport=transport).created == expected
+
+
+@pytest.mark.spec063_AC13
+def test_the_default_image_of_a_project_with_no_tests_yet_is_checked(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A new project's image ages too."""
+    path = repo / ".harness" / "project.toml"
+    text = path.read_text(encoding="utf-8").replace(RUNNERS, "")
+    path.write_text(text.replace("[tests]", f'[tests]\nimage = "python:3.13@{OLD}"'), "utf-8")
+    monkeypatch.setattr("vidhi.adapters.registry.look_up", Registry(down=True))
+
+    outcome = diagnose(repo, generic_dir=RULES, running_version=VERSION)
+
+    assert "The age of the test image python:3.13 was not checked." in [
         line.text for line in outcome.lines
     ]

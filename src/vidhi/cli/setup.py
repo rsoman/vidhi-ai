@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import TextIO
 
 from vidhi.adapters.github_cli import Gh, GhCli
-from vidhi.cli.setup_images import ImageSetup
+from vidhi.cli.setup_images import ImageSetup, check_image_answers
 from vidhi.config.env import environment, generic_dir
 from vidhi.core.project import SETTINGS_FILE, ProjectConfigError, load_project
 from vidhi.core.run_record import vidhi_version
@@ -207,6 +207,7 @@ def run(  # noqa: PLR0913
         answers, approvers = _gather(asker, args, root, rules_dir, gh)
         if args.no_input:
             _check_github_answers(args)
+        check_image_answers(root, args.image, args.install)
         changes = plan_files(root, template_dir, answers, version)
     except MissingAnswer as missing:
         out.write(f"{missing} Nothing written.\n")

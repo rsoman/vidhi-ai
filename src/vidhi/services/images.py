@@ -37,7 +37,8 @@ def missing_images(root: Path, project: Project) -> list[str]:
 
 def age_warnings(project: Project) -> list[str]:
     """What to say about each pinned image that is old, or whose age cannot be read."""
-    images = dict.fromkeys(image for _, image in images_by_runner(project) if "@" in image)
+    named = (project.test_image, *(runner.image for runner in project.runners))
+    images = dict.fromkeys(image for image in named if "@" in image)
     return [said for image in images if (said := _age_warning(image))]
 
 

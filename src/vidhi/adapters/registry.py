@@ -3,7 +3,7 @@
 import hashlib
 import re
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -21,7 +21,11 @@ ACCEPTED = ", ".join(
 )
 # The parts of a registry's request to sign in, such as realm="https://...".
 CHALLENGE = re.compile(r'(\w+)="([^"]*)"')
-SECONDS = 30
+SECONDS = 15
+# An image dated before this was built with no real date in it.
+EARLIEST_YEAR = 2000
+# What asking a registry can end in, also when its answer is not what a registry should send.
+FAILURES = (httpx.HTTPError, httpx.InvalidURL, ValueError, KeyError, TypeError, AttributeError)
 
 
 class RegistryError(Exception):
@@ -47,7 +51,7 @@ def look_up(
             found = answer.headers.get("docker-content-digest") or (
                 "sha256:" + hashlib.sha256(answer.content).hexdigest()
             )
-        except (httpx.HTTPError, ValueError) as error:
+        except FAILURES as error:
             raise RegistryError(str(error)) from error
         return Build(found, _created(client, base, answer))
 
@@ -81,6 +85,9 @@ def _created(client: httpx.Client, base: str, answer: httpx.Response) -> datetim
             )
             manifest = _get(client, f"{base}/manifests/{linux}").json()
         config = _get(client, f"{base}/blobs/{manifest['config']['digest']}").json()
-        return datetime.fromisoformat(config["created"])
-    except (httpx.HTTPError, ValueError, KeyError, TypeError, StopIteration):
+        created = datetime.fromisoformat(config["created"])
+    except (*FAILURES, StopIteration):
         return None
+    if created.tzinfo is None:
+        created = created.replace(tzinfo=UTC)
+    return created if created.year >= EARLIEST_YEAR else None
