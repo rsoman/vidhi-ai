@@ -2,21 +2,26 @@
 
 import json
 import os
+import signal
 import subprocess
 import sys
+from contextlib import nullcontext
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from vidhi.adapters import docker
+from vidhi.adapters.processes import TimedOut
 from vidhi.core.project import ProjectConfigError, parse_project
 from vidhi.core.runners import Runner, Service
 from vidhi.core.test_runs import FileRun
 from vidhi.core.toml_text import Setting, set_setting
 from vidhi.services import test_services
+from vidhi.services.container_runs import ContainerRuns
 from vidhi.services.images import age_warnings, missing_images
 from vidhi.services.test_runner import CheckRun
+from vidhi.services.test_settings import setup_problem
 
 SETTINGS = """
 [project]
@@ -416,3 +421,170 @@ def test_a_digest_is_written_to_the_right_service(tmp_path: Path) -> None:
     [first, second] = parse_project(changed, tmp_path).runners
     assert first.services[0].image == "postgres:16"
     assert second.services[0].image == f"redis:7{DIGEST}"
+
+
+# Found in review ----------------------------------------------------------------------------------
+
+
+def _commands(monkeypatch: pytest.MonkeyPatch, *, ends: type[BaseException] | None = None):
+    """Every docker command run; ends makes a detached start be interrupted."""
+    seen: list[list[str]] = []
+
+    def run_limited(command: list[str], **options: object) -> int:
+        """Note the command."""
+        seen.append(command)
+        if ends and "--detach" in command:
+            raise ends
+        return 0
+
+    monkeypatch.setattr(docker, "run_limited", run_limited)
+    return seen
+
+
+@pytest.mark.spec065_AC6
+def test_a_service_is_limited_and_given_nothing_of_the_machine(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen = _commands(monkeypatch)
+
+    docker.start("holder", "img", (("A", "1"),))
+
+    [command] = seen
+    for part in ("--network container:holder", "--memory 4g", "--pids-limit 512", "--env A=1"):
+        assert part in " ".join(command)
+    for word in ("--privileged", "--volume", "--mount", "--cap-add", "--device"):
+        assert word not in command
+
+
+@pytest.mark.spec065_AC5
+def test_a_start_that_is_interrupted_leaves_no_container(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen = _commands(monkeypatch, ends=KeyboardInterrupt)
+
+    with pytest.raises(KeyboardInterrupt):
+        docker.start("holder", "img", ())
+
+    assert seen[-1][:3] == ["docker", "rm", "--force"]
+
+
+@pytest.mark.spec065_AC5
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no such request")
+def test_a_request_to_end_during_the_wait_still_removes_everything(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = Docker(monkeypatch)
+    monkeypatch.setattr(
+        docker, "succeeds_in", lambda *args: signal.raise_signal(signal.SIGTERM) or False
+    )
+
+    with (
+        pytest.raises(SystemExit),
+        test_services.running((DATABASE,), holder_image="img", user="1:1", seconds=60),
+    ):
+        pass
+
+    assert fake.calls[-2:] == ["remove db", "remove holder"]
+
+
+def _container_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake: Docker, run: object
+) -> list[FileRun]:
+    """Prepare and run one file of a kind with a database, with docker stood in for."""
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_db.py").write_text("", encoding="utf-8")
+    monkeypatch.setattr("vidhi.services.container_runs.export_commit", lambda *args: None)
+    monkeypatch.setattr(docker, "run", run)
+    monkeypatch.setattr(docker, "available", lambda: True)
+    monkeypatch.setattr(docker, "overlay", lambda *folders: nullcontext("volume"))
+    runner = Runner("tests/", ".", ("t", "{path}"), install=("i",), services=(DATABASE,))
+    runs = ContainerRuns("img")
+    try:
+        problem = runs.prepare(tmp_path, runner, seconds=60)
+        return [problem or runs.run_file(tmp_path, runner, "tests/test_db.py", seconds=60)]
+    finally:
+        runs.close()
+
+
+@pytest.mark.spec065_AC2
+def test_installing_runs_without_services_and_the_test_runs_with_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = Docker(monkeypatch)
+
+    def run(box: docker.Box, seconds: int) -> docker.Ran:
+        """Note what the container could reach."""
+        fake.calls.append(f"run shares={box.shares}")
+        return docker.Ran(0)
+
+    _container_run(tmp_path, monkeypatch, fake, run)
+
+    assert fake.calls[0] == "run shares="
+    assert fake.calls[1:4] == ["hold", f"start {POSTGRES}", "run shares=holder"]
+
+
+@pytest.mark.spec065_AC7
+@pytest.mark.parametrize("hangs", [False, True])
+def test_a_service_that_dies_while_the_test_runs_is_named(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, hangs: bool
+) -> None:
+    fake = Docker(monkeypatch)
+
+    def run(box: docker.Box, seconds: int) -> docker.Ran:
+        """The install ends well; the service dies during the test."""
+        if box.shares:
+            fake.states["db"] = docker.State(running=False)
+            if hangs:
+                raise TimedOut
+        return docker.Ran(0)
+
+    [result] = _container_run(tmp_path, monkeypatch, fake, run)
+
+    assert 'The service "db" stopped' in result.problem
+
+
+@pytest.mark.spec065_AC8
+def test_a_service_with_no_digest_is_refused_before_anything_is_installed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = Docker(monkeypatch)
+    ran: list[docker.Box] = []
+    monkeypatch.setattr(docker, "run", lambda box, seconds: ran.append(box) or docker.Ran(0))
+    monkeypatch.setattr("vidhi.services.container_runs.export_commit", lambda *args: None)
+    service = replace(DATABASE, image="postgres:16")
+    runner = Runner("tests/", ".", ("t",), services=(service,))
+    runs = ContainerRuns("img")
+    try:
+        problem = runs.prepare(tmp_path, runner, seconds=60)
+    finally:
+        runs.close()
+
+    assert problem and "has no digest" in problem.problem
+    assert ran == [] and fake.calls == []
+
+
+@pytest.mark.spec065_AC8
+def test_a_team_step_does_not_start_with_a_service_image_that_cannot_be_had(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    Docker(monkeypatch)
+    text = SETTINGS.replace('cwd = "."', f'cwd = "."\nimage = "python:3.12{DIGEST}"')
+    project = parse_project(text + _service(image=f"missing{DIGEST}"), tmp_path)
+    monkeypatch.setattr("vidhi.services.test_settings.uses_containers", lambda: True)
+    monkeypatch.setattr("vidhi.services.test_settings.settings_for_tests", lambda p: project)
+    monkeypatch.setattr(docker, "available", lambda: True)
+    monkeypatch.setattr(docker, "has_git", lambda image: True)
+
+    assert 'The image of the service "db" could not be fetched' in (
+        setup_problem("tests", project) or ""
+    )
+
+
+@pytest.mark.spec065_AC10
+def test_the_guides_example_can_be_pasted_as_it_is(tmp_path: Path) -> None:
+    guide = (Path(__file__).parents[1] / "docs" / "setup-guide.md").read_text(encoding="utf-8")
+    section = guide.split("### A database or another service")[1]
+    example = section.split("```toml\n")[1].split("```")[0]
+
+    [runner] = parse_project(SETTINGS.split("[[runners]]")[0] + example, tmp_path).runners
+
+    assert runner.services[0].name == "db"
+    assert runner.install

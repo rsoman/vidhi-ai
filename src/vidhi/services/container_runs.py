@@ -19,6 +19,7 @@ from vidhi.core.test_runs import (
     DOCKER_FAILED,
     INSTALL_FAILED,
     NO_CONTAINERS,
+    NO_SERVICE_DIGEST,
     NO_VERDICT_FROM,
     NOT_A_TEST_FILE,
     NOT_RUN,
@@ -66,6 +67,9 @@ class ContainerRuns:
     def prepare(self, checkout: Path, runner: Runner, *, seconds: int) -> FileRun | None:
         """Copy the checked-out commit and install what its tests need, once for each kind of test.
         Returns why that failed, or None."""
+        unpinned = [s.image for s in runner.services if "@sha256:" not in s.image]
+        if unpinned:
+            return FileRun(False, problem=NO_SERVICE_DIGEST.format(image=unpinned[0]))
         key = (checkout, runner)
         if key not in self._copies:
             self._copies[key] = self._install(checkout, runner, seconds)
@@ -163,7 +167,11 @@ def _run_with_services(runner: Runner, box: docker.Box, seconds: int) -> docker.
             if services.problem:
                 return services.problem
             left = max(1, int(end - time.monotonic()))
-            ran = docker.run(replace(box, shares=services.network), left)
+            try:
+                ran = docker.run(replace(box, shares=services.network), left)
+            except TimedOut:
+                # A test can hang because its service is gone, which is then what to say.
+                return services.failed() or stopped_file(seconds)
             return services.failed() or ran
     except TimedOut:
         return stopped_file(seconds)

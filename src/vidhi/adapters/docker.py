@@ -56,6 +56,9 @@ def available() -> bool:
 
 def fetch(image: str) -> bool:
     """Whether the image could be downloaded, or is already here."""
+    # A name with a digest always means the same image, so one that is here is not asked for again.
+    if "@sha256:" in image and _succeeds(["docker", "image", "inspect", image], ASK_SECONDS):
+        return True
     return _succeeds(["docker", "pull", "--quiet", image], FETCH_SECONDS)
 
 
@@ -148,11 +151,14 @@ def _detached(options: list[str], image: str, words: list[str]) -> str:
     """Start a container that keeps running and give its name, or an empty name on failure."""
     name = f"vidhi-test-{uuid.uuid4().hex}"
     command = ["docker", "run", "--detach", "--name", name, *options, image, *words]
-    if _succeeds(command, ASK_SECONDS):
-        return name
-    # Docker may have made it and then failed to start it.
-    remove(name)
-    return ""
+    started = False
+    try:
+        started = _succeeds(command, ASK_SECONDS)
+    finally:
+        # Docker may have made it and then failed, or the harness was asked to end.
+        if not started:
+            remove(name)
+    return name if started else ""
 
 
 def _options(box: Box) -> Sequence[str]:

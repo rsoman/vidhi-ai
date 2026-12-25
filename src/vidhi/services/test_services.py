@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 from vidhi.adapters import docker
+from vidhi.adapters.processes import endings_raise
 from vidhi.core.service_settings import Service
 from vidhi.core.test_runs import (
     NO_CONTAINERS,
@@ -48,14 +49,16 @@ def running(
     is what is left for the whole run."""
     made: list[str] = []
     started = Started()
-    try:
-        started.problem = _start(started, services, holder_image, user, made)
-        if not started.problem:
-            started.problem = _wait(started, seconds)
-        yield started
-    finally:
-        for name in reversed(made):
-            docker.remove(name)
+    # A request to end the harness becomes an error here, so that the removal below still happens.
+    with endings_raise():
+        try:
+            started.problem = _start(started, services, holder_image, user, made)
+            if not started.problem:
+                started.problem = _wait(started, seconds)
+            yield started
+        finally:
+            for name in reversed(made):
+                docker.remove(name)
 
 
 def _start(

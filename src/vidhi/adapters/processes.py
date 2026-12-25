@@ -33,7 +33,7 @@ def run_limited(command: list[str], *, cwd: Path, env: Mapping[str, str], second
     """Run a command with a time limit, throw away its output and return its exit code. However it
     ends, what it started and left running is stopped too. On Windows that is only so for a command
     that had to be stopped."""
-    with _endings_raise():
+    with endings_raise():
         process = subprocess.Popen(  # noqa: S603 (the owner's command from the settings, no shell)
             command,
             cwd=cwd,
@@ -52,7 +52,7 @@ def run_limited(command: list[str], *, cwd: Path, env: Mapping[str, str], second
 
 
 @contextmanager
-def _endings_raise() -> Generator[None]:
+def endings_raise() -> Generator[None]:
     """Turn a request to end the harness into an error, so the running command is stopped first.
     The command has its own process group, so the request does not reach it by itself."""
     if threading.current_thread() is not threading.main_thread():

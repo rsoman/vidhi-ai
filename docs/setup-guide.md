@@ -234,13 +234,14 @@ internet and not the machine. For PostgreSQL:
 [[runners]]
 prefix = "tests/"
 cwd = "."
-command = ["python", "-m", "pytest", "{path}"]
+install = ["sh", "-c", "python -m venv .venv && .venv/bin/pip install -r requirements.txt pytest"]
+command = [".venv/bin/python", "-m", "pytest", "{path}"]
 junit = ["--junitxml={junit}"]
 env = { DATABASE_URL = "postgresql://postgres:test-only@localhost:5432/postgres" }
 
 [[runners.services]]
 name = "db"
-image = "postgres:16@sha256:..."     # harness-init writes the digest on your yes
+image = "postgres:16"                # harness-init adds its digest on your yes
 env = { POSTGRES_PASSWORD = "test-only" }
 ready = ["pg_isready", "-h", "127.0.0.1"]
 ```
