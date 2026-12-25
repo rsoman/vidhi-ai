@@ -10,9 +10,18 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 - **The tests the harness runs are handed no keys** (spec 063, issue #218). The check that a new test fails
   first, and the proof of a fix, run with an empty home folder and no token or sign-in. A test file
-  is stopped after 10 minutes, and all the files of one check after 25. This does not yet lock a
-  test in: it can still read a key from the harness's own running program, or a file by its full
-  path, on GitHub too, until tests there run in containers.
+  is stopped after 10 minutes, and all the files of one check after 25. On a computer this does not
+  lock a test in: it can still read a key from the harness's own running program, or a file by its
+  full path.
+
+  **Breaking, on GitHub:** tests now run in throwaway containers with no network. Upgrade: in
+  `.harness/project.toml` name an image with its digest (`[tests] image`, or `image` on a runner)
+  that holds git, and an `install` command on each runner that needs one, installing into the
+  project folder. Without an image, the steps that run tests stop and say so. Tests that need the
+  network, another service such as a database, or past commits do not work there. Browser tests
+  work when the image holds the browser and the test starts everything it opens. Images and test
+  commands are read from the default branch. The team's own commands can still read the keys until
+  issue #221.
 
   Upgrade: a test run in these checks is given only the basic settings a program needs to start,
   such as `PATH` and the temporary folder. Other variables are not passed on, also `CI`, `UV_*`,

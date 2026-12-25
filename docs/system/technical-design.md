@@ -1484,18 +1484,43 @@ did not change and is neither a proven bug nor a security problem.
 - `matches_resolved` names a resolved finding with the same rule and file and overlapping lines,
   so a problem coming back is caught instead of argued again.
 
-## Test runs (spec 063, plan 063; the computer way is built)
+## Test runs (spec 063, plan 063; setup and the health check for images are not built yet)
 
 `vidhi.services.test_runner.CheckRun` is the only way the harness runs a project's tests; the red
-check and the fix proof each make one per check. `vidhi.adapters.local_runs.run_file` runs one file
-where the caller has it (the checkout or a temporary worktree) with a new empty home folder and only
-the basic settings a program needs to start, so no key, token or sign-in is passed on. One file may
-run for 10 minutes and one check for 25; then the command and what it started are stopped (`adapters.processes.run_limited`), also
-when the harness is told to end. Programs left by a run that ends by itself are stopped too, except
-on Windows. A program that starts a session of its own escapes this. A stopped run is neither a failing test nor proof of a fix. The
-report is read only when it is an ordinary file of at most 10 MB. The limits and messages are in
-`vidhi.core.test_runs`. Containers on GitHub are not built yet, so there too a test can still read a
-key from the harness's own process (`/proc`) or a file by its full path.
+check and the fix proof each make one per check. It picks the way through
+`config.wiring.uses_containers`: containers when `GITHUB_ACTIONS` is `true` or `VIDHI_ISOLATE` is
+set, else this computer. A team run is given `VIDHI_ISOLATE` only when the harness is on GitHub, so
+`harness-ledger` there uses containers too. One file may run for 10 minutes and one check for 25. A
+stopped run is neither a failing test nor proof of a fix. A report is read only when it is an
+ordinary file of at most 10 MB.
+
+**On a computer** (`adapters.local_runs`): the file runs where the caller has it, with a new empty
+home folder and only the basic settings a program needs to start. The command and what it started
+are stopped at the time limit and when the harness is told to end; programs left by a run that ends
+by itself are stopped too, except on Windows. A program that starts a session of its own escapes
+this. A test there can still read a key from the harness's own process or a file by its full path.
+
+**In containers** (`services.container_runs`, `adapters.docker`, the only code that calls docker):
+for each kind of test and checkout, the checked-out commit is written into a new folder
+(`git read-tree` and `checkout-index` with their own index), and the file under test is copied over
+it, never through a link. An install container with network makes it a one-commit repository and
+runs the runner's `install` command. Each test file then runs in its own container with no network.
+Containers run as the harness's user (`nobody` if that is the administrator), with no extra
+privileges, 512 processes, 4 GB and a home folder of their own, and are removed afterwards. Docker
+is asked whether memory ran out, because a child process ended for memory can leave the exit code
+at 0.
+
+**Settings** (`services.test_settings`): in containers, images and commands come from the default
+branch, read through the GitHub API from the repository `GITHUB_REPOSITORY` names. Before a step in
+`core.steps.TEST_STEPS` starts Claude, `setup_problem` checks that each runner has an image with a
+digest (`[tests] image`, or the runner's own `image`), that docker answers and that each image can
+be fetched and holds git. If not, the step stops and says why.
+
+Until issue #221 the team's shell holds the keys and can call docker itself; this protects what the
+harness starts.
+
+The harness sets Claude Code's command limit to 30 minutes, and the jobs in `step.yml` and
+`review.yml` that run a step may take 90.
 
 ## Third-party libraries
 
