@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from xml.etree import ElementTree
 
-from vidhi.adapters.git import run_git
+from vidhi.adapters.git import add_worktree, run_git
 from vidhi.core.project import Project, Runner
 from vidhi.services.test_runner import CheckRun
 from vidhi.services.test_settings import SettingsForTestsError, settings_for_tests
@@ -97,7 +97,7 @@ def _tests_at(
     stopped that run, if anything did."""
     with tempfile.TemporaryDirectory() as folder:
         checkout = Path(folder) / "base"
-        run_git(repo, "worktree", "add", "--detach", "-q", str(checkout), base)
+        add_worktree(repo, checkout, base)
         try:
             run = check.run(checkout, runner, path)
         finally:

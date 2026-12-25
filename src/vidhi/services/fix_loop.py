@@ -6,7 +6,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from vidhi.adapters.git import commit_id, diff_text, lines, run_git
+from vidhi.adapters.git import add_worktree, commit_id, diff_text, lines, run_git
 from vidhi.core.commands import FIX, is_command
 from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, GitHub
@@ -61,7 +61,7 @@ def check_regression(  # noqa: C901
         return CheckResult(False, f"{test_path} must be a regular file in the fix commit")
     with CheckRun(image=project.test_image) as check, tempfile.TemporaryDirectory() as folder:
         before = Path(folder) / "before"
-        run_git(repo, "worktree", "add", "--detach", "-q", str(before), f"{fix_sha}^")
+        add_worktree(repo, before, f"{fix_sha}^")
         try:
             target = before / test_path
             # Checked first: even creating a folder through a link would write outside the copy.
@@ -86,7 +86,7 @@ def check_regression(  # noqa: C901
             run_git(repo, "worktree", "remove", "--force", str(before))
             shutil.rmtree(before, ignore_errors=True)
         after = Path(folder) / "after"
-        run_git(repo, "worktree", "add", "--detach", "-q", str(after), fixed)
+        add_worktree(repo, after, fixed)
         try:
             if not _no_symlink_on_the_way(after, test_path):
                 return CheckResult(

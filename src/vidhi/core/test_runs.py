@@ -30,6 +30,10 @@ NO_GIT = "The test image {image} has no git, so no test was run. Name an image t
 INSTALL_FAILED = (
     "The install command failed, so no test was run. Fix the command in the project settings."
 )
+NOT_RUN = "The test command could not be run in the container, so no test was judged."
+# The exit codes docker uses when it, not the command in the container, failed.
+DOCKER_FAILED = 125
+NOT_STARTED = (126, 127)
 NOT_A_TEST_FILE = "{path} is not an ordinary file inside the repository, so it was not run."
 
 

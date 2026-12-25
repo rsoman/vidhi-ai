@@ -4,13 +4,21 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from vidhi.adapters import docker
-from vidhi.core.project import Runner, load_project
-from vidhi.core.test_runs import INSTALL_FAILED, NOT_A_FILE, OUT_OF_MEMORY, TOO_LARGE
+from vidhi.core.project import Runner, load_project, parse_project
+from vidhi.core.test_runs import (
+    INSTALL_FAILED,
+    NOT_A_FILE,
+    NOT_RUN,
+    OUT_OF_MEMORY,
+    TOO_LARGE,
+)
 from vidhi.services.fix_loop import check_regression
 from vidhi.services.red_check import red_check
 from vidhi.services.test_runner import CheckRun
@@ -52,6 +60,7 @@ if mode == "look":
         "uid": os.getuid(),
         "network": reaches(("1.1.1.1", 443)),
         "docker": Path("/var/run/docker.sock").exists(),
+        "marker": Path(Path("marker-path").read_text()).exists(),
         "harness": subprocess.run(
             "cat /proc/*/environ 2>/dev/null", shell=True, capture_output=True
         ).stdout.decode(errors="replace"),
@@ -104,6 +113,36 @@ def _probe(mode: str, *, install: tuple[str, ...] = ()) -> Runner:
     return Runner("tests/", ".", command, image=IMAGE, install=install)
 
 
+@pytest.fixture(autouse=True, scope="module")
+def images_are_here() -> None:
+    """Fetch the images first, so no time limit is spent on the download."""
+    assert docker.fetch(IMAGE)
+    assert docker.fetch(NO_GIT_IMAGE)
+
+
+@pytest.fixture
+def containers(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """The names of the containers this test starts."""
+    names: list[str] = []
+    real = docker.run_limited
+
+    def noted(command: list[str], **options: Any) -> int:
+        """Note the name of a new container, then run the command."""
+        if "--name" in command:
+            names.append(command[command.index("--name") + 1])
+        return real(command, **options)
+
+    monkeypatch.setattr(docker, "run_limited", noted)
+    return names
+
+
+def _existing(names: list[str]) -> list[str]:
+    """Which of these containers are still there."""
+    command = ["docker", "ps", "-a", "--format", "{{.Names}}"]
+    listed = subprocess.run(command, capture_output=True, check=True, text=True)
+    return [name for name in names if name in listed.stdout.split()]
+
+
 @pytest.fixture(autouse=True)
 def in_containers(monkeypatch: pytest.MonkeyPatch) -> None:
     """Run tests the way GitHub does."""
@@ -114,17 +153,26 @@ def in_containers(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.spec063_AC3
 @pytest.mark.spec063_AC12
 def test_a_test_in_a_container_reaches_no_key_no_network_and_no_history(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, containers: list[str]
 ) -> None:
     """A test sees only its own copy: no key, no network, no Docker and one commit."""
     monkeypatch.setenv("GITHUB_TOKEN", "made-up-key-1234")
-    repo = _repo(tmp_path)
-    _commit_again = repo / "later.txt"
-    _commit_again.write_text("x", encoding="utf-8")
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "vidhi-marker").write_text("made-up-key-1234", encoding="utf-8")
+    monkeypatch.setenv("HOME", str(home))
+    repo = _repo(tmp_path / "repo", {"marker-path": str(home / "vidhi-marker")})
+    (repo / "later.txt").write_text("x", encoding="utf-8")
     _commit(repo, "second")
+    # A running program that holds the key, as the harness does.
+    holder = subprocess.Popen(["sleep", "60"], env={"MADE_UP": "made-up-key-1234"})
 
-    with CheckRun() as check:
-        run = check.run(repo, _probe("look"), "tests/test_a.py")
+    try:
+        with CheckRun() as check:
+            run = check.run(repo, _probe("look"), "tests/test_a.py")
+    finally:
+        holder.kill()
+        holder.wait()
 
     assert run.passed, run.problem
     assert run.report
@@ -136,11 +184,10 @@ def test_a_test_in_a_container_reaches_no_key_no_network_and_no_history(
     assert seen["network"] is False
     assert seen["docker"] is False
     assert seen["commits"] == 1
-    assert seen["processes"] < 600
-    left = subprocess.run(
-        ["docker", "ps", "-aq", "--filter", "name=vidhi-test-"], capture_output=True, check=True
-    )
-    assert not left.stdout.strip()
+    assert seen["marker"] is False
+    assert seen["processes"] < 512
+    assert containers
+    assert not _existing(containers)
 
 
 @pytest.mark.spec063_AC3
@@ -169,21 +216,22 @@ def test_a_test_that_needs_too_much_memory_is_reported_as_that(
 
 
 @pytest.mark.spec063_AC9
-def test_a_container_that_runs_too_long_is_ended(tmp_path: Path) -> None:
+def test_a_container_that_runs_too_long_is_ended(tmp_path: Path, containers: list[str]) -> None:
     """A test past its time is stopped, and its container removed."""
     with CheckRun(file_seconds=5) as check:
         run = check.run(_repo(tmp_path), _probe("sleep"), "tests/test_a.py")
 
     assert run.problem == "The test run was stopped after 5 seconds."
-    left = subprocess.run(
-        ["docker", "ps", "-aq", "--filter", "name=vidhi-test-"], capture_output=True, check=True
-    )
-    assert not left.stdout.strip()
+    assert containers
+    assert not _existing(containers)
 
 
 @pytest.mark.spec063_AC4
-def test_what_tests_need_is_installed_once_per_kind_and_again_next_check(tmp_path: Path) -> None:
-    """Two files of one kind share one install, and the next check installs again."""
+def test_what_tests_need_is_installed_once_per_kind_and_again_next_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two files of one kind share one install, with no key, and the next check installs again."""
+    monkeypatch.setenv("GITHUB_TOKEN", "made-up-key-1234")
     repo = _repo(tmp_path, {"tests/test_b.py": ""})
     add = "import os; open('installs', 'a').write('GITHUB_TOKEN' in os.environ and 'key ' or 'i ')"
     runner = _probe("installed", install=("python", "-c", add))
@@ -204,6 +252,95 @@ def test_a_failing_install_gives_no_verdict(tmp_path: Path) -> None:
         run = check.run(_repo(tmp_path), runner, "tests/test_a.py")
 
     assert (run.passed, run.report, run.problem) == (False, None, INSTALL_FAILED)
+
+
+@pytest.mark.spec063_AC8
+def test_docker_itself_tells_which_images_will_do(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An image without git, an unknown digest and an unreachable docker are each noticed."""
+    assert docker.available()
+    assert docker.has_git(IMAGE)
+    assert not docker.has_git(NO_GIT_IMAGE)
+    assert not docker.fetch("python@sha256:" + "0" * 64)
+    monkeypatch.setenv("DOCKER_HOST", "unix:///no/such/docker.sock")
+    assert not docker.available()
+
+
+@pytest.mark.spec063_AC8
+@pytest.mark.parametrize("install", [(), ("true",)])
+def test_a_command_that_cannot_start_is_not_a_failing_test(
+    tmp_path: Path, install: tuple[str, ...]
+) -> None:
+    """A test command missing from the image gives no verdict."""
+    runner = Runner("tests/", ".", ("no-such-tool",), image=IMAGE, install=install)
+
+    with CheckRun() as check:
+        run = check.run(_repo(tmp_path), runner, "tests/test_a.py")
+
+    assert (run.passed, run.report, run.problem) == (False, None, NOT_RUN)
+
+
+@pytest.mark.spec063_AC9
+@pytest.mark.parametrize(
+    ("install", "said"),
+    [
+        (("sleep", "60"), "The test run was stopped after 5 seconds."),
+        (("python", "-c", "bytearray(400 * 1024 * 1024)"), OUT_OF_MEMORY),
+    ],
+)
+def test_an_install_past_its_limits_is_stopped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, install: tuple[str, ...], said: str
+) -> None:
+    """Installing has a time limit of its own and the same memory limit."""
+    monkeypatch.setattr(docker, "MEMORY", "64m")
+    monkeypatch.setattr("vidhi.services.test_runner.INSTALL_SECONDS", 5)
+
+    with CheckRun() as check:
+        run = check.run(_repo(tmp_path), _probe("look", install=install), "tests/test_a.py")
+
+    assert run.problem == said
+
+
+@pytest.mark.spec063_AC9
+def test_installing_takes_time_from_the_whole_check(tmp_path: Path) -> None:
+    """A check whose time the install used up runs no test."""
+    runner = _probe("sleep", install=("sleep", "60"))
+
+    with CheckRun(check_seconds=4) as check:
+        run = check.run(_repo(tmp_path), runner, "tests/test_a.py")
+
+    assert run.problem == "The test run was stopped after 4 seconds in all."
+
+
+@pytest.mark.spec063_AC3
+def test_a_check_leaves_no_folder_behind(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The copies, homes and reports are removed with the check."""
+    temporary = tmp_path / "temporary"
+    temporary.mkdir()
+    repo = _repo(tmp_path / "repo")
+    monkeypatch.setattr(tempfile, "tempdir", str(temporary))
+
+    with CheckRun() as check:
+        check.run(repo, _probe("link"), "tests/test_a.py")
+
+    assert not list(temporary.iterdir())
+
+
+@pytest.mark.spec063_AC3
+def test_copying_the_code_runs_no_git_hook(tmp_path: Path) -> None:
+    """A hook in the project never runs on this machine while the copy is made."""
+    repo = _repo(tmp_path / "repo")
+    ran = tmp_path / "ran"
+    hooks = repo / "hooks"
+    hooks.mkdir()
+    for name in ("post-index-change", "post-checkout"):
+        (hooks / name).write_text(f"#!/bin/sh\ntouch {ran}\n", encoding="utf-8")
+        (hooks / name).chmod(0o755)
+    _git(repo, "config", "core.hooksPath", str(hooks))
+
+    with CheckRun() as check:
+        check.run(repo, _probe("link"), "tests/test_a.py")
+
+    assert not ran.exists()
 
 
 @pytest.mark.spec063_AC3
@@ -297,4 +434,21 @@ def test_the_red_check_and_fix_proof_run_in_the_default_branchs_image(
     proof = check_regression(repo, project, fix_sha="HEAD", test_path="tests/test_value.py")
 
     assert red.passed, red.problems
+    assert proof.passed, proof.message
+
+
+@pytest.mark.spec063_AC3
+def test_a_fix_proof_adds_the_new_test_to_the_commit_before_the_fix(
+    tmp_path: Path, default_branch: _DefaultBranch
+) -> None:
+    """A test and its fix in one commit are still proved."""
+    repo = _repo(tmp_path, {"run.py": RUN, "value.py": "V = 1\n"})
+    test = "import sys; sys.path.insert(0, '.')\nfrom value import V\nassert V == 2\n"
+    (repo / "tests" / "test_value.py").write_text(test, encoding="utf-8")
+    (repo / "value.py").write_text("V = 2\n", encoding="utf-8")
+    _commit(repo, "the fix with its test")
+    project = parse_project(SETTINGS.format(image=IMAGE), repo)
+
+    proof = check_regression(repo, project, fix_sha="HEAD", test_path="tests/test_value.py")
+
     assert proof.passed, proof.message

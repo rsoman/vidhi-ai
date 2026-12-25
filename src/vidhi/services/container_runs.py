@@ -13,9 +13,12 @@ from vidhi.adapters.local_runs import read_report
 from vidhi.adapters.processes import TimedOut
 from vidhi.core.project import Runner
 from vidhi.core.test_runs import (
+    DOCKER_FAILED,
     INSTALL_FAILED,
-    INSTALL_SECONDS,
+    NO_CONTAINERS,
     NOT_A_TEST_FILE,
+    NOT_RUN,
+    NOT_STARTED,
     OUT_OF_MEMORY,
     FileRun,
     stopped_file,
@@ -36,7 +39,7 @@ class Copy:
     """One prepared copy of the code, or why it could not be prepared."""
 
     folder: Path
-    problem: str = ""
+    problem: FileRun | None = None
 
 
 class ContainerRuns:
@@ -52,33 +55,37 @@ class ContainerRuns:
         """Remove every copy, home and report folder."""
         shutil.rmtree(self._root, ignore_errors=True)
 
-    def run_file(self, checkout: Path, runner: Runner, path: str, *, seconds: int) -> FileRun:
-        """Run one test file of the checkout in its own container."""
+    def prepare(self, checkout: Path, runner: Runner, *, seconds: int) -> FileRun | None:
+        """Copy the checked-out commit and install what its tests need, once for each kind of test.
+        Returns why that failed, or None."""
         key = (checkout, runner)
         if key not in self._copies:
-            self._copies[key] = self._prepare(checkout, runner, seconds)
-        copy = self._copies[key]
-        if copy.problem:
-            return FileRun(False, problem=copy.problem)
+            self._copies[key] = self._install(checkout, runner, seconds)
+        return self._copies[key].problem
+
+    def run_file(self, checkout: Path, runner: Runner, path: str, *, seconds: int) -> FileRun:
+        """Run one test file of a prepared checkout in its own container."""
+        copy = self._copies[(checkout, runner)]
         if not _place(checkout, copy.folder, path):
             return FileRun(False, problem=NOT_A_TEST_FILE.format(path=path))
         return self._test(copy, runner, path, seconds)
 
-    def _prepare(self, checkout: Path, runner: Runner, seconds: int) -> Copy:
-        """Copy the checked-out commit and install what its tests need, with no keys."""
+    def _install(self, checkout: Path, runner: Runner, seconds: int) -> Copy:
+        """Make the copy and run the install command in it, with no keys."""
         folder, home = self._folder("code"), self._folder("home")
         export_commit(checkout, folder, self._root / f"{folder.name}.index")
         _give_away(folder)
         command = ("sh", "-c", PREPARE, "sh", *runner.install)
         box = self._box(runner, command, ((folder, WORK), (home, HOME)), network=True)
-        limit = min(seconds, INSTALL_SECONDS)
         try:
-            ran = docker.run(box, limit)
+            ran = docker.run(box, seconds)
         except TimedOut:
-            return Copy(folder, stopped_file(limit).problem)
+            return Copy(folder, stopped_file(seconds))
         if ran.out_of_memory:
-            return Copy(folder, OUT_OF_MEMORY)
-        return Copy(folder, "" if ran.code == 0 else INSTALL_FAILED)
+            return Copy(folder, FileRun(False, problem=OUT_OF_MEMORY))
+        if ran.code == DOCKER_FAILED:
+            return Copy(folder, FileRun(False, problem=NO_CONTAINERS))
+        return Copy(folder, FileRun(False, problem=INSTALL_FAILED) if ran.code else None)
 
     def _test(self, copy: Copy, runner: Runner, path: str, seconds: int) -> FileRun:
         """Run one file without network and read its report."""
@@ -95,6 +102,11 @@ class ContainerRuns:
             return stopped_file(seconds)
         if ran.out_of_memory:
             return FileRun(False, problem=OUT_OF_MEMORY)
+        # Without this, a command that never started would count as a failing test.
+        if ran.code == DOCKER_FAILED:
+            return FileRun(False, problem=NO_CONTAINERS)
+        if ran.code in NOT_STARTED:
+            return FileRun(False, problem=NOT_RUN)
         return read_report(ran.code == 0, report / "report.xml")
 
     def _box(
@@ -136,17 +148,21 @@ def _give_away(folder: Path) -> None:
 def _place(checkout: Path, folder: Path, path: str) -> bool:
     """Put the test file being checked into the copy, as the checkout holds it, and say whether it
     could be done. It never writes through a link, which could lead anywhere on this machine."""
-    source, target = checkout, folder
-    for part in Path(path).parts:
-        source, target = source / part, target / part
-        if source.is_symlink() or target.is_symlink():
+    try:
+        source, target = checkout, folder
+        for part in Path(path).parts:
+            source, target = source / part, target / part
+            if source.is_symlink() or target.is_symlink():
+                return False
+        if not source.is_file() or (target.exists() and not target.is_file()):
             return False
-    if not source.is_file() or (target.exists() and not target.is_file()):
+        content = source.read_bytes()
+        if not target.exists() or target.read_bytes() != content:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.unlink(missing_ok=True)
+            target.write_bytes(content)
+            _give_away(target)
+    except OSError:
+        # The install step or an earlier test took away the right to reach the file.
         return False
-    content = source.read_bytes()
-    if not target.exists() or target.read_bytes() != content:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.unlink(missing_ok=True)
-        target.write_bytes(content)
-        _give_away(target)
     return True

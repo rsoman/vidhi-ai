@@ -2,14 +2,19 @@
 
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 
+from vidhi.adapters import docker
+from vidhi.config.wiring import uses_containers
 from vidhi.core.claude_sign_in import SignIn
 from vidhi.core.github import GitHubError
 from vidhi.core.project import Project, ProjectConfigError, Runner, parse_project
 from vidhi.core.steps import STEP_ROLES, TEST_STEPS
 from vidhi.core.test_runs import NO_CONTAINERS, NO_IMAGE
+from vidhi.services.run_step import ClaudeRun, run_step
 from vidhi.services.team_env import team_env
 from vidhi.services.test_settings import SettingsForTestsError, settings_for_tests, setup_problem
 
@@ -130,6 +135,80 @@ def test_a_step_that_cannot_run_containers_says_why(
     _docker(monkeypatch, **broken)
 
     assert setup_problem("fix", _project()) == said
+
+
+@pytest.mark.spec063_AC6
+@pytest.mark.spec063_AC7
+def test_every_kind_of_test_needs_its_image(
+    monkeypatch: pytest.MonkeyPatch, on_github: None
+) -> None:
+    """A second runner with an image of its own that has no digest stops the step."""
+    good = _project()
+    second = Runner("web/", ".", ("npm",), image="node:22")
+    _default_branch(monkeypatch, replace(good, runners=(*good.runners, second)))
+    _docker(monkeypatch)
+
+    assert '"node:22" has no digest' in str(setup_problem("tests", good))
+
+
+@pytest.mark.spec063_AC2
+@pytest.mark.parametrize(
+    ("variables", "used"),
+    [({}, False), ({"GITHUB_ACTIONS": "true"}, True), ({"VIDHI_ISOLATE": "1"}, True)],
+)
+def test_tests_run_in_containers_on_github_and_in_its_team_runs(
+    monkeypatch: pytest.MonkeyPatch, variables: dict[str, str], used: bool
+) -> None:
+    """Either sign of GitHub is enough."""
+    for name, value in variables.items():
+        monkeypatch.setenv(name, value)
+
+    assert uses_containers() is used
+
+
+@pytest.mark.spec063_AC7
+def test_a_step_with_no_image_starts_no_claude(
+    monkeypatch: pytest.MonkeyPatch, on_github: None
+) -> None:
+    """The step itself stops, before anything is read and before Claude runs."""
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "made-up")
+    _default_branch(monkeypatch, _project(""))
+
+    def never(*args: object) -> None:
+        """Fail the test if Claude is started."""
+        raise AssertionError("Claude was started")
+
+    context = SimpleNamespace(project=_project(), github=None)
+
+    outcome = run_step("tests", 7, cast(Any, context), ClaudeRun(cast(Any, never)))
+
+    assert (outcome.code, outcome.stderr.strip()) == (1, NO_IMAGE)
+
+
+@pytest.mark.spec063_AC2
+@pytest.mark.parametrize("network", [False, True])
+def test_a_container_is_started_with_every_limit(
+    monkeypatch: pytest.MonkeyPatch, network: bool
+) -> None:
+    """The whole docker command line: nothing more is given to the container, and nothing less."""
+    ran: list[list[str]] = []
+    monkeypatch.setattr(docker, "run_limited", lambda command, **kw: ran.append(command) or 1)
+    monkeypatch.setattr(docker, "_out_of_memory", lambda name: False)
+    folders = ((Path("/x"), "/work"),)
+    box = docker.Box(PINNED, ("pytest", "a.py"), folders, "/work", "/home/run", "7:8", network)
+
+    docker.run(box, 5)
+
+    name = ran[0][3]
+    offline = [] if network else ["--network", "none"]
+    assert ran[0] == [
+        "docker", "run", "--name", name, "--user", "7:8", "--pids-limit", "512",
+        "--memory", "4g", "--memory-swap", "4g", "--cap-drop", "ALL",
+        "--security-opt", "no-new-privileges", *offline, "--volume", f"{Path('/x')}:/work",
+        "--env", "HOME=/home/run", "--workdir", "/work", "--entrypoint", "pytest",
+        PINNED, "a.py",
+    ]  # fmt: skip
+    assert ran[1] == ["docker", "rm", "--force", "--volumes", name]
 
 
 @pytest.mark.spec063_AC7
