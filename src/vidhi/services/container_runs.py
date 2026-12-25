@@ -52,12 +52,13 @@ class ContainerRuns:
         self._default_image = default_image
         self._root = Path(tempfile.mkdtemp(prefix="vidhi-check-"))
         self._copies: dict[tuple[Path, Runner], Copy] = {}
+        # The image of the last test run, used to wipe what only a container can.
+        self._wipe_with = ""
 
     def close(self) -> None:
         """Remove every copy, home and report folder."""
-        for leftover in self._root.glob("work-*/work"):
-            with suppress(OSError):
-                leftover.rmdir()
+        if self._wipe_with:
+            docker.wipe(self._root, self._wipe_with)
         _remove(self._root)
 
     def prepare(self, checkout: Path, runner: Runner, *, seconds: int) -> FileRun | None:
@@ -77,14 +78,13 @@ class ContainerRuns:
         try:
             if not _place(checkout, copy.folder, upper, path):
                 return FileRun(False, problem=NOT_A_TEST_FILE.format(path=path))
+            self._wipe_with = runner.image or self._default_image
             with docker.overlay(copy.folder, upper, work) as volume:
+                if not volume:
+                    return FileRun(False, problem=NO_CONTAINERS)
                 return self._test(volume, runner, path, seconds)
         finally:
-            # The kernel leaves an empty folder of the administrator's here.
-            with suppress(OSError):
-                (work / "work").rmdir()
             _remove(upper)
-            _remove(work)
 
     def _install(self, checkout: Path, runner: Runner, seconds: int) -> Copy:
         """Make the copy and run the install command in it, with no keys."""
@@ -174,7 +174,8 @@ def _place(checkout: Path, installed: Path, upper: Path, path: str) -> bool:
     and say whether it could be done. The installed folder is only read, and never through a
     link, which could lead anywhere on this machine."""
     source = _ordinary_file(checkout, path)
-    if source is None:
+    # A link in the installed folder would be hidden by the file laid over it, with its neighbours.
+    if source is None or _through_link(installed, path):
         return False
     content = source.read_bytes()
     there = _ordinary_file(installed, path)
@@ -191,16 +192,26 @@ def _place(checkout: Path, installed: Path, upper: Path, path: str) -> bool:
     return True
 
 
-def _ordinary_file(folder: Path, path: str) -> Path | None:
-    """The file at path inside folder, or None when it is missing, reached through a link or
-    cannot be looked at."""
+def _through_link(folder: Path, path: str) -> bool:
+    """Whether any part of the path inside folder is a link, or cannot be looked at."""
     found = folder
     try:
         for part in Path(path).parts:
             found = found / part
             if found.is_symlink():
-                return None
-        return found if found.is_file() else None
+                return True
+    except OSError:
+        return True
+    return False
+
+
+def _ordinary_file(folder: Path, path: str) -> Path | None:
+    """The file at path inside folder, or None when it is missing, reached through a link or
+    cannot be looked at."""
+    if _through_link(folder, path):
+        return None
+    try:
+        return folder / path if (folder / path).is_file() else None
     except OSError:
         return None
 

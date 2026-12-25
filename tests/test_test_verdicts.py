@@ -9,7 +9,7 @@ import pytest
 
 from vidhi.adapters import docker
 from vidhi.core.project import Runner
-from vidhi.core.test_runs import NO_CONTAINERS, NOT_RUN
+from vidhi.core.test_runs import NO_CONTAINERS, NOT_A_TEST_FILE, NOT_RUN
 from vidhi.services.container_runs import ContainerRuns
 
 RUNNER = Runner("tests/", ".", ("pytest", "{path}"), ("--junitxml={junit}",), image="python:3.12")
@@ -138,8 +138,8 @@ def test_a_link_left_where_the_test_goes_is_not_written_through(
     monkeypatch.setattr(docker, "run", run)
     monkeypatch.setattr(docker, "overlay", overlay)
 
-    assert _run(checkout) == ("", True)
-    assert placed == ["the test"]
+    assert _run(checkout) == (NOT_A_TEST_FILE.format(path="tests/test_a.py"), False)
+    assert placed == []
     assert outside.read_text(encoding="utf-8") == "kept"
 
 
@@ -151,3 +151,30 @@ def test_a_run_ended_by_a_signal_is_not_a_failing_test(
     _docker(monkeypatch, 0, 143)
 
     assert _run(checkout, replace(RUNNER, junit=())) == (NOT_RUN, False)
+
+
+@pytest.mark.spec063_AC8
+def test_a_volume_that_cannot_be_made_gives_no_verdict(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without the layered folder no test is run, so none is called failing."""
+    boxes = _docker(monkeypatch, 0)
+    monkeypatch.setattr(docker, "overlay", lambda *folders: nullcontext(""))
+
+    assert _run(checkout) == (NO_CONTAINERS, False)
+    assert len(boxes) == 1
+
+
+@pytest.mark.spec063_AC3
+def test_what_the_kernel_leaves_behind_is_wiped_by_a_container(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only the administrator can remove it, so it is removed from inside a container."""
+    _docker(monkeypatch, 0, 0)
+    wiped: list[tuple[Path, str]] = []
+    monkeypatch.setattr(docker, "wipe", lambda folder, image: wiped.append((folder, image)))
+
+    _run(checkout)
+
+    assert [image for _, image in wiped] == ["python:3.12"]
+    assert not wiped[0][0].exists()

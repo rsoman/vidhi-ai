@@ -519,5 +519,7 @@ def test_nothing_a_test_does_to_the_folder_reaches_the_next(tmp_path: Path) -> N
         first = check.run(repo, runner, "tests/test_a.py")
         second = check.run(repo, runner, "tests/test_b.py")
 
-    assert first.report and first.report == second.report, second.problem
+    # Both ran to the end: every step of spoiling the folder worked.
+    assert first.passed and second.passed, first.problem or second.problem
+    assert first.report == second.report
     assert _volumes() == before

@@ -56,17 +56,26 @@ def has_git(image: str) -> bool:
 @contextmanager
 def overlay(lower: Path, upper: Path, work: Path) -> Generator[str]:
     """A volume that shows lower, with everything written to it going to upper, so lower never
-    changes. Gives the volume's name and removes the volume afterwards."""
+    changes. Gives the volume's name, or an empty name when it could not be made, and removes the
+    volume afterwards."""
     name = f"vidhi-test-{uuid.uuid4().hex}"
-    layers = f"o=lowerdir={lower},upperdir={upper},workdir={work}"
+    # Without redirect_dir a test could not rename a folder that was installed.
+    layers = f"o=lowerdir={lower},upperdir={upper},workdir={work},redirect_dir=on"
     command = ["docker", "volume", "create", "--driver", "local", "--opt", "type=overlay"]
     command += ["--opt", "device=overlay", "--opt", layers, name]
     try:
-        # If this fails, the container that uses the volume fails too and says so.
-        _succeeds(command, ASK_SECONDS)
-        yield name
+        # Docker would quietly make an empty volume for a name it does not know.
+        yield name if _succeeds(command, ASK_SECONDS) else ""
     finally:
         _succeeds(["docker", "volume", "rm", "--force", name], ASK_SECONDS)
+
+
+def wipe(folder: Path, image: str) -> None:
+    """Empty a folder as the administrator of a container, for what the kernel leaves in the
+    layers of a volume, which nobody else may remove."""
+    command = ["docker", "run", "--rm", "--network", "none", "--user", "0:0"]
+    command += ["--volume", f"{folder}:/leftovers", "--entrypoint", "find", image]
+    _succeeds([*command, "/leftovers", "-mindepth", "1", "-delete"], ASK_SECONDS)
 
 
 def run(box: Box, seconds: int) -> Ran:
