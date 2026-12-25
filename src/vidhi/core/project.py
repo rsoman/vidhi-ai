@@ -32,6 +32,9 @@ class Runner:
     cwd: str
     command: tuple[str, ...]
     junit: tuple[str, ...] = ()
+    # Only used where tests run in a container: its own image, and what to install first.
+    image: str = ""
+    install: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -76,6 +79,8 @@ class Project:
     architecture_page: str = DEFAULT_PAGE
     # The names of the project's own checks that must pass before merge, such as its test suite.
     required_checks: tuple[str, ...] = ()
+    # The container image the tests run in, unless a runner names its own ([tests] image).
+    test_image: str = ""
 
     def model_for(self, step: str) -> StepModel:
         """The model a step runs on: its own if set, else the project's."""
@@ -90,8 +95,17 @@ def load_project(root: Path) -> Project:
     if not path.is_file():
         raise ProjectConfigError(f"No {SETTINGS_FILE.as_posix()} found in {root}.")
     try:
-        data = tomllib.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        raise ProjectConfigError(f"Cannot read {SETTINGS_FILE.as_posix()}: {error}") from error
+    return parse_project(text, root)
+
+
+def parse_project(text: str, root: Path) -> Project:
+    """Check the text of the project settings and turn it into a Project rooted at root."""
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as error:
         raise ProjectConfigError(f"Cannot read {SETTINGS_FILE.as_posix()}: {error}") from error
 
     project = _table(data, "project")
@@ -100,6 +114,9 @@ def load_project(root: Path) -> Project:
     rules = data.get("rules", {})
     if not isinstance(rules, dict):
         raise ProjectConfigError("[rules] must be a table.")
+    tests = data.get("tests", {})
+    if not isinstance(tests, dict):
+        raise ProjectConfigError("[tests] must be a table.")
 
     try:
         design_system = read_design_system(data.get("design", {}))
@@ -124,6 +141,7 @@ def load_project(root: Path) -> Project:
         vidhi_version=_optional_text(project, "vidhi_version"),
         required_checks=_texts(project, "required_checks"),
         models=_models(data.get("models", {})),
+        test_image=_image(tests),  # pyright: ignore[reportUnknownArgumentType]
         design_system=design_system,
         **architecture,
     )
@@ -165,6 +183,14 @@ def _optional_text(table: dict[str, Any], key: str) -> str:
     return value
 
 
+def _image(table: dict[str, Any]) -> str:
+    """A container image name that may be left out."""
+    image = _optional_text(table, "image")
+    if image.startswith("-"):
+        raise ProjectConfigError(f"image must be an image name in {SETTINGS_FILE.as_posix()}.")
+    return image
+
+
 def _texts(table: dict[str, Any], key: str) -> tuple[str, ...]:
     """An optional list of text settings, or an error naming the setting."""
     value: object = table.get(key, [])
@@ -201,7 +227,9 @@ def _runners(value: object) -> tuple[Runner, ...]:
         junit = _texts(table, "junit")
         if junit and not any("{junit}" in part for part in junit):
             raise ProjectConfigError("A [[runners]] junit list must contain {junit}.")
-        runners.append(Runner(_text(table, "prefix"), _text(table, "cwd"), command, junit))
+        prefix, cwd = _text(table, "prefix"), _text(table, "cwd")
+        install = _texts(table, "install")
+        runners.append(Runner(prefix, cwd, command, junit, _image(table), install))
     return tuple(runners)
 
 

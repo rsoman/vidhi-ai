@@ -21,7 +21,7 @@ from vidhi.core.claude_sign_in import SignIn
 from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, GitHub
 from vidhi.core.outcome import Outcome
-from vidhi.core.project import SETTINGS_FILE, StepModel
+from vidhi.core.project import SETTINGS_FILE, Project, StepModel
 from vidhi.core.run_output import last_words, shown_last_words
 from vidhi.core.run_record import (
     TIME_FORMAT,
@@ -50,6 +50,7 @@ from vidhi.services.plugin_record import post_record_without_plugin
 from vidhi.services.prepared_run import prepared_run
 from vidhi.services.sign_in import run_sign_in
 from vidhi.services.step_result import Ended
+from vidhi.services.test_settings import setup_problem
 
 # The run record's transcript pointer when a run on GitHub keeps none: the repository is public, and
 # GitHub lets every signed-in user download a public repository's run files.
@@ -104,7 +105,7 @@ def run_step(
     outcome = Outcome()
     # Settled before anything is read or changed.
     signed = run.sign_in or run_sign_in(environment())
-    cannot_start = _start_refusal(step, signed)
+    cannot_start = _start_refusal(step, signed, project)
     if cannot_start:
         return _stop(outcome, *cannot_start)
     role = STEP_ROLES[step]
@@ -201,14 +202,15 @@ def run_step(
     return _stop(outcome, 1, outcome.last_message)
 
 
-def _start_refusal(step: str, signed: SignIn) -> tuple[int, str] | None:
+def _start_refusal(step: str, signed: SignIn, project: Project) -> tuple[int, str] | None:
     """The exit code and reason when the step cannot start at all, or None."""
     if step not in STEP_ROLES:
         return 2, f"Unknown step '{step}'. Steps: {', '.join(sorted(STEP_ROLES))}"
     # Updating a page's status calls no Claude, so it needs no sign-in.
     if signed.problem and step != PAGE_STATUS:
         return 1, signed.problem
-    return None
+    cannot_test = setup_problem(step, project)
+    return (1, cannot_test) if cannot_test else None
 
 
 def _apply_commands(context: PrContext[GitHub], pr: int, outcome: Outcome) -> bool:

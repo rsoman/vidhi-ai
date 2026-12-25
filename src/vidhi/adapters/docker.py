@@ -1,0 +1,92 @@
+"""The only code that calls docker. Every option is its own list item, never a shell line."""
+
+import os
+import subprocess
+import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from vidhi.adapters.processes import TimedOut, run_limited
+from vidhi.core.test_runs import MEMORY, PROCESSES
+
+# How long fetching an image, or asking docker something small, may take.
+FETCH_SECONDS = 15 * 60
+ASK_SECONDS = 5 * 60
+
+
+@dataclass(frozen=True)
+class Box:
+    """One container to run: its image, the command, and the folders it can see."""
+
+    image: str
+    command: tuple[str, ...]
+    folders: tuple[tuple[Path, str], ...]
+    workdir: str
+    home: str
+    user: str
+    network: bool = False
+
+
+@dataclass(frozen=True)
+class Ran:
+    """How a container ended."""
+
+    code: int
+    out_of_memory: bool = False
+
+
+def available() -> bool:
+    """Whether docker is installed and its service answers."""
+    return _succeeds(["docker", "version"], ASK_SECONDS)
+
+
+def fetch(image: str) -> bool:
+    """Whether the image could be downloaded, or is already here."""
+    return _succeeds(["docker", "pull", "--quiet", image], FETCH_SECONDS)
+
+
+def has_git(image: str) -> bool:
+    """Whether the image holds git, which is needed to prepare the copy of the code."""
+    command = ["docker", "run", "--rm", "--network", "none", "--entrypoint", "git"]
+    return _succeeds([*command, image, "--version"], ASK_SECONDS)
+
+
+def run(box: Box, seconds: int) -> Ran:
+    """Run a container to its end and remove it. Raises TimedOut when it takes too long."""
+    name = f"vidhi-test-{uuid.uuid4().hex}"
+    command = ["docker", "run", "--name", name, *_options(box), box.image, *box.command[1:]]
+    try:
+        code = run_limited(command, cwd=Path.cwd(), env=dict(os.environ), seconds=seconds)
+        return Ran(code, _out_of_memory(name))
+    finally:
+        # Removing by force also ends a container that is still running.
+        _succeeds(["docker", "rm", "--force", "--volumes", name], ASK_SECONDS)
+
+
+def _options(box: Box) -> Sequence[str]:
+    """The docker options of a container: limits, user, folders and network."""
+    options = ["--user", box.user, "--pids-limit", str(PROCESSES)]
+    options += ["--memory", MEMORY, "--memory-swap", MEMORY]
+    options += ["--cap-drop", "ALL", "--security-opt", "no-new-privileges"]
+    if not box.network:
+        options += ["--network", "none"]
+    for folder, inside in box.folders:
+        options += ["--volume", f"{folder}:{inside}"]
+    options += ["--env", f"HOME={box.home}", "--workdir", box.workdir]
+    return [*options, "--entrypoint", box.command[0]]
+
+
+def _out_of_memory(name: str) -> bool:
+    """Whether docker ended something in the container for using too much memory."""
+    command = ["docker", "inspect", "--format", "{{.State.OOMKilled}}", name]
+    result = subprocess.run(command, capture_output=True, check=False, timeout=ASK_SECONDS)  # noqa: S603
+    return result.stdout.strip() == b"true"
+
+
+def _succeeds(command: list[str], seconds: int) -> bool:
+    """Whether a docker command ran and ended well."""
+    try:
+        return run_limited(command, cwd=Path.cwd(), env=dict(os.environ), seconds=seconds) == 0
+    except (OSError, TimedOut):
+        return False

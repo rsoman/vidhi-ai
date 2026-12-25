@@ -229,3 +229,12 @@ def working_state(repo: Path) -> str:
     touched nothing.
     """
     return run_git(repo, "status", "--porcelain")
+
+
+def export_commit(repo: Path, folder: Path, index: Path) -> None:
+    """Write the files of the checked-out commit into an empty folder. It uses an index of its own,
+    so the checkout is not touched, and no git hook runs."""
+    own_index = {"GIT_INDEX_FILE": str(index)}
+    run_git(repo, "read-tree", "HEAD", added_env=own_index)
+    prefix = f"--prefix={folder.as_posix()}/"
+    run_git(repo, "checkout-index", "--all", "--force", prefix, added_env=own_index)

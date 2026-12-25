@@ -1,0 +1,300 @@
+"""Test runs in real containers: what a test can reach there, and how the run can end."""
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from vidhi.adapters import docker
+from vidhi.core.project import Runner, load_project
+from vidhi.core.test_runs import INSTALL_FAILED, NOT_A_FILE, OUT_OF_MEMORY, TOO_LARGE
+from vidhi.services.fix_loop import check_regression
+from vidhi.services.red_check import red_check
+from vidhi.services.test_runner import CheckRun
+
+# On the project's own CI these must run, so a missing Docker fails there instead of skipping.
+pytestmark = pytest.mark.skipif(
+    sys.platform == "win32" or (not os.environ.get("CI") and not docker.available()),
+    reason="needs Docker",
+)
+IMAGE = "python:3.12"
+NO_GIT_IMAGE = "python:3.12-slim"
+
+PROBE = """
+import json, os, socket, subprocess, sys, time
+from pathlib import Path
+
+def reaches(address):
+    try:
+        socket.create_connection(address, timeout=3).close()
+        return True
+    except OSError:
+        return False
+
+mode, report = sys.argv[1], Path(sys.argv[2])
+if mode == "look":
+    started = []
+    try:
+        for _ in range(600):
+            started.append(subprocess.Popen(["sleep", "20"]))
+    except OSError:
+        pass
+    count = len(started)
+    for child in started:
+        child.kill()
+        child.wait()
+    seen = {
+        "env": sorted(os.environ),
+        "home": os.listdir(os.environ["HOME"]),
+        "uid": os.getuid(),
+        "network": reaches(("1.1.1.1", 443)),
+        "docker": Path("/var/run/docker.sock").exists(),
+        "harness": subprocess.run(
+            "cat /proc/*/environ 2>/dev/null", shell=True, capture_output=True
+        ).stdout.decode(errors="replace"),
+        "commits": subprocess.run(
+            ["git", "log", "--oneline"], capture_output=True, text=True
+        ).stdout.count("\\n"),
+        "processes": count,
+    }
+    report.write_text(json.dumps(seen))
+if mode == "link":
+    report.symlink_to("/etc/hostname")
+if mode == "large":
+    report.write_bytes(b"x" * (10 * 1024 * 1024 + 1))
+if mode == "memory":
+    held = bytearray(400 * 1024 * 1024)
+if mode == "sleep":
+    time.sleep(60)
+if mode == "installed":
+    report.write_text(Path("installs").read_text())
+"""
+
+
+def _repo(folder: Path, files: dict[str, str] | None = None) -> Path:
+    """A git repository with a probe script and one test file, all committed."""
+    contents = {"tests/test_a.py": "", "probe.py": PROBE} | (files or {})
+    for name, text in contents.items():
+        path = folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    _git(folder, "init", "-q")
+    _commit(folder, "start")
+    return folder
+
+
+def _git(repo: Path, *args: str) -> None:
+    """Run one git command in the repository."""
+    who = ["-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(["git", "-C", str(repo), *who, *args], check=True, capture_output=True)
+
+
+def _commit(repo: Path, message: str) -> None:
+    """Commit everything in the repository."""
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", message)
+
+
+def _probe(mode: str, *, install: tuple[str, ...] = ()) -> Runner:
+    """A runner whose test is the probe script doing one thing."""
+    command = ("python", "probe.py", mode, "{junit}")
+    return Runner("tests/", ".", command, image=IMAGE, install=install)
+
+
+@pytest.fixture(autouse=True)
+def in_containers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Run tests the way GitHub does."""
+    monkeypatch.setenv("VIDHI_ISOLATE", "1")
+
+
+@pytest.mark.spec063_AC2
+@pytest.mark.spec063_AC3
+@pytest.mark.spec063_AC12
+def test_a_test_in_a_container_reaches_no_key_no_network_and_no_history(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A test sees only its own copy: no key, no network, no Docker and one commit."""
+    monkeypatch.setenv("GITHUB_TOKEN", "made-up-key-1234")
+    repo = _repo(tmp_path)
+    _commit_again = repo / "later.txt"
+    _commit_again.write_text("x", encoding="utf-8")
+    _commit(repo, "second")
+
+    with CheckRun() as check:
+        run = check.run(repo, _probe("look"), "tests/test_a.py")
+
+    assert run.passed, run.problem
+    assert run.report
+    seen = json.loads(run.report)
+    assert "GITHUB_TOKEN" not in seen["env"]
+    assert "made-up-key-1234" not in seen["harness"]
+    assert seen["home"] == []
+    assert seen["uid"] != 0
+    assert seen["network"] is False
+    assert seen["docker"] is False
+    assert seen["commits"] == 1
+    assert seen["processes"] < 600
+    left = subprocess.run(
+        ["docker", "ps", "-aq", "--filter", "name=vidhi-test-"], capture_output=True, check=True
+    )
+    assert not left.stdout.strip()
+
+
+@pytest.mark.spec063_AC3
+@pytest.mark.parametrize(("mode", "said"), [("link", NOT_A_FILE), ("large", TOO_LARGE)])
+def test_a_report_from_a_container_is_checked_before_it_is_read(
+    tmp_path: Path, mode: str, said: str
+) -> None:
+    """A link or a very large file in the report's place is refused."""
+    with CheckRun() as check:
+        run = check.run(_repo(tmp_path), _probe(mode), "tests/test_a.py")
+
+    assert run.problem == said
+
+
+@pytest.mark.spec063_AC9
+def test_a_test_that_needs_too_much_memory_is_reported_as_that(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Running out of memory is not a failing test."""
+    monkeypatch.setattr(docker, "MEMORY", "64m")
+
+    with CheckRun() as check:
+        run = check.run(_repo(tmp_path), _probe("memory"), "tests/test_a.py")
+
+    assert (run.passed, run.problem) == (False, OUT_OF_MEMORY)
+
+
+@pytest.mark.spec063_AC9
+def test_a_container_that_runs_too_long_is_ended(tmp_path: Path) -> None:
+    """A test past its time is stopped, and its container removed."""
+    with CheckRun(file_seconds=5) as check:
+        run = check.run(_repo(tmp_path), _probe("sleep"), "tests/test_a.py")
+
+    assert run.problem == "The test run was stopped after 5 seconds."
+    left = subprocess.run(
+        ["docker", "ps", "-aq", "--filter", "name=vidhi-test-"], capture_output=True, check=True
+    )
+    assert not left.stdout.strip()
+
+
+@pytest.mark.spec063_AC4
+def test_what_tests_need_is_installed_once_per_kind_and_again_next_check(tmp_path: Path) -> None:
+    """Two files of one kind share one install, and the next check installs again."""
+    repo = _repo(tmp_path, {"tests/test_b.py": ""})
+    add = "import os; open('installs', 'a').write('GITHUB_TOKEN' in os.environ and 'key ' or 'i ')"
+    runner = _probe("installed", install=("python", "-c", add))
+
+    for _ in range(2):
+        with CheckRun() as check:
+            first = check.run(repo, runner, "tests/test_a.py")
+            second = check.run(repo, runner, "tests/test_b.py")
+        assert (first.report, second.report) == ("i ", "i ")
+
+
+@pytest.mark.spec063_AC8
+def test_a_failing_install_gives_no_verdict(tmp_path: Path) -> None:
+    """A check whose install fails says so and runs no test."""
+    runner = _probe("look", install=("false",))
+
+    with CheckRun() as check:
+        run = check.run(_repo(tmp_path), runner, "tests/test_a.py")
+
+    assert (run.passed, run.report, run.problem) == (False, None, INSTALL_FAILED)
+
+
+@pytest.mark.spec063_AC3
+def test_a_test_file_that_is_a_link_is_not_copied(tmp_path: Path) -> None:
+    """A link in the test file's place never makes the harness write through it."""
+    repo = _repo(tmp_path / "repo")
+    outside = tmp_path / "outside"
+    outside.write_text("secret", encoding="utf-8")
+    (repo / "tests" / "test_a.py").unlink()
+    (repo / "tests" / "test_a.py").symlink_to(outside)
+
+    with CheckRun() as check:
+        run = check.run(repo, _probe("look"), "tests/test_a.py")
+
+    assert run.problem == (
+        "tests/test_a.py is not an ordinary file inside the repository, so it was not run."
+    )
+
+
+SETTINGS = """
+[project]
+id = "demo"
+repository = "acme/demo"
+owner_variable = "DEMO_OWNER"
+model = "sonnet"
+[paths]
+tests = ["tests/"]
+[roles.engineer]
+write = ["src/"]
+[tests]
+image = "{image}"
+[[runners]]
+prefix = "tests/"
+cwd = "."
+command = ["python", "run.py", "{{path}}"]
+junit = ["{{junit}}"]
+"""
+# Runs one test file and writes a report with one failure or none.
+RUN = """
+import sys
+from pathlib import Path
+path, report = sys.argv[1], Path(sys.argv[2])
+try:
+    exec(Path(path).read_text())
+except AssertionError:
+    report.write_text('<testsuite><testcase name="t"><failure type="AssertionError"/>'
+                      "</testcase></testsuite>")
+    sys.exit(1)
+report.write_text('<testsuite><testcase name="t"/></testsuite>')
+"""
+
+
+class _DefaultBranch:
+    """Stands in for GitHub: gives the settings file of the default branch."""
+
+    def __init__(self, text: str):
+        """Hold the text to give."""
+        self.text = text
+
+    def get_text(self, address: str) -> str:
+        """The settings file."""
+        return self.text
+
+
+@pytest.fixture
+def default_branch(monkeypatch: pytest.MonkeyPatch) -> _DefaultBranch:
+    """The default branch names a real image."""
+    branch = _DefaultBranch(SETTINGS.format(image=IMAGE))
+    monkeypatch.setattr(
+        "vidhi.services.test_settings.client_for", lambda project: branch, raising=True
+    )
+    return branch
+
+
+@pytest.mark.spec063_AC5
+def test_the_red_check_and_fix_proof_run_in_the_default_branchs_image(
+    tmp_path: Path, default_branch: _DefaultBranch
+) -> None:
+    """A change to the settings on a branch has no effect on how its tests run."""
+    changed = SETTINGS.format(image="no-such-image").replace("run.py", "no-such.py")
+    repo = _repo(tmp_path, {".harness/project.toml": changed, "run.py": RUN, "value.py": "V = 1\n"})
+    _git(repo, "branch", "base")
+    test = "import sys; sys.path.insert(0, '.')\nfrom value import V\nassert V == 2\n"
+    (repo / "tests" / "test_value.py").write_text(test, encoding="utf-8")
+    _commit(repo, "a new test")
+    project = load_project(repo)
+
+    red = red_check(repo, project, base="base")
+    (repo / "value.py").write_text("V = 2\n", encoding="utf-8")
+    _commit(repo, "the fix")
+    proof = check_regression(repo, project, fix_sha="HEAD", test_path="tests/test_value.py")
+
+    assert red.passed, red.problems
+    assert proof.passed, proof.message

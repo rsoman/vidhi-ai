@@ -34,10 +34,10 @@ def run_file(
             code = run_limited(command, cwd=cwd, env=env, seconds=seconds)
         except TimedOut:
             return stopped_file(seconds)
-        return _result(code == 0, report)
+        return read_report(code == 0, report)
 
 
-def _result(passed: bool, report: Path) -> FileRun:
+def read_report(passed: bool, report: Path) -> FileRun:
     """The run with its report. The test wrote the report, so it is read only when it is an
     ordinary file of a modest size."""
     try:

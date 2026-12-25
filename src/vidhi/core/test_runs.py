@@ -5,10 +5,32 @@ from dataclasses import dataclass
 # How long one test file may run, and one check with all its files.
 FILE_SECONDS = 10 * 60
 CHECK_SECONDS = 25 * 60
+# How long installing what the tests need may take.
+INSTALL_SECONDS = 15 * 60
+# What a test container may use.
+MEMORY = "4g"
+PROCESSES = 512
 # The largest test report the harness reads.
 REPORT_BYTES = 10 * 1024 * 1024
 NOT_A_FILE = "The test report was not read: it is not an ordinary file."
 TOO_LARGE = "The test report was not read: it is larger than 10 MB."
+OUT_OF_MEMORY = "The test run was stopped: it used more than 4 GB of memory."
+NO_IMAGE = "No test image is set. Name one in the project settings; the setup guide says how."
+NO_DIGEST = (
+    'The test image "{image}" has no digest. Run the setup command (harness-init) to add it.'
+)
+NO_CONTAINERS = (
+    "Containers are not available on this machine, so no test was run. Run the step where Docker "
+    "works."
+)
+NOT_FETCHED = (
+    "The test image {image} could not be fetched, so no test was run. Check its name and digest."
+)
+NO_GIT = "The test image {image} has no git, so no test was run. Name an image that has it."
+INSTALL_FAILED = (
+    "The install command failed, so no test was run. Fix the command in the project settings."
+)
+NOT_A_TEST_FILE = "{path} is not an ordinary file inside the repository, so it was not run."
 
 
 @dataclass(frozen=True)
