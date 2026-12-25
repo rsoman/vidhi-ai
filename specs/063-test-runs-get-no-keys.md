@@ -79,7 +79,7 @@ it. On GitHub it also cannot read one, or reach the network or anything else on 
   Every image is named with its version tag and its digest, the exact fingerprint of one build. On
   GitHub, an image named without a digest is refused before any work, with a message that says to
   run the setup command. (ADR 0011; owner, 2026-12-24 and 2026-12-25)
-- **AC7** On GitHub, when no image is named, every team step that can run these tests (tests, bug
+- **AC7** On GitHub, when a kind of test has no image, every team step that can run these tests (tests, bug
   reproduction, test review, triage, fix, code review, QA and bug check) stops before the team does
   any work and says what to set. The harness never runs the tests outside a container instead.
   (ADR 0011; failure case)
@@ -92,7 +92,8 @@ it. On GitHub it also cannot read one, or reach the network or anything else on 
 - **AC10** The setup command suggests an official Python, Node or browser testing image, looks up its
   digest and writes it, so the owner never types one. It also asks for the install command of each
   kind of test. For an image already named without a digest, or with an older one, it shows the
-  change and writes it on the owner's yes. Every answer can be given up front. When the digest cannot
+  change and writes it on the owner's yes (an exception to spec 003 AC10, for the image only). Every
+  answer can be given up front. When the digest cannot
   be looked up, it writes none and ends by saying that the health check will fail until the image is
   set, and how to set it (an exception to spec 003 AC11). The setup guide covers the image and the
   install command. The health check fails a project that has the harness's GitHub workflows and a
@@ -116,6 +117,8 @@ it. On GitHub it also cannot read one, or reach the network or anything else on 
 - ADR 0011, part 1: the project's code runs in a container without keys.
 - Owner, 2026-12-24: test runs get an empty home folder on a computer too. ADR 0011 says only the
   keys change there, so the record that settles #221 also records this.
+- Owner, 2026-12-25: the copy becomes a new one-commit repository in the container. ADR 0011 says
+  the container gets no Git folder at all, so that record covers this too.
 - Owner, 2026-12-24: each project names its own image; images published by the harness may come
   later.
 - Owner, 2026-12-24: this spec covers #218 alone; #221 is specified after its trials.
@@ -129,14 +132,14 @@ it. On GitHub it also cannot read one, or reach the network or anything else on 
 | AC | How to cause it | What is seen |
 |---|---|---|
 | AC1 | Set made-up keys, put a marker file in the home folder, run a test that prints both | Neither is there |
-| AC2 | On GitHub, run a test that opens a web page, lists the processes, prints its user, lists `/home` and asks the container service for a list | The page and the service fail, only the run's own processes and files show, the user is not the administrator, and no container is left |
+| AC2 | On GitHub, run a test that opens a web page, lists the processes, prints its user, lists `/home`, asks the container service for a list and starts 600 processes | The page and the service fail, only the run's own processes and files show, the user is not the administrator, not all 600 processes start, and no container is left |
 | AC3 | Let a test list its history, write a link where the report goes and write a settings file; then write a report over 10 MB | One commit. `The test report was not read: it is not an ordinary file.` The settings file changes nothing. `The test report was not read: it is larger than 10 MB.` |
-| AC4 | Give the Python and the browser tests each an install command that adds a package, then run twice | Each uses its own, and the second run installs again |
+| AC4 | On GitHub, two Python test files and one browser test file in one check, each kind with an install command that prints the settings it can see and counts its runs; then run the check again | Each kind installs once per copy of the code, sees no key, and installs again the second time |
 | AC5 | Change the image in a pull request | The run uses the default branch's image |
 | AC6 | Give the browser tests their own image; then name `python:3.12` | The browser tests use it. `The test image "python:3.12" has no digest. Run the setup command (harness-init) to add it.` |
 | AC7 | Remove the image and start the tests step on GitHub | `No test image is set. Name one in the project settings; the setup guide says how.` No team run starts |
 | AC8 | Stop the container service; name a digest that does not exist; use an image without git; let the install command exit with an error | `Containers are not available on this machine, so no test was run. Run the step where Docker works.` `The test image python:3.12 could not be fetched, so no test was run. Check its name and digest.` `The test image python:3.12 has no git, so no test was run. Name an image that has it.` `The install command failed, so no test was run. Fix the command in the project settings.` |
-| AC9 | Let a test sleep for longer than the limit | `The test run was stopped after 10 minutes.` The check does not pass |
+| AC9 | Let a test sleep for longer than the limit; on GitHub, let one take more than 4 GB of memory | `The test run was stopped after 10 minutes.` `The test run was stopped: it used more than 4 GB of memory.` The check does not pass |
 | AC10 | Run the setup command in a project with no image; in one with an older digest; again with no connection; then the health check | The suggested image is written with its digest. `python:3.12 has a newer build. Write its digest? [y/N]` `The digest of python:3.12 could not be looked up, so no image was written. The health check will fail until you run this command again with a connection.` The health check says `No test image with a digest is set for tests/. Run the setup command (harness-init).` |
 | AC11 | Read the release notes | The breaking change, the upgrade steps and the limits are there |
 | AC12 | Read the automated checks of the harness | The made-up key check is there and passes |
