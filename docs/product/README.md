@@ -48,6 +48,10 @@ These words mean one thing each, in every spec, page and decision record of the 
 | **status comment** | The one comment that always shows what the pipeline is doing. | The next-step message, which asks the owner for something. |
 | **own issue** | An issue that a terminal interview itself created. | An issue another interview, person or run opened while the interview ran. |
 | **Claude sign-in** | What lets a team run use Claude: a subscription (its token, or a sign-in Claude Code saved) or an API key. | A GitHub sign-in or the agent App's key. |
+| **container** | A throwaway, closed-off space on a machine in which the harness runs a project's tests. | The machine itself. |
+| **image** | The ready-made set of programs a container starts from. | A picture, or a release of the harness. |
+| **digest** | The exact fingerprint of one build of an image. | The version tag, which can move to a newer build. |
+| **kind of test** | One of the test commands in a project's settings, such as its Python tests or its browser tests. | One test file. |
 
 ## Capabilities
 
