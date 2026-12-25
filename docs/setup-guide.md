@@ -180,6 +180,7 @@ Open `.harness/project.toml` and check:
   a Gherkin runner for Playwright.
 - `[roles.engineer] write`: the folders the engineer may change; add any code folder missing.
 - `[rules] stack`: the languages and frameworks whose rules load.
+- `[[runners]]`: the kinds of test; see [Kinds of test](#kinds-of-test).
 - `[models]`: optional, a model for some steps; see [Choose a model per step](#choose-a-model-per-step).
 - `[design]`: optional, where the design system lives; see [Name your design system](#name-your-design-system).
 
@@ -195,6 +196,30 @@ every PR gets reviewed twice and the old rules compete with the harness's. Keep 
 CI, which runs its test suite: the harness does not run that suite on a PR.
 
 **It worked when:** `harness-doctor` prints `vidhi X.Y.Z everywhere` and exits without problems.
+
+### Kinds of test
+
+Each `[[runners]]` table is one kind of test. Setup writes one for Python and one for TypeScript,
+for each it finds; change the command if your project runs its tests another way. To add another
+tool, such as a browser testing tool, add a table. The settings file ends with an example.
+
+| Setting | What it says |
+|---|---|
+| `prefix` | The folder that holds these tests |
+| `cwd` | The folder the command runs in; it holds the tests |
+| `files` | The file names that are tests, such as `["*.spec.ts"]`. Left out: `test_*.py`, `*.test.ts`, `*.test.tsx` |
+| `command` | How to run one file; `{path}` is the file |
+| `junit` | The extra words that write a JUnit XML report; `{junit}` is its place |
+| `name` | What messages call this kind |
+| `expected_types` | How the reported kind of a good failure starts. Left out: `AssertionError`, `NotImplementedError` |
+| `expected_messages` | How the message of a good failure starts. Left out: those two, `assert ` and `expected ` |
+| `errors_expected` | `true` when a failure the tool reports as an error can be a good one |
+| `env` | Fixed values given to the tests, such as where a tool writes its report. Sign-ins and `PATH`, `HOME`, `USERPROFILE` are refused |
+
+A new test must fail in an expected way: the code is not there yet or does the wrong thing. A test
+whose setup is broken does not count. Capitals do not matter in the marks. A file that has a test's
+name but is in no kind's folder stops the step. When a file fits two kinds, the first one runs it.
+Playwright needs version 1.59 or later, because older ones report a failed check and a crash alike.
 
 ### Name the test image
 

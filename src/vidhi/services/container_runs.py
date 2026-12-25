@@ -124,8 +124,6 @@ class ContainerRuns:
         if ran.code >= NO_VERDICT_FROM:
             return FileRun(False, problem=NOT_RUN)
         result = read_report(ran.code == 0, report / "report.xml")
-        if ran.code and runner.junit and result.report is None and not result.problem:
-            return FileRun(False, problem=NOT_RUN)
         return result
 
     def _box(

@@ -58,6 +58,7 @@ def check_project(root: Path, *, generic_dir: Path | None, running_version: str)
         problems += _pipeline_caller(root)
     problems += _workflow_refs(root, version)
     problems += _rule_problems(project, generic_dir)
+    problems += _empty_lists(project)
     problems += missing_images(root, project)
     return problems
 
@@ -127,6 +128,20 @@ def _rule_problems(project: Project, rules_dir: Path | None) -> list[str]:
     except RulesError as error:
         problems.add(str(error))
     return sorted(problems)
+
+
+def _empty_lists(project: Project) -> list[str]:
+    """Each kind of test with a list written empty, which would find or accept nothing."""
+    return [
+        f"The {runner.label} have an empty list of {what}. Name at least one, or remove the line."
+        for runner in project.runners
+        for what, items in (
+            ("file names", runner.files),
+            ("expected failure types", runner.expected_types),
+            ("expected failure messages", runner.expected_messages),
+        )
+        if not items
+    ]
 
 
 def _unused_settings(root: Path) -> list[str]:

@@ -55,7 +55,7 @@ def _run(checkout: Path, runner: Runner = RUNNER) -> tuple[str, bool]:
 
 
 @pytest.mark.spec063_AC8
-@pytest.mark.parametrize("code", [1, 137, 143])
+@pytest.mark.parametrize("code", [137, 143])
 def test_a_failure_with_no_report_is_not_a_failing_test(
     checkout: Path, monkeypatch: pytest.MonkeyPatch, code: int
 ) -> None:
@@ -63,6 +63,16 @@ def test_a_failure_with_no_report_is_not_a_failing_test(
     _docker(monkeypatch, 0, code)
 
     assert _run(checkout) == (NOT_RUN, False)
+
+
+@pytest.mark.spec064_AC8
+def test_a_failure_with_no_report_is_left_to_the_report_rule(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No report comes back, so the checks fail it and name the report setting."""
+    _docker(monkeypatch, 0, 1)
+
+    assert _run(checkout) == ("", False)
 
 
 @pytest.mark.spec063_AC8

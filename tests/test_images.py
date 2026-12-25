@@ -148,7 +148,9 @@ def repo(tmp_path: Path) -> Path:
     )
     _setup(root, Script({}), "--image", "none", "--yes")
     settings = root / ".harness" / "project.toml"
-    settings.write_text(settings.read_text(encoding="utf-8") + RUNNERS, encoding="utf-8")
+    # In place of the kinds of test that setup wrote.
+    written = settings.read_text(encoding="utf-8").split("\n[[runners]]")[0]
+    settings.write_text(written + "\n" + RUNNERS, encoding="utf-8")
     return root
 
 

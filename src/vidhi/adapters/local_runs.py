@@ -29,6 +29,7 @@ def run_file(
             for part in (*runner.command, *runner.junit)
         ]
         env = {name: source[name] for name in BASICS if name in source}
+        env.update({n: v.replace("{junit}", str(report)) for n, v in runner.env.items()})
         env.update(dict.fromkeys(HOME_FOLDERS, str(home)))
         try:
             code = run_limited(command, cwd=cwd, env=env, seconds=seconds)

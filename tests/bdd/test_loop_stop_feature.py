@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
-from tests.conftest import git
+from tests.conftest import git, write_reports
 from vidhi.core.ledger import Finding, Ledger, LedgerError
 from vidhi.core.project import load_project
 from vidhi.services.fix_loop import CheckResult, check_regression, find_reverts, matches_resolved
@@ -27,6 +27,7 @@ def state() -> dict[str, object]:
 
 
 def _repo_with_fix(repo: Path, old_value: int) -> str:
+    write_reports(repo)
     (repo / "pkg").mkdir()
     (repo / "pkg" / "app.py").write_text(f"VALUE = {old_value}\n", encoding="utf-8")
     _commit(repo, "Implement AC1")

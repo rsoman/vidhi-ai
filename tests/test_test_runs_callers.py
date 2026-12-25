@@ -164,7 +164,9 @@ def test_a_fix_proof_with_either_run_stopped_proves_nothing(
         calls.append(1)
         if len(calls) == stopped_run:
             return FileRun(False, problem=STOP, stopped=True)
-        return FileRun(len(calls) == 2)
+        fixed = len(calls) == 2
+        inner = "" if fixed else '<failure message="assert 1 == 2"/>'
+        return FileRun(fixed, f'<testsuite><testcase name="t">{inner}</testcase></testsuite>')
 
     monkeypatch.setattr("vidhi.services.test_runner.run_file", run_file)
 

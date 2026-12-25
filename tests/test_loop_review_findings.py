@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from tests.conftest import git
+from tests.conftest import git, write_reports
 from vidhi.core.ledger import Finding, Ledger, LedgerError
 from vidhi.core.project import ProjectConfigError, Runner, load_project
 from vidhi.services.fix_loop import check_regression, find_reverts
@@ -56,6 +56,7 @@ def _settings(repo: Path, extra: str) -> None:
 def test_b1_symlink_in_the_parent_commit_cannot_redirect_the_test_write(
     git_repo: Path, tmp_path_factory: pytest.TempPathFactory
 ) -> None:
+    write_reports(git_repo)
     outside = tmp_path_factory.mktemp("outside")
     (git_repo / "pkg").mkdir()
     (git_repo / "pkg" / "link").symlink_to(outside, target_is_directory=True)
@@ -147,7 +148,10 @@ def test_n1_reverted_line_in_a_path_with_space_b_slash_names_the_right_file(
 # N2: a runner that cannot run the test gives a clear result, and prefixes match whole folders.
 @pytest.mark.AC20
 def test_n2_runner_folder_that_does_not_hold_the_test_fails_clearly(git_repo: Path) -> None:
-    _settings(git_repo, '[[runners]]\nprefix = "pkg/"\ncwd = "other"\ncommand = ["true"]\n')
+    _settings(
+        git_repo,
+        '[[runners]]\nprefix = "pkg/"\ncwd = "other"\ncommand = ["true"]\nfiles = ["*.py"]\n',
+    )
     (git_repo / "pkg").mkdir()
     (git_repo / "pkg" / "a.py").write_text("x = 1\n", encoding="utf-8")
     _commit(git_repo, "Implement AC1")
@@ -170,6 +174,7 @@ def test_n2_prefix_matches_whole_folders_only(git_repo: Path) -> None:
 # N3: a commit given by an agent is resolved first; an option-looking value is refused.
 @pytest.mark.AC20
 def test_n3_fix_sha_that_looks_like_an_option_is_refused(git_repo: Path, tmp_path: Path) -> None:
+    write_reports(git_repo)
     written = tmp_path / "x"
     result = check_regression(
         git_repo, load_project(git_repo), fix_sha=f"--output={written}", test_path="pkg/t.py"
@@ -215,6 +220,7 @@ def test_n1_reverted_line_in_a_quoted_path_names_that_file(git_repo: Path) -> No
 def test_b1_no_folder_is_created_through_a_symlink_in_the_parent_commit(
     git_repo: Path, tmp_path_factory: pytest.TempPathFactory
 ) -> None:
+    write_reports(git_repo)
     outside = tmp_path_factory.mktemp("outside")
     (git_repo / "pkg").mkdir()
     (git_repo / "pkg" / "link").symlink_to(outside, target_is_directory=True)
@@ -234,6 +240,7 @@ def test_b1_no_folder_is_created_through_a_symlink_in_the_parent_commit(
 # Re-review R2: a test that is a symlink in the fix commit proves nothing.
 @pytest.mark.AC20
 def test_symlinked_test_file_in_the_fix_commit_is_refused(git_repo: Path) -> None:
+    write_reports(git_repo)
     (git_repo / "pkg").mkdir()
     (git_repo / "pkg" / "ok.py").write_text("assert True\n", encoding="utf-8")
     _commit(git_repo, "Implement AC1")

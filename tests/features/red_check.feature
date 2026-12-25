@@ -30,13 +30,13 @@ Feature: New tests must fail for the right reason before anyone reviews them
   @AC10
   Scenario: A PR with no new tests fails the red check
     When the red check runs on the PR's new tests
-    Then the red check fails, naming "no new tests"
+    Then the red check fails, naming "No new tests"
 
   @AC10
   Scenario: A test file with no runner that writes a report is named
     Given a new test file "other/test_new.py" whose test fails an assertion
     When the red check runs on the PR's new tests
-    Then the red check fails, naming "other/test_new.py" and "no runner"
+    Then the red check fails, naming "other/test_new.py" and "no test folder"
 
   @AC10
   Scenario: The tests run without the owner's sign-in in their environment

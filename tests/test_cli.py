@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.conftest import git
+from tests.conftest import git, write_reports
 from tests.fakes import FakeGitHub
 from vidhi.cli import ledger as ledgercli
 from vidhi.cli import step
@@ -61,6 +61,7 @@ def test_resolving_a_bug_needs_fix_and_test(example_repo: Path) -> None:
 
 
 def test_resolving_a_bug_runs_the_regression_check(git_repo: Path) -> None:
+    write_reports(git_repo)
     (git_repo / "pkg").mkdir()
     (git_repo / "pkg" / "app.py").write_text("VALUE = 1\n", encoding="utf-8")
     _commit(git_repo, "Implement AC1")

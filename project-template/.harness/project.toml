@@ -67,3 +67,26 @@ implement = 60
 # The container image the tests run in on GitHub. harness-init writes it with its digest, so you
 # never type one. A [[runners]] entry may name its own image, and an install command:
 # install = ["npm", "ci"]
+
+# Each kind of test is one [[runners]] table. harness-init writes one for Python and one for
+# TypeScript, for each it finds, below. A kind says:
+#   prefix, cwd        the folder of the tests, and the folder the command runs in
+#   files              the file names that are tests
+#   command, junit     how to run one file ({path}) and write its JUnit report ({junit})
+#   name               what messages call this kind
+#   expected_types     how a good failure's kind starts
+#   expected_messages  how a good failure's message starts
+#   errors_expected    whether a failure reported as an error can be a good one
+#   env                fixed values given to the tests; never a sign-in
+#
+# A browser testing tool, here Playwright 1.59 or later:
+# [[runners]]
+# name = "browser tests"
+# prefix = "e2e/"
+# cwd = "."
+# files = ["*.spec.ts"]
+# command = ["npx", "playwright", "test", "{path}", "--reporter=junit"]
+# env = { PLAYWRIGHT_JUNIT_OUTPUT_NAME = "{junit}" }
+# expected_types = ["expect.", "AssertionError"]
+# expected_messages = ["expect("]
+# errors_expected = true
