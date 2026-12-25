@@ -3,7 +3,9 @@ once, then one container without network for each file."""
 
 import os
 import shutil
+import stat
 import tempfile
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -18,6 +20,7 @@ from vidhi.core.test_runs import (
     NO_CONTAINERS,
     NO_VERDICT_FROM,
     NOT_A_TEST_FILE,
+    NOT_COPIED,
     NOT_RUN,
     OUT_OF_MEMORY,
     FileRun,
@@ -53,7 +56,7 @@ class ContainerRuns:
 
     def close(self) -> None:
         """Remove every copy, home and report folder."""
-        shutil.rmtree(self._root, ignore_errors=True)
+        _remove(self._root)
 
     def prepare(self, checkout: Path, runner: Runner, *, seconds: int) -> FileRun | None:
         """Copy the checked-out commit and install what its tests need, once for each kind of test.
@@ -69,15 +72,17 @@ class ContainerRuns:
         # Each file gets its own copy, so what one test writes is not run for the next.
         folder = self._folder("file")
         try:
-            shutil.copytree(copy.folder, folder, symlinks=True, dirs_exist_ok=True)
+            shutil.copytree(
+                copy.folder, folder, symlinks=True, ignore=_special_files, dirs_exist_ok=True
+            )
             _give_away(folder)
             if not _place(checkout, folder, path):
                 return FileRun(False, problem=NOT_A_TEST_FILE.format(path=path))
             return self._test(folder, runner, path, seconds)
-        except shutil.Error:
-            return FileRun(False, problem=INSTALL_FAILED)
+        except OSError:
+            return FileRun(False, problem=NOT_COPIED)
         finally:
-            shutil.rmtree(folder, ignore_errors=True)
+            _remove(folder)
 
     def _install(self, checkout: Path, runner: Runner, seconds: int) -> Copy:
         """Make the copy and run the install command in it, with no keys."""
@@ -144,6 +149,21 @@ class ContainerRuns:
 def _docker_failed(code: int) -> bool:
     """Whether a container ended badly because of docker itself, not what ran in it."""
     return code == DOCKER_FAILED or (code != 0 and not docker.available())
+
+
+def _special_files(folder: str, names: list[str]) -> list[str]:
+    """The pipes, sockets and devices in a folder, which cannot be copied."""
+    kinds = (stat.S_ISREG, stat.S_ISDIR, stat.S_ISLNK)
+    modes = {name: os.lstat(os.path.join(folder, name)).st_mode for name in names}
+    return [name for name, mode in modes.items() if not any(kind(mode) for kind in kinds)]
+
+
+def _remove(folder: Path) -> None:
+    """Remove a folder, also when an install or a test took away the right to change parts of it."""
+    for path, _, _ in os.walk(folder):
+        with suppress(OSError):
+            os.chmod(path, stat.S_IRWXU)
+    shutil.rmtree(folder, ignore_errors=True)
 
 
 def _user() -> str:

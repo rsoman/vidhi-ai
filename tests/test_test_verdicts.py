@@ -1,5 +1,8 @@
 """A run in a container that did not really run the test is never counted as a failing test."""
 
+import os
+import sys
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
@@ -7,7 +10,7 @@ import pytest
 
 from vidhi.adapters import docker
 from vidhi.core.project import Runner
-from vidhi.core.test_runs import NO_CONTAINERS, NOT_A_TEST_FILE, NOT_RUN
+from vidhi.core.test_runs import NO_CONTAINERS, NOT_A_TEST_FILE, NOT_COPIED, NOT_RUN
 from vidhi.services.container_runs import ContainerRuns
 
 RUNNER = Runner("tests/", ".", ("pytest", "{path}"), ("--junitxml={junit}",), image="python:3.12")
@@ -135,3 +138,44 @@ def test_a_run_ended_by_a_signal_is_not_a_failing_test(
     _docker(monkeypatch, 0, 143)
 
     assert _run(checkout, replace(RUNNER, junit=())) == (NOT_RUN, False)
+
+
+def _install_leaves(monkeypatch: pytest.MonkeyPatch, leave: Callable[[Path], None]) -> None:
+    """Act as an install command that leaves something behind; every test then passes."""
+
+    def run(box: docker.Box, seconds: int) -> docker.Ran:
+        """Change the folder in the install container, and write a report in the test one."""
+        if box.network:
+            leave(box.folders[0][0])
+        else:
+            (box.folders[2][0] / "report.xml").write_text("<testsuite/>", encoding="utf-8")
+        return docker.Ran(0)
+
+    monkeypatch.setattr(docker, "run", run)
+
+
+@pytest.mark.spec063_AC4
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no such file")
+def test_a_pipe_left_by_the_install_is_left_out(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A special file cannot be copied and no test needs it."""
+    _install_leaves(monkeypatch, lambda folder: os.mkfifo(folder / "pipe"))
+
+    assert _run(checkout) == ("", True)
+
+
+@pytest.mark.spec063_AC8
+def test_installed_files_that_cannot_be_copied_are_said_to_be(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The step says so instead of blaming the install command or crashing."""
+    _install_leaves(monkeypatch, lambda folder: None)
+
+    def refuse(*args: object, **options: object) -> None:
+        """Fail the way reading a file with no permission does."""
+        raise PermissionError("denied")
+
+    monkeypatch.setattr("shutil.copytree", refuse)
+
+    assert _run(checkout) == (NOT_COPIED, False)
