@@ -2,7 +2,10 @@
 once, then one container without network for each file."""
 
 import os
+import shutil
+import stat
 import tempfile
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -17,13 +20,11 @@ from vidhi.core.test_runs import (
     NO_CONTAINERS,
     NO_VERDICT_FROM,
     NOT_A_TEST_FILE,
-    NOT_COPIED,
     NOT_RUN,
     OUT_OF_MEMORY,
     FileRun,
     stopped_file,
 )
-from vidhi.services.pristine import Pristine, remove
 
 WORK, HOME, REPORT = "/work", "/home/run", "/report"
 # The account "nobody", used when the harness itself runs as the administrator.
@@ -51,11 +52,13 @@ class ContainerRuns:
         self._default_image = default_image
         self._root = Path(tempfile.mkdtemp(prefix="vidhi-check-"))
         self._copies: dict[tuple[Path, Runner], Copy] = {}
-        self._kept: dict[Path, Pristine] = {}
 
     def close(self) -> None:
         """Remove every copy, home and report folder."""
-        remove(self._root)
+        for leftover in self._root.glob("work-*/work"):
+            with suppress(OSError):
+                leftover.rmdir()
+        _remove(self._root)
 
     def prepare(self, checkout: Path, runner: Runner, *, seconds: int) -> FileRun | None:
         """Copy the checked-out commit and install what its tests need, once for each kind of test.
@@ -68,18 +71,20 @@ class ContainerRuns:
     def run_file(self, checkout: Path, runner: Runner, path: str, *, seconds: int) -> FileRun:
         """Run one test file of a prepared checkout in its own container."""
         copy = self._copies[(checkout, runner)]
-        # What one test file wrote is undone, so it is not run for the next.
+        # The installed folder is only ever read. What a test writes goes to a layer of its own,
+        # which is thrown away, so the next file sees the code as installed.
+        upper, work = self._folder("upper"), self._folder("work")
         try:
-            if copy.folder not in self._kept:
-                self._kept[copy.folder] = Pristine(copy.folder, self._folder("spare"))
-            elif self._kept[copy.folder].restore():
-                _give_away(copy.folder)
-                self._kept[copy.folder].note()
-            if not _place(checkout, copy.folder, path):
+            if not _place(checkout, copy.folder, upper, path):
                 return FileRun(False, problem=NOT_A_TEST_FILE.format(path=path))
-        except OSError:
-            return FileRun(False, problem=NOT_COPIED)
-        return self._test(copy.folder, runner, path, seconds)
+            with docker.overlay(copy.folder, upper, work) as volume:
+                return self._test(volume, runner, path, seconds)
+        finally:
+            # The kernel leaves an empty folder of the administrator's here.
+            with suppress(OSError):
+                (work / "work").rmdir()
+            _remove(upper)
+            _remove(work)
 
     def _install(self, checkout: Path, runner: Runner, seconds: int) -> Copy:
         """Make the copy and run the install command in it, with no keys."""
@@ -98,7 +103,7 @@ class ContainerRuns:
             return Copy(folder, FileRun(False, problem=NO_CONTAINERS))
         return Copy(folder, FileRun(False, problem=INSTALL_FAILED) if ran.code else None)
 
-    def _test(self, folder: Path, runner: Runner, path: str, seconds: int) -> FileRun:
+    def _test(self, volume: str, runner: Runner, path: str, seconds: int) -> FileRun:
         """Run one file without network and read its report."""
         home, report = self._folder("home"), self._folder("report")
         relative = Path(path).relative_to(runner.cwd).as_posix()
@@ -106,7 +111,7 @@ class ContainerRuns:
             part.replace("{path}", relative).replace("{junit}", f"{REPORT}/report.xml")
             for part in (*runner.command, *runner.junit)
         )
-        folders = ((folder, WORK), (home, HOME), (report, REPORT))
+        folders = ((volume, WORK), (home, HOME), (report, REPORT))
         try:
             ran = docker.run(self._box(runner, command, folders), seconds)
         except TimedOut:
@@ -127,7 +132,7 @@ class ContainerRuns:
         self,
         runner: Runner,
         command: tuple[str, ...],
-        folders: tuple[tuple[Path, str], ...],
+        folders: tuple[tuple[Path | str, str], ...],
         *,
         network: bool = False,
     ) -> docker.Box:
@@ -164,24 +169,51 @@ def _give_away(folder: Path) -> None:
         os.chown(path, NOBODY, NOBODY, follow_symlinks=False)
 
 
-def _place(checkout: Path, folder: Path, path: str) -> bool:
-    """Put the test file being checked into the copy, as the checkout holds it, and say whether it
-    could be done. It never writes through a link, which could lead anywhere on this machine."""
-    try:
-        source, target = checkout, folder
-        for part in Path(path).parts:
-            source, target = source / part, target / part
-            if source.is_symlink() or target.is_symlink():
-                return False
-        if not source.is_file() or (target.exists() and not target.is_file()):
-            return False
-        content = source.read_bytes()
-        if not target.exists() or target.read_bytes() != content:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.unlink(missing_ok=True)
-            target.write_bytes(content)
-            _give_away(target)
-    except OSError:
-        # The install step or an earlier test took away the right to reach the file.
+def _place(checkout: Path, installed: Path, upper: Path, path: str) -> bool:
+    """Put the test file being checked over the installed folder when that holds something else,
+    and say whether it could be done. The installed folder is only read, and never through a
+    link, which could lead anywhere on this machine."""
+    source = _ordinary_file(checkout, path)
+    if source is None:
         return False
+    content = source.read_bytes()
+    there = _ordinary_file(installed, path)
+    try:
+        if there is not None and there.read_bytes() == content:
+            return True
+    except OSError:
+        # The install step took away the right to read it, so it is put there afresh.
+        pass
+    target = upper / path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(content)
+    _give_away(upper)
     return True
+
+
+def _ordinary_file(folder: Path, path: str) -> Path | None:
+    """The file at path inside folder, or None when it is missing, reached through a link or
+    cannot be looked at."""
+    found = folder
+    try:
+        for part in Path(path).parts:
+            found = found / part
+            if found.is_symlink():
+                return None
+        return found if found.is_file() else None
+    except OSError:
+        return None
+
+
+def _remove(folder: Path) -> None:
+    """Remove a folder, also when an install or a test took away the right to change parts of it."""
+    with suppress(OSError):
+        folder.chmod(stat.S_IRWXU)
+    # Each folder is opened up before the walk goes into it.
+    for path, folders, _ in os.walk(folder):
+        for name in folders:
+            inside = os.path.join(path, name)
+            if not os.path.islink(inside):
+                with suppress(OSError):
+                    os.chmod(inside, stat.S_IRWXU)
+    shutil.rmtree(folder, ignore_errors=True)

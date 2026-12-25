@@ -35,10 +35,6 @@ NOT_RUN = "The test command could not be run in the container, so no test was ju
 DOCKER_FAILED = 125
 # From this exit code up, a command could not be started or was killed, so it judged nothing.
 NO_VERDICT_FROM = 126
-NOT_COPIED = (
-    "The installed files could not be copied for this test, so no test was judged. The install "
-    "command must leave files that can be read."
-)
 NOT_A_TEST_FILE = "{path} is not an ordinary file inside the repository, so it was not run."
 
 

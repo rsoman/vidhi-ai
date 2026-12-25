@@ -136,6 +136,12 @@ def containers(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return names
 
 
+def _volumes() -> set[str]:
+    """The volumes made for test runs that are still there."""
+    command = ["docker", "volume", "ls", "--quiet", "--filter", "name=vidhi-test-"]
+    return set(subprocess.run(command, capture_output=True, check=True, text=True).stdout.split())
+
+
 def _existing(names: list[str]) -> list[str]:
     """Which of these containers are still there."""
     command = ["docker", "ps", "-a", "--format", "{{.Names}}"]
@@ -486,3 +492,32 @@ def test_what_one_test_file_writes_is_not_there_for_the_next(tmp_path: Path) -> 
         second = check.run(repo, runner, "tests/test_b.py")
 
     assert (first.report, second.report) == ("original", "original")
+
+
+# Ways a test could try to leave something behind for the next one.
+SPOIL = """
+import os, sys
+from pathlib import Path
+seen = Path("value").read_text() + "".join(sorted(os.listdir(".")))
+Path(sys.argv[1]).write_text(seen)
+os.rename("real", "was"); os.rename("fake", "real")
+os.mkdir("locked"); Path("locked/inside").write_text("x"); os.chmod("locked", 0)
+Path("conftest.py").write_text("x")
+os.remove("value"); os.chmod(".", 0o500)
+"""
+
+
+@pytest.mark.spec063_AC3
+def test_nothing_a_test_does_to_the_folder_reaches_the_next(tmp_path: Path) -> None:
+    """Renames, locked folders and removed files are all gone for the next file."""
+    files = {"tests/test_b.py": "", "value": "1", "real/a": "", "fake/b": "", "spoil.py": SPOIL}
+    repo = _repo(tmp_path, files)
+    runner = Runner("tests/", ".", ("python", "spoil.py"), ("{junit}",), image=IMAGE)
+    before = _volumes()
+
+    with CheckRun() as check:
+        first = check.run(repo, runner, "tests/test_a.py")
+        second = check.run(repo, runner, "tests/test_b.py")
+
+    assert first.report and first.report == second.report, second.problem
+    assert _volumes() == before

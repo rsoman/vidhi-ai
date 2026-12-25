@@ -3,7 +3,8 @@
 import os
 import subprocess
 import uuid
-from collections.abc import Sequence
+from collections.abc import Generator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -21,7 +22,7 @@ class Box:
 
     image: str
     command: tuple[str, ...]
-    folders: tuple[tuple[Path, str], ...]
+    folders: tuple[tuple[Path | str, str], ...]
     workdir: str
     home: str
     user: str
@@ -50,6 +51,22 @@ def has_git(image: str) -> bool:
     """Whether the image holds git, which is needed to prepare the copy of the code."""
     command = ["docker", "run", "--rm", "--network", "none", "--entrypoint", "git"]
     return _succeeds([*command, image, "--version"], ASK_SECONDS)
+
+
+@contextmanager
+def overlay(lower: Path, upper: Path, work: Path) -> Generator[str]:
+    """A volume that shows lower, with everything written to it going to upper, so lower never
+    changes. Gives the volume's name and removes the volume afterwards."""
+    name = f"vidhi-test-{uuid.uuid4().hex}"
+    layers = f"o=lowerdir={lower},upperdir={upper},workdir={work}"
+    command = ["docker", "volume", "create", "--driver", "local", "--opt", "type=overlay"]
+    command += ["--opt", "device=overlay", "--opt", layers, name]
+    try:
+        # If this fails, the container that uses the volume fails too and says so.
+        _succeeds(command, ASK_SECONDS)
+        yield name
+    finally:
+        _succeeds(["docker", "volume", "rm", "--force", name], ASK_SECONDS)
 
 
 def run(box: Box, seconds: int) -> Ran:
