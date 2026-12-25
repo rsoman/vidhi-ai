@@ -1,9 +1,11 @@
 """Test runs the harness starts: no keys, an empty home folder and a time limit."""
 
 import json
+import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -257,3 +259,21 @@ def test_a_harness_told_to_end_stops_its_test(tmp_path: Path) -> None:
     harness.wait(timeout=20)
 
     assert not _alive(int(note.read_text(encoding="utf-8")))
+
+
+@pytest.mark.spec063_AC9
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no such signal")
+def test_a_signal_the_harness_was_told_to_ignore_stays_ignored(tmp_path: Path) -> None:
+    """A harness started with nohup keeps running when the terminal closes."""
+    before = signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    try:
+        run = CheckRun()
+        runner = _runner(tmp_path, "nap")
+        timer = threading.Timer(1, os.kill, (os.getpid(), signal.SIGHUP))
+        timer.start()
+
+        result = run.run(_checkout(tmp_path), runner, "tests/test_a.py")
+
+        assert result.passed
+    finally:
+        signal.signal(signal.SIGHUP, before)

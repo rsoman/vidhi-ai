@@ -31,7 +31,8 @@ class TimedOut(Exception):
 
 def run_limited(command: list[str], *, cwd: Path, env: Mapping[str, str], seconds: int) -> int:
     """Run a command with a time limit, throw away its output and return its exit code. However it
-    ends, what it started and left running is stopped too."""
+    ends, what it started and left running is stopped too. On Windows that is only so for a command
+    that had to be stopped."""
     with _endings_raise():
         process = subprocess.Popen(  # noqa: S603 (the owner's command from the settings, no shell)
             command,
@@ -64,7 +65,12 @@ def _endings_raise() -> Generator[None]:
 
     names = ("SIGTERM", "SIGHUP")
     numbers = [getattr(signal, name) for name in names if hasattr(signal, name)]
-    before = {number: signal.signal(number, end) for number in numbers}
+    # A signal the caller chose to ignore, as under nohup, stays ignored.
+    before = {
+        number: signal.signal(number, end)
+        for number in numbers
+        if signal.getsignal(number) != signal.SIG_IGN
+    }
     try:
         yield
     finally:

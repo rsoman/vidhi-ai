@@ -214,6 +214,7 @@ def test_a_halted_pipeline_names_the_sign_in_to_look_at(
 def test_a_fix_is_tested_without_any_claude_sign_in(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """The test runs of a fix proof are given no sign-in of any kind."""
     _set(monkeypatch, ANTHROPIC_API_KEY=KEY, CLAUDE_CODE_OAUTH_TOKEN=SUB_VALUE)
     seen: list[dict[str, str]] = []
     monkeypatch.setattr(local_runs, "run_limited", lambda command, **said: seen.append(said) or 0)
