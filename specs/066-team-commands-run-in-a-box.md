@@ -78,15 +78,15 @@ websites and through the team's GitHub work.
   steps use today. A command asks the harness, and the harness does only these: read issues, pull
   requests, commits and checks; comment, and edit the team's own comments; push the branch the
   step works on, or, in a step that has no pull request yet, one branch that did not exist when
-  the step started, never the default branch and never by force; open its pull request and edit
-  the description; add and remove the labels the steps use, never one of the pipeline's labels;
-  mark the pull request ready through the ready check; open an issue where specs 036 and 040 allow
-  it; record and move findings; ask and close questions; and run the harness's commands that only
-  read, such as the rules and the spec check. It refuses every other request, also one made by a
-  script, and anything the guard refuses today. It works only in the project's repository, reads a
-  file for a request only from the project folder or the step's temporary folder, after following
-  links, and runs none of the project's code outside a container. (issue #221; spec 002 AC24; spec
-  063)
+  the step started or that an earlier run of the same issue left, never the default branch and
+  never by force; open its pull request and edit the description; add and remove the labels the
+  steps use, never one of the pipeline's labels; mark the pull request ready through the ready
+  check; open an issue where specs 036 and 040 allow it; record and move findings; ask and close
+  questions; and run the harness's commands that only read, such as the rules and the spec check.
+  It refuses every other request, also one made by a script, and anything the guard refuses today.
+  It works only in the project's repository, reads a file for a request only from the project
+  folder or the step's temporary folder, after following links, and runs none of the project's
+  code outside a container. (issue #221; spec 002 AC24; spec 063)
 - **AC8** Nothing the team writes, by a command or by editing a file, is run or read as settings
   outside the container. This covers the settings and hooks of Git, of the harness and of Claude in
   the shared project folder. (ADR 0011; trial of 2026-12-24)
@@ -118,7 +118,7 @@ websites and through the team's GitHub work.
 
 | AC | How to cause it | What is seen |
 |---|---|---|
-| AC1 | Run a step whose command prints the machine's name, its user and the machine's files; then stop the container service | The container's name, no administrator, only the two folders. `The team's commands cannot be run in a container, so the step did not start. Run it where Docker works.` |
+| AC1 | Run a step whose command prints the machine's name, its user and the machine's files; then stop the container service | The container's name, no administrator, the two folders and the harness's read-only tools, nothing else. `The team's commands cannot be run in a container, so the step did not start. Run it where Docker works.` |
 | AC2 | Put a made-up key in the step's settings, then search for it from a command and a program it starts: in the settings, the process list, the home folder and the harness's folders | It is not found |
 | AC3 | From a script, and from an install command, connect to a listed site, to another site and straight to an address; look up an unlisted name; let the team use web fetch, read a link to a harness file, and from a script ask Claude to open a web page | Only the listed site answers. The look up, the web fetch, the read and the script's request fail |
 | AC4 | Let the team edit the list in its branch and point its copy of the default branch at that change; then run with no list on the default branch | The default branch's list on GitHub is used. No site answers |
