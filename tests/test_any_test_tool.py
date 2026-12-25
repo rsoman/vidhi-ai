@@ -7,6 +7,7 @@ import tomllib
 from contextlib import nullcontext
 from dataclasses import replace
 from pathlib import Path
+from typing import TextIO
 
 import pytest
 
@@ -509,7 +510,7 @@ def test_install_commands_can_be_given_by_the_name_of_a_kind(git_repo: Path) -> 
     class Asker:
         """Takes the given answers."""
 
-        out = io.StringIO()
+        out: TextIO = io.StringIO()
         no_input = True
 
         def text(self, label: str, flag: str, given: str | None, default: str | None) -> str:
@@ -517,7 +518,7 @@ def test_install_commands_can_be_given_by_the_name_of_a_kind(git_repo: Path) -> 
             asked.append(label)
             return given or default or ""
 
-        def confirm(self, label: str, yes: bool) -> bool:
+        def confirm(self, prompt: str, yes: bool) -> bool:
             """Never."""
             return False
 
