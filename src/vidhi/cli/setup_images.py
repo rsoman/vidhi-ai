@@ -150,7 +150,10 @@ class ImageSetup:
         try:
             write_setting(self._root, setting)
         except ValueError as error:
-            line = f"{setting.key} = {json.dumps(setting.value)}"
+            table = f"[{setting.table}]"
+            if setting.table == "runners":
+                table = f"[[runners]] number {setting.number + 1}"
+            line = f"{setting.key} = {json.dumps(setting.value)} under {table}"
             self._asker.out.write(
                 f"Set it by hand in {SETTINGS_FILE.as_posix()}: {line} ({error})\n"
             )

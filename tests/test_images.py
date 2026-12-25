@@ -13,6 +13,7 @@ from vidhi.adapters.registry import Build, RegistryError, look_up
 from vidhi.cli.setup import run
 from vidhi.core.images import ImageName, parse_image, suggested_image
 from vidhi.core.project import Runner
+from vidhi.core.release_notes import must_do
 from vidhi.services.doctor import check_project, diagnose
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -436,7 +437,7 @@ def test_a_setting_written_in_an_unusual_way_is_left_and_named(repo: Path) -> No
 
     _, out = _setup(repo, Script({"newer build": "y"}))
 
-    assert f'Set it by hand in .harness/project.toml: image = "node:24@{NEW}"' in out
+    assert f'Set it by hand in .harness/project.toml: image = "node:24@{NEW}" under [[runners]] number 2' in out
     assert f'"image" = "node:24@{OLD}"' in path.read_text(encoding="utf-8")
 
 
@@ -547,3 +548,13 @@ def test_the_default_image_of_a_project_with_no_tests_yet_is_checked(
     assert "The age of the test image python:3.13 was not checked." in [
         line.text for line in outcome.lines
     ]
+
+
+@pytest.mark.spec063_AC11
+def test_the_move_command_shows_the_steps_for_the_test_image() -> None:
+    """The release notes' upgrade steps are what an owner is shown when moving a project."""
+    notes = Path(__file__).parents[1].joinpath("CHANGELOG.md").read_text(encoding="utf-8")
+
+    shown = must_do(notes.split("### What changed")[1])
+
+    assert shown.index("harness-move") < shown.index("harness-init") < shown.index("harness-doctor")
