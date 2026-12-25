@@ -293,6 +293,21 @@ def pytest_configure(config: pytest.Config) -> None:
         )
 
 
+def pytest_sessionstart(session: pytest.Session) -> None:
+    """Register the marks of spec 063's criteria before any test is collected."""
+    for number in range(1, 14):
+        session.config.addinivalue_line(
+            "markers", f"spec063_AC{number}: spec 063 acceptance criterion {number}"
+        )
+
+
+@pytest.fixture(autouse=True)
+def on_this_computer(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every test acts as if it runs on a computer, also in CI, unless it says otherwise."""
+    for name in ("GITHUB_ACTIONS", "VIDHI_ISOLATE"):
+        monkeypatch.delenv(name, raising=False)
+
+
 @pytest.fixture(autouse=True)
 def transcripts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """The folder transcripts are saved in for this test, set the way a person would set it.

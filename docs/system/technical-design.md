@@ -606,8 +606,7 @@ environment (default branch only); the checks run only in a project that has the
   value. `secret_problem` names what a workflow's secrets lack or have twice, for the settings
   checks, and `services/sign_in.key_conflict` is what `harness-doctor` asks. The run record
   holds `sign_in=subscription|api-key`, and a key run logs that it is billed before Claude starts.
-  Claude gets only the variable in use; the owner's test commands (`fix_loop`, `red_check`) get
-  neither, and both values are masked in output. `review.yml`, `step.yml` and `architecture.yml`
+  Claude gets only the variable in use; a test run (see "Test runs") gets neither, and both values are masked in output. `review.yml`, `step.yml` and `architecture.yml`
   take both as optional secrets.
 - Minimal environment (spec 001 AC26, AC30): Claude gets only the basics that are present (`PATH`,
   `HOME`, `USER`, `SHELL`, temp and locale; on Windows `USERPROFILE`, `SYSTEMROOT`, `WINDIR`,
@@ -774,8 +773,7 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   .base_sha`) runs once with the project's runner and its `junit` arguments (`[[runners]] junit`,
   which must contain `{junit}`); assertions and `NotImplementedError` are good red; errors,
   skips, passes and other exceptions are bad red. Tests that a changed file had at base (listed
-  from a `git worktree` of base) are not judged. The tests run in a team run's minimal
-  environment, never with the owner's tokens. Problems are posted on the PR and fail the step.
+  from a `git worktree` of base) are not judged. The tests run as "Test runs" says, with no keys. Problems are posted on the PR and fail the step.
 - Red output (spec 049): `services.new_tests.show_red_output` keeps one comment per PR
   (`harness-red-output`, written again by `services.one_comment`) with the failing output of the new
   tests. It is written after `tests`, after a `triage` that pushed before the code was built, and
@@ -1477,7 +1475,7 @@ did not change and is neither a proven bug nor a security problem.
   is resolved first (`--end-of-options`), so an option-looking value is refused; the test must
   be a regular file in the fix commit, and nothing is created, written or run when a folder or
   file on its path is a symlink in either checkout, so a link cannot redirect the proof; a runner
-  folder that does not hold the test gives a clear result.
+  folder that does not hold the test gives a clear result. Both runs follow "Test runs".
 - `find_reverts` stops the loop when the latest fix removes lines an earlier fix in the PR added.
   Commits are resolved first, as above. The diff is asked for in a fixed format whatever the
   person's git settings (through `vidhi.adapters.git`), and file names come from the `---`/`+++`
@@ -1485,6 +1483,17 @@ did not change and is neither a proven bug nor a security problem.
   moved line counts as removed and re-added; and blank lines are ignored.
 - `matches_resolved` names a resolved finding with the same rule and file and overlapping lines,
   so a problem coming back is caught instead of argued again.
+
+## Test runs (spec 063, plan 063; the computer way is built)
+
+`vidhi.services.test_runner.CheckRun` is the only way the harness runs a project's tests; the red
+check and the fix proof each make one per check. `vidhi.adapters.local_runs.run_file` runs one file
+where the caller has it (the checkout or a temporary worktree) with a new empty home folder and only
+the basic settings a program needs to start, so no key, token or sign-in is passed on. One file may
+run for 10 minutes and one check for 25; then the command and everything it started are stopped
+(`adapters.processes.run_limited`). A stopped run is neither a failing test nor proof of a fix. The
+report is read only when it is an ordinary file of at most 10 MB. The limits and messages are in
+`vidhi.core.test_runs`. Containers on GitHub are not built yet.
 
 ## Third-party libraries
 

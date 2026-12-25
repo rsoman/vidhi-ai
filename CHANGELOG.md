@@ -8,6 +8,13 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **The tests the harness runs get no keys** (spec 063, issue #218). The check that a new test fails
+  first, and the proof of a fix, run with an empty home folder and no token or sign-in. A test file
+  is stopped after 10 minutes, and all the files of one check after 25.
+
+  Upgrade: a test that reads a setting or a file from your home folder now fails in these checks. A
+  tool may download its cache again.
+
 - **Plans and walkthroughs explain the design** (spec 062, issue #251). A plan opens with the
   problem, how it works, the approaches, the choice, the design and what could break it, before any
   file list. A walkthrough explains the logic of the feature and names at most 10 files. The harness

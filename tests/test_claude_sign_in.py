@@ -12,6 +12,7 @@ import pytest
 
 from tests.conftest import write_settings
 from tests.fakes import BOT, FakeGitHub
+from vidhi.adapters import local_runs
 from vidhi.adapters.claude_cli import minimal_env
 from vidhi.core.claude_sign_in import (
     API_KEY,
@@ -28,10 +29,11 @@ from vidhi.core.context import PrContext
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import Runner, load_project
 from vidhi.core.run_record import read_run_records
-from vidhi.services import fix_loop, sign_in
+from vidhi.services import sign_in
 from vidhi.services.pipeline_refusal import NO_MORE_WORK
 from vidhi.services.review import CLAUDE_REFUSED
 from vidhi.services.run_step import ClaudeRun, run_step
+from vidhi.services.test_runner import CheckRun
 
 KEY = "sk-ant-test-000000000000000000000000"
 SUB_VALUE = "claude-token"
@@ -214,10 +216,11 @@ def test_a_fix_is_tested_without_any_claude_sign_in(
 ) -> None:
     _set(monkeypatch, ANTHROPIC_API_KEY=KEY, CLAUDE_CODE_OAUTH_TOKEN=SUB_VALUE)
     seen: list[dict[str, str]] = []
-    monkeypatch.setattr(fix_loop, "run_command", lambda command, *, cwd, env: seen.append(env) or 0)
+    monkeypatch.setattr(local_runs, "run_limited", lambda command, **said: seen.append(said) or 0)
     runner = Runner("tests/", ".", ("pytest", "{path}"))
-    assert fix_loop._run(runner, tmp_path, "tests/test_a.py")
-    assert "ANTHROPIC_API_KEY" not in seen[0] and "CLAUDE_CODE_OAUTH_TOKEN" not in seen[0]
+    assert CheckRun().run(tmp_path, runner, "tests/test_a.py").passed
+    env = seen[0]["env"]
+    assert "ANTHROPIC_API_KEY" not in env and "CLAUDE_CODE_OAUTH_TOKEN" not in env
 
 
 # What a signed-in subscriber's computer printed, with the personal fields left out.

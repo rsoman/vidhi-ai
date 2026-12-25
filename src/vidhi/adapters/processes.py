@@ -1,6 +1,9 @@
 """Runs the owner's own commands, such as the project's test runner."""
 
+import os
+import signal
 import subprocess
+import sys
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -18,6 +21,38 @@ def run_command(command: list[str], *, cwd: Path, env: Mapping[str, str] | None 
         check=False,
     )
     return result.returncode
+
+
+class TimedOut(Exception):
+    """A command did not finish in time and was stopped."""
+
+
+def run_limited(command: list[str], *, cwd: Path, env: Mapping[str, str], seconds: int) -> int:
+    """Run a command with a time limit, throw away its output and return its exit code. When the
+    time is up, the command and everything it started are stopped."""
+    process = subprocess.Popen(  # noqa: S603 (the owner's command from the settings, no shell)
+        command,
+        cwd=cwd,
+        env=dict(env),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    try:
+        return process.wait(timeout=seconds)
+    except subprocess.TimeoutExpired as stopped:
+        _stop(process)
+        raise TimedOut from stopped
+
+
+def _stop(process: "subprocess.Popen[bytes]") -> None:
+    """Stop a command together with the programs it started."""
+    if sys.platform == "win32":
+        kill = ["taskkill", "/F", "/T", "/PID", str(process.pid)]
+        subprocess.run(kill, capture_output=True, check=False)  # noqa: S603 (fixed command)
+    else:
+        os.killpg(process.pid, signal.SIGKILL)
+    process.wait()
 
 
 def run_captured(command: list[str], *, cwd: Path) -> tuple[int, str]:
