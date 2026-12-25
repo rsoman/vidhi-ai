@@ -76,11 +76,28 @@ class ImageSetup:
             project = load_project(self._root)
         except ProjectConfigError:
             return
+        if not project.test_image:
+            self._separate_images(project)
+            project = load_project(self._root)
         self._default_image(project, image)
         for number, runner in enumerate(project.runners):
             if runner.image:
                 self._update(runner.image, Setting("runners", "image", "", number))
         self._install_commands(project, installs)
+
+    def _separate_images(self, project: Project) -> None:
+        """Give a kind of test its own image when the first kind's image cannot run it."""
+        without = [(n, runner) for n, runner in enumerate(project.runners) if not runner.image]
+        first = suggested_image((), (without[0][1],)) if without else ""
+        for number, runner in without:
+            suggestion = suggested_image((), (runner,))
+            if suggestion == first:
+                continue
+            label = f"Test image for {runner.label} (an official image, or none)"
+            name = self._asker.text(label, "--image", None, suggestion)
+            pinned = "" if name.lower() == NONE else name if "@" in name else self._pinned(name)
+            if pinned:
+                self._write(Setting("runners", "image", pinned, number))
 
     def _default_image(self, project: Project, given: str | None) -> None:
         """The image for every kind of test that names none of its own."""

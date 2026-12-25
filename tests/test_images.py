@@ -12,9 +12,10 @@ from tests.ghfake import FakeGh
 from vidhi.adapters.registry import Build, RegistryError, look_up
 from vidhi.cli.setup import run
 from vidhi.core.images import ImageName, parse_image, suggested_image
-from vidhi.core.project import Runner
+from vidhi.core.project import Runner, load_project
 from vidhi.core.release_notes import must_do
 from vidhi.services.doctor import check_project, diagnose
+from vidhi.services.images import missing_images
 
 ROOT = Path(__file__).resolve().parents[1]
 RULES = ROOT / "rules"
@@ -561,3 +562,39 @@ def test_the_move_command_shows_the_steps_for_the_test_image() -> None:
     shown = must_do(notes.split("### What changed")[1])
 
     assert shown.index("1. Run `harness-move`") < shown.index("2. Run `harness-init`")
+
+
+@pytest.mark.spec064_AC9
+def test_each_language_gets_an_image_that_can_run_it(repo: Path) -> None:
+    """A Python and a TypeScript kind do not share one image."""
+    path = repo / ".harness" / "project.toml"
+    text = path.read_text(encoding="utf-8").replace(RUNNERS, "")
+    path.write_text(
+        text + '\n[[runners]]\nprefix = "tests/"\ncwd = "."\ncommand = ["python", "-m", "pytest"]\n'
+        '\n[[runners]]\nprefix = "tests/"\ncwd = "."\nname = "TypeScript tests"\n'
+        'command = ["npx", "vitest"]\n',
+        encoding="utf-8",
+    )
+
+    _setup(repo, Script({}), "--stack", "python,typescript-react")
+
+    settings = _settings(repo)
+    assert settings["tests"] == {"image": f"python:3.13@{NEW}"}
+    assert [r.get("image") for r in settings["runners"]] == [None, f"node:24@{NEW}"]  # type: ignore[union-attr]
+
+
+@pytest.mark.spec064_AC9
+def test_a_folder_shared_by_two_kinds_is_named_once(repo: Path) -> None:
+    """The health check says each missing image once."""
+    path = repo / ".harness" / "project.toml"
+    text = path.read_text(encoding="utf-8").replace(RUNNERS, "")
+    kind = '\n[[runners]]\nprefix = "tests/"\ncwd = "."\ncommand = ["pytest"]\n'
+    path.write_text(text + kind + kind, encoding="utf-8")
+    (repo / ".github" / "workflows").mkdir(parents=True, exist_ok=True)
+    (repo / ".github" / "workflows" / "vidhi.yml").write_text(
+        "uses: rsoman/vidhi-ai/.github/workflows/step.yml@v0.2.0\n", encoding="utf-8"
+    )
+
+    problems = missing_images(repo, load_project(repo))
+
+    assert len(problems) == 1
