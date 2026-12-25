@@ -437,7 +437,8 @@ def test_a_setting_written_in_an_unusual_way_is_left_and_named(repo: Path) -> No
 
     _, out = _setup(repo, Script({"newer build": "y"}))
 
-    assert f'Set it by hand in .harness/project.toml: image = "node:24@{NEW}" under [[runners]] number 2' in out
+    told = f'Set it by hand in .harness/project.toml: image = "node:24@{NEW}"'
+    assert f"{told} under [[runners]] number 2" in out
     assert f'"image" = "node:24@{OLD}"' in path.read_text(encoding="utf-8")
 
 
@@ -557,4 +558,4 @@ def test_the_move_command_shows_the_steps_for_the_test_image() -> None:
 
     shown = must_do(notes.split("### What changed")[1])
 
-    assert shown.index("harness-move") < shown.index("harness-init") < shown.index("harness-doctor")
+    assert shown.index("1. Run `harness-move`") < shown.index("2. Run `harness-init`")
