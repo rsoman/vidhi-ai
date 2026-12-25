@@ -1494,7 +1494,8 @@ run for 10 minutes and one check for 25; then the command and what it started ar
 when the harness is told to end. Programs left by a run that ends by itself are stopped too, except
 on Windows. A program that starts a session of its own escapes this. A stopped run is neither a failing test nor proof of a fix. The
 report is read only when it is an ordinary file of at most 10 MB. The limits and messages are in
-`vidhi.core.test_runs`. Containers on GitHub are not built yet.
+`vidhi.core.test_runs`. Containers on GitHub are not built yet, so there too a test can still read a
+key from the harness's own process (`/proc`) or a file by its full path.
 
 ## Third-party libraries
 

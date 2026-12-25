@@ -8,13 +8,15 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
-- **The tests the harness runs get no keys** (spec 063, issue #218). The check that a new test fails
+- **The tests the harness runs are handed no keys** (spec 063, issue #218). The check that a new test fails
   first, and the proof of a fix, run with an empty home folder and no token or sign-in. A test file
-  is stopped after 10 minutes, and all the files of one check after 25.
+  is stopped after 10 minutes, and all the files of one check after 25. This does not yet lock a
+  test in: it can still read a key from the harness's own running program, or a file by its full
+  path, on GitHub too, until tests there run in containers.
 
   Upgrade: a test run in these checks is given only the basic settings a program needs to start,
   such as `PATH` and the temporary folder. Other variables are not passed on, also `CI`, `UV_*`,
-  a browser path or a database address. The home folder is empty, so a test that reads a file there
+  a browser path, a database address or a proxy and its certificate. The home folder is empty, so a test that reads a file there
   fails, a tool may download its cache again, and tools installed in the home folder are not found,
   such as Playwright's browsers, `pip --user` packages and pyenv.
 
