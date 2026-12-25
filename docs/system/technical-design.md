@@ -1503,12 +1503,14 @@ this. A test there can still read a key from the harness's own process or a file
 **In containers** (`services.container_runs`, `adapters.docker`, the only code that calls docker):
 for each kind of test and checkout, the checked-out commit is written into a new folder
 (`git read-tree` and `checkout-index` with their own index), and the file under test is copied over
-it, never through a link. An install container with network makes it a one-commit repository and
+it, never through a link. No git hook runs while the copy or a temporary worktree is made. An
+install container with network makes it a one-commit repository and
 runs the runner's `install` command. Each test file then runs in its own container with no network.
 Containers run as the harness's user (`nobody` if that is the administrator), with no extra
 privileges, 512 processes, 4 GB and a home folder of their own, and are removed afterwards. Docker
 is asked whether memory ran out, because a child process ended for memory can leave the exit code
-at 0.
+at 0. A command that docker could not run (exit 125, 126 or 127) gives no verdict, so it is never
+taken for a failing test. Installing has 15 minutes, taken from the check's 25.
 
 **Settings** (`services.test_settings`): in containers, images and commands come from the default
 branch, read through the GitHub API from the repository `GITHUB_REPOSITORY` names. Before a step in
