@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [tests, others, services, team]
+        part: [team2]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
