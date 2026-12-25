@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from vidhi.adapters.processes import TimedOut, run_limited
-from vidhi.core.test_runs import MEMORY, PROCESSES
+from vidhi.core.test_runs import DOCKER_FAILED, MEMORY, PROCESSES
 
 # How long fetching an image, or asking docker something small, may take.
 FETCH_SECONDS = 15 * 60
@@ -57,7 +57,10 @@ def run(box: Box, seconds: int) -> Ran:
     name = f"vidhi-test-{uuid.uuid4().hex}"
     command = ["docker", "run", "--name", name, *_options(box), box.image, *box.command[1:]]
     try:
-        code = run_limited(command, cwd=Path.cwd(), env=dict(os.environ), seconds=seconds)
+        try:
+            code = run_limited(command, cwd=Path.cwd(), env=dict(os.environ), seconds=seconds)
+        except OSError:
+            return Ran(DOCKER_FAILED)
         return Ran(code, _out_of_memory(name))
     finally:
         # Removing by force also ends a container that is still running.
@@ -80,7 +83,10 @@ def _options(box: Box) -> Sequence[str]:
 def _out_of_memory(name: str) -> bool:
     """Whether docker ended something in the container for using too much memory."""
     command = ["docker", "inspect", "--format", "{{.State.OOMKilled}}", name]
-    result = subprocess.run(command, capture_output=True, check=False, timeout=ASK_SECONDS)  # noqa: S603
+    try:
+        result = subprocess.run(command, capture_output=True, check=False, timeout=ASK_SECONDS)  # noqa: S603
+    except (OSError, subprocess.TimeoutExpired):
+        return False
     return result.stdout.strip() == b"true"
 
 

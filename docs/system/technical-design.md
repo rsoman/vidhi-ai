@@ -1509,8 +1509,9 @@ runs the runner's `install` command. Each test file then runs in its own contain
 Containers run as the harness's user (`nobody` if that is the administrator), with no extra
 privileges, 512 processes, 4 GB and a home folder of their own, and are removed afterwards. Docker
 is asked whether memory ran out, because a child process ended for memory can leave the exit code
-at 0. A command that docker could not run (exit 125, 126 or 127) gives no verdict, so it is never
-taken for a failing test. Installing has 15 minutes, taken from the check's 25.
+at 0. A run that judged nothing gives no verdict, so it is never taken for a failing test: docker
+failed or stopped answering, the command could not start or was killed (exit 125, 126, 127 or 137),
+or a runner that writes JUnit wrote no report. Installing has 15 minutes, taken from the check's 25.
 
 **Settings** (`services.test_settings`): in containers, images and commands come from the default
 branch, read through the GitHub API from the repository `GITHUB_REPOSITORY` names. Before a step in

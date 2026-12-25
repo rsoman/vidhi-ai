@@ -16,9 +16,9 @@ from vidhi.core.test_runs import (
     DOCKER_FAILED,
     INSTALL_FAILED,
     NO_CONTAINERS,
+    NO_VERDICT,
     NOT_A_TEST_FILE,
     NOT_RUN,
-    NOT_STARTED,
     OUT_OF_MEMORY,
     FileRun,
     stopped_file,
@@ -83,7 +83,7 @@ class ContainerRuns:
             return Copy(folder, stopped_file(seconds))
         if ran.out_of_memory:
             return Copy(folder, FileRun(False, problem=OUT_OF_MEMORY))
-        if ran.code == DOCKER_FAILED:
+        if _docker_failed(ran.code):
             return Copy(folder, FileRun(False, problem=NO_CONTAINERS))
         return Copy(folder, FileRun(False, problem=INSTALL_FAILED) if ran.code else None)
 
@@ -102,12 +102,15 @@ class ContainerRuns:
             return stopped_file(seconds)
         if ran.out_of_memory:
             return FileRun(False, problem=OUT_OF_MEMORY)
-        # Without this, a command that never started would count as a failing test.
-        if ran.code == DOCKER_FAILED:
+        # From here to the end: a run that never judged the test must not count as a failing test.
+        if _docker_failed(ran.code):
             return FileRun(False, problem=NO_CONTAINERS)
-        if ran.code in NOT_STARTED:
+        if ran.code in NO_VERDICT:
             return FileRun(False, problem=NOT_RUN)
-        return read_report(ran.code == 0, report / "report.xml")
+        result = read_report(ran.code == 0, report / "report.xml")
+        if ran.code and runner.junit and result.report is None and not result.problem:
+            return FileRun(False, problem=NOT_RUN)
+        return result
 
     def _box(
         self,
@@ -127,6 +130,11 @@ class ContainerRuns:
         folder = Path(tempfile.mkdtemp(prefix=f"{kind}-", dir=self._root))
         _give_away(folder)
         return folder
+
+
+def _docker_failed(code: int) -> bool:
+    """Whether a container ended badly because of docker itself, not what ran in it."""
+    return code == DOCKER_FAILED or (code != 0 and not docker.available())
 
 
 def _user() -> str:

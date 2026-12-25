@@ -31,9 +31,10 @@ INSTALL_FAILED = (
     "The install command failed, so no test was run. Fix the command in the project settings."
 )
 NOT_RUN = "The test command could not be run in the container, so no test was judged."
-# The exit codes docker uses when it, not the command in the container, failed.
+# The exit code docker uses when it, not the command in the container, failed.
 DOCKER_FAILED = 125
-NOT_STARTED = (126, 127)
+# Exit codes of a command that could not be started or was killed, so it judged nothing.
+NO_VERDICT = (126, 127, 137)
 NOT_A_TEST_FILE = "{path} is not an ordinary file inside the repository, so it was not run."
 
 

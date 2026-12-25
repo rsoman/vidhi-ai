@@ -452,3 +452,19 @@ def test_a_fix_proof_adds_the_new_test_to_the_commit_before_the_fix(
     proof = check_regression(repo, project, fix_sha="HEAD", test_path="tests/test_value.py")
 
     assert proof.passed, proof.message
+
+
+@pytest.mark.spec063_AC3
+def test_a_test_that_passes_without_the_fix_proves_nothing(
+    tmp_path: Path, default_branch: _DefaultBranch
+) -> None:
+    """The new test really is run on the commit before the fix."""
+    repo = _repo(tmp_path, {"run.py": RUN, "value.py": "V = 1\n"})
+    (repo / "tests" / "test_value.py").write_text("assert True\n", encoding="utf-8")
+    (repo / "value.py").write_text("V = 2\n", encoding="utf-8")
+    _commit(repo, "a fix with a test that proves nothing")
+    project = parse_project(SETTINGS.format(image=IMAGE), repo)
+
+    proof = check_regression(repo, project, fix_sha="HEAD", test_path="tests/test_value.py")
+
+    assert proof.message == "tests/test_value.py passed before the fix, so it proves nothing"
