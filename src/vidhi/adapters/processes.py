@@ -43,6 +43,10 @@ def run_limited(command: list[str], *, cwd: Path, env: Mapping[str, str], second
     except subprocess.TimeoutExpired as stopped:
         _stop(process)
         raise TimedOut from stopped
+    except BaseException:
+        # The command has its own process group, so Ctrl-C does not reach it by itself.
+        _stop(process)
+        raise
 
 
 def _stop(process: "subprocess.Popen[bytes]") -> None:

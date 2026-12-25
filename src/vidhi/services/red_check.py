@@ -47,10 +47,12 @@ def red_check(repo: Path, project: Project, *, base: str) -> RedResult:
             problems.append(f"{path}: no runner with a JUnit report in the project settings")
             continue
         # In a file the PR only extends, tests that already existed at base are not judged.
-        existing = _tests_at(check, repo, runner, path, base) if status == "M" else set[str]()
+        existing, problem = set[str](), ""
+        if status == "M":
+            existing, problem = _tests_at(check, repo, runner, path, base)
         run = check.run(repo, runner, path)
-        if run.problem:
-            problems.append(f"{path}: {run.problem}")
+        if problem or run.problem:
+            problems.append(f"{path}: {problem or run.problem}")
             continue
         report = run.report
         if report is None:
@@ -73,19 +75,22 @@ def changed_test_files(repo: Path, base: str) -> list[tuple[str, str]]:
     return sorted((path, status) for path, status in pairs if TEST_FILE.search(path))
 
 
-def _tests_at(check: CheckRun, repo: Path, runner: Runner, path: str, base: str) -> set[str]:
-    """The tests the file already had at base, found by running it in a temporary copy."""
+def _tests_at(
+    check: CheckRun, repo: Path, runner: Runner, path: str, base: str
+) -> tuple[set[str], str]:
+    """The tests the file already had at base, found by running it in a temporary copy, and what
+    stopped that run, if anything did."""
     with tempfile.TemporaryDirectory() as folder:
         checkout = Path(folder) / "base"
         run_git(repo, "worktree", "add", "--detach", "-q", str(checkout), base)
         try:
-            report = check.run(checkout, runner, path).report
+            run = check.run(checkout, runner, path)
         finally:
             run_git(repo, "worktree", "remove", "--force", str(checkout))
-    if report is None:
-        return set()
-    root = ElementTree.fromstring(report)  # noqa: S314 (report written by our own test run)
-    return {_test_id(case) for case in root.iter("testcase")}
+    if run.report is None:
+        return set(), run.problem
+    root = ElementTree.fromstring(run.report)  # noqa: S314 (report written by our own test run)
+    return {_test_id(case) for case in root.iter("testcase")}, run.problem
 
 
 def classify(xml: str) -> list[tuple[str, str]]:

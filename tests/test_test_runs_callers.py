@@ -8,6 +8,7 @@ import pytest
 
 from tests.conftest import git
 from vidhi.core.project import load_project
+from vidhi.core.test_runs import FileRun
 from vidhi.services.fix_loop import check_regression
 from vidhi.services.red_check import red_check
 
@@ -98,3 +99,97 @@ def test_a_stopped_run_is_neither_red_nor_proof(
     assert red.problems == (f"tests/test_value.py: {stopped}",)
     assert not proof.passed
     assert proof.message == stopped
+
+
+# Writes down which sign-ins each run was handed, then fails until value.txt says 2.
+RECORDING = """import os
+from pathlib import Path
+
+NAMES = ("GH_TOKEN", "VIDHI_AGENT_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")
+
+
+def test_it():
+    with open({seen!r}, "a") as file:
+        file.write(",".join(n for n in NAMES if n in os.environ) + ";")
+    assert Path(__file__).parents[1].joinpath("value.txt").read_text().strip() == "2"
+"""
+
+
+@pytest.mark.spec063_AC1
+@pytest.mark.spec063_AC12
+def test_neither_run_of_a_fix_proof_is_handed_a_sign_in(
+    git_repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _repo_with_bug(git_repo)
+    seen = tmp_path / "seen.txt"
+    (git_repo / "tests").mkdir(exist_ok=True)
+    test = RECORDING.replace("{seen!r}", repr(str(seen)))
+    (git_repo / "tests" / "test_value.py").write_text(test, encoding="utf-8")
+    (git_repo / "value.txt").write_text("2\n", encoding="utf-8")
+    fix = _commit(git_repo, "fix")
+    for name in ("GH_TOKEN", "VIDHI_AGENT_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"):
+        monkeypatch.setenv(name, "made-up")
+
+    result = check_regression(
+        git_repo, load_project(git_repo), fix_sha=fix, test_path="tests/test_value.py"
+    )
+
+    assert result.passed, result.message
+    assert seen.read_text(encoding="utf-8") == ";;"
+
+
+STOP = "The test run was stopped after 10 minutes."
+
+
+@pytest.mark.spec063_AC9
+@pytest.mark.parametrize("stopped_run", [1, 2], ids=["before the fix", "after the fix"])
+def test_a_fix_proof_with_either_run_stopped_proves_nothing(
+    git_repo: Path, monkeypatch: pytest.MonkeyPatch, stopped_run: int
+) -> None:
+    _repo_with_bug(git_repo)
+    (git_repo / "tests").mkdir(exist_ok=True)
+    (git_repo / "tests" / "test_value.py").write_text(TEST, encoding="utf-8")
+    (git_repo / "value.txt").write_text("2\n", encoding="utf-8")
+    fix = _commit(git_repo, "fix")
+    calls: list[int] = []
+
+    def run_file(*args: object, **kwargs: object) -> FileRun:
+        """The runs a sound fix would give, except that one of them is stopped."""
+        calls.append(1)
+        if len(calls) == stopped_run:
+            return FileRun(False, problem=STOP, stopped=True)
+        return FileRun(len(calls) == 2)
+
+    monkeypatch.setattr("vidhi.services.test_runner.run_file", run_file)
+
+    result = check_regression(
+        git_repo, load_project(git_repo), fix_sha=fix, test_path="tests/test_value.py"
+    )
+
+    assert not result.passed
+    assert result.message == STOP
+
+
+@pytest.mark.spec063_AC9
+def test_a_stopped_run_of_the_earlier_tests_is_reported(
+    git_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _repo_with_bug(git_repo)
+    (git_repo / "tests").mkdir(exist_ok=True)
+    test = git_repo / "tests" / "test_value.py"
+    test.write_text("def test_old():\n    assert True\n", encoding="utf-8")
+    base = _commit(git_repo, "old test")
+    test.write_text(test.read_text() + "\n\ndef test_new():\n    assert 0\n", encoding="utf-8")
+    _commit(git_repo, "new test")
+
+    def run_file(checkout: Path, *args: object, **kwargs: object) -> FileRun:
+        """Stops the run in the copy of the base commit."""
+        if checkout.name == "base":
+            return FileRun(False, problem=STOP, stopped=True)
+        return FileRun(False, "<testsuite/>")
+
+    monkeypatch.setattr("vidhi.services.test_runner.run_file", run_file)
+
+    result = red_check(git_repo, load_project(git_repo), base=base)
+
+    assert result.problems == (f"tests/test_value.py: {STOP}",)

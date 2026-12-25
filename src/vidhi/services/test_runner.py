@@ -25,6 +25,6 @@ class CheckRun:
             return stopped_check(self._check_seconds)
         seconds = min(left, self._file_seconds)
         result = run_file(checkout, runner, path, source=environment(), seconds=seconds)
-        if result.problem and seconds < self._file_seconds:
+        if result.stopped and seconds < self._file_seconds:
             return stopped_check(self._check_seconds)
         return result

@@ -14,21 +14,24 @@ TOO_LARGE = "The test report was not read: it is larger than 10 MB."
 @dataclass(frozen=True)
 class FileRun:
     """How one test file's run ended: whether the tool passed it, its report when there is one,
-    and the problem that means nothing can be judged."""
+    the problem that means nothing can be judged, and whether that problem is a time limit."""
 
     passed: bool
     report: str | None = None
     problem: str = ""
+    stopped: bool = False
 
 
 def stopped_file(seconds: int) -> FileRun:
     """A run stopped because one file took too long."""
-    return FileRun(False, problem=f"The test run was stopped after {_duration(seconds)}.")
+    said = f"The test run was stopped after {_duration(seconds)}."
+    return FileRun(False, problem=said, stopped=True)
 
 
 def stopped_check(seconds: int) -> FileRun:
     """A run stopped because the whole check took too long."""
-    return FileRun(False, problem=f"The test run was stopped after {_duration(seconds)} in all.")
+    said = f"The test run was stopped after {_duration(seconds)} in all."
+    return FileRun(False, problem=said, stopped=True)
 
 
 def _duration(seconds: int) -> str:
