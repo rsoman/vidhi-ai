@@ -52,6 +52,7 @@ These words mean one thing each, in every spec, page and decision record of the 
 | **image** | The ready-made set of programs a container starts from. | A picture, or a release of the harness. |
 | **digest** | The exact fingerprint of one build of an image. | The version tag, which can move to a newer build. |
 | **kind of test** | One of the test commands in a project's settings, such as its Python tests or its browser tests. | One test file. |
+| **service** | A program that tests talk to while they run, such as a database. | A service outside the machine. |
 
 ## Capabilities
 
