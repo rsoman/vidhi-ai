@@ -1,0 +1,24 @@
+# Throwaway trial. Never merged; the branch is deleted afterwards. Made-up keys only.
+name: trial containers
+on:
+  push:
+    branches: [trial/containers]
+permissions:
+  contents: read
+jobs:
+  trial:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [tests, others, services, team]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      FAKE_SECRET: made-up-secret-123
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: bash trial/${{ matrix.part }}.sh > "$RUNNER_TEMP/out.log" 2>&1 || true
+      - if: always()
+        run: python3 -I trial/report.py "$RUNNER_TEMP/out.log" ${{ matrix.part }}
