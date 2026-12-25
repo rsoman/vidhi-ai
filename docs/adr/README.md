@@ -17,3 +17,4 @@ Only the old record's status line changes, to name the new one.
 | 0009 | [The architecture review needs no pull request event](0009-architecture-review-needs-no-pull-request-event.md) | accepted |
 | 0010 | [A team run uses a Claude subscription or an API key, never both](0010-subscription-or-api-key.md) | proposed |
 | 0011 | [On GitHub, the project's code runs in a Docker container without keys](0011-project-code-runs-in-a-container.md) | proposed |
+| 0012 | [On GitHub, all of Claude runs inside the container](0012-claude-runs-inside-the-container.md) | proposed |
