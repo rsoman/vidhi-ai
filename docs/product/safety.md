@@ -70,6 +70,8 @@ list) instead.
 | SAFE-47 | Every test run the harness starts, on GitHub and on a computer, gets an empty home folder and no key, token or sign-in. Goes further than SAFE-45. | [spec 063 AC1, AC12](../../specs/063-test-runs-get-no-keys.md#acceptance-criteria) | planned |
 | SAFE-48 | On GitHub those runs happen in a throwaway container with no network and no way to the harness, the machine's files or the container service; each kind of test can have its own image and install command; packages are installed in an earlier container without keys, and settings for it come from the default branch. | [spec 063 AC2 to AC5](../../specs/063-test-runs-get-no-keys.md#acceptance-criteria) | planned |
 | SAFE-49 | On GitHub, with no image named by digest, no container service, or a failed install, the step stops and says what to do; tests never run outside a container, and a run stopped at a limit proves nothing. | [spec 063 AC6 to AC9](../../specs/063-test-runs-get-no-keys.md#acceptance-criteria) | planned |
+| SAFE-52 | On GitHub, every command the team runs is in a container that holds no key and reaches only the project's listed websites and services; no tool of the team reaches further, and refused websites are named. | [spec 066 AC1 to AC6, AC12](../../specs/066-team-commands-run-in-a-box.md#acceptance-criteria) | planned |
+| SAFE-53 | The team's GitHub work, tests and harness commands still work, nothing written in the container runs outside it, and a broken way in stops every tool. | [spec 066 AC7 to AC11](../../specs/066-team-commands-run-in-a-box.md#acceptance-criteria) | planned |
 
 ## History
 
