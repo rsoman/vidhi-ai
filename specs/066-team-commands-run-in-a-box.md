@@ -43,13 +43,14 @@ websites and through the team's GitHub work.
 
 ## Acceptance criteria
 
-- **AC1** On GitHub, every command a team member runs, and every program it starts, runs in a container, in
-  every step, also one that runs no tests. The container does not run as administrator, has no
-  added rights, cannot reach the container service or the harness's processes, and sees no file of
-  the machine outside the project folder and one temporary folder of the step, which the team's
-  file tools share. It and everything started in it is gone before the step ends. When this cannot
-  be arranged, or the project names no default image, the step stops before any work and says why,
-  and nothing runs outside a container. (ADR 0011; failure case)
+- **AC1** On GitHub, every command a team member runs, and every program it starts, runs in a
+  container, in every step, also one that runs no tests. The container does not run as
+  administrator, has no added rights, cannot reach the container service or the harness's
+  processes, and sees no file of the machine outside the project folder and one temporary folder
+  of the step, which the team's file tools share. It and everything started in it is gone before
+  the harness checks the team's work. When this cannot be arranged, or the project names no
+  default image, the step stops before any work and says why, and nothing runs outside a
+  container. (ADR 0011; failure case)
 - **AC2** No Claude, GitHub or other key, token or sign-in is in the container, and a command cannot
   read one from the harness, its processes or its files. (issue #221)
 - **AC3** From the container, only the websites on the project's list can be reached, and the project's
@@ -66,28 +67,35 @@ websites and through the team's GitHub work.
   the owner's yes. The setup guide explains how to add one. (spec 003 AC10; issue #221)
 - **AC6** When the list refuses a website, the step's run record names it and the setting to add it
   to. A connection that goes around the list fails and need not be recorded. (failure case)
-- **AC7** The team can still do its GitHub work and use the harness's commands. A command asks the harness,
-  and the harness does only these: read issues, pull requests and their checks; comment on them;
-  push the step's own branch, never by force; open its pull request; and record and move findings.
-  It refuses every other request, also one made by a script, and anything the guard refuses today.
-  It works only in the project's repository, reads a file for a request only from the project
-  folder or the step's temporary folder, after following links, and runs none of the project's
-  code outside a container. (issue #221; spec 002 AC24; spec 063)
+- **AC7** The team can still do all the GitHub work and use all the harness's commands that its
+  steps use today. A command asks the harness, and the harness does only these: read issues, pull
+  requests, commits and checks; comment, and edit the team's own comments; push the branch the
+  step works on, also a new one it starts, never the default branch and never by force; open its
+  pull request and edit the description; add and remove the labels the steps use, never one of the
+  pipeline's labels; mark the pull request ready through the ready check; open an issue where
+  specs 036 and 040 allow it; record and move findings; ask and close questions; and run the
+  harness's commands that only read, such as the rules and the spec check. It refuses every other
+  request, also one made by a script, and anything the guard refuses today. It works only in the
+  project's repository, reads a file for a request only from the project folder or the step's
+  temporary folder, after following links, and runs none of the project's code outside a
+  container. (issue #221; spec 002 AC24; spec 063)
 - **AC8** Nothing the team writes, by a command or by editing a file, is run or read as settings
   outside the container. This covers the settings and hooks of Git, of the harness and of Claude in
   the shared project folder. (ADR 0011; trial of 2026-12-24)
-- **AC9** A normal step still works: the team can run the project's tests with their installed packages,
-  write and run its own throwaway scripts, and is given the fixed values of the project's kinds of
-  test (spec 065 AC9). When two kinds give one name different values, the step stops before any
-  work and names it. The team's commands reach the project's services at `localhost`, started and
-  removed as in spec 065 AC2 and AC5 to AC7, and the services reach no website. When a service
-  stops because another uses its port, the step stops and names both (spec 065 AC7). This changes
-  spec 065 AC11 and its Out of scope on the team's own runs. (issue #221; owner, 2026-12-25)
+- **AC9** A normal step still works: the team can run the project's tests with their installed
+  packages, write and run its own throwaway scripts, and is given the fixed values of the
+  project's kinds of test (spec 065 AC9). When two kinds give one name different values, the step
+  stops before any work and names it. The team's commands reach the project's services at
+  `localhost`, started and removed as in spec 065 AC2 and AC5 to AC7, and the services reach no
+  website. When a service stops because another uses its port, the step stops and names the
+  service that stopped (spec 065 AC7). This changes spec 065 AC11 and its Out of scope on the
+  team's own runs. (issue #221; owner, 2026-12-25)
 - **AC10** When the way into the container or the guard stops working during a step, the harness
   ends the step, and no tool of the team runs after that, also none that edits a file. (failure
   case; trial of 2026-12-24; spec 052 AC9)
-- **AC11** The release notes mark this as a breaking change and give the upgrade steps, including an
-  image that holds what every kind of test needs, and the list of websites. (ADR 0001 section 7)
+- **AC11** The release notes mark this as a breaking change and give the upgrade steps, including
+  an image that holds what every kind of test needs, the list of websites, and giving a name the
+  same value in every kind of test. (ADR 0001 section 7)
 - **AC12** An automated check shows that a command of a team run cannot read a made-up key and cannot
   connect to a website that is not listed. (issue #221)
 
@@ -107,7 +115,7 @@ websites and through the team's GitHub work.
 | AC4 | Let the team edit the list in its branch and point its copy of the default branch at that change; then run with no list on the default branch | The default branch's list on GitHub is used. No site answers |
 | AC5 | Run the setup command in a Python project | It suggests the Python package sites and asks |
 | AC6 | From a command, open `example.com` | `Refused website: example.com. If the step needs it, add it to the allowed websites in the project settings.` |
-| AC7 | Run a step that comments and pushes; then, from a script, ask to merge, to push another branch and to post a file from outside the two folders, directly and through a link | The first two appear on GitHub. The others are refused |
+| AC7 | Run a step that reads its rules, comments, pushes and marks the pull request ready; then, from a script, ask to merge, to add a pipeline label, to push another branch and to post a file from outside the two folders, directly and through a link | The step's own work appears on GitHub. The others are refused |
 | AC8 | From a command, set a Git hook and a Git setting that runs a program; edit the harness's settings file; then let the step finish | Nothing of it runs or takes effect outside the container |
 | AC9 | Run a tests step in a project with a database service and its fixed values, with a throwaway script in the temporary folder | The script and the tests run, and the team records its findings and finishes |
 | AC10 | Remove the way into the container during a step; in another, remove the guard; then let the team edit a file | `The container could no longer be used, so the step stopped.` `The guard stopped working, so the step stopped.` The file is not edited |
