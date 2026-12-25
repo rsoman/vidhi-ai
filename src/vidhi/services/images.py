@@ -1,0 +1,67 @@
+"""The test images of a project: what setup writes for them and what the health check says."""
+
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+
+from vidhi.adapters import registry
+from vidhi.core.images import (
+    NEWER,
+    NO_NEWER,
+    NOT_CHECKED,
+    OLD_AFTER_DAYS,
+    UNSET,
+    images_by_runner,
+    parse_image,
+)
+from vidhi.core.project import SETTINGS_FILE, Project
+from vidhi.core.toml_text import Setting, set_setting
+from vidhi.core.version_places import USES
+
+LookUp = Callable[..., registry.Build]
+
+
+def missing_images(root: Path, project: Project) -> list[str]:
+    """A problem for each kind of test with no pinned image, in a project whose tests the
+    harness runs on GitHub."""
+    folder = root / ".github" / "workflows"
+    workflows = [*folder.glob("*.yml"), *folder.glob("*.yaml")] if folder.is_dir() else []
+    if not any(USES.search(path.read_text(encoding="utf-8")) for path in workflows):
+        return []
+    return [
+        UNSET.format(prefix=prefix)
+        for prefix, image in images_by_runner(project)
+        if "@sha256:" not in image
+    ]
+
+
+def age_warnings(project: Project) -> list[str]:
+    """What to say about each pinned image that is old, or whose age cannot be read."""
+    images = dict.fromkeys(image for _, image in images_by_runner(project) if "@" in image)
+    return [said for image in images if (said := _age_warning(image))]
+
+
+def _age_warning(name: str) -> str | None:
+    """The line about one image, or None when it is new enough."""
+    image = parse_image(name)
+    try:
+        built = registry.look_up(image, digest=image.digest).created
+        if built is None:
+            return NOT_CHECKED.format(name=image.shown)
+        days = (datetime.now(UTC) - built).days
+        if days <= OLD_AFTER_DAYS:
+            return None
+        newest = registry.look_up(image).digest
+    except registry.RegistryError:
+        return NOT_CHECKED.format(name=image.shown)
+    words = NO_NEWER if newest == image.digest else NEWER
+    return words.format(name=image.shown, days=days)
+
+
+def write_setting(root: Path, setting: Setting) -> None:
+    """Set one value in the project's settings file, keeping the rest of the file."""
+    path = root / SETTINGS_FILE
+    text = path.read_bytes().decode("utf-8")
+    newline = "\r\n" if "\r\n" in text else "\n"
+    changed = set_setting(text.replace("\r\n", "\n"), setting)
+    path.write_bytes(changed.replace("\n", newline).encode("utf-8"))

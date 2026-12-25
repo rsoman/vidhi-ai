@@ -148,7 +148,8 @@ It then:
 3. lists every file it will add. A file the project already has is never overwritten: it adds the
    harness's entries to `.claude/settings.json` and shows the merged file, and any other file
    that exists is left as it is and named;
-4. writes only after you say yes, then runs the health check. If you say no and the project
+4. writes only after you say yes, asks for the [test image and install commands](#name-the-test-image),
+   then runs the health check. If you say no and the project
    already has `.harness/project.toml`, it goes on to the GitHub settings without the files, for
    example to create only the missing labels.
 
@@ -194,6 +195,41 @@ every PR gets reviewed twice and the old rules compete with the harness's. Keep 
 CI, which runs its test suite: the harness does not run that suite on a PR.
 
 **It worked when:** `harness-doctor` prints `vidhi X.Y.Z everywhere` and exits without problems.
+
+### Name the test image
+
+On GitHub the tests the harness runs happen in a throwaway container with no network and no keys, so
+the project names an image for them. `harness-init` suggests an official Python, Node or browser
+testing image (Enter takes it), looks up its digest and writes both, so you never type a digest:
+
+```toml
+[tests]
+image = "python:3.13@sha256:..."
+
+[[runners]]
+prefix = "web/"
+cwd = "web"
+image = "node:24@sha256:..."      # only when this kind of test needs another image
+install = ["npm", "ci"]           # runs first, with network and no keys
+command = ["npx", "vitest", "run", "{path}"]
+junit = ["--reporter=junit", "--outputFile={junit}"]
+```
+
+- The image must hold git and every tool the install and test commands use. An official Python
+  image has no `uv`, so a project that uses it names an image that does.
+- The install command runs in a copy of the code and installs into the project folder. What it puts
+  anywhere else is lost. Leave it out, or answer `none`, when the image holds everything.
+- The tests then run with no network. A test that needs the network, another service such as a
+  database, or past commits does not work. A browser test works when the image holds the browser
+  and the test starts everything it opens.
+- Images and commands are read from the default branch, so a change on a branch counts only after it
+  is merged.
+- Without questions, give `--image name:tag` and `--install prefix=command` (once per kind of test).
+- Run `harness-init` again to add a missing digest or take the newer build of the same tag.
+  `harness-doctor` warns when an image was built more than 60 days ago.
+
+The team's own commands, run while it writes code, can still read the keys until
+[issue #221](https://github.com/rsoman/vidhi-ai/issues/221) is done.
 
 ## Step 6: Set up GitHub
 

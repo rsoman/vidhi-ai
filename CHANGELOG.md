@@ -14,10 +14,15 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
   lock a test in: it can still read a key from the harness's own running program, or a file by its
   full path.
 
-  **Breaking, on GitHub:** tests now run in throwaway containers with no network. Upgrade: in
-  `.harness/project.toml` name an image with its digest (`[tests] image`, or `image` on a runner)
-  that holds git, and an `install` command on each runner that needs one, installing into the
-  project folder. Without an image, the steps that run tests stop and say so. Tests that need the
+  **Breaking, on GitHub:** tests now run in throwaway containers with no network. Upgrade:
+
+  1. Run `harness-init` of this version in the project. It asks for the test image and writes its
+     digest, and asks for each kind of test's install command. The image must hold git, and an
+     install command installs into the project folder.
+  2. Merge that change to the default branch, then run `harness-doctor`.
+
+  Without an image, the steps that run tests stop and say so, and `harness-doctor` fails. It warns,
+  without failing, about an image built more than 60 days ago. Tests that need the
   network, another service such as a database, or past commits do not work there. Browser tests
   work when the image holds the browser and the test starts everything it opens. Images and test
   commands are read from the default branch. The team's own commands can still read the keys until

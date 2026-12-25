@@ -2,10 +2,12 @@
 
 import json
 import subprocess
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
+from vidhi.adapters import registry
 from vidhi.services import guard_sign, plugin_check, sign_in
 
 EXAMPLE_SETTINGS = """
@@ -306,6 +308,18 @@ def on_this_computer(monkeypatch: pytest.MonkeyPatch) -> None:
     """Every test acts as if it runs on a computer, also in CI, unless it says otherwise."""
     for name in ("GITHUB_ACTIONS", "VIDHI_ISOLATE"):
         monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def no_image_registry(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test asks a real image registry: every tag has one build, made just now."""
+
+    def newest(image: object, *, digest: str = "") -> registry.Build:
+        """The build asked for, or the only one there is."""
+        return registry.Build(digest or "sha256:" + "f" * 64, datetime.now(UTC))
+
+    if not request.node.name.startswith(("test_the_digest", "test_a_registry")):
+        monkeypatch.setattr(registry, "look_up", newest)
 
 
 @pytest.fixture(autouse=True)
