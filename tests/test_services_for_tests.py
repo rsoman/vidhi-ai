@@ -588,3 +588,16 @@ def test_the_guides_example_can_be_pasted_as_it_is(tmp_path: Path) -> None:
 
     assert runner.services[0].name == "db"
     assert runner.install
+
+
+@pytest.mark.spec063_AC9
+def test_a_late_report_of_no_memory_is_still_heard(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Docker can say a moment after a container ended that it ran out of memory."""
+    _commands(monkeypatch)
+    monkeypatch.setattr(docker, "run_limited", lambda command, **options: 137)
+    answers = [False, False, True]
+    monkeypatch.setattr(docker, "state", lambda name: docker.State(False, answers.pop(0)))
+
+    ran = docker.run(docker.Box("img", ("t",), (), "/", "/", "1:1"), 60)
+
+    assert ran == docker.Ran(137, out_of_memory=True)

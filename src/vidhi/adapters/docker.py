@@ -2,6 +2,7 @@
 
 import os
 import subprocess
+import time
 import uuid
 from collections.abc import Generator, Sequence
 from contextlib import contextmanager
@@ -14,6 +15,9 @@ from vidhi.core.test_runs import DOCKER_FAILED, MEMORY, PROCESSES
 # How long fetching an image, or asking docker something small, may take.
 FETCH_SECONDS = 15 * 60
 ASK_SECONDS = 5 * 60
+# The exit code of a container that was ended from outside, and how often to ask why.
+KILLED = 137
+ASK_AGAIN = 10
 
 
 @dataclass(frozen=True)
@@ -102,7 +106,7 @@ def run(box: Box, seconds: int) -> Ran:
             code = run_limited(command, cwd=Path.cwd(), env=dict(os.environ), seconds=seconds)
         except OSError:
             return Ran(DOCKER_FAILED)
-        return Ran(code, _out_of_memory(name))
+        return Ran(code, _ended_for_memory(name, code))
     finally:
         # Removing by force also ends a container that is still running.
         _succeeds(["docker", "rm", "--force", "--volumes", name], ASK_SECONDS)
@@ -178,14 +182,23 @@ def _options(box: Box) -> Sequence[str]:
     return [*options, "--entrypoint", box.command[0]]
 
 
+def _ended_for_memory(name: str, code: int) -> bool:
+    """Whether the container ran out of memory, asking again for one that was killed."""
+    if _out_of_memory(name):
+        return True
+    if code != KILLED:
+        return False
+    # Docker can note the reason a moment after it has ended the container.
+    for _ in range(ASK_AGAIN):
+        time.sleep(0.2)
+        if _out_of_memory(name):
+            return True
+    return False
+
+
 def _out_of_memory(name: str) -> bool:
     """Whether docker ended something in the container for using too much memory."""
-    command = ["docker", "inspect", "--format", "{{.State.OOMKilled}}", name]
-    try:
-        result = subprocess.run(command, capture_output=True, check=False, timeout=ASK_SECONDS)  # noqa: S603
-    except (OSError, subprocess.TimeoutExpired):
-        return False
-    return result.stdout.strip() == b"true"
+    return state(name).out_of_memory
 
 
 def _succeeds(command: list[str], seconds: int) -> bool:
