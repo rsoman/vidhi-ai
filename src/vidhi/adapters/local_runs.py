@@ -21,7 +21,7 @@ def run_file(
     settings, of which only the basic ones are passed on."""
     cwd = checkout / runner.cwd
     relative = (checkout / path).relative_to(cwd).as_posix()
-    with tempfile.TemporaryDirectory(prefix="vidhi-test-") as folder:
+    with tempfile.TemporaryDirectory(prefix="vidhi-test-", ignore_cleanup_errors=True) as folder:
         home, report = Path(folder) / "home", Path(folder) / "report.xml"
         home.mkdir()
         command = [

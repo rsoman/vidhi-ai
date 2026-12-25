@@ -47,12 +47,15 @@ def red_check(repo: Path, project: Project, *, base: str) -> RedResult:
             problems.append(f"{path}: no runner with a JUnit report in the project settings")
             continue
         # In a file the PR only extends, tests that already existed at base are not judged.
-        existing, problem = set[str](), ""
+        existing = set[str]()
         if status == "M":
             existing, problem = _tests_at(check, repo, runner, path, base)
+            if problem:
+                problems.append(f"{path}: {problem}")
+                continue
         run = check.run(repo, runner, path)
-        if problem or run.problem:
-            problems.append(f"{path}: {problem or run.problem}")
+        if run.problem:
+            problems.append(f"{path}: {run.problem}")
             continue
         report = run.report
         if report is None:

@@ -1,6 +1,7 @@
-"""Test runs the harness starts: no keys, an empty home folder and a time limit (spec 063)."""
+"""Test runs the harness starts: no keys, an empty home folder and a time limit."""
 
 import json
+import signal
 import subprocess
 import sys
 import time
@@ -20,7 +21,11 @@ mode, report = sys.argv[1], Path(sys.argv[2])
 if mode == "sleep":
     time.sleep(30)
 if mode == "nap":
-    time.sleep(2)
+    time.sleep(3)
+if mode == "leave":
+    import subprocess
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    Path(__file__).with_name("child.pid").write_text(str(child.pid))
 if mode == "child":
     import subprocess
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
@@ -61,6 +66,7 @@ def _checkout(tmp_path: Path) -> Path:
 def test_a_test_run_is_given_no_key_and_an_empty_home(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Neither a key nor anything from the owner's home reaches a test."""
     keys = ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "GH_TOKEN", "GITHUB_TOKEN",
             "VIDHI_AGENT_TOKEN", "VIDHI_AGENT_KEY", "SOME_OTHER_SECRET")  # fmt: skip
     for name in keys:
@@ -89,6 +95,7 @@ def test_a_test_run_is_given_no_key_and_an_empty_home(
 def test_a_report_that_is_not_a_small_ordinary_file_is_not_read(
     tmp_path: Path, mode: str, message: str
 ) -> None:
+    """A link or a very large file in the report's place is refused."""
     if mode == "link" and sys.platform == "win32":
         pytest.skip("making a link needs a special right on Windows")
 
@@ -100,6 +107,7 @@ def test_a_report_that_is_not_a_small_ordinary_file_is_not_read(
 
 @pytest.mark.spec063_AC9
 def test_a_test_file_that_runs_too_long_is_stopped(tmp_path: Path) -> None:
+    """One file that runs past its time is stopped and says so."""
     check = CheckRun(file_seconds=1)
 
     run = check.run(_checkout(tmp_path), _runner(tmp_path, "sleep"), "tests/test_a.py")
@@ -111,6 +119,7 @@ def test_a_test_file_that_runs_too_long_is_stopped(tmp_path: Path) -> None:
 
 @pytest.mark.spec063_AC9
 def test_a_check_has_a_time_limit_for_all_its_files(tmp_path: Path) -> None:
+    """A check whose time is used up runs no further file."""
     check = CheckRun(check_seconds=0)
 
     run = check.run(_checkout(tmp_path), _runner(tmp_path, "look"), "tests/test_a.py")
@@ -121,12 +130,14 @@ def test_a_check_has_a_time_limit_for_all_its_files(tmp_path: Path) -> None:
 
 @pytest.mark.spec063_AC9
 def test_the_limits_are_those_of_the_spec() -> None:
+    """One file gets 10 minutes and one check 25."""
     assert FILE_SECONDS == 10 * 60
     assert CHECK_SECONDS == 25 * 60
 
 
 @pytest.mark.spec063_AC3
 def test_a_bad_report_late_in_a_check_is_not_called_a_time_stop(tmp_path: Path) -> None:
+    """Near the end of a check, a bad report is still named as a bad report."""
     check = CheckRun(check_seconds=300)
 
     run = check.run(_checkout(tmp_path), _runner(tmp_path, "big"), "tests/test_a.py")
@@ -136,21 +147,23 @@ def test_a_bad_report_late_in_a_check_is_not_called_a_time_stop(tmp_path: Path) 
 
 @pytest.mark.spec063_AC9
 def test_the_files_of_a_check_share_its_time(tmp_path: Path) -> None:
+    """The second file gets only the time the first one left."""
     checkout = _checkout(tmp_path)
-    check = CheckRun(check_seconds=4)
+    check = CheckRun(check_seconds=6)
     started = time.monotonic()
 
     first = check.run(checkout, _runner(tmp_path, "nap"), "tests/test_a.py")
     second = check.run(checkout, _runner(tmp_path, "sleep"), "tests/test_a.py")
 
     assert not first.problem
-    assert second.problem == "The test run was stopped after 4 seconds in all."
-    assert time.monotonic() - started < 8
+    assert second.problem == "The test run was stopped after 6 seconds in all."
+    assert time.monotonic() - started < 8.5
 
 
 @pytest.mark.spec063_AC9
 @pytest.mark.skipif(sys.platform == "win32", reason="asks about a process the Linux way")
 def test_what_a_stopped_test_started_is_stopped_too(tmp_path: Path) -> None:
+    """Programs a stopped test started are stopped with it."""
     checkout = _checkout(tmp_path)
 
     CheckRun(file_seconds=2).run(checkout, _runner(tmp_path, "child"), "tests/test_a.py")
@@ -177,6 +190,7 @@ def _alive(pid: int) -> bool:
 def test_every_home_folder_setting_points_to_the_empty_home(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """All settings that name a home folder name the empty one."""
     for name in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA"):
         monkeypatch.setenv(name, str(tmp_path / "owner"))
 
@@ -190,6 +204,7 @@ def test_every_home_folder_setting_points_to_the_empty_home(
 
 @pytest.mark.spec063_AC9
 def test_an_interrupted_run_is_stopped_too(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ctrl-C stops the test that was running."""
     wait = subprocess.Popen.wait
     started: list[subprocess.Popen[bytes]] = []
 
@@ -206,3 +221,39 @@ def test_an_interrupted_run_is_stopped_too(tmp_path: Path, monkeypatch: pytest.M
         CheckRun().run(_checkout(tmp_path), _runner(tmp_path, "sleep"), "tests/test_a.py")
 
     assert started[0].poll() is not None
+
+
+@pytest.mark.spec063_AC9
+@pytest.mark.skipif(sys.platform == "win32", reason="asks about a process the Linux way")
+def test_what_a_finished_test_left_running_is_stopped(tmp_path: Path) -> None:
+    """A test that passes and leaves a program behind does not keep it running."""
+    CheckRun().run(_checkout(tmp_path), _runner(tmp_path, "leave"), "tests/test_a.py")
+
+    child = int((tmp_path / "child.pid").read_text(encoding="utf-8"))
+    assert not _alive(child)
+
+
+@pytest.mark.spec063_AC9
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no such signal")
+def test_a_harness_told_to_end_stops_its_test(tmp_path: Path) -> None:
+    """When something ends the harness, the test it started ends with it."""
+    checkout = _checkout(tmp_path)
+    runner = _runner(tmp_path, "child")
+    program = (
+        "from pathlib import Path\n"
+        "from vidhi.core.project import Runner\n"
+        "from vidhi.services.test_runner import CheckRun\n"
+        f"runner = Runner('tests/', '.', {runner.command!r}, ())\n"
+        f"CheckRun().run(Path({str(checkout)!r}), runner, 'tests/test_a.py')\n"
+    )
+    harness = subprocess.Popen([sys.executable, "-c", program])
+    note = tmp_path / "child.pid"
+    for _ in range(100):
+        if note.exists() and note.read_text(encoding="utf-8"):
+            break
+        time.sleep(0.1)
+
+    harness.send_signal(signal.SIGTERM)
+    harness.wait(timeout=20)
+
+    assert not _alive(int(note.read_text(encoding="utf-8")))

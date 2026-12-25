@@ -12,8 +12,11 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
   first, and the proof of a fix, run with an empty home folder and no token or sign-in. A test file
   is stopped after 10 minutes, and all the files of one check after 25.
 
-  Upgrade: a test that reads a setting or a file from your home folder now fails in these checks. A
-  tool may download its cache again.
+  Upgrade: a test run in these checks is given only the basic settings a program needs to start,
+  such as `PATH` and the temporary folder. Other variables are not passed on, also `CI`, `UV_*`,
+  a browser path or a database address. The home folder is empty, so a test that reads a file there
+  fails, a tool may download its cache again, and tools installed in the home folder are not found,
+  such as Playwright's browsers, `pip --user` packages and pyenv.
 
 - **Plans and walkthroughs explain the design** (spec 062, issue #251). A plan opens with the
   problem, how it works, the approaches, the choice, the design and what could break it, before any

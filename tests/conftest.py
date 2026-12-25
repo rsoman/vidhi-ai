@@ -294,7 +294,7 @@ def pytest_configure(config: pytest.Config) -> None:
 
 
 def pytest_sessionstart(session: pytest.Session) -> None:
-    """Register the marks of spec 063's criteria before any test is collected."""
+    """Register more criterion marks before any test is collected."""
     for number in range(1, 14):
         session.config.addinivalue_line(
             "markers", f"spec063_AC{number}: spec 063 acceptance criterion {number}"
