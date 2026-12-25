@@ -52,7 +52,7 @@ def _run(checkout: Path, runner: Runner = RUNNER) -> tuple[str, bool]:
 
 
 @pytest.mark.spec063_AC8
-@pytest.mark.parametrize("code", [1, 137])
+@pytest.mark.parametrize("code", [1, 137, 143])
 def test_a_failure_with_no_report_is_not_a_failing_test(
     checkout: Path, monkeypatch: pytest.MonkeyPatch, code: int
 ) -> None:
@@ -125,3 +125,13 @@ def test_a_link_already_in_the_copy_is_not_written_through(
 
     assert _run(checkout) == (NOT_A_TEST_FILE.format(path="tests/test_a.py"), False)
     assert outside.read_text(encoding="utf-8") == "kept"
+
+
+@pytest.mark.spec063_AC8
+def test_a_run_ended_by_a_signal_is_not_a_failing_test(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Also with no report to ask for."""
+    _docker(monkeypatch, 0, 143)
+
+    assert _run(checkout, replace(RUNNER, junit=())) == (NOT_RUN, False)

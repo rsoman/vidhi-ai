@@ -468,3 +468,21 @@ def test_a_test_that_passes_without_the_fix_proves_nothing(
     proof = check_regression(repo, project, fix_sha="HEAD", test_path="tests/test_value.py")
 
     assert proof.message == "tests/test_value.py passed before the fix, so it proves nothing"
+
+
+@pytest.mark.spec063_AC3
+def test_what_one_test_file_writes_is_not_there_for_the_next(tmp_path: Path) -> None:
+    """Each file gets the code as installed, whatever an earlier file did to it."""
+    look = (
+        "import pathlib, sys; value = pathlib.Path('value'); "
+        "sys.stdout.write(value.read_text()); "
+        "pathlib.Path(sys.argv[1]).write_text(value.read_text()); value.write_text('changed')"
+    )
+    repo = _repo(tmp_path, {"tests/test_b.py": "", "value": "original"})
+    runner = Runner("tests/", ".", ("python", "-c", look), ("{junit}",), image=IMAGE)
+
+    with CheckRun() as check:
+        first = check.run(repo, runner, "tests/test_a.py")
+        second = check.run(repo, runner, "tests/test_b.py")
+
+    assert (first.report, second.report) == ("original", "original")

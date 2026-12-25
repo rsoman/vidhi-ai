@@ -16,7 +16,7 @@ from vidhi.core.test_runs import (
     DOCKER_FAILED,
     INSTALL_FAILED,
     NO_CONTAINERS,
-    NO_VERDICT,
+    NO_VERDICT_FROM,
     NOT_A_TEST_FILE,
     NOT_RUN,
     OUT_OF_MEMORY,
@@ -66,9 +66,18 @@ class ContainerRuns:
     def run_file(self, checkout: Path, runner: Runner, path: str, *, seconds: int) -> FileRun:
         """Run one test file of a prepared checkout in its own container."""
         copy = self._copies[(checkout, runner)]
-        if not _place(checkout, copy.folder, path):
-            return FileRun(False, problem=NOT_A_TEST_FILE.format(path=path))
-        return self._test(copy, runner, path, seconds)
+        # Each file gets its own copy, so what one test writes is not run for the next.
+        folder = self._folder("file")
+        try:
+            shutil.copytree(copy.folder, folder, symlinks=True, dirs_exist_ok=True)
+            _give_away(folder)
+            if not _place(checkout, folder, path):
+                return FileRun(False, problem=NOT_A_TEST_FILE.format(path=path))
+            return self._test(folder, runner, path, seconds)
+        except shutil.Error:
+            return FileRun(False, problem=INSTALL_FAILED)
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
 
     def _install(self, checkout: Path, runner: Runner, seconds: int) -> Copy:
         """Make the copy and run the install command in it, with no keys."""
@@ -87,7 +96,7 @@ class ContainerRuns:
             return Copy(folder, FileRun(False, problem=NO_CONTAINERS))
         return Copy(folder, FileRun(False, problem=INSTALL_FAILED) if ran.code else None)
 
-    def _test(self, copy: Copy, runner: Runner, path: str, seconds: int) -> FileRun:
+    def _test(self, folder: Path, runner: Runner, path: str, seconds: int) -> FileRun:
         """Run one file without network and read its report."""
         home, report = self._folder("home"), self._folder("report")
         relative = Path(path).relative_to(runner.cwd).as_posix()
@@ -95,7 +104,7 @@ class ContainerRuns:
             part.replace("{path}", relative).replace("{junit}", f"{REPORT}/report.xml")
             for part in (*runner.command, *runner.junit)
         )
-        folders = ((copy.folder, WORK), (home, HOME), (report, REPORT))
+        folders = ((folder, WORK), (home, HOME), (report, REPORT))
         try:
             ran = docker.run(self._box(runner, command, folders), seconds)
         except TimedOut:
@@ -105,7 +114,7 @@ class ContainerRuns:
         # From here to the end: a run that never judged the test must not count as a failing test.
         if _docker_failed(ran.code):
             return FileRun(False, problem=NO_CONTAINERS)
-        if ran.code in NO_VERDICT:
+        if ran.code >= NO_VERDICT_FROM:
             return FileRun(False, problem=NOT_RUN)
         result = read_report(ran.code == 0, report / "report.xml")
         if ran.code and runner.junit and result.report is None and not result.problem:
