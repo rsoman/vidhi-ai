@@ -43,37 +43,46 @@ websites and through the team's GitHub work.
 
 ## Acceptance criteria
 
-- **AC1** On GitHub, every command a team member runs, and every program it starts, runs in a
-  container. When that cannot be arranged, the step stops before any work and says why, and nothing
-  runs outside one. (ADR 0011; failure case)
+- **AC1** On GitHub, every command a team member runs, and every program it starts, runs in a container, in
+  every step, also one that runs no tests. The container does not run as administrator, has no
+  added rights, cannot reach the container service or the harness's processes, and sees no file of
+  the machine outside the project folder and one temporary folder of the step, which the team's
+  file tools share. It and everything started in it is gone before the step ends. When this cannot
+  be arranged, or the project names no default image, the step stops before any work and says why,
+  and nothing runs outside a container. (ADR 0011; failure case)
 - **AC2** No Claude, GitHub or other key, token or sign-in is in the container, and a command cannot
   read one from the harness, its processes or its files. (issue #221)
-- **AC3** From the container, only the websites on the project's list can be reached, and the
-  project's services. A connection to anything else fails, also from a script or program that
-  ignores the usual proxy settings. The list also holds while the harness installs what the tests
-  need (spec 063 AC4). No tool of the team reaches a website outside the list: Claude's own web
-  fetch and web search are refused, and its file tools cannot read the harness's processes or
-  sign-ins. (issue #221; ADR 0011)
-- **AC4** The list and the image come from the default branch, and no team member can change them.
-  A project with no list gets no website at all. (ADR 0011; spec 063 AC5)
+- **AC3** From the container, only the websites on the project's list can be reached, and the project's
+  services. Nothing is sent out to anything else, also not by looking up a name, and also not by a
+  script or program that ignores the usual proxy settings. The list also holds while the harness
+  installs what the tests need (spec 063 AC4). No tool of the team reaches a website outside the
+  list: Claude's own web fetch and web search are refused, and its file tools cannot read the
+  harness's processes or sign-ins, also not through a link. (issue #221; ADR 0011)
+- **AC4** The list, the image, the services and the harness's own settings are those on the default branch
+  on GitHub when the step starts. The harness keeps them where no command can write and does not
+  read them again from the shared project folder, so nothing a team member edits or does with Git
+  changes them. A project with no list gets no website at all. (ADR 0011; spec 063 AC5)
 - **AC5** The setup command suggests the package sites for the project's languages and writes them on
   the owner's yes. The setup guide explains how to add one. (spec 003 AC10; issue #221)
 - **AC6** When the list refuses a website, the step's run record names it and the setting to add it
   to. A connection that goes around the list fails and need not be recorded. (failure case)
-- **AC7** The team can still do its GitHub work and use the harness's commands: read issues and pull
-  requests, comment, push its own branch, open a pull request and record findings. A command asks
-  the harness to do these. The harness checks each request itself, also one made by a script. It
-  does no more than the guard allows today, only in the project's repository, reads no file outside
-  the project folder, and runs none of the project's code outside a container. (issue #221; spec 002
-  AC24; spec 063)
+- **AC7** The team can still do its GitHub work and use the harness's commands. A command asks the harness,
+  and the harness does only these: read issues, pull requests and their checks; comment on them;
+  push the step's own branch, never by force; open its pull request; and record and move findings.
+  It refuses every other request, also one made by a script, and anything the guard refuses today.
+  It works only in the project's repository, reads a file for a request only from the project
+  folder or the step's temporary folder, after following links, and runs none of the project's
+  code outside a container. (issue #221; spec 002 AC24; spec 063)
 - **AC8** Nothing the team writes, by a command or by editing a file, is run or read as settings
   outside the container. This covers the settings and hooks of Git, of the harness and of Claude in
   the shared project folder. (ADR 0011; trial of 2026-12-24)
-- **AC9** A normal step still works: the team can run the project's tests with their installed
-  packages. The team's commands reach the project's services at `localhost`, started and removed as
-  in spec 065 AC2 and AC5 to AC7, and the services reach no website. When two kinds of test name
-  services that use one port, the step says so and does not start them. This changes spec 065 AC11
-  and its Out of scope on the team's own runs. (issue #221; owner, 2026-12-25)
+- **AC9** A normal step still works: the team can run the project's tests with their installed packages,
+  write and run its own throwaway scripts, and is given the fixed values of the project's kinds of
+  test (spec 065 AC9). When two kinds give one name different values, the step stops before any
+  work and names it. The team's commands reach the project's services at `localhost`, started and
+  removed as in spec 065 AC2 and AC5 to AC7, and the services reach no website. When a service
+  stops because another uses its port, the step stops and names both (spec 065 AC7). This changes
+  spec 065 AC11 and its Out of scope on the team's own runs. (issue #221; owner, 2026-12-25)
 - **AC10** When the way into the container or the guard stops working during a step, the harness
   ends the step, and no tool of the team runs after that, also none that edits a file. (failure
   case; trial of 2026-12-24; spec 052 AC9)
@@ -92,15 +101,15 @@ websites and through the team's GitHub work.
 
 | AC | How to cause it | What is seen |
 |---|---|---|
-| AC1 | Run a step whose command prints the machine's name; then stop the container service | The container's name. `The team's commands cannot be run in a container, so the step did not start. Run it where Docker works.` |
+| AC1 | Run a step whose command prints the machine's name, its user and the machine's files; then stop the container service | The container's name, no administrator, only the two folders. `The team's commands cannot be run in a container, so the step did not start. Run it where Docker works.` |
 | AC2 | Put a made-up key in the step's settings, then search for it from a command and a program it starts: in the settings, the process list, the home folder and the harness's folders | It is not found |
-| AC3 | From a script, and from an install command, connect to a listed site, to another site and straight to an address; let the team use web fetch | Only the listed site answers. The web fetch is refused |
-| AC4 | Let the team edit the list in its branch; then remove the list | The default branch's list is used. No site answers |
+| AC3 | From a script, and from an install command, connect to a listed site, to another site and straight to an address; look up an unlisted name; let the team use web fetch, and read a link to a harness file | Only the listed site answers. The look up, the web fetch and the read fail |
+| AC4 | Let the team edit the list in its branch and point its copy of the default branch at that change; then run with no list on the default branch | The default branch's list on GitHub is used. No site answers |
 | AC5 | Run the setup command in a Python project | It suggests the Python package sites and asks |
 | AC6 | From a command, open `example.com` | `Refused website: example.com. If the step needs it, add it to the allowed websites in the project settings.` |
-| AC7 | Run a step that comments and pushes; then, from a script, ask to merge and to post a file from outside the project folder | The first two appear on GitHub. The merge and the file are refused |
+| AC7 | Run a step that comments and pushes; then, from a script, ask to merge, to push another branch and to post a file from outside the two folders, directly and through a link | The first two appear on GitHub. The others are refused |
 | AC8 | From a command, set a Git hook and a Git setting that runs a program; edit the harness's settings file; then let the step finish | Nothing of it runs or takes effect outside the container |
-| AC9 | Run a tests step in a project with a database service | The team runs the tests, records its findings and finishes |
+| AC9 | Run a tests step in a project with a database service and its fixed values, with a throwaway script in the temporary folder | The script and the tests run, and the team records its findings and finishes |
 | AC10 | Remove the way into the container during a step; in another, remove the guard; then let the team edit a file | `The container could no longer be used, so the step stopped.` `The guard stopped working, so the step stopped.` The file is not edited |
 | AC11 | Read the release notes | The breaking change and the steps are there |
 | AC12 | Read the automated checks of the harness | Both checks are there and pass |
