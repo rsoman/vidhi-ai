@@ -52,9 +52,10 @@ websites and through the team's GitHub work.
   container, in every step, also one that runs no tests. The container does not run as
   administrator, has no added rights, cannot reach the container service or the harness's
   processes, and sees no file of the machine outside the project folder and one temporary folder
-  of the step, which the team's file tools share. It and everything started in it is gone before
-  the harness checks the team's work. When this cannot be arranged, or the project names no
-  default image, the step stops before any work and says why, and nothing runs outside a
+  of the step, which the team's file tools share. Besides these it sees only the harness's own
+  tools and settings, which it cannot change, and its way out. It and everything started in it is
+  gone before the harness checks the team's work. When this cannot be arranged, or the project
+  names no default image, the step stops before any work and says why, and nothing runs outside a
   container. (ADR 0011; failure case)
 - **AC2** No Claude, GitHub or other key, token or sign-in is in the container, and a command cannot
   read one from the harness, its processes or its files. (issue #221)
@@ -76,15 +77,16 @@ websites and through the team's GitHub work.
 - **AC7** The team can still do all the GitHub work and use all the harness's commands that its
   steps use today. A command asks the harness, and the harness does only these: read issues, pull
   requests, commits and checks; comment, and edit the team's own comments; push the branch the
-  step works on, also a new one it starts, never the default branch and never by force; open its
-  pull request and edit the description; add and remove the labels the steps use, never one of the
-  pipeline's labels; mark the pull request ready through the ready check; open an issue where
-  specs 036 and 040 allow it; record and move findings; ask and close questions; and run the
-  harness's commands that only read, such as the rules and the spec check. It refuses every other
-  request, also one made by a script, and anything the guard refuses today. It works only in the
-  project's repository, reads a file for a request only from the project folder or the step's
-  temporary folder, after following links, and runs none of the project's code outside a
-  container. (issue #221; spec 002 AC24; spec 063)
+  step works on, or, in a step that has no pull request yet, one branch that did not exist when
+  the step started, never the default branch and never by force; open its pull request and edit
+  the description; add and remove the labels the steps use, never one of the pipeline's labels;
+  mark the pull request ready through the ready check; open an issue where specs 036 and 040 allow
+  it; record and move findings; ask and close questions; and run the harness's commands that only
+  read, such as the rules and the spec check. It refuses every other request, also one made by a
+  script, and anything the guard refuses today. It works only in the project's repository, reads a
+  file for a request only from the project folder or the step's temporary folder, after following
+  links, and runs none of the project's code outside a container. (issue #221; spec 002 AC24; spec
+  063)
 - **AC8** Nothing the team writes, by a command or by editing a file, is run or read as settings
   outside the container. This covers the settings and hooks of Git, of the harness and of Claude in
   the shared project folder. (ADR 0011; trial of 2026-12-24)
