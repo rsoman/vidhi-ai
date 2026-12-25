@@ -1505,8 +1505,10 @@ for each kind of test and checkout, the checked-out commit is written into a new
 (`git read-tree` and `checkout-index` with their own index), and the file under test is copied over
 it, never through a link. No git hook runs while the copy or a temporary worktree is made. An
 install container with network makes it a one-commit repository and
-runs the runner's `install` command. Each test file then runs in its own container with no network,
-on its own copy of the installed folder, so what one file writes is not seen by the next.
+runs the runner's `install` command. Each test file then runs in its own container with no network.
+Before each file the installed folder is put back as it was (`services.pristine`): new entries are
+removed, and if anything that was there changed, the folder is copied again from a spare. A plain
+fresh copy per file would make tools such as `uv run` build the project again, without network.
 Containers run as the harness's user (`nobody` if that is the administrator), with no extra
 privileges, 512 processes, 4 GB and a home folder of their own, and are removed afterwards. Docker
 is asked whether memory ran out, because a child process ended for memory can leave the exit code

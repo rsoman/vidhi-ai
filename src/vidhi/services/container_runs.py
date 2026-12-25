@@ -2,10 +2,7 @@
 once, then one container without network for each file."""
 
 import os
-import shutil
-import stat
 import tempfile
-from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -26,6 +23,7 @@ from vidhi.core.test_runs import (
     FileRun,
     stopped_file,
 )
+from vidhi.services.pristine import Pristine, remove
 
 WORK, HOME, REPORT = "/work", "/home/run", "/report"
 # The account "nobody", used when the harness itself runs as the administrator.
@@ -53,10 +51,11 @@ class ContainerRuns:
         self._default_image = default_image
         self._root = Path(tempfile.mkdtemp(prefix="vidhi-check-"))
         self._copies: dict[tuple[Path, Runner], Copy] = {}
+        self._kept: dict[Path, Pristine] = {}
 
     def close(self) -> None:
         """Remove every copy, home and report folder."""
-        _remove(self._root)
+        remove(self._root)
 
     def prepare(self, checkout: Path, runner: Runner, *, seconds: int) -> FileRun | None:
         """Copy the checked-out commit and install what its tests need, once for each kind of test.
@@ -69,20 +68,18 @@ class ContainerRuns:
     def run_file(self, checkout: Path, runner: Runner, path: str, *, seconds: int) -> FileRun:
         """Run one test file of a prepared checkout in its own container."""
         copy = self._copies[(checkout, runner)]
-        # Each file gets its own copy, so what one test writes is not run for the next.
-        folder = self._folder("file")
+        # What one test file wrote is undone, so it is not run for the next.
         try:
-            shutil.copytree(
-                copy.folder, folder, symlinks=True, ignore=_special_files, dirs_exist_ok=True
-            )
-            _give_away(folder)
-            if not _place(checkout, folder, path):
+            if copy.folder not in self._kept:
+                self._kept[copy.folder] = Pristine(copy.folder, self._folder("spare"))
+            elif self._kept[copy.folder].restore():
+                _give_away(copy.folder)
+                self._kept[copy.folder].note()
+            if not _place(checkout, copy.folder, path):
                 return FileRun(False, problem=NOT_A_TEST_FILE.format(path=path))
-            return self._test(folder, runner, path, seconds)
         except OSError:
             return FileRun(False, problem=NOT_COPIED)
-        finally:
-            _remove(folder)
+        return self._test(copy.folder, runner, path, seconds)
 
     def _install(self, checkout: Path, runner: Runner, seconds: int) -> Copy:
         """Make the copy and run the install command in it, with no keys."""
@@ -149,21 +146,6 @@ class ContainerRuns:
 def _docker_failed(code: int) -> bool:
     """Whether a container ended badly because of docker itself, not what ran in it."""
     return code == DOCKER_FAILED or (code != 0 and not docker.available())
-
-
-def _special_files(folder: str, names: list[str]) -> list[str]:
-    """The pipes, sockets and devices in a folder, which cannot be copied."""
-    kinds = (stat.S_ISREG, stat.S_ISDIR, stat.S_ISLNK)
-    modes = {name: os.lstat(os.path.join(folder, name)).st_mode for name in names}
-    return [name for name, mode in modes.items() if not any(kind(mode) for kind in kinds)]
-
-
-def _remove(folder: Path) -> None:
-    """Remove a folder, also when an install or a test took away the right to change parts of it."""
-    for path, _, _ in os.walk(folder):
-        with suppress(OSError):
-            os.chmod(path, stat.S_IRWXU)
-    shutil.rmtree(folder, ignore_errors=True)
 
 
 def _user() -> str:
