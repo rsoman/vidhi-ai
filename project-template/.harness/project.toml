@@ -62,3 +62,8 @@ implement = 60
 # what they hold, and may write them once the owner approves a change. Leave it out if the project
 # has none yet: the designer then proposes a minimal one for the owner to approve. For example:
 # system = ["docs/design/"]
+
+[tests]
+# The container image the tests run in on GitHub. harness-init writes it with its digest, so you
+# never type one. A [[runners]] entry may name its own image, and an install command:
+# install = ["npm", "ci"]

@@ -1484,7 +1484,7 @@ did not change and is neither a proven bug nor a security problem.
 - `matches_resolved` names a resolved finding with the same rule and file and overlapping lines,
   so a problem coming back is caught instead of argued again.
 
-## Test runs (spec 063, plan 063; setup and the health check for images are not built yet)
+## Test runs (spec 063, plan 063)
 
 `vidhi.services.test_runner.CheckRun` is the only way the harness runs a project's tests; the red
 check and the fix proof each make one per check. It picks the way through
@@ -1525,6 +1525,13 @@ be fetched and holds git. If not, the step stops and says why.
 
 Until issue #221 the team's shell holds the keys and can call docker itself; this protects what the
 harness starts.
+
+**Images** (`core.images`, `services.images`): `adapters.registry` asks an image's registry for the
+digest of a tag and the day a build was made, signing in without a name when asked to.
+`harness-init` (`cli.setup_images`) writes digests and install commands into
+`.harness/project.toml`, changing only that value (`core.toml_text`). `check_project` fails a project
+with the harness's workflows and a kind of test with no pinned image. `harness-doctor` adds a line
+for an image over 60 days old, marked `::warning::` on GitHub so it shows on the checks.
 
 The harness sets Claude Code's command limit to 30 minutes, and the jobs in `step.yml` and
 `review.yml` that run a step may take 90.
