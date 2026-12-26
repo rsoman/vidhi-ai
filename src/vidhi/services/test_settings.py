@@ -18,6 +18,7 @@ from vidhi.core.project import (
 )
 from vidhi.core.steps import TEST_STEPS
 from vidhi.core.test_runs import NO_CONTAINERS, NO_DIGEST, NO_GIT, NO_IMAGE, NOT_FETCHED
+from vidhi.services import test_services
 
 UNREADABLE = "The project settings of the default branch could not be read, so no test was run: {}"
 
@@ -54,7 +55,8 @@ def setup_problem(step: str, project: Project) -> str | None:
     except SettingsForTestsError as error:
         return str(error)
     images = [runner.image or settings.test_image for runner in settings.runners]
-    return _image_problem(images)
+    services = tuple(service for runner in settings.runners for service in runner.services)
+    return _image_problem(images) or test_services.image_problem(services) or None
 
 
 def _image_problem(images: list[str]) -> str | None:

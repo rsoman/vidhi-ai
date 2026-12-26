@@ -339,6 +339,10 @@ def pytest_sessionstart(session: pytest.Session) -> None:
         session.config.addinivalue_line(
             "markers", f"spec064_AC{number}: spec 064 acceptance criterion {number}"
         )
+    for number in range(1, 12):
+        session.config.addinivalue_line(
+            "markers", f"spec065_AC{number}: spec 065 acceptance criterion {number}"
+        )
 
 
 @pytest.fixture(autouse=True)

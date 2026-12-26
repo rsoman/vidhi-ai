@@ -78,6 +78,7 @@ implement = 60
 #   expected_messages  how a good failure's message starts
 #   errors_expected    whether a failure reported as an error can be a good one
 #   env                fixed values given to the tests; never a sign-in
+#   [[runners.services]]  what the tests talk to, such as a database (see the setup guide)
 #
 # A browser testing tool, here Playwright 1.59 or later:
 # [[runners]]

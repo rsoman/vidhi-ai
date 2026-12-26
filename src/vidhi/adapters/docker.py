@@ -2,6 +2,7 @@
 
 import os
 import subprocess
+import time
 import uuid
 from collections.abc import Generator, Sequence
 from contextlib import contextmanager
@@ -17,6 +18,9 @@ KEEP_AFTER_KILL = '"$@"; code=$?; [ "$code" -ne 137 ] || sleep 1; exit "$code"'
 # How long fetching an image, or asking docker something small, may take.
 FETCH_SECONDS = 15 * 60
 ASK_SECONDS = 5 * 60
+# The exit code of a container that was ended from outside, and how often to ask why.
+KILLED = 137
+ASK_AGAIN = 10
 
 
 @dataclass(frozen=True)
@@ -32,6 +36,16 @@ class Box:
     network: bool = False
     # Fixed values the project gives its tests, as names and text.
     env: tuple[tuple[str, str], ...] = ()
+    # Another container whose network this one joins, to reach the services there.
+    shares: str = ""
+
+
+@dataclass(frozen=True)
+class State:
+    """How a container that was started to stay running is now."""
+
+    running: bool
+    out_of_memory: bool = False
 
 
 @dataclass(frozen=True)
@@ -49,6 +63,9 @@ def available() -> bool:
 
 def fetch(image: str) -> bool:
     """Whether the image could be downloaded, or is already here."""
+    # A name with a digest always means the same image, so one that is here is not asked for again.
+    if "@sha256:" in image and _succeeds(["docker", "image", "inspect", image], ASK_SECONDS):
+        return True
     return _succeeds(["docker", "pull", "--quiet", image], FETCH_SECONDS)
 
 
@@ -93,10 +110,63 @@ def run(box: Box, seconds: int) -> Ran:
             code = run_limited(command, cwd=Path.cwd(), env=dict(os.environ), seconds=seconds)
         except OSError:
             return Ran(DOCKER_FAILED)
-        return Ran(code, _out_of_memory(name))
+        return Ran(code, _ended_for_memory(name, code))
     finally:
         # Removing by force also ends a container that is still running.
         _succeeds(["docker", "rm", "--force", "--volumes", name], ASK_SECONDS)
+
+
+def hold(image: str, user: str) -> str:
+    """Start a container that only waits, with no network, for others to join. Gives its name, or
+    an empty name when it could not be started."""
+    options = ["--network", "none", "--user", user, "--cap-drop", "ALL"]
+    options += ["--security-opt", "no-new-privileges", "--entrypoint", "sleep"]
+    return _detached(options, image, ["86400"])
+
+
+def start(holder: str, image: str, env: tuple[tuple[str, str], ...]) -> str:
+    """Start a service inside the holder's network, as its image says to, with no folder of this
+    machine. Gives its name, or an empty name when it could not be started."""
+    options = ["--network", f"container:{holder}", "--pids-limit", str(PROCESSES)]
+    options += ["--memory", MEMORY, "--memory-swap", MEMORY]
+    for name, value in env:
+        options += ["--env", f"{name}={value}"]
+    return _detached(options, image, [])
+
+
+def succeeds_in(name: str, command: tuple[str, ...], seconds: int) -> bool:
+    """Whether a command run inside a running container ends well."""
+    return _succeeds(["docker", "exec", name, *command], seconds)
+
+
+def state(name: str) -> State:
+    """Whether a container still runs, and whether it was ended for using too much memory."""
+    command = ["docker", "inspect", "--format", "{{.State.Running}} {{.State.OOMKilled}}", name]
+    try:
+        result = subprocess.run(command, capture_output=True, check=False, timeout=ASK_SECONDS)  # noqa: S603
+    except (OSError, subprocess.TimeoutExpired):
+        return State(False)
+    words = result.stdout.split()
+    return State(words[:1] == [b"true"], words[1:2] == [b"true"])
+
+
+def remove(name: str) -> None:
+    """Remove a container, running or not, with the data it stored."""
+    _succeeds(["docker", "rm", "--force", "--volumes", name], ASK_SECONDS)
+
+
+def _detached(options: list[str], image: str, words: list[str]) -> str:
+    """Start a container that keeps running and give its name, or an empty name on failure."""
+    name = f"vidhi-test-{uuid.uuid4().hex}"
+    command = ["docker", "run", "--detach", "--name", name, *options, image, *words]
+    started = False
+    try:
+        started = _succeeds(command, ASK_SECONDS)
+    finally:
+        # Docker may have made it and then failed, or the harness was asked to end.
+        if not started:
+            remove(name)
+    return name if started else ""
 
 
 def _options(box: Box) -> Sequence[str]:
@@ -104,7 +174,9 @@ def _options(box: Box) -> Sequence[str]:
     options = ["--user", box.user, "--pids-limit", str(PROCESSES)]
     options += ["--memory", MEMORY, "--memory-swap", MEMORY]
     options += ["--cap-drop", "ALL", "--security-opt", "no-new-privileges"]
-    if not box.network:
+    if box.shares:
+        options += ["--network", f"container:{box.shares}"]
+    elif not box.network:
         options += ["--network", "none"]
     for folder, inside in box.folders:
         options += ["--volume", f"{folder}:{inside}"]
@@ -114,14 +186,23 @@ def _options(box: Box) -> Sequence[str]:
     return [*options, "--entrypoint", "sh"]
 
 
+def _ended_for_memory(name: str, code: int) -> bool:
+    """Whether the container ran out of memory, asking again for one that was killed."""
+    if _out_of_memory(name):
+        return True
+    if code != KILLED:
+        return False
+    # Docker can note the reason a moment after it has ended the container.
+    for _ in range(ASK_AGAIN):
+        time.sleep(0.2)
+        if _out_of_memory(name):
+            return True
+    return False
+
+
 def _out_of_memory(name: str) -> bool:
     """Whether docker ended something in the container for using too much memory."""
-    command = ["docker", "inspect", "--format", "{{.State.OOMKilled}}", name]
-    try:
-        result = subprocess.run(command, capture_output=True, check=False, timeout=ASK_SECONDS)  # noqa: S603
-    except (OSError, subprocess.TimeoutExpired):
-        return False
-    return result.stdout.strip() == b"true"
+    return state(name).out_of_memory
 
 
 def _succeeds(command: list[str], seconds: int) -> bool:
