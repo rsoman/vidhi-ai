@@ -16,8 +16,8 @@ jobs:
           docker pull -q python:3.12-slim
           for i in $(seq 1 40); do
             start=$(date +%s)
-            docker run --name t$i --memory 64m --memory-swap 64m python:3.12-slim python -c 'held = bytearray(400 * 1024 * 1024)' >/dev/null 2>&1
-            code=$?
+            code=0
+            docker run --name t$i --memory 64m --memory-swap 64m python:3.12-slim python -c 'held = bytearray(400 * 1024 * 1024)' >/dev/null 2>&1 || code=$?
             flag=$(docker inspect -f '{{.State.OOMKilled}}' t$i)
             sleep 3
             later=$(docker inspect -f '{{.State.OOMKilled}}' t$i)
