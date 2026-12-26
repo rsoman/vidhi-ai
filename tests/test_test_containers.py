@@ -528,7 +528,8 @@ def test_nothing_a_test_does_to_the_folder_reaches_the_next(tmp_path: Path) -> N
 
 def _ran(tmp_path: Path, *command: str) -> tuple[docker.Ran, float]:
     """Run one command in a container, giving how it ended and how long it took."""
-    box = docker.Box(IMAGE, command, ((tmp_path, "/work"),), "/work", "/work", "0:0")
+    user = f"{os.getuid()}:{os.getgid()}"
+    box = docker.Box(IMAGE, command, ((tmp_path, "/work"),), "/work", "/work", user)
     started = time.monotonic()
     ran = docker.run(box, 60)
     return ran, time.monotonic() - started
