@@ -116,6 +116,21 @@ def run(box: Box, seconds: int) -> Ran:
         _succeeds(["docker", "rm", "--force", "--volumes", name], ASK_SECONDS)
 
 
+def keep(box: Box) -> str:
+    """Start a container with the box's folders and limits that only waits, to run commands in.
+    Gives its name, or an empty name when it could not be started."""
+    options = [*_options(box)[:-1], "sleep", "--init"]
+    return _detached(options, box.image, ["86400"])
+
+
+def exec_command(name: str, workdir: str, env: dict[str, str], command: list[str]) -> list[str]:
+    """The command line that runs a command inside a running container with these settings."""
+    words = ["docker", "exec", "--workdir", workdir]
+    for key, value in env.items():
+        words += ["--env", f"{key}={value}"]
+    return [*words, name, *command]
+
+
 def hold(image: str, user: str) -> str:
     """Start a container that only waits, with no network, for others to join. Gives its name, or
     an empty name when it could not be started."""
@@ -132,6 +147,11 @@ def start(holder: str, image: str, env: tuple[tuple[str, str], ...]) -> str:
     for name, value in env:
         options += ["--env", f"{name}={value}"]
     return _detached(options, image, [])
+
+
+def start_in(name: str, command: list[str]) -> bool:
+    """Start a command inside a running container and leave it running."""
+    return _succeeds(["docker", "exec", "--detach", name, *command], ASK_SECONDS)
 
 
 def succeeds_in(name: str, command: tuple[str, ...], seconds: int) -> bool:

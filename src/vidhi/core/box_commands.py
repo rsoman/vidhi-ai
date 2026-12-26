@@ -93,6 +93,12 @@ def command_refusal(call: BoxCall) -> str:
     return "Refused a command the harness does not run for the container."
 
 
+def runs_outside(program: str, args: tuple[str, ...]) -> bool:
+    """Whether a command the team runs has to leave the container. One that only reads the team's
+    files runs inside."""
+    return not command_refusal(BoxCall(program, args, "", "", "", b""))
+
+
 def command_key(program: str, args: tuple[str, ...]) -> tuple[str, str]:
     """The program and its command, as the lists above name them."""
     return (program, args[0] if args else "")
