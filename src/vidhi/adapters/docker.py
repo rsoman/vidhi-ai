@@ -11,6 +11,9 @@ from pathlib import Path
 from vidhi.adapters.processes import TimedOut, run_limited
 from vidhi.core.test_runs import DOCKER_FAILED, MEMORY, PROCESSES
 
+# A shell that runs the command and, when the command was killed, waits a second before the
+# container ends. Docker often misses that a container ran out of memory if it ends at once.
+KEEP_AFTER_KILL = '"$@"; code=$?; [ "$code" -ne 137 ] || sleep 1; exit "$code"'
 # How long fetching an image, or asking docker something small, may take.
 FETCH_SECONDS = 15 * 60
 ASK_SECONDS = 5 * 60
@@ -83,7 +86,8 @@ def wipe(folder: Path, image: str) -> None:
 def run(box: Box, seconds: int) -> Ran:
     """Run a container to its end and remove it. Raises TimedOut when it takes too long."""
     name = f"vidhi-test-{uuid.uuid4().hex}"
-    command = ["docker", "run", "--name", name, *_options(box), box.image, *box.command[1:]]
+    command = ["docker", "run", "--name", name, *_options(box), box.image]
+    command += ["-c", KEEP_AFTER_KILL, "sh", *box.command]
     try:
         try:
             code = run_limited(command, cwd=Path.cwd(), env=dict(os.environ), seconds=seconds)
@@ -107,7 +111,7 @@ def _options(box: Box) -> Sequence[str]:
     for name, value in box.env:
         options += ["--env", f"{name}={value}"]
     options += ["--env", f"HOME={box.home}", "--workdir", box.workdir]
-    return [*options, "--entrypoint", box.command[0]]
+    return [*options, "--entrypoint", "sh"]
 
 
 def _out_of_memory(name: str) -> bool:
