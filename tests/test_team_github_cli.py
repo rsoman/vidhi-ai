@@ -10,6 +10,7 @@ import httpx
 import pytest
 
 from tests.fakes import BOT, FakeGitHub
+from tests.test_team_github import Pulls
 from vidhi.adapters.github_pipeline import PipelineClient
 from vidhi.cli import github as cli
 from vidhi.core.github import Comment
@@ -27,10 +28,8 @@ model = "sonnet"
 """
 
 
-class Shop(FakeGitHub):
+class Shop(Pulls):
     """A fake GitHub for the command line."""
-
-    repository = "acme/shop"
 
 
 @pytest.fixture

@@ -3,6 +3,7 @@
 import json
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -90,7 +91,7 @@ def test_the_team_may_add_only_its_own_labels() -> None:
 )
 def test_another_label_is_refused_both_ways(label: str) -> None:
     """The label is neither added nor taken off."""
-    github = FakeGitHub(labels=["screens", "x"])
+    github = Pulls(labels=["screens", "x"])
 
     added = team_github.label(github, 7, label, remove=False)
     removed = team_github.label(github, 7, label, remove=True)
@@ -101,7 +102,7 @@ def test_another_label_is_refused_both_ways(label: str) -> None:
 
 def test_a_team_label_is_added_and_removed() -> None:
     """The labels a step uses work."""
-    github = FakeGitHub(labels=[])
+    github = Pulls(labels=[])
 
     assert team_github.label(github, 7, "ai:spec-review", remove=False).code == 0
     assert github.labels == ["ai:spec-review"]
@@ -111,7 +112,7 @@ def test_a_team_label_is_added_and_removed() -> None:
 
 def test_a_comment_is_posted() -> None:
     """The text is posted on the issue or pull request."""
-    github = FakeGitHub()
+    github = Pulls()
 
     outcome = team_github.comment(github, 7, "hello\n")
 
@@ -122,7 +123,7 @@ def test_a_comment_is_posted() -> None:
 @pytest.mark.parametrize("text", ["", "  \n"])
 def test_an_empty_comment_is_refused(text: str) -> None:
     """Nothing to say is a mistake, not a comment."""
-    github = FakeGitHub()
+    github = Pulls()
 
     assert team_github.comment(github, 7, text).code == 1
     assert github.stored == []
@@ -130,7 +131,7 @@ def test_an_empty_comment_is_refused(text: str) -> None:
 
 def test_the_teams_own_comment_can_be_edited() -> None:
     """A comment the team wrote can be changed."""
-    github = FakeGitHub(stored=[Comment(id=4, body="old", author=BOT)])
+    github = Pulls(stored=[Comment(id=4, body="old", author=BOT)])
 
     assert team_github.edit_comment(github, 4, "new", own=BOT).code == 0
     assert github.stored[0].body == "new"
@@ -148,7 +149,7 @@ def test_the_teams_own_comment_can_be_edited() -> None:
 )
 def test_another_comment_cannot_be_edited(author: str, body: str) -> None:
     """A person's comment and the harness's own records stay as they are."""
-    github = FakeGitHub(stored=[Comment(id=4, body=body, author=author)])
+    github = Pulls(stored=[Comment(id=4, body=body, author=author)])
 
     assert team_github.edit_comment(github, 4, "new", own=BOT).code == 1
     assert github.stored[0].body == body
@@ -170,6 +171,18 @@ class Pulls(FakeGitHub):
     def default_branch(self) -> str:
         """The name of the default branch."""
         return self.default
+
+    def get(self, path: str, params: dict[str, str] | None = None) -> Any:
+        """Nothing to read, unless a test says otherwise."""
+        return {"items": []}
+
+    def pages(self, path: str, params: dict[str, str] | None = None) -> list[dict[str, Any]]:
+        """An empty list, unless a test says otherwise."""
+        return []
+
+    def diff(self, path: str) -> str:
+        """No changes, unless a test says otherwise."""
+        return ""
 
     inline: tuple[int, str, int, str] | None = None
 
@@ -346,12 +359,12 @@ class Reading(Pulls):
     asked: tuple[str, str] | None = None
     repository = REPO
 
-    def get(self, path: str, params: dict[str, str] | None = None) -> object:
+    def get(self, path: str, params: dict[str, str] | None = None) -> Any:
         """One thing."""
         self.asked = ("get", path if params is None else f"{path} {params['q']}")
         return {"number": 7, "items": []}
 
-    def pages(self, path: str, params: dict[str, str] | None = None) -> list[dict[str, str]]:
+    def pages(self, path: str, params: dict[str, str] | None = None) -> list[dict[str, Any]]:
         """A list."""
         self.asked = ("pages", path)
         return [{"body": "a"}]
@@ -466,12 +479,12 @@ def test_the_teams_own_markers_are_posted(kind: str) -> None:
     """The lines the steps are told to end their comments with."""
     body = f"Summary\n<!-- harness-{kind} v1 project=x step=issue count=2 -->"
 
-    assert team_github.comment(FakeGitHub(), 7, body).code == 0
+    assert team_github.comment(Pulls(), 7, body).code == 0
 
 
 def test_a_comment_is_not_edited_without_the_agent_app() -> None:
     """Signed in as a person, the team cannot tell its comments from theirs."""
-    github = FakeGitHub(stored=[Comment(id=4, body="old", author="owner")])
+    github = Pulls(stored=[Comment(id=4, body="old", author="owner")])
 
     assert team_github.edit_comment(github, 4, "new", own="owner").code == 1
     assert github.stored[0].body == "old"
@@ -488,7 +501,7 @@ def test_an_inline_comment_is_put_on_a_line() -> None:
 @pytest.mark.parametrize("name", ["ai:needs-human", "ai:needs-spec"])
 def test_a_hold_is_not_taken_off_by_the_team(name: str) -> None:
     """Only the owner releases what waits for them."""
-    github = FakeGitHub(labels=[name])
+    github = Pulls(labels=[name])
 
     assert team_github.label(github, 7, name, remove=True).code == 1
     assert github.labels == [name]
@@ -506,7 +519,7 @@ def test_results_from_another_repository_are_left_out() -> None:
     theirs = {"number": 2, "repository_url": "https://api.github.com/repos/other/repo"}
 
     class Both(Pulls):
-        def get(self, path: str, params: dict[str, str] | None = None) -> object:
+        def get(self, path: str, params: dict[str, str] | None = None) -> Any:
             """Results from two places."""
             return {"total_count": 2, "items": [mine, theirs]}
 
@@ -519,7 +532,7 @@ def test_every_check_is_read() -> None:
     """More checks than one answer holds are all shown."""
 
     class Many(Reading):
-        def get(self, path: str, params: dict[str, str] | None = None) -> object:
+        def get(self, path: str, params: dict[str, str] | None = None) -> Any:
             """One hundred checks, then three."""
             count = 100 if (params or {}).get("page") == "1" else 3
             return {"total_count": 103, "check_runs": [{"name": "c"}] * count}
@@ -564,12 +577,12 @@ def test_only_the_issue_steps_question_count_is_the_teams(step: str) -> None:
     """The counts of the other steps are the harness's."""
     body = f"<!-- harness-questions v1 project=x step={step} count=0 -->"
 
-    assert team_github.comment(FakeGitHub(), 7, body).code == 1
+    assert team_github.comment(Pulls(), 7, body).code == 1
 
 
 def test_a_refused_command_word_is_named() -> None:
     """The team is told which words to change."""
-    outcome = team_github.comment(FakeGitHub(), 7, "then run /defer R1 later")
+    outcome = team_github.comment(Pulls(), 7, "then run /defer R1 later")
 
     assert "/defer" in outcome.lines[0].text
 
