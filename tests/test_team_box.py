@@ -114,6 +114,7 @@ print(json.dumps({
     "beside": sorted(os.listdir(claude)),
     "started": open("/proc/1/environ", "rb").read().decode(),
     "read_only": [writes(os.path.join(folder, "x")) for folder in (claude, data)],
+    "managed": writes("/etc/claude-code/managed-settings.json"),
     "moved": [moves(path) for path in (data, *above(data))],
     "tools": [writes(os.path.join(os.path.dirname(plugin), name, "x")) for name in TOOLS],
     "env": dict(os.environ),
@@ -178,6 +179,7 @@ def test_the_container_has_the_tools_and_only_one_way_out(
             kind=SUBSCRIPTION,
             secret=MADE_UP,
             commands=run,
+            instructions="Rules of the project.",
         )
         with open_box(setup, Reach(claude.address)) as team:
             sign = tmp_path / "guard-was-called"
@@ -208,6 +210,8 @@ def test_the_container_has_the_tools_and_only_one_way_out(
     assert "password-of-the-proxy" not in said.stdout
     assert (found["read_only"], found["tools"]) == ([False, False], [False, False, False])
     assert found["moved"] == [False, False, False, False]
+    assert found["managed"] is False
+    assert found["args"][found["args"].index("--append-system-prompt") + 1] == setup.instructions
 
 
 def test_the_containers_copy_of_the_plugin_holds_no_private_files(tmp_path: Path) -> None:
@@ -264,3 +268,22 @@ def test_nothing_is_left_behind_when_a_step_goes_wrong(
         assert said.timed_out
         assert not docker.state(name).running
     assert not folder.exists()
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32" or (not os.environ.get("CI") and not docker.available()),
+    reason="needs Docker",
+)
+def test_one_runs_guard_sign_does_not_count_for_the_next(work: Path, tmp_path: Path) -> None:
+    """Each run has to show for itself that the guard ran."""
+    claude = tmp_path / "claude"
+    claude.write_text(
+        '#!/bin/sh\n[ "$1" = first ] && touch "$VIDHI_GUARD_SIGN"\nexit 0\n', encoding="utf-8"
+    )
+    claude.chmod(0o755)
+    setup = BoxSetup(IMAGE, work, ROOT, claude, (), SUBSCRIPTION, MADE_UP)
+    signs = [tmp_path / "one", tmp_path / "two"]
+    with open_box(setup) as team:
+        for word, sign in zip(("first", "second"), signs, strict=True):
+            team(["claude", word], {"VIDHI_GUARD_SIGN": str(sign)})
+    assert [sign.is_file() for sign in signs] == [True, False]

@@ -46,6 +46,8 @@ class BoxSetup:
     kind: Kind
     secret: str = field(repr=False)
     commands: Callable[[BoxCall], BoxAnswer] | None = None
+    # The default branch's instructions for Claude, which reads none from the team's clone.
+    instructions: str = ""
 
 
 @dataclass(frozen=True)
@@ -65,6 +67,7 @@ class TeamBox:
         inside["CLAUDE_PLUGIN_ROOT"] = str(self.folder / "plugin")
         sign = self.folder / "sign" / "guard-was-called"
         inside[GUARD_SIGN_VARIABLE] = str(sign)
+        _remove(sign)
         program = str(self.folder / "cli" / "claude")
         words = ["sh", "-c", ON_PATH, str(self.folder / "bin"), program, *self._args(command)]
         full = docker.exec_command(self.name, str(self.setup.work), inside, words)
@@ -84,6 +87,8 @@ class TeamBox:
         for name, path in (("--settings", "settings.json"), ("--plugin-dir", "plugin")):
             if name in args[:-1]:
                 args[args.index(name) + 1] = str(self.folder / path)
+        if self.setup.instructions:
+            args += ["--append-system-prompt", self.setup.instructions]
         return [*args, "--setting-sources", ""]
 
 
@@ -122,7 +127,7 @@ def _data(folder: Path) -> Path:
 
 def _prepare(setup: BoxSetup, folder: Path) -> None:
     """Put everything the container reads into the step's folder."""
-    for name in ("home", "door", "sign", "cli"):
+    for name in ("home", "door", "sign", "cli", "managed"):
         (folder / name).mkdir()
     copy_plugin(setup.plugin, folder / "plugin")
     shutil.copy2(setup.claude.resolve(), folder / "cli" / "claude")
@@ -141,9 +146,19 @@ def _box(setup: BoxSetup, folder: Path) -> docker.Box:
     read = [folder / name for name in names] + [_data(folder)]
     folders = tuple((path, str(path)) for path in written)
     folders += tuple((path, f"{path}:ro") for path in read)
+    # Settings found here outrank all others, so the team must not be able to make any.
+    folders += ((folder / "managed", "/etc/claude-code:ro"),)
     user = f"{os.getuid()}:{os.getgid()}" if hasattr(os, "getuid") else ""
     empty = tuple((name, "") for name in PROXY_NAMES)
     return docker.Box(setup.image, (), folders, str(setup.work), str(home), user, env=empty)
+
+
+def _remove(path: Path) -> None:
+    """Remove what is at the path, whatever the team made of it."""
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path, ignore_errors=True)
+    else:
+        path.unlink(missing_ok=True)
 
 
 def _clear(folder: Path) -> None:
@@ -166,5 +181,5 @@ def _open_way(name: str, folder: Path) -> None:
     deadline = time.monotonic() + READY_SECONDS
     while not docker.succeeds_in(name, (python, "-c", look), READY_SECONDS):
         if time.monotonic() >= deadline:
-            raise BoxError("The way to the proxy did not open; can the image run Python?")
+            raise BoxError("The way to the proxy did not open: the image must use glibc, not musl.")
         time.sleep(0.2)
