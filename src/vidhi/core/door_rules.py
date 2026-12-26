@@ -39,6 +39,10 @@ BLOCK_KINDS = frozenset(
     }
 )
 SENT_AS_DATA = ("base64", "text", "content")
+# Never opened as a website, or calls could go past every rule about them.
+CLAUDE_HOSTS = ("api.anthropic.com",)
+# What may not appear in a reason, which ends up in a record that people read.
+NOT_PLAIN = re.compile(r"[^ -~]|[<>@`]")
 
 
 class Refused(Exception):
@@ -50,20 +54,38 @@ def site_refusal(target: str, allowed: Iterable[str]) -> str:
     host, _, port = target.lower().rpartition(":")
     host = host.removesuffix(".")
     named = HOST_NAME.fullmatch(host) and not host.replace(".", "").isdigit()
-    if named and port == "443" and host in {site.lower() for site in allowed}:
+    listed = host in {site.lower() for site in allowed} and host not in CLAUDE_HOSTS
+    if named and port == "443" and listed:
         return ""
     return (
-        f"Refused website: {host or target}. If the step needs it, add it to the allowed "
+        f"Refused website: {plain(host or target)}. If the step needs it, add it to the allowed "
         "websites in the project settings."
     )
+
+
+def plain_refusal(target: str, allowed: Iterable[str]) -> str:
+    """Why a request that asks the proxy to fetch something itself is refused."""
+    if not target.lower().startswith("http://"):
+        return f"Refused: {plain(target.partition('?')[0])}."
+    host = re.split(r"[/?#:]", target[len("http://") :])[0]
+    if site_refusal(f"{host}:443", allowed):
+        return site_refusal(f"{host}:443", allowed)
+    return (
+        f"Refused website: {plain(host.lower())} over plain http. Only https addresses are allowed."
+    )
+
+
+def plain(text: str) -> str:
+    """The text made safe to show: short, one line, and nothing that acts as markup."""
+    return NOT_PLAIN.sub("?", text)[:100]
 
 
 def model_refusal(method: str, path: str, body: bytes) -> str:
     """Why this call to the Claude service is not passed on, or an empty text when it is."""
     if method != "POST" or path.partition("?")[0] not in MODEL_PATHS:
-        return f"Refused call to Claude: {method} {path.partition('?')[0]}."
+        return f"Refused call to Claude: {plain(method)} {plain(path.partition('?')[0])}."
     try:
-        check_request(json.loads(body, object_pairs_hook=fields_once))
+        check_request(json.loads(body.decode("utf-8"), object_pairs_hook=fields_once))
     except Refused as refused:
         return f"Refused request to Claude: {refused}."
     except (ValueError, RecursionError):
@@ -84,11 +106,11 @@ def check_request(request: object) -> None:
     fields = as_object(request)
     unknown = sorted(set(fields) - REQUEST_FIELDS)
     if unknown:
-        raise Refused(f"the field {unknown[0]} is not allowed")
+        raise Refused(f"the field {plain(unknown[0])} is not allowed")
     for tool in as_list(fields.get("tools", [])):
         kind = as_object(tool).get("type", "custom")
         if kind != "custom":
-            raise Refused(f"the tool kind {kind} is not allowed")
+            raise Refused(f"the tool kind {plain(str(kind))} is not allowed")
     check_content(fields.get("system", ""))
     for message in as_list(fields.get("messages", [])):
         check_content(as_object(message).get("content", ""))
@@ -101,8 +123,8 @@ def check_content(content: object) -> None:
     for item in as_list(content):
         block = as_object(item)
         kind = block.get("type")
-        if kind not in BLOCK_KINDS:
-            raise Refused(f"content of the kind {kind} is not allowed")
+        if not isinstance(kind, str) or kind not in BLOCK_KINDS:
+            raise Refused(f"content of the kind {plain(str(kind))} is not allowed")
         if kind == "tool_result":
             check_content(block.get("content", ""))
         if "source" in block:

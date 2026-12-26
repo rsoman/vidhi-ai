@@ -5,37 +5,38 @@ listed websites. Everything else is refused.
 """
 
 import http.client
-import select
+import re
 import socket
 import socketserver
-import ssl
 import threading
 from collections.abc import Callable, Generator
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from vidhi.adapters.door_connections import (
+    WAIT_FOR_CLAUDE,
+    Connections,
+    call_claude,
+    connect_to,
+    copy_both_ways,
+)
 from vidhi.core.claude_sign_in import SUBSCRIPTION, Kind
-from vidhi.core.door_rules import model_refusal, site_refusal
+from vidhi.core.door_rules import model_refusal, plain_refusal, site_refusal
 
 CLAUDE = "https://api.anthropic.com"
 SUBSCRIPTION_FEATURE = "oauth-2025-04-20"
 BODY_LIMIT = 32 * 1024 * 1024
-WAIT_FOR_CLAUDE = 600
-WAIT_FOR_SITE = 30
+# Limits that stop the container from using up the machine.
+AT_ONCE = 100
+CHECKED_AT_ONCE = 4
+REFUSALS_KEPT = 50
 # The only headers passed on, from the container to Claude and back.
 FROM_BOX = ("anthropic-", "content-type", "user-agent", "x-app", "x-claude-code-", "x-stainless-")
 TO_BOX = ("anthropic-", "content-type", "request-id", "retry-after", "x-should-retry")
-
-Connect = Callable[[str, int], socket.socket]
-
-
-def connect_to(host: str, port: int) -> socket.socket:
-    """Open a connection to a website."""
-    return socket.create_connection((host, port), timeout=WAIT_FOR_SITE)
 
 
 @dataclass(frozen=True)
@@ -49,10 +50,12 @@ class Allowed:
 
 @dataclass(frozen=True)
 class Reach:
-    """How the proxy gets to Claude and to websites."""
+    """How the proxy gets to Claude and to websites. Only tests change these."""
 
     claude: str = CLAUDE
-    connect: Connect = connect_to
+    connect: Callable[[str, int], socket.socket] = connect_to
+    # A file with a certificate to trust instead of the machine's usual ones.
+    trusted: str = ""
 
 
 class Door(socketserver.ThreadingMixIn, socketserver.TCPServer):
@@ -61,70 +64,65 @@ class Door(socketserver.ThreadingMixIn, socketserver.TCPServer):
     address_family = getattr(socket, "AF_UNIX", socket.AF_INET)
     daemon_threads = False
     block_on_close = True
+    request_queue_size = 128
 
     def __init__(self, path: Path, allowed: Allowed, reach: Reach) -> None:
         """Start listening on the socket file."""
-        self.sites = allowed.sites
-        self.kind = allowed.kind
-        self.secret = allowed.secret.strip()
-        self.upstream = urlsplit(reach.claude)
-        self.connect = reach.connect
+        self.allowed = allowed
+        self.reach = reach
         self.refusals: list[str] = []
-        self._open: set[socket.socket] = set()
+        self.lines = Connections()
+        self.checking = threading.Semaphore(CHECKED_AT_ONCE)
+        self._boxes: set[Any] = set()
         self._lock = threading.Lock()
-        self._closed = False
         super().__init__(str(path), Request)  # type: ignore[arg-type]
 
     def get_request(self) -> tuple[socket.socket, Any]:
-        """Take a connection from the container and remember it."""
+        """Take a connection from the container."""
         connection, _ = super().get_request()
-        self.track(connection)
         return connection, ("box", 0)
 
-    def track(self, connection: socket.socket) -> None:
-        """Remember a connection, so that closing the door ends it."""
+    def verify_request(self, request: Any, client_address: Any) -> bool:
+        """Serve the connection, unless too many are open already."""
         with self._lock:
-            self._open.add(connection)
-            if self._closed:
-                end(connection)
-
-    def forget(self, connection: socket.socket) -> None:
-        """Stop remembering a connection that is over."""
-        with self._lock:
-            self._open.discard(connection)
+            if len(self._boxes) >= AT_ONCE:
+                return False
+            self._boxes.add(request)
+        self.lines.track(request)
+        return True
 
     def shutdown_request(self, request: Any) -> None:
         """Forget a container connection as it is closed."""
-        self.forget(request)
+        with self._lock:
+            self._boxes.discard(request)
+        self.lines.forget(request)
         super().shutdown_request(request)
 
     def handle_error(self, request: Any, client_address: Any) -> None:
         """Print nothing when a request breaks, so that no header can reach a log."""
 
+    def record(self, reason: str) -> None:
+        """Keep a refusal for the step's record, once, and not without end."""
+        with self._lock:
+            if reason not in self.refusals and len(self.refusals) < REFUSALS_KEPT:
+                self.refusals.append(reason)
+
     def close(self) -> None:
         """End every connection and stop listening."""
         self.shutdown()
-        with self._lock:
-            self._closed = True
-            for connection in self._open:
-                end(connection)
+        self.lines.end_all()
         self.server_close()
 
     def sign(self, headers: dict[str, str]) -> None:
         """Add the real sign-in to the headers of a call to Claude."""
-        if self.kind != SUBSCRIPTION:
-            headers["x-api-key"] = self.secret
+        secret = self.allowed.secret.strip()
+        if self.allowed.kind != SUBSCRIPTION:
+            headers["x-api-key"] = secret
             return
-        headers["authorization"] = f"Bearer {self.secret}"
+        headers["authorization"] = f"Bearer {secret}"
         features = [name for name in headers.get("anthropic-beta", "").split(",") if name]
         if SUBSCRIPTION_FEATURE not in features:
             headers["anthropic-beta"] = ",".join([*features, SUBSCRIPTION_FEATURE])
-
-
-def end(connection: socket.socket) -> None:
-    """Stop all traffic on a connection, also one another thread is waiting on."""
-    with suppress(OSError):
-        connection.shutdown(socket.SHUT_RDWR)
 
 
 class Request(BaseHTTPRequestHandler):
@@ -136,6 +134,11 @@ class Request(BaseHTTPRequestHandler):
 
     def log_message(self, format: str, *args: Any) -> None:
         """Print nothing."""
+
+    def send_error(self, code: int, message: str | None = None, explain: str | None = None) -> None:
+        """Record a request of an unknown or broken kind before turning it down."""
+        self.server.record("Refused a request the proxy does not know.")
+        super().send_error(code, message, explain)
 
     def refuse(self, status: int, reason: str) -> None:
         """Answer with the reason and end the connection."""
@@ -150,22 +153,26 @@ class Request(BaseHTTPRequestHandler):
 
     def forbid(self, reason: str) -> None:
         """Keep the reason for the step's record, then refuse."""
-        self.server.refusals.append(reason)
+        self.server.record(reason)
         self.refuse(403, reason)
 
     def do_GET(self) -> None:
         """Nothing is fetched for the container."""
-        self.forbid(f"Refused: {self.command} {self.path.partition('?')[0]}.")
+        self.forbid(plain_refusal(self.path, self.server.allowed.sites))
 
     do_HEAD = do_PUT = do_DELETE = do_PATCH = do_OPTIONS = do_GET
 
     def do_POST(self) -> None:
         """Pass a call to Claude on, when the rules allow it."""
+        if self.path.lower().startswith("http://"):
+            return self.do_GET()
         size = self.headers.get("content-length", "")
-        if "transfer-encoding" in self.headers or not size.isdigit() or int(size) > BODY_LIMIT:
+        known = re.fullmatch(r"[0-9]{1,9}", size) and "transfer-encoding" not in self.headers
+        if not known or int(size) > BODY_LIMIT:
             return self.forbid("Refused a request whose size is unknown or too large.")
-        body = self.rfile.read(int(size))
-        reason = model_refusal("POST", self.path, body)
+        with self.server.checking:
+            body = self.rfile.read(int(size))
+            reason = model_refusal("POST", self.path, body)
         if reason:
             return self.forbid(reason)
         self.ask_claude(body)
@@ -181,72 +188,58 @@ class Request(BaseHTTPRequestHandler):
         door.sign(headers)
         path, _, query = self.path.partition("?")
         path += "?beta=true" if query == "beta=true" else ""
-        if door.upstream.scheme == "https":
-            out: http.client.HTTPConnection = http.client.HTTPSConnection(
-                door.upstream.netloc,
-                timeout=WAIT_FOR_CLAUDE,
-                context=ssl.create_default_context(),
-            )
-        else:
-            out = http.client.HTTPConnection(door.upstream.netloc, timeout=WAIT_FOR_CLAUDE)
+        connection = None
         try:
-            self.relay(out, path, body, headers)
-        finally:
-            if out.sock:
-                door.forget(out.sock)
-            out.close()
-
-    def relay(
-        self, out: http.client.HTTPConnection, path: str, body: bytes, headers: dict[str, str]
-    ) -> None:
-        """Make the call and copy the answer to the container."""
-        try:
-            out.connect()
-            self.server.track(out.sock)
+            out = call_claude(urlsplit(door.reach.claude), door.reach.trusted, door.lines)
+            connection = out.sock
             out.request("POST", path, body, headers)
             reply = out.getresponse()
         except (OSError, http.client.HTTPException, ValueError):
             return self.refuse(502, "Claude could not be reached.")
+        else:
+            self.pass_back(reply)
+        finally:
+            if connection:
+                door.lines.forget(connection)
+                connection.close()
+
+    def pass_back(self, reply: http.client.HTTPResponse) -> None:
+        """Copy the answer to the container, so that a broken one does not look complete."""
         self.close_connection = True
         self.send_response(reply.status)
         for name, value in reply.getheaders():
             if name.lower().startswith(TO_BOX):
                 self.send_header(name, value)
+        size = reply.getheader("content-length")
+        if size:
+            self.send_header("content-length", size)
+        else:
+            self.send_header("transfer-encoding", "chunked")
         self.send_header("connection", "close")
         self.end_headers()
         while part := reply.read1(65536):
-            self.wfile.write(part)
+            self.wfile.write(part if size else b"%x\r\n%s\r\n" % (len(part), part))
+        if not size:
+            self.wfile.write(b"0\r\n\r\n")
 
     def do_CONNECT(self) -> None:
         """Open a path to a listed website and copy bytes both ways."""
-        reason = site_refusal(self.path, self.server.sites)
+        reason = site_refusal(self.path, self.server.allowed.sites)
         if reason:
             return self.forbid(reason)
         host, _, port = self.path.lower().rpartition(":")
         try:
-            site = self.server.connect(host.removesuffix("."), int(port))
+            site = self.server.reach.connect(host.removesuffix("."), int(port))
         except OSError:
             return self.refuse(502, f"Could not reach {host}.")
-        self.server.track(site)
+        self.server.lines.track(site)
         with site:
             try:
+                self.close_connection = True
                 self.wfile.write(b"HTTP/1.1 200 Connection established\r\n\r\n")
                 copy_both_ways(self.connection, site)
             finally:
-                self.server.forget(site)
-                self.close_connection = True
-
-
-def copy_both_ways(box: socket.socket, site: socket.socket) -> None:
-    """Pass bytes between the two connections until one of them ends."""
-    other = {box: site, site: box}
-    while True:
-        ready, _, _ = select.select(list(other), [], [])
-        for source in ready:
-            data = source.recv(65536)
-            if not data:
-                return
-            other[source].sendall(data)
+                self.server.lines.forget(site)
 
 
 @contextmanager

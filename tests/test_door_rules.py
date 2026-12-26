@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from vidhi.core.door_rules import model_refusal, site_refusal
+from vidhi.core.door_rules import model_refusal, plain_refusal, site_refusal
 
 ALLOWED = ("pypi.org", "Files.PythonHosted.org")
 MESSAGES = "/v1/messages"
@@ -188,3 +188,76 @@ def test_a_very_deeply_nested_request_is_refused_not_crashed_on() -> None:
     """A request built to overflow the check is refused."""
     body = b'{"messages": ' + b"[" * 100_000 + b"]" * 100_000 + b"}"
     assert model_refusal("POST", MESSAGES, body) != ""
+
+
+def nested(path: str) -> bytes:
+    """A request with something bad in a later place than the first."""
+    good = '{"type":"text","text":"a"}'
+    bad = '{"type":"image","source":{"type":"url","url":"https://x.test"}}'
+    user = '{"role":"user","content":[%s]}'
+    bodies = {
+        "block": '{"messages":[' + user % f"{good},{bad}" + "]}",
+        "message": '{"messages":[' + user % good + "," + user % bad + "]}",
+        "tool": '{"tools":[{"name":"a"},{"type":"web_search_20250305","name":"b"}]}',
+        "name": '{"messages":[{"content":[{"type":"image","type":"text"}]}]}',
+    }
+    return bodies[path].encode()
+
+
+@pytest.mark.parametrize("where", ["block", "message", "tool", "name"])
+def test_something_bad_is_found_wherever_it_is(where: str) -> None:
+    """Every block, message and tool is checked, and names at every depth."""
+    assert model_refusal("POST", MESSAGES, nested(where)) != ""
+
+
+@pytest.mark.parametrize("kind", [[], {}, 3, None])
+def test_a_kind_that_is_not_a_name_is_refused(kind: object) -> None:
+    """A strange kind gives a refusal, not a crash."""
+    assert model_refusal("POST", MESSAGES, said({"type": kind})) != ""
+
+
+def test_a_request_in_another_encoding_is_refused() -> None:
+    """The check reads the same text the service reads."""
+    assert model_refusal("POST", MESSAGES, call().decode().encode("utf-16")) != ""
+
+
+@pytest.mark.parametrize("target", ["api.anthropic.com:443", "API.Anthropic.com.:443"])
+def test_the_claude_service_is_never_opened_as_a_website(target: str) -> None:
+    """Listing it would let calls go past every rule about them."""
+    assert site_refusal(target, ("api.anthropic.com",)) != ""
+
+
+HOSTILE = "\ud800\n<!-- x --> @owner `" + "a" * 5000
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        model_refusal("POST", MESSAGES, call(**{HOSTILE: 1})),
+        model_refusal("POST", MESSAGES, call(tools=[{"type": HOSTILE}])),
+        model_refusal("POST", MESSAGES, said({"type": HOSTILE})),
+        model_refusal("POST", f"/{HOSTILE}", call()),
+        model_refusal(HOSTILE, MESSAGES, call()),
+        site_refusal(f"{HOSTILE}:443", ()),
+        plain_refusal(f"http://{HOSTILE}/", ()),
+    ],
+)
+def test_a_reason_holds_only_short_plain_text(reason: str) -> None:
+    """What came from the container cannot add lines, mentions or hidden text to a record."""
+    assert 0 < len(reason) < 300
+    assert all(" " <= letter <= "~" for letter in reason)
+    assert not set("<>@`") & set(reason)
+
+
+def test_an_unsecured_website_request_names_the_website() -> None:
+    """A plain request to an unlisted website says how to add it."""
+    assert plain_refusal("http://Example.com/a?b", ALLOWED) == site_refusal(
+        "example.com:443", ALLOWED
+    )
+
+
+def test_an_unsecured_request_to_a_listed_website_says_why() -> None:
+    """The list allows only secure addresses, and the reason says so."""
+    assert plain_refusal("http://pypi.org/x", ALLOWED) == (
+        "Refused website: pypi.org over plain http. Only https addresses are allowed."
+    )
