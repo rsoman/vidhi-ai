@@ -205,8 +205,8 @@ def test_a_container_is_started_with_every_limit(
         "docker", "run", "--name", name, "--user", "7:8", "--pids-limit", "512",
         "--memory", "4g", "--memory-swap", "4g", "--cap-drop", "ALL",
         "--security-opt", "no-new-privileges", *offline, "--volume", f"{Path('/x')}:/work",
-        "--env", "HOME=/home/run", "--workdir", "/work", "--entrypoint", "pytest",
-        PINNED, "a.py",
+        "--env", "HOME=/home/run", "--workdir", "/work", "--entrypoint", "sh",
+        PINNED, "-c", docker.KEEP_AFTER_KILL, "sh", "pytest", "a.py",
     ]  # fmt: skip
     assert ran[1] == ["docker", "rm", "--force", "--volumes", name]
 
