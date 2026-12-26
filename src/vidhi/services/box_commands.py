@@ -2,15 +2,14 @@
 
 import subprocess
 import sys
-import threading
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from vidhi.adapters.git import commit_id, run_git
-from vidhi.adapters.git_bundle import take_bundle, work_copy
+from vidhi.adapters.git_bundle import quiet_git, take_bundle, work_copy
 from vidhi.core.box_commands import PROGRAMS, BoxAnswer, BoxCall, command_key
-from vidhi.core.constants import STEP_BRANCH_VARIABLE
+from vidhi.core.constants import ISOLATE_VARIABLE, STEP_BRANCH_VARIABLE
 from vidhi.core.secret_scan import mask
 
 # How long one command may take: proving a bug fix runs tests, which can be slow.
@@ -30,19 +29,16 @@ class HostCommands:
     env: Mapping[str, str] = field(repr=False)
     # The step's branch, or empty until the step makes a new one.
     branch: str = ""
-    # One command at a time, so that two do not write the same record at once.
-    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     def __call__(self, call: BoxCall) -> BoxAnswer:
         """Run the command on a copy of the container's commits."""
-        with self._lock:
-            try:
-                return self._run(call)
-            except subprocess.TimeoutExpired:
-                return _refused("The command took too long and was stopped.")
-            except (subprocess.CalledProcessError, OSError, ValueError) as error:
-                said = getattr(error, "stderr", None) or error
-                return _refused(f"The command could not be run: {str(said).strip()}")
+        try:
+            return self._run(call)
+        except subprocess.TimeoutExpired:
+            return _refused("The command took too long and was stopped.")
+        except (subprocess.CalledProcessError, OSError, ValueError) as error:
+            said = getattr(error, "stderr", None) or error
+            return _refused(f"The command could not be run: {str(said).strip()}")
 
     def _run(self, call: BoxCall) -> BoxAnswer:
         """Check the branch, take the commits, and run the command in a copy of them."""
@@ -53,12 +49,14 @@ class HostCommands:
                 return _refused(f"Not pushed: {refusal}")
         if key in ON_THE_BRANCH and (not self.branch or call.branch != self.branch):
             return _refused("Refused: push the step's branch first.")
+        quiet = quiet_git(self.checkout, self.env)
         if call.bundle:
-            take_bundle(self.checkout, call.bundle)
+            take_bundle(self.checkout, call.bundle, quiet)
         head = commit_id(self.checkout, call.head or "HEAD")
-        with work_copy(self.checkout, head, self.settings_commit) as copy:
+        with work_copy(self.checkout, head, self.settings_commit, quiet) as copy:
             answer = self._command(call, copy)
-        if key == ("harness-github", "push") and answer.code == 0:
+        # A push that only showed its help also ends well, so the server is asked.
+        if key == ("harness-github", "push") and self._on_server(call.branch) == head:
             self.branch = call.branch
         return answer
 
@@ -68,13 +66,26 @@ class HostCommands:
             return "" if branch == self.branch else f"this step works on {self.branch}."
         if not branch:
             return "check out a branch first."
+        if self._on_server(branch):
+            return f"{branch} exists already; make a new branch."
+        return ""
+
+    def _on_server(self, branch: str) -> str:
+        """The commit the branch holds on the server, or "" when there is no such branch."""
         found = run_git(self.checkout, "ls-remote", "origin", f"refs/heads/{branch}")
-        return f"{branch} exists already; make a new branch." if found.strip() else ""
+        return found.split()[0] if found.strip() else ""
+
+    def _environment(self, call: BoxCall) -> dict[str, str]:
+        """What the command runs with: the step's role and branch, tests in containers, and git
+        that starts nothing for the team's files."""
+        env = {**self.env, **quiet_git(self.checkout, self.env)}
+        env["HARNESS_ROLE"], env[ISOLATE_VARIABLE] = self.role, "1"
+        env[STEP_BRANCH_VARIABLE] = self.branch or call.branch
+        return env
 
     def _command(self, call: BoxCall, copy: Path) -> BoxAnswer:
         """Run the harness's own command in the copy, with the step's role and token."""
-        env = {**self.env, "HARNESS_ROLE": self.role}
-        env[STEP_BRANCH_VARIABLE] = self.branch or call.branch
+        env = self._environment(call)
         start = "import sys; from {0} import main; sys.argv[0] = {1!r}; main()"
         # -P keeps the copy's own folders out of what Python imports.
         program = start.format(PROGRAMS[call.program][0], call.program)

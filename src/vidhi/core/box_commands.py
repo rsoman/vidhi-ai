@@ -21,7 +21,6 @@ PROGRAMS: dict[str, tuple[str, tuple[str, ...]]] = {
     "harness-issue": ("vidhi.cli.issue", ("create",)),
     "harness-questions": ("vidhi.cli.questions", ("ask", "answered")),
     "harness-test-dispute": ("vidhi.cli.test_dispute", ()),
-    "harness-walkthrough-check": ("vidhi.cli.walkthrough", ()),
     "harness-architecture-review": ("vidhi.cli.architecture_review", ("draft",)),
 }
 # Commands that read the team's commits, and commands that read a text from standard input.

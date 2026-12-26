@@ -1,9 +1,15 @@
 """The commands the container may ask the harness to run outside, and how they are run."""
 
+import http.client
+import io
 import json
 import subprocess
 import sys
+import threading
+import time
+from contextlib import suppress
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -41,7 +47,6 @@ def call(program: str = "harness-ledger", *args: str, **more: object) -> BoxCall
         ("harness-issue", "create", "--title", "x"),
         ("harness-questions", "ask", "7", "--step", "plan"),
         ("harness-test-dispute", "7"),
-        ("harness-walkthrough-check", "--pr", "7"),
         ("harness-architecture-review", "draft", "7"),
     ],
 )
@@ -55,6 +60,7 @@ def test_the_commands_a_step_uses_are_allowed(asked: tuple[str, ...]) -> None:
     [
         ("git", "push"),
         ("harness-step", "spec", "7"),
+        ("harness-walkthrough-check", "--pr", "7"),
         ("harness-ledger", "commands", "7"),
         ("harness-architecture-review", "run"),
         ("harness-github", "--help"),
@@ -65,21 +71,34 @@ def test_nothing_else_is_run_outside(asked: tuple[str, ...]) -> None:
     assert command_refusal(call(*asked))
 
 
+GOOD = {"program": "p", "args": ["a"], "input": "", "branch": "", "head": "", "bundle": ""}
+
+
+def test_a_request_of_the_expected_shape_is_read() -> None:
+    """The request the broken ones below are made from is a good one."""
+    assert parse_call(json.dumps(GOOD).encode()) == call("p", "a")
+
+
 @pytest.mark.parametrize(
-    "body",
+    "change",
     [
-        b"not json",
-        b"[]",
-        b'{"program": "harness-ledger"}',
-        json.dumps({"program": "p", "args": [1], "input": "", "branch": "", "head": ""}).encode(),
-        json.dumps(
-            {"program": "p", "args": [], "input": "", "branch": "", "head": "HEAD~1"}
-        ).encode(),
-        json.dumps({"program": "p", "args": [], "input": "", "branch": "-f", "head": ""}).encode(),
+        {"args": [1]},
+        {"args": ["a\0"]},
+        {"args": "a"},
+        {"head": "HEAD~1"},
+        {"branch": "-f"},
+        {"bundle": "!!!!"},
+        {"input": 3},
     ],
 )
+def test_one_wrong_part_makes_a_request_unreadable(change: dict[str, object]) -> None:
+    """Each part is checked by itself."""
+    assert parse_call(json.dumps(GOOD | change).encode()) is None
+
+
+@pytest.mark.parametrize("body", [b"not json", b"[]", b'{"program": "p"}'])
 def test_a_broken_request_is_not_read(body: bytes) -> None:
-    """Only a request of the expected shape is understood."""
+    """Anything else is not understood."""
     assert parse_call(body) is None
 
 
@@ -113,11 +132,11 @@ def test_the_door_records_a_refused_command(folder: Path, program: str) -> None:
     assert door.refusals
 
 
-def git(where: Path, *words: str) -> str:
+def git(where: Path, *words: str, env: dict[str, str] | None = None) -> str:
     """Run git in a folder and give what it said."""
     named = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
     command = ["git", "-C", str(where), *named, *words]
-    done = subprocess.run(command, check=True, capture_output=True, text=True)
+    done = subprocess.run(command, check=True, capture_output=True, text=True, env=env)
     return done.stdout.strip()
 
 
@@ -183,7 +202,8 @@ def test_code_planted_in_the_commits_is_not_run_outside(
     _, box, _ = places
     mark = tmp_path / "ran"
     commit(box, "vidhi/__init__.py", f"open({str(mark)!r}, 'w').close()\n")
-    host(places)(sent(box, "harness-ledger", "show", "7"))
+    answer = host(places)(sent(box, "harness-ledger", "show", "7"))
+    assert "GITHUB_TOKEN" in answer.err
     assert not mark.exists()
 
 
@@ -271,8 +291,190 @@ def test_a_new_step_keeps_the_branch_it_first_pushed(
     places: tuple[Path, Path, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """After the first push the step works on that branch only."""
-    monkeypatch.setattr(HostCommands, "_command", lambda *_: BoxAnswer(0, "", ""))
+    monkeypatch.setattr(HostCommands, "_command", pushing)
     run = host(places)
     assert run(call("harness-github", "push", branch="work")).code == 0
     assert run(call("harness-github", "push", branch="second")).code == 1
     assert run(call("harness-github", "describe", "7", branch="work")).code == 0
+
+
+def test_a_hook_in_the_commits_does_not_run_outside(
+    places: tuple[Path, Path, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A checkout that keeps hooks in a folder of the code runs none of the team's."""
+    ours, box, _ = places
+    git(ours, "config", "core.hooksPath", ".githooks")
+    mark = tmp_path / "hooked"
+    commit(box, ".githooks/pre-push", f"#!/bin/sh\ntouch {mark}\n")
+    (box / ".githooks/pre-push").chmod(0o755)
+    git(box, "add", "-A")
+    git(box, "commit", "-qm", "runnable", "--allow-empty")
+    monkeypatch.setattr(HostCommands, "_command", pushing)
+    assert host(places)(sent(box, "harness-github", "push")).code == 0
+    assert not mark.exists()
+
+
+def test_a_filter_named_by_the_commits_does_not_run_outside(
+    places: tuple[Path, Path, str], tmp_path: Path
+) -> None:
+    """A filter set up on this machine is not started for the team's files."""
+    ours, box, _ = places
+    mark = tmp_path / "filtered"
+    git(ours, "config", "filter.probe.smudge", f"touch {mark}; cat")
+    git(ours, "config", "filter.probe.required", "true")
+    commit(box, ".gitattributes", "*.txt filter=probe\n")
+    commit(box, "file.txt", "text")
+    answer = host(places)(sent(box, "harness-ledger", "show", "7"))
+    assert "GITHUB_TOKEN" in answer.err
+    assert not mark.exists()
+
+
+def pushing(runner: HostCommands, asked: BoxCall, copy: Path) -> BoxAnswer:
+    """Push as the real command does, from the copy."""
+    env = runner._environment(asked)  # pyright: ignore[reportPrivateUsage]
+    git(copy, "push", "-q", "origin", f"HEAD:refs/heads/{asked.branch}", env=env)
+    return BoxAnswer(0, "", "")
+
+
+@pytest.mark.parametrize("code", [0, 1])
+def test_a_branch_is_kept_only_when_it_was_really_pushed(
+    places: tuple[Path, Path, str], monkeypatch: pytest.MonkeyPatch, code: int
+) -> None:
+    """A push that only shows its help, or fails, claims no branch."""
+    monkeypatch.setattr(HostCommands, "_command", lambda *_: BoxAnswer(code, "", ""))
+    run = host(places)
+    run(call("harness-github", "push", "--help", branch="work"))
+    assert run.branch == ""
+
+
+@pytest.mark.parametrize("name", ["open", "describe"])
+@pytest.mark.parametrize("kept", ["", "work"])
+def test_a_pull_request_is_only_for_the_steps_branch(
+    places: tuple[Path, Path, str], name: str, kept: str
+) -> None:
+    """Another branch, or none pushed yet, gets no pull request."""
+    answer = host(places, branch=kept)(call("harness-github", name, branch="second"))
+    assert (answer.code, "push" in answer.err) == (1, True)
+
+
+def test_the_command_gets_the_role_and_branch_and_no_token_comes_back(
+    places: tuple[Path, Path, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The role is set from outside, tests run in containers, and tokens are hidden."""
+    seen: dict[str, str] = {}
+    real = subprocess.run
+
+    def run(command: list[str], **more: Any) -> Any:
+        """Stand in for the harness command only."""
+        if command[0] != sys.executable:
+            return real(command, **more)
+        seen.update(more["env"])
+        return subprocess.CompletedProcess(command, 0, b"made-up-token-value", b"")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    runner = host(places, branch="work")
+    runner.env = {**runner.env, "GH_TOKEN": "made-up-token-value", "HARNESS_ROLE": "owner"}
+    answer = runner(call(branch="other"))
+    assert "made-up-token-value" not in answer.out
+    named = (seen["HARNESS_ROLE"], seen["VIDHI_STEP_BRANCH"], seen["VIDHI_ISOLATE"])
+    assert named == ("engineer", "work", "1")
+
+
+def test_a_file_that_is_no_bundle_is_refused(places: tuple[Path, Path, str]) -> None:
+    """A file naming another repository cannot pull that one in."""
+    ours, box, _ = places
+    head = commit(box, "secret.txt", "other")
+    pointer = f"gitdir: {box / '.git'}\n".encode()
+    answer = host(places)(call(head=head, bundle=pointer))
+    assert (answer.code, "bundle" in answer.err) == (1, True)
+    with pytest.raises(subprocess.CalledProcessError):
+        git(ours, "cat-file", "-t", head)
+
+
+def test_the_teams_own_settings_files_are_dropped(
+    places: tuple[Path, Path, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only the default branch's settings folder is in the copy."""
+    _, box, _ = places
+    commit(box, ".harness/extra.toml", "x = 1")
+    found: list[bool] = []
+    monkeypatch.setattr(
+        HostCommands,
+        "_command",
+        lambda _, __, copy: (
+            found.append((copy / ".harness/extra.toml").exists()) or BoxAnswer(0, "", "")
+        ),
+    )
+    host(places)(sent(box, "harness-ledger", "show", "7"))
+    assert found == [False]
+
+
+def test_commits_built_on_newer_ones_are_fetched_first(
+    places: tuple[Path, Path, str], tmp_path: Path
+) -> None:
+    """The harness asks the server for what the container's commits build on."""
+    ours, box, _ = places
+    other = tmp_path / "other"
+    git(tmp_path, "clone", "-q", str(tmp_path / "acme" / "shop.git"), str(other))
+    commit(other, "newer.txt", "newer")
+    git(other, "push", "-q", "origin", "main")
+    git(box, "pull", "-q", "origin", "main")
+    head = commit(box, "new.txt", "new")
+    _, _, bundle = make_bundle(box)
+    take_bundle(ours, bundle)
+    assert git(ours, "cat-file", "-t", head) == "commit"
+
+
+def test_the_client_sends_the_text_and_the_new_commits(
+    folder: Path, places: tuple[Path, Path, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Commands that read commits or text get them."""
+    _, box, _ = places
+    head = commit(box, "new.txt", "new")
+    asked: list[BoxCall] = []
+    monkeypatch.chdir(box)
+    monkeypatch.setenv("VIDHI_DOOR", str(folder / "door"))
+    monkeypatch.setattr(sys, "argv", ["box", "harness-ledger", "add", "7"])
+    monkeypatch.setattr(sys, "stdin", io.StringIO("text"))
+    run = lambda c: asked.append(c) or BoxAnswer(0, "", "")  # noqa: E731
+    allowed = Allowed((), SUBSCRIPTION, MADE_UP, run)
+    with open_door(folder / "door", allowed), pytest.raises(SystemExit):
+        box_client.main()
+    assert (asked[0].input, asked[0].head, bool(asked[0].bundle)) == ("text", head, True)
+
+
+def test_the_door_takes_only_a_few_commands_at_once_and_none_after_it_closes(
+    folder: Path,
+) -> None:
+    """Commands cannot pile up behind a slow one."""
+    going, done = threading.Event(), threading.Event()
+    ran: list[BoxCall] = []
+
+    def run(asked: BoxCall) -> BoxAnswer:
+        """Wait until the test lets the first command end."""
+        ran.append(asked)
+        going.set()
+        done.wait(5)
+        return BoxAnswer(0, "", "")
+
+    body = json.dumps(GOOD | {"program": "harness-ledger", "args": ["show"]}).encode()
+    statuses: list[int] = []
+
+    def send() -> None:
+        """One command from inside the container."""
+        with suppress(OSError, http.client.HTTPException):
+            statuses.append(ask(folder, path="/harness", body=body)[0])
+
+    with open_door(folder / "door", Allowed((), SUBSCRIPTION, MADE_UP, run)):
+        senders = [threading.Thread(target=send) for _ in range(12)]
+        for sender in senders:
+            sender.start()
+        assert going.wait(5)
+        deadline = time.monotonic() + 5
+        while len(statuses) < 4 and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert statuses == [403] * 4
+        threading.Timer(0.2, done.set).start()
+    for sender in senders:
+        sender.join(5)
+    assert len(ran) == 1

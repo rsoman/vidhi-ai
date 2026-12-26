@@ -5,7 +5,6 @@ listed websites. Everything else is refused.
 """
 
 import http.client
-import json
 import re
 import socket
 import socketserver
@@ -18,6 +17,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from vidhi.adapters.door_commands import Commands
 from vidhi.adapters.door_connections import (
     WAIT_FOR_CLAUDE,
     Connections,
@@ -25,7 +25,7 @@ from vidhi.adapters.door_connections import (
     connect_to,
     copy_both_ways,
 )
-from vidhi.core.box_commands import BoxAnswer, BoxCall, command_refusal, parse_call
+from vidhi.core.box_commands import BoxAnswer, BoxCall
 from vidhi.core.claude_sign_in import SUBSCRIPTION, Kind
 from vidhi.core.door_rules import is_claude, model_refusal, plain_refusal, site_refusal
 
@@ -78,6 +78,7 @@ class Door(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.refusals: list[str] = []
         self.lines = Connections()
         self.checking = threading.Semaphore(CHECKED_AT_ONCE)
+        self.commands = Commands(allowed.commands, self.checking)
         self._boxes: set[Any] = set()
         self._lock = threading.Lock()
         super().__init__(str(path), Request)  # type: ignore[arg-type]
@@ -115,6 +116,7 @@ class Door(socketserver.ThreadingMixIn, socketserver.TCPServer):
 
     def close(self) -> None:
         """End every connection and stop listening."""
+        self.commands.close()
         self.shutdown()
         self.lines.end_all()
         self.server_close()
@@ -191,14 +193,9 @@ class Request(BaseHTTPRequestHandler):
 
     def run_command(self, body: bytes) -> None:
         """Run one of the harness's commands for the container and send back what it said."""
-        call, run = parse_call(body), self.server.allowed.commands
-        if call is None or run is None:
-            return self.forbid("Refused a request for a command that could not be read.")
-        reason = command_refusal(call)
+        data, reason = self.server.commands.answer(body)
         if reason:
             return self.forbid(reason)
-        answer = run(call)
-        data = json.dumps({"code": answer.code, "out": answer.out, "err": answer.err}).encode()
         self.close_connection = True
         self.send_response(200)
         self.send_header("content-type", "application/json")
