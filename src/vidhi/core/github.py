@@ -3,7 +3,7 @@ and the test fakes both follow it.
 """
 
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
 
 class GitHubError(Exception):
@@ -205,6 +205,43 @@ class CommentReader(GitHub, Protocol):
 
     def comment(self, comment_id: int) -> Comment:
         """The comment with this id, with its author."""
+        ...
+
+
+class TeamGitHub(CommentReader, Protocol):
+    """What the team's GitHub commands need: reading anything, and opening a pull request."""
+
+    @property
+    def repository(self) -> str:
+        """The repository, as "owner/name"."""
+        ...
+
+    def get(self, path: str, params: dict[str, str] | None = None) -> Any:
+        """One GET request's JSON answer."""
+        ...
+
+    def pages(self, path: str, params: dict[str, str] | None = None) -> list[dict[str, Any]]:
+        """Every item of a list, page by page."""
+        ...
+
+    def diff(self, path: str) -> str:
+        """The changes of a pull request or commit as text."""
+        ...
+
+    def create_pull(self, title: str, body: str, head: str, base: str) -> int:
+        """Open a draft pull request and return its number."""
+        ...
+
+    def edit_pull(self, number: int, body: str) -> None:
+        """Replace a pull request's description."""
+        ...
+
+    def create_review_comment(self, number: int, path: str, line: int, body: str) -> None:
+        """Comment on one line of a pull request."""
+        ...
+
+    def default_branch(self) -> str:
+        """The name of the default branch, or "" when not known."""
         ...
 
 

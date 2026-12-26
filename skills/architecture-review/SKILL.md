@@ -7,12 +7,16 @@ disable-model-invocation: true
 The report issue is the issue number you were given. It is already open and says how many source
 files there are, where the architecture page is and which earlier report to compare with.
 
+On GitHub, do every read, search, comment, push, pull request and label with
+`uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-github` (`--help` lists its commands), never with `gh` or
+`git push`. Longer text goes on standard input.
+
 1. Check the role and load your rules: run `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-rules show
    lead-engineer --step`. If it fails, stop and report its message: this step runs only inside
    `harness-step` or the architecture review workflow, which set the role and the guard. Then read
    `${CLAUDE_PLUGIN_ROOT}/agents/lead-engineer.md` and act as the lead-engineer. You change no file,
    branch or setting.
-2. Read the report issue (`gh api repos/<repository>/issues/<issue>`). Run
+2. Read the report issue (`harness-github read issues/<issue>`). Run
    `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-architecture-review files` for the exact list of
    source files you must read. Read the architecture page it names, the architecture rule you loaded,
    the stack rules and every accepted decision record under `docs/adr/`.
@@ -31,7 +35,7 @@ files there are, where the architecture page is and which earlier report to comp
    When a helper did not finish, or leaves a file of its group off its list, those files
    count as not read, unless you read them yourself. Never say you read a file that no one read.
 4. Read what the project's own checks said on the default branch: the check runs of its latest
-   commit (`gh api repos/<repository>/commits/<sha>/check-runs`). Report them; do not repeat what a
+   commit (`harness-github read commits/<sha>/check-runs`). Report them; do not repeat what a
    tool already reports line by line. If you cannot read them, say so in the Checks section.
 5. If an earlier report is named in the issue, read it. For each of its findings, decide whether it
    is fixed or still open.

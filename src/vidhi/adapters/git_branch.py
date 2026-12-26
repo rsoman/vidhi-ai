@@ -80,3 +80,19 @@ def _tree(repo: Path, files: dict[str, Path]) -> str:
         capture_output=True,
     )
     return result.stdout.decode().strip()
+
+
+def current_branch(repo: Path) -> str:
+    """The name of the checked-out branch, or "" when no branch is."""
+    return run_git(repo, "branch", "--show-current").strip()
+
+
+def push_addresses(repo: Path) -> list[str]:
+    """Where a push to origin would go, after git's own rewriting of addresses."""
+    return run_git(repo, "remote", "get-url", "--push", "--all", "origin").splitlines()
+
+
+def push_branch(repo: Path, branch: str) -> None:
+    """Push the branch under its own name: no force, no tags and no other repositories."""
+    words = ("push", "--quiet", "--no-follow-tags", "--no-recurse-submodules", "origin")
+    run_git(repo, *words, f"refs/heads/{branch}:refs/heads/{branch}")

@@ -54,7 +54,7 @@ class GitHubClient:
     def get(self, path: str, params: dict[str, str] | None = None) -> Any:
         """One GET request's JSON answer, whatever its shape; a refusal raises GitHubError."""
         response = self._call("GET", path, params=params)
-        _raise_for(response)
+        raise_for(response)
         return response.json()
 
     def get_text(self, path: str, params: dict[str, str] | None = None) -> str | None:
@@ -64,7 +64,7 @@ class GitHubClient:
         )
         if response.status_code == 404:
             return None
-        _raise_for(response)
+        raise_for(response)
         return response.text
 
     def comments(self, pr: int) -> list[Comment]:
@@ -112,7 +112,7 @@ class GitHubClient:
         path = f"/repos/{self._repo}/issues/{pr}/labels/{quote(label, safe=':')}"
         response = self._call("DELETE", path)
         if response.status_code != 404:
-            _raise_for(response)
+            raise_for(response)
 
     def mark_ready(self, pr: int) -> None:
         """Mark a draft PR ready for review."""
@@ -187,7 +187,7 @@ class GitHubClient:
         """Delete one comment (the review removes a ledger that a review that did not finish
         created)."""
         response = self._call("DELETE", f"/repos/{self._repo}/issues/comments/{comment_id}")
-        _raise_for(response)
+        raise_for(response)
 
     def create_status(self, sha: str, *, state: str, context: str, description: str) -> None:
         """Set a status such as success or failure on a commit."""
@@ -231,7 +231,7 @@ class GitHubClient:
         while True:
             query = {**(params or {}), "per_page": str(PAGE_SIZE), "page": str(page)}
             response = self._call("GET", path, params=query)
-            _raise_for(response)
+            raise_for(response)
             batch = cast(list[dict[str, Any]], response.json())
             items.extend(batch)
             if len(batch) < PAGE_SIZE:
@@ -240,10 +240,10 @@ class GitHubClient:
 
     def _send(self, method: str, path: str, payload: dict[str, Any] | None) -> dict[str, Any]:
         """Send one request and return its JSON object ({} when the answer has no body or is not an
-        object). A refusal raises GitHubError through _raise_for.
+        object). A refusal raises GitHubError through raise_for.
         """
         response = self._call(method, path, json=payload)
-        _raise_for(response)
+        raise_for(response)
         body: Any = response.json() if response.content else {}
         return cast(dict[str, Any], body) if isinstance(body, dict) else {}
 
@@ -262,7 +262,7 @@ def _login(item: dict[str, Any]) -> str:
     return str(user.get("login", ""))
 
 
-def _raise_for(response: httpx.Response) -> None:
+def raise_for(response: httpx.Response) -> None:
     """Raise a plain error if GitHub refused the request."""
     if response.status_code < 400:
         return

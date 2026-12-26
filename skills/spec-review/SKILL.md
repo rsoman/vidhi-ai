@@ -7,11 +7,15 @@ disable-model-invocation: true
 QA's review of a spec before the owner approves it (spec 037). It takes the place of the lead
 engineer's review on a PR that only changes specs and product pages.
 
+On GitHub, do every read, search, comment, push, pull request and label with
+`uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-github` (`--help` lists its commands), never with `gh` or
+`git push`. Longer text goes on standard input.
+
 1. Check the role and load your rules: run `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-rules show qa
    --step`. If it fails, stop and report its message: this step runs only inside `harness-step`,
    which sets the role and the guard. Then read `${CLAUDE_PLUGIN_ROOT}/agents/qa.md` and act as
    the qa.
-2. Get the PR (`gh api repos/<repository>/pulls/<pr>` and its `.diff`). Read the spec it adds or
+2. Get the PR (`harness-github read pulls/<pr>`, and `--diff` for its changes). Read the spec it adds or
    changes and the "Cross-spec check" section of its description. If the PR changes anything but
    specs and product pages, stop and say so: it is not a spec PR.
 3. Cross-spec check again, on your own. Compare the spec with every other spec in `specs/` and

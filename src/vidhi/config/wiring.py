@@ -8,6 +8,7 @@ import httpx
 from vidhi.adapters.app_token import AppTokenError, installed_app_slug, mint_agent_token
 from vidhi.adapters.github_cli import AppCheckError
 from vidhi.adapters.github_issues import IssueClient
+from vidhi.adapters.github_pipeline import PipelineClient
 from vidhi.config.env import environment
 from vidhi.core.constants import AGENT_SLUG_VARIABLE, AGENT_TOKEN_VARIABLE, ISOLATE_VARIABLE
 from vidhi.core.project import Project
@@ -31,6 +32,13 @@ def client_for(project: Project) -> IssueClient:
             "Set GITHUB_TOKEN or GH_TOKEN (for example GITHUB_TOKEN=$(gh auth token))."
         )
     return IssueClient(token=token, repository=project.repository)
+
+
+def team_client(project: Project) -> PipelineClient:
+    """A client for the team's GitHub commands, or MissingTokenError if no token is set."""
+    client_for(project)
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or ""
+    return PipelineClient(token=token, repository=project.repository)
 
 
 def local_app_slug(repository: str) -> Callable[[], str]:
