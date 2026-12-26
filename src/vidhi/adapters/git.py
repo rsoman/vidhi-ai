@@ -235,9 +235,12 @@ def working_state(repo: Path) -> str:
 NO_HOOKS = ("-c", f"core.hooksPath={os.devnull}", "-c", "core.fsmonitor=false")
 
 
-def add_worktree(repo: Path, folder: Path, commit: str) -> None:
+def add_worktree(
+    repo: Path, folder: Path, commit: str, added_env: dict[str, str] | None = None
+) -> None:
     """Check a commit out into a second folder, running no git hook."""
-    run_git(repo, *NO_HOOKS, "worktree", "add", "--detach", "-q", str(folder), commit)
+    words = (*NO_HOOKS, "worktree", "add", "--detach", "-q", str(folder), commit)
+    run_git(repo, *words, added_env=added_env)
 
 
 def export_commit(repo: Path, folder: Path, index: Path) -> None:

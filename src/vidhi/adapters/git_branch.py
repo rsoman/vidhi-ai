@@ -92,7 +92,7 @@ def push_addresses(repo: Path) -> list[str]:
     return run_git(repo, "remote", "get-url", "--push", "--all", "origin").splitlines()
 
 
-def push_branch(repo: Path, branch: str) -> None:
+def push_branch(repo: Path, branch: str, source: str = "") -> None:
     """Push the branch under its own name: no force, no tags and no other repositories."""
     words = ("push", "--quiet", "--no-follow-tags", "--no-recurse-submodules", "origin")
-    run_git(repo, *words, f"refs/heads/{branch}:refs/heads/{branch}")
+    run_git(repo, *words, f"{source or f'refs/heads/{branch}'}:refs/heads/{branch}")

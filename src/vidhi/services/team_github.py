@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 from vidhi.adapters.git_branch import current_branch, push_addresses, push_branch
+from vidhi.config.env import step_branch
 from vidhi.core.github import GitHubError, TeamGitHub
 from vidhi.core.outcome import Outcome
 from vidhi.core.team_github import (
@@ -97,7 +98,7 @@ def edit_comment(github: TeamGitHub, comment_id: int, body: str, *, own: str) ->
 def push(github: TeamGitHub, root: Path) -> Outcome:
     """Push the current branch of the project's repository, never to the default branch."""
     try:
-        branch = current_branch(root)
+        branch, source = _branch(root)
         if not branch:
             return _refused("Not pushed: check out a branch first.")
         default = github.default_branch()
@@ -113,7 +114,7 @@ def push(github: TeamGitHub, root: Path) -> Outcome:
                 .endswith(ours)
             ):
                 return _refused("Not pushed: origin does not push to the project's repository.")
-        push_branch(root, branch)
+        push_branch(root, branch, source)
     except subprocess.CalledProcessError as error:
         return _refused(f"Not pushed: {str(error.stderr).strip()}")
     return _said(f"Pushed {branch}.")
@@ -128,7 +129,7 @@ def open_pull(github: TeamGitHub, root: Path, title: str, body: str, labels: lis
     if refusal:
         return _refused(refusal)
     try:
-        head = current_branch(root)
+        head, _ = _branch(root)
     except subprocess.CalledProcessError as error:
         return _refused(f"Not opened: {str(error.stderr).strip()}")
     base = github.default_branch()
@@ -150,7 +151,7 @@ def describe(github: TeamGitHub, root: Path, number: int, body: str) -> Outcome:
         return _refused(refusal)
     pull = github.pull_request(number)
     try:
-        branch = current_branch(root)
+        branch, _ = _branch(root)
     except subprocess.CalledProcessError as error:
         return _refused(f"Not changed: {str(error.stderr).strip()}")
     ours = pull.head_repo.lower() == github.repository.lower()
@@ -158,6 +159,12 @@ def describe(github: TeamGitHub, root: Path, number: int, body: str) -> Outcome:
         return _refused(f"Not changed: #{number} is not the pull request of this branch.")
     github.edit_pull(number, body)
     return _said(f"Changed the description of #{number}.")
+
+
+def _branch(root: Path) -> tuple[str, str]:
+    """The branch the work is on, and what to push to it when that is not the branch itself."""
+    named = step_branch()
+    return (named, "HEAD") if named else (current_branch(root), "")
 
 
 def label(github: TeamGitHub, number: int, name: str, *, remove: bool) -> Outcome:

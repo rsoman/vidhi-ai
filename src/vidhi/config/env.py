@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from vidhi.adapters.transcripts import DEFAULT_FOLDER, FOLDER_VARIABLE
-from vidhi.core.constants import ACTIONS_BOT, AGENT_SLUG_VARIABLE
+from vidhi.core.constants import ACTIONS_BOT, AGENT_SLUG_VARIABLE, STEP_BRANCH_VARIABLE
 from vidhi.core.issue_account import ACCOUNT_VARIABLE, BY_COMMAND_VARIABLE
 from vidhi.core.project import Project
 
@@ -69,6 +69,16 @@ def project_dir() -> Path:
 def run_role() -> str | None:
     """The role of the team run this process belongs to (HARNESS_ROLE), or None outside one."""
     return os.environ.get("HARNESS_ROLE") or None
+
+
+def door_socket() -> str:
+    """The socket of the harness's proxy, inside the team's container; empty elsewhere."""
+    return os.environ.get("VIDHI_DOOR", "")
+
+
+def step_branch() -> str:
+    """The branch named for a command run on the container's behalf; empty elsewhere."""
+    return os.environ.get(STEP_BRANCH_VARIABLE, "")
 
 
 def issues_by_command_only() -> bool:

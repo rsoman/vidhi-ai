@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from vidhi.adapters.door_commands import Commands
 from vidhi.adapters.door_connections import (
     WAIT_FOR_CLAUDE,
     Connections,
@@ -24,6 +25,7 @@ from vidhi.adapters.door_connections import (
     connect_to,
     copy_both_ways,
 )
+from vidhi.core.box_commands import BoxAnswer, BoxCall
 from vidhi.core.claude_sign_in import SUBSCRIPTION, Kind
 from vidhi.core.door_rules import is_claude, model_refusal, plain_refusal, site_refusal
 
@@ -42,11 +44,13 @@ TO_BOX = ("anthropic-", "content-type", "request-id", "retry-after", "x-should-r
 
 @dataclass(frozen=True)
 class Allowed:
-    """What a step may reach: the listed websites, and Claude with this sign-in."""
+    """What a step may reach: the listed websites, Claude with this sign-in, and the harness's
+    own commands."""
 
     sites: tuple[str, ...]
     kind: Kind
     secret: str = field(repr=False)
+    commands: Callable[[BoxCall], BoxAnswer] | None = None
 
 
 @dataclass(frozen=True)
@@ -74,6 +78,7 @@ class Door(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.refusals: list[str] = []
         self.lines = Connections()
         self.checking = threading.Semaphore(CHECKED_AT_ONCE)
+        self.commands = Commands(allowed.commands, self.checking)
         self._boxes: set[Any] = set()
         self._lock = threading.Lock()
         super().__init__(str(path), Request)  # type: ignore[arg-type]
@@ -111,6 +116,7 @@ class Door(socketserver.ThreadingMixIn, socketserver.TCPServer):
 
     def close(self) -> None:
         """End every connection and stop listening."""
+        self.commands.close()
         self.shutdown()
         self.lines.end_all()
         self.server_close()
@@ -176,12 +182,27 @@ class Request(BaseHTTPRequestHandler):
         if len(body) < int(size):
             self.close_connection = True
             return
+        if self.path == "/harness":
+            return self.run_command(body)
         # Checking a large request takes much memory, so only a few are checked at a time.
         with self.server.checking:
             reason = model_refusal("POST", self.path, body)
         if reason:
             return self.forbid(reason)
         self.ask_claude(body)
+
+    def run_command(self, body: bytes) -> None:
+        """Run one of the harness's commands for the container and send back what it said."""
+        data, reason = self.server.commands.answer(body)
+        if reason:
+            return self.forbid(reason)
+        self.close_connection = True
+        self.send_response(200)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(data)))
+        self.send_header("connection", "close")
+        self.end_headers()
+        self.wfile.write(data)
 
     def ask_claude(self, body: bytes) -> None:
         """Send the call with the sign-in, and pass the answer back as it arrives."""
