@@ -8,9 +8,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from xml.etree import ElementTree
 
-from vidhi.adapters.git import run_git
+from vidhi.adapters.git import add_worktree, run_git
 from vidhi.core.project import Project, Runner
 from vidhi.services.test_runner import CheckRun
+from vidhi.services.test_settings import SettingsForTestsError, settings_for_tests
 
 # Exception types that mean "the code is not there yet": the right reason to fail.
 GOOD_FAILURES = ("AssertionError", "NotImplementedError")
@@ -38,7 +39,18 @@ def red_check(repo: Path, project: Project, *, base: str) -> RedResult:
     files = changed_test_files(repo, base)
     if not files:
         return RedResult(False, ("The PR has no new tests to check (no new tests).",))
-    check = CheckRun()
+    try:
+        project = settings_for_tests(project)
+    except SettingsForTestsError as error:
+        return RedResult(False, (str(error),))
+    with CheckRun(image=project.test_image) as check:
+        return _judge(check, repo, project, base, files)
+
+
+def _judge(
+    check: CheckRun, repo: Path, project: Project, base: str, files: list[tuple[str, str]]
+) -> RedResult:
+    """Run each changed test file and collect what is wrong with its new tests."""
     problems: list[str] = []
     failures: list[tuple[str, str]] = []
     for path, status in files:
@@ -85,7 +97,7 @@ def _tests_at(
     stopped that run, if anything did."""
     with tempfile.TemporaryDirectory() as folder:
         checkout = Path(folder) / "base"
-        run_git(repo, "worktree", "add", "--detach", "-q", str(checkout), base)
+        add_worktree(repo, checkout, base)
         try:
             run = check.run(checkout, runner, path)
         finally:

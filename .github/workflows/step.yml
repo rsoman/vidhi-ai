@@ -125,7 +125,7 @@ jobs:
     if: always() && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     # Above the step's own time limit, so harness-pipeline stops Claude before GitHub stops the job.
-    timeout-minutes: 60
+    timeout-minutes: 90
     concurrency:
       group: vidhi-pipeline-${{ github.repository }}
       cancel-in-progress: false

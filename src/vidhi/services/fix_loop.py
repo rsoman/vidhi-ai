@@ -6,7 +6,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from vidhi.adapters.git import commit_id, diff_text, lines, run_git
+from vidhi.adapters.git import add_worktree, commit_id, diff_text, lines, run_git
 from vidhi.core.commands import FIX, is_command
 from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, GitHub
@@ -15,6 +15,7 @@ from vidhi.core.markers import read_markers
 from vidhi.core.owner import is_approver_comment
 from vidhi.core.project import Project, Runner
 from vidhi.services.test_runner import CheckRun
+from vidhi.services.test_settings import SettingsForTestsError, settings_for_tests
 
 
 @dataclass(frozen=True)
@@ -36,9 +37,10 @@ def check_regression(  # noqa: C901
     parts = Path(test_path).parts
     if Path(test_path).is_absolute() or ".." in parts:
         return CheckResult(False, f"Test path must stay inside the repository: {test_path}")
-    runner = next((r for r in project.runners if _under(test_path, r.prefix)), None)
-    if runner is None:
-        return CheckResult(False, f"No test runner in the project settings for {test_path}")
+    found = _runner_for(project, test_path)
+    if isinstance(found, str):
+        return CheckResult(False, found)
+    project, runner = found
     try:
         fix_sha = _commit_id(repo, fix_sha)
     except ValueError as error:
@@ -57,10 +59,9 @@ def check_regression(  # noqa: C901
     mode = run_git(repo, "ls-tree", fixed, "--", test_path).split(" ", 1)[0]
     if mode not in ("100644", "100755"):
         return CheckResult(False, f"{test_path} must be a regular file in the fix commit")
-    check = CheckRun()
-    with tempfile.TemporaryDirectory() as folder:
+    with CheckRun(image=project.test_image) as check, tempfile.TemporaryDirectory() as folder:
         before = Path(folder) / "before"
-        run_git(repo, "worktree", "add", "--detach", "-q", str(before), f"{fix_sha}^")
+        add_worktree(repo, before, f"{fix_sha}^")
         try:
             target = before / test_path
             # Checked first: even creating a folder through a link would write outside the copy.
@@ -85,7 +86,7 @@ def check_regression(  # noqa: C901
             run_git(repo, "worktree", "remove", "--force", str(before))
             shutil.rmtree(before, ignore_errors=True)
         after = Path(folder) / "after"
-        run_git(repo, "worktree", "add", "--detach", "-q", str(after), fixed)
+        add_worktree(repo, after, fixed)
         try:
             if not _no_symlink_on_the_way(after, test_path):
                 return CheckResult(
@@ -98,6 +99,18 @@ def check_regression(  # noqa: C901
         finally:
             run_git(repo, "worktree", "remove", "--force", str(after))
     return CheckResult(True, f"{test_path} failed before the fix and passes after it")
+
+
+def _runner_for(project: Project, test_path: str) -> tuple[Project, Runner] | str:
+    """The settings and the runner the proof runs by, or why there is none."""
+    try:
+        settings = settings_for_tests(project)
+    except SettingsForTestsError as error:
+        return str(error)
+    runner = next((r for r in settings.runners if _under(test_path, r.prefix)), None)
+    if runner is None:
+        return f"No test runner in the project settings for {test_path}"
+    return settings, runner
 
 
 def _holds(repo: Path, commit: str, test_path: str) -> bool:

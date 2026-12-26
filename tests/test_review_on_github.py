@@ -1031,6 +1031,8 @@ def test_claude_refusing_an_api_key_says_to_check_the_key(
     project: Project, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    # On GitHub the review also asks whether tests can run, which this test is not about.
+    monkeypatch.setattr("vidhi.services.run_step.setup_problem", lambda step, project: None)
     monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
     output = ClaudeOutput(stdout=_result(is_error=True, text="Credit balance is too low"))

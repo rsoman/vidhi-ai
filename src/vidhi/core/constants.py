@@ -55,3 +55,5 @@ GUARD_SIGN_VARIABLE = "VIDHI_GUARD_SIGN"
 # Holds the files of one run of the update step that conflict, one per line, which the engineer may
 # write whatever their folder.
 CONFLICTS_VARIABLE = "VIDHI_CONFLICTS"
+# Set in a team run started on GitHub, so tests it starts also run in containers.
+ISOLATE_VARIABLE = "VIDHI_ISOLATE"

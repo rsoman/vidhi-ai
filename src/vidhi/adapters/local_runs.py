@@ -34,18 +34,25 @@ def run_file(
             code = run_limited(command, cwd=cwd, env=env, seconds=seconds)
         except TimedOut:
             return stopped_file(seconds)
-        return _result(code == 0, report)
+        return read_report(code == 0, report)
 
 
-def _result(passed: bool, report: Path) -> FileRun:
+def read_report(passed: bool, report: Path) -> FileRun:
     """The run with its report. The test wrote the report, so it is read only when it is an
     ordinary file of a modest size."""
     try:
         found = report.lstat()
     except FileNotFoundError:
         return FileRun(passed)
+    except OSError:
+        return FileRun(False, problem=NOT_A_FILE)
     if not stat.S_ISREG(found.st_mode):
         return FileRun(False, problem=NOT_A_FILE)
     if found.st_size > REPORT_BYTES:
         return FileRun(False, problem=TOO_LARGE)
-    return FileRun(passed, report.read_text(encoding="utf-8", errors="replace"))
+    try:
+        text = report.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        # The test took away the right to read its own report.
+        return FileRun(False, problem=NOT_A_FILE)
+    return FileRun(passed, text)

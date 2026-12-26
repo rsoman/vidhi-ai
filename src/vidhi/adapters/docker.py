@@ -1,0 +1,128 @@
+"""The only code that calls docker. Every option is its own list item, never a shell line."""
+
+import os
+import subprocess
+import uuid
+from collections.abc import Generator, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+
+from vidhi.adapters.processes import TimedOut, run_limited
+from vidhi.core.test_runs import DOCKER_FAILED, MEMORY, PROCESSES
+
+# A shell that runs the command and, when the command was killed, waits a second before the
+# container ends. Docker often misses that a container ran out of memory if it ends at once.
+KEEP_AFTER_KILL = '"$@"; code=$?; [ "$code" -ne 137 ] || sleep 1; exit "$code"'
+# How long fetching an image, or asking docker something small, may take.
+FETCH_SECONDS = 15 * 60
+ASK_SECONDS = 5 * 60
+
+
+@dataclass(frozen=True)
+class Box:
+    """One container to run: its image, the command, and the folders it can see."""
+
+    image: str
+    command: tuple[str, ...]
+    folders: tuple[tuple[Path | str, str], ...]
+    workdir: str
+    home: str
+    user: str
+    network: bool = False
+
+
+@dataclass(frozen=True)
+class Ran:
+    """How a container ended."""
+
+    code: int
+    out_of_memory: bool = False
+
+
+def available() -> bool:
+    """Whether docker is installed and its service answers."""
+    return _succeeds(["docker", "version"], ASK_SECONDS)
+
+
+def fetch(image: str) -> bool:
+    """Whether the image could be downloaded, or is already here."""
+    return _succeeds(["docker", "pull", "--quiet", image], FETCH_SECONDS)
+
+
+def has_git(image: str) -> bool:
+    """Whether the image holds git, which is needed to prepare the copy of the code."""
+    command = ["docker", "run", "--rm", "--network", "none", "--entrypoint", "git"]
+    return _succeeds([*command, image, "--version"], ASK_SECONDS)
+
+
+@contextmanager
+def overlay(lower: Path, upper: Path, work: Path) -> Generator[str]:
+    """A volume that shows lower, with everything written to it going to upper, so lower never
+    changes. Gives the volume's name, or an empty name when it could not be made, and removes the
+    volume afterwards."""
+    name = f"vidhi-test-{uuid.uuid4().hex}"
+    # Without redirect_dir a test could not rename a folder that was installed.
+    layers = f"o=lowerdir={lower},upperdir={upper},workdir={work},redirect_dir=on"
+    command = ["docker", "volume", "create", "--driver", "local", "--opt", "type=overlay"]
+    command += ["--opt", "device=overlay", "--opt", layers, name]
+    try:
+        # Docker would quietly make an empty volume for a name it does not know.
+        yield name if _succeeds(command, ASK_SECONDS) else ""
+    finally:
+        _succeeds(["docker", "volume", "rm", "--force", name], ASK_SECONDS)
+
+
+def wipe(folder: Path, image: str) -> None:
+    """Empty a folder as the administrator of a container, for what the kernel leaves in the
+    layers of a volume, which nobody else may remove."""
+    command = ["docker", "run", "--rm", "--network", "none", "--user", "0:0"]
+    command += ["--volume", f"{folder}:/leftovers", "--entrypoint", "find", image]
+    _succeeds([*command, "/leftovers", "-mindepth", "1", "-delete"], ASK_SECONDS)
+
+
+def run(box: Box, seconds: int) -> Ran:
+    """Run a container to its end and remove it. Raises TimedOut when it takes too long."""
+    name = f"vidhi-test-{uuid.uuid4().hex}"
+    command = ["docker", "run", "--name", name, *_options(box), box.image]
+    command += ["-c", KEEP_AFTER_KILL, "sh", *box.command]
+    try:
+        try:
+            code = run_limited(command, cwd=Path.cwd(), env=dict(os.environ), seconds=seconds)
+        except OSError:
+            return Ran(DOCKER_FAILED)
+        return Ran(code, _out_of_memory(name))
+    finally:
+        # Removing by force also ends a container that is still running.
+        _succeeds(["docker", "rm", "--force", "--volumes", name], ASK_SECONDS)
+
+
+def _options(box: Box) -> Sequence[str]:
+    """The docker options of a container: limits, user, folders and network."""
+    options = ["--user", box.user, "--pids-limit", str(PROCESSES)]
+    options += ["--memory", MEMORY, "--memory-swap", MEMORY]
+    options += ["--cap-drop", "ALL", "--security-opt", "no-new-privileges"]
+    if not box.network:
+        options += ["--network", "none"]
+    for folder, inside in box.folders:
+        options += ["--volume", f"{folder}:{inside}"]
+    options += ["--env", f"HOME={box.home}", "--workdir", box.workdir]
+    return [*options, "--entrypoint", "sh"]
+
+
+def _out_of_memory(name: str) -> bool:
+    """Whether docker ended something in the container for using too much memory."""
+    command = ["docker", "inspect", "--format", "{{.State.OOMKilled}}", name]
+    try:
+        result = subprocess.run(command, capture_output=True, check=False, timeout=ASK_SECONDS)  # noqa: S603
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.stdout.strip() == b"true"
+
+
+def _succeeds(command: list[str], seconds: int) -> bool:
+    """Whether a docker command ran and ended well."""
+    try:
+        return run_limited(command, cwd=Path.cwd(), env=dict(os.environ), seconds=seconds) == 0
+    except (OSError, TimedOut):
+        return False

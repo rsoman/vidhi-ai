@@ -53,7 +53,9 @@ packages = ["src/vidhi"]
 [tool.uv]
 cache-keys = [
     { file = "pyproject.toml" },
-    { file = "src/**/*" },
+    # By kind, so the files Python writes while running do not count as a change.
+    { file = "src/**/*.py" },
+    { file = "src/**/*.json" },
     { file = "rules/**/*" },
     { file = "project-template/**/*" },
 ]

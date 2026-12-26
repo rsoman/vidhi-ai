@@ -229,3 +229,21 @@ def working_state(repo: Path) -> str:
     touched nothing.
     """
     return run_git(repo, "status", "--porcelain")
+
+
+# The team's work or a hook tool may set hooks that would run on this machine, with its keys.
+NO_HOOKS = ("-c", f"core.hooksPath={os.devnull}", "-c", "core.fsmonitor=false")
+
+
+def add_worktree(repo: Path, folder: Path, commit: str) -> None:
+    """Check a commit out into a second folder, running no git hook."""
+    run_git(repo, *NO_HOOKS, "worktree", "add", "--detach", "-q", str(folder), commit)
+
+
+def export_commit(repo: Path, folder: Path, index: Path) -> None:
+    """Write the files of the checked-out commit into an empty folder. It uses an index of its own,
+    so the checkout is not touched, and no git hook runs."""
+    own_index = {"GIT_INDEX_FILE": str(index)}
+    run_git(repo, *NO_HOOKS, "read-tree", "HEAD", added_env=own_index)
+    prefix = f"--prefix={folder.as_posix()}/"
+    run_git(repo, *NO_HOOKS, "checkout-index", "--all", "--force", prefix, added_env=own_index)
