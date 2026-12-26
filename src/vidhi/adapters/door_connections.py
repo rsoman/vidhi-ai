@@ -5,10 +5,13 @@ import selectors
 import socket
 import ssl
 import threading
+import time
 from contextlib import suppress
 from urllib.parse import SplitResult
 
 WAIT_TO_CONNECT = 30
+# How long to go on taking in what a refused connection is still sending.
+LINGER = 1.0
 WAIT_FOR_CLAUDE = 600
 
 
@@ -97,3 +100,14 @@ def copy_both_ways(box: socket.socket, site: socket.socket) -> None:
                 if not data:
                     return
                 key.data.sendall(data)
+
+
+def drop_rest(line: socket.socket, limit: int) -> None:
+    """Take in what is still being sent on a refused connection, so that the sender reads the
+    answer instead of finding the connection broken. It stops after a short time."""
+    with suppress(OSError):
+        line.shutdown(socket.SHUT_WR)
+        line.settimeout(LINGER)
+        end = time.monotonic() + LINGER
+        while limit > 0 and time.monotonic() < end and (part := line.recv(65536)):
+            limit -= len(part)

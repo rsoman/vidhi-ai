@@ -295,6 +295,27 @@ def test_nothing_else_is_passed_on(folder: Path, method: str, path: str) -> None
 
 
 @pytest.mark.parametrize(
+    ("method", "path", "status"),
+    [("DELETE", "/v1/files/a", 403), ("BREW", "/", 501), ("POST", "http://example.com/a", 403)],
+)
+def test_a_refusal_reaches_a_container_that_is_still_sending(
+    folder: Path, method: str, path: str, status: int
+) -> None:
+    """The text sent after the headers is taken in, so the answer is read and not lost."""
+    with door(folder):
+        connection = Inside(folder / "door")
+        try:
+            connection.putrequest(method, path)
+            connection.putheader("content-length", str(len(CALL)))
+            connection.endheaders()
+            time.sleep(0.2)
+            connection.send(CALL)
+            assert connection.getresponse().status == status
+        finally:
+            connection.close()
+
+
+@pytest.mark.parametrize(
     "headers",
     [
         {"content-length": "many"},

@@ -24,6 +24,7 @@ from vidhi.adapters.door_connections import (
     call_claude,
     connect_to,
     copy_both_ways,
+    drop_rest,
 )
 from vidhi.core.box_commands import BoxAnswer, BoxCall
 from vidhi.core.claude_sign_in import SUBSCRIPTION, Kind
@@ -147,6 +148,7 @@ class Request(BaseHTTPRequestHandler):
         """Record a request of an unknown or broken kind before turning it down."""
         self.server.record("Refused a request the proxy does not know.")
         super().send_error(code, message, explain)
+        drop_rest(self.connection, BODY_LIMIT)
 
     def refuse(self, status: int, reason: str) -> None:
         """Answer with the reason and end the connection."""
@@ -158,6 +160,7 @@ class Request(BaseHTTPRequestHandler):
         self.send_header("connection", "close")
         self.end_headers()
         self.wfile.write(data)
+        drop_rest(self.connection, BODY_LIMIT)
 
     def forbid(self, reason: str) -> None:
         """Keep the reason for the step's record, then refuse."""
