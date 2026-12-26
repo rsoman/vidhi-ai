@@ -47,6 +47,10 @@ DESIGN_APPROVAL_STEPS = {"design", "tests"}
 PLAN_APPROVAL_STEPS = {"plan", PLAN_CHALLENGE, "tests"}
 
 
+# Steps in which the team can run the project's tests.
+TEST_STEPS = ("tests", "bug-repro", "review-tests", "triage", "fix", "review", "qa", "bug-check")
+
+
 # Steps whose clean run sets the test freeze point.
 FREEZE_STEPS = {"review-tests", "bug-check"}
 

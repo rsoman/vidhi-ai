@@ -119,7 +119,7 @@ jobs:
     runs-on: ubuntu-latest
     # Above the review's own time limit (VIDHI_STEP_TIMEOUT_MIN), so harness-review stops Claude
     # and leaves its note before GitHub stops the job (AC12).
-    timeout-minutes: 60
+    timeout-minutes: 90
     concurrency:
       group: vidhi-review-${{ github.repository }}-${{ inputs.pr }}
       cancel-in-progress: false

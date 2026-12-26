@@ -9,8 +9,10 @@ from pathlib import Path
 
 from vidhi.adapters.claude_cli import minimal_env, step_model_env
 from vidhi.core.claude_sign_in import SignIn
-from vidhi.core.constants import GUARD_SIGN_VARIABLE
+from vidhi.core.constants import GUARD_SIGN_VARIABLE, ISOLATE_VARIABLE
 from vidhi.core.project import Project
+
+COMMAND_LIMIT_MS = 30 * 60 * 1000
 
 
 @contextmanager
@@ -34,4 +36,10 @@ def team_env(
         )
         env.update(step_model_env(model))
         env[GUARD_SIGN_VARIABLE] = str(Path(scratch) / "guard-was-called")
+        # A full check of the tests takes longer than Claude Code's usual limit for a command.
+        env["BASH_DEFAULT_TIMEOUT_MS"] = env["BASH_MAX_TIMEOUT_MS"] = str(COMMAND_LIMIT_MS)
+        if source.get("GITHUB_ACTIONS") == "true":
+            env[ISOLATE_VARIABLE] = "1"
+            if "GITHUB_REPOSITORY" in source:
+                env["GITHUB_REPOSITORY"] = source["GITHUB_REPOSITORY"]
         yield env

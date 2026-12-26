@@ -17,10 +17,15 @@ owner_only = []
 tests = ["tests/"]
 secrets = []
 
+# The image the tests run in on GitHub. It holds Python, uv and git.
+[tests]
+image = "astral/uv:python3.12-bookworm@sha256:85d4cb1afa769a7338e095b927bee941cf5ec92266c7424b3f6c0f2748567248"
+
 # How the tests step runs one new test file, to see it fail before the code exists.
 [[runners]]
 prefix = "tests/"
 cwd = "."
+install = ["uv", "sync", "--locked"]
 command = ["uv", "run", "pytest", "{path}"]
 junit = ["--junitxml={junit}"]
 

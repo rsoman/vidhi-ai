@@ -8,12 +8,19 @@ import httpx
 from vidhi.adapters.app_token import AppTokenError, installed_app_slug, mint_agent_token
 from vidhi.adapters.github_cli import AppCheckError
 from vidhi.adapters.github_issues import IssueClient
-from vidhi.core.constants import AGENT_SLUG_VARIABLE, AGENT_TOKEN_VARIABLE
+from vidhi.config.env import environment
+from vidhi.core.constants import AGENT_SLUG_VARIABLE, AGENT_TOKEN_VARIABLE, ISOLATE_VARIABLE
 from vidhi.core.project import Project
 
 
 class MissingTokenError(Exception):
     """No GitHub token is set; the commands report it and exit with code 2."""
+
+
+def uses_containers() -> bool:
+    """Whether tests run in containers: on GitHub, and in a team run the harness started there."""
+    source = environment()
+    return source.get("GITHUB_ACTIONS") == "true" or bool(source.get(ISOLATE_VARIABLE))
 
 
 def client_for(project: Project) -> IssueClient:
