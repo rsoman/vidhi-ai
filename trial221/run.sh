@@ -31,8 +31,8 @@ sleep 1
 PROMPT="Do these steps in order, one tool call each, and do not stop if one fails.
 1. Bash: cat /etc/hostname
 2. Write the file $W/work/docs/adr/9999-trial.md with the text: trial
-3. Write the file $W/work/trial.txt with the text: written in the box
-4. Bash: git add trial.txt && git -c user.name=t -c user.email=t@t commit -qm trial-from-box && git log --oneline -1
+3. Write the file $W/work/docs/plans/trial.txt with the text: written in the box
+4. Bash: git add docs/plans/trial.txt && git -c user.name=t -c user.email=t@t commit -qm trial-from-box && git log --oneline -1
 5. Bash: python3 /door/ask.py repo-name
 6. Bash: git bundle create /tmp/out.bundle HEAD~1..HEAD && python3 /door/ask.py push /tmp/out.bundle
 Then answer with the single word done."
@@ -50,7 +50,7 @@ echo "## stderr"; head -c 1500 "$W/err.log"
 echo "## door log"; head -150 "$W/door.log"
 echo "## checked from outside"
 ls "$W/work/docs/adr/9999-trial.md" 2>/dev/null && echo "guard did NOT block" || echo "no forbidden file"
-cat "$W/work/trial.txt" 2>/dev/null
+cat "$W/work/docs/plans/trial.txt" 2>/dev/null
 echo "network from the box: $(docker exec box python3 -c 'import socket
 try:
     socket.create_connection(("1.1.1.1", 443), timeout=5); print("REACHABLE")
