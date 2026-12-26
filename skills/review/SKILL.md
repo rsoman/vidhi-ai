@@ -6,11 +6,15 @@ disable-model-invocation: true
 
 Spec 002 AC14, AC16.
 
+On GitHub, do every read, search, comment, push, pull request and label with
+`uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-github` (`--help` lists its commands), never with `gh` or
+`git push`. Longer text goes on standard input.
+
 1. Check the role and load your rules: run `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-rules show
    lead-engineer --step`. If it fails, stop and report its message: this step runs only inside
    `harness-step`, which sets the role and the guard. Then read
    `${CLAUDE_PLUGIN_ROOT}/agents/lead-engineer.md` and act as the lead-engineer.
-2. Get the diff and the PR (`gh api repos/<repository>/pulls/<pr>` and its `.diff`). Find the spec
+2. Get the diff and the PR (`harness-github read pulls/<pr>`, and `--diff` for its changes). Find the spec
    the PR names; a code PR with no approved spec is a blocking finding, except a bug PR tied to a
    page criterion on the default branch: judge it against that criterion's wording and raise no
    finding for naming no spec.
@@ -25,7 +29,8 @@ Spec 002 AC14, AC16.
    working` because of the PR's bug: the harness changes both to `built` after review and QA. Do not
    look for missing docstrings in Python code: the harness has checked that. Say so when one is
    misleading.
-4. Finding ids `R1`, `R2`...; file-specific ones also as inline comments. Each has a confidence
+4. Finding ids `R1`, `R2`...; file-specific ones also as inline comments
+   (`harness-github review-comment <pr> --path <file> --line <n>`). Each has a confidence
    (`low` never blocks). At most 5 non-blocking. Breaking an accepted ADR is blocking; a clearly
    simpler design is a non-blocking suggestion.
 5. Round 2 and later: only the commits since the previous review, and for each earlier finding

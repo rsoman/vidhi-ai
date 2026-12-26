@@ -8,6 +8,12 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **The team does its GitHub work through one command** (spec 066, issue #221). Steps read,
+  comment, push, open pull requests and label with `harness-github`. It never pushes the default
+  branch or by force, and writes no label, record or command that belongs to people or the harness.
+
+  Upgrade: nothing to do.
+
 - **Tests can use a database and other services** (spec 065, issue #266). A kind of test names its
   services, and the harness starts them fresh for each test file on GitHub. Services work only in
   the harness's own checks on GitHub: the team's own test runs do not have them until issue #221.
