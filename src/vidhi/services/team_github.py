@@ -149,8 +149,12 @@ def describe(github: TeamGitHub, root: Path, number: int, body: str) -> Outcome:
     if refusal:
         return _refused(refusal)
     pull = github.pull_request(number)
-    branch = current_branch(root)
-    if not branch or pull.head_ref != branch or pull.head_repo != github.repository:
+    try:
+        branch = current_branch(root)
+    except subprocess.CalledProcessError as error:
+        return _refused(f"Not changed: {str(error.stderr).strip()}")
+    ours = pull.head_repo.lower() == github.repository.lower()
+    if not branch or pull.head_ref != branch or not ours:
         return _refused(f"Not changed: #{number} is not the pull request of this branch.")
     github.edit_pull(number, body)
     return _said(f"Changed the description of #{number}.")

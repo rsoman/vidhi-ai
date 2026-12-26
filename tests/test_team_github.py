@@ -464,7 +464,7 @@ def test_the_team_cannot_write_a_record_or_a_command(checkout: Path, text: str) 
 )
 def test_the_teams_own_markers_are_posted(kind: str) -> None:
     """The lines the steps are told to end their comments with."""
-    body = f"Summary\n<!-- harness-{kind} v1 project=x blocking=0 -->"
+    body = f"Summary\n<!-- harness-{kind} v1 project=x step=issue count=2 -->"
 
     assert team_github.comment(FakeGitHub(), 7, body).code == 0
 
@@ -550,3 +550,32 @@ def test_a_pull_request_opened_but_not_labelled_still_gives_its_number(checkout:
 
     assert outcome.code == 1
     assert "#12" in outcome.lines[0].text
+
+
+def test_the_repositorys_name_is_compared_without_regard_to_capitals(checkout: Path) -> None:
+    """GitHub may write the name with other capitals than the settings do."""
+    github = Pulls(head_ref="spec-1", head_repo="Acme/Shop")
+
+    assert team_github.describe(github, checkout, 7, "new text").code == 0
+
+
+@pytest.mark.parametrize("step", ["spec", "plan"])
+def test_only_the_issue_steps_question_count_is_the_teams(step: str) -> None:
+    """The counts of the other steps are the harness's."""
+    body = f"<!-- harness-questions v1 project=x step={step} count=0 -->"
+
+    assert team_github.comment(FakeGitHub(), 7, body).code == 1
+
+
+def test_a_refused_command_word_is_named() -> None:
+    """The team is told which words to change."""
+    outcome = team_github.comment(FakeGitHub(), 7, "then run /defer R1 later")
+
+    assert "/defer" in outcome.lines[0].text
+
+
+def test_a_description_outside_a_repository_is_refused(tmp_path: Path) -> None:
+    """A folder with no branch gives a reason, not a crash."""
+    github = Pulls(head_ref="spec-1", head_repo=REPO)
+
+    assert team_github.describe(github, tmp_path, 7, "new text").code == 1

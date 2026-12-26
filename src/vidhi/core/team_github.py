@@ -21,7 +21,7 @@ TEAM_MARKERS = frozenset(
         "walkthrough",
     }
 )
-HIDDEN_LINE = re.compile(r"<!--\s*harness-([a-z-]*)", re.IGNORECASE)
+HIDDEN_LINE = re.compile(r"<!--\s*harness-([a-z-]*)([^>]*)", re.IGNORECASE)
 # What may be read: issues, pull requests, comments, commits and their checks.
 READABLE = re.compile(
     r"issues/\d+(/(comments|events))?|issues/comments/\d+"
@@ -62,9 +62,12 @@ def search_refusal(words: str) -> str:
 
 def text_refusal(text: str) -> str:
     """Why the team may not post this text, or an empty text when it may."""
-    kinds = {kind.lower() for kind in HIDDEN_LINE.findall(text)}
-    if kinds - TEAM_MARKERS:
-        return "The text holds a hidden line that only the harness writes."
-    if owner_command_pattern().search(text):
-        return "The text holds a command only an approver gives, such as /approve-spec."
+    for kind, rest in HIDDEN_LINE.findall(text):
+        # Only the issue step counts its own questions; the harness counts for the others.
+        own_count = kind.lower() != "questions" or "step=issue" in rest.split()
+        if kind.lower() not in TEAM_MARKERS or not own_count:
+            return "The text holds a hidden line that only the harness writes."
+    command = owner_command_pattern().search(text)
+    if command:
+        return f"The text holds a command only an approver gives: {command.group(0)}. Reword it."
     return ""
