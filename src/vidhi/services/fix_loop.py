@@ -7,9 +7,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from vidhi.adapters.git import commit_id, diff_text, lines, run_git
-from vidhi.adapters.processes import run_command
-from vidhi.config.env import environment
-from vidhi.core.claude_sign_in import without_sign_in
 from vidhi.core.commands import FIX, is_command
 from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, GitHub
@@ -17,6 +14,7 @@ from vidhi.core.ledger import Finding, Ledger
 from vidhi.core.markers import read_markers
 from vidhi.core.owner import is_approver_comment
 from vidhi.core.project import Project, Runner
+from vidhi.services.test_runner import CheckRun
 
 
 @dataclass(frozen=True)
@@ -59,6 +57,7 @@ def check_regression(  # noqa: C901
     mode = run_git(repo, "ls-tree", fixed, "--", test_path).split(" ", 1)[0]
     if mode not in ("100644", "100755"):
         return CheckResult(False, f"{test_path} must be a regular file in the fix commit")
+    check = CheckRun()
     with tempfile.TemporaryDirectory() as folder:
         before = Path(folder) / "before"
         run_git(repo, "worktree", "add", "--detach", "-q", str(before), f"{fix_sha}^")
@@ -78,10 +77,10 @@ def check_regression(  # noqa: C901
                     f"Runner folder {runner.cwd} does not hold {test_path}; check [[runners]] "
                     "in the project settings",
                 )
-            if _run(runner, before, test_path):
-                return CheckResult(
-                    False, f"{test_path} passed before the fix, so it proves nothing"
-                )
+            run = check.run(before, runner, test_path)
+            if run.passed or run.problem:
+                passed = f"{test_path} passed before the fix, so it proves nothing"
+                return CheckResult(False, run.problem or passed)
         finally:
             run_git(repo, "worktree", "remove", "--force", str(before))
             shutil.rmtree(before, ignore_errors=True)
@@ -92,8 +91,10 @@ def check_regression(  # noqa: C901
                 return CheckResult(
                     False, f"{test_path} leads outside the repository in the fix commit"
                 )
-            if not _run(runner, after, test_path):
-                return CheckResult(False, f"{test_path} still fails after the fix")
+            run = check.run(after, runner, test_path)
+            if not run.passed:
+                failed = f"{test_path} still fails after the fix"
+                return CheckResult(False, run.problem or failed)
         finally:
             run_git(repo, "worktree", "remove", "--force", str(after))
     return CheckResult(True, f"{test_path} failed before the fix and passes after it")
@@ -121,19 +122,10 @@ def _no_symlink_on_the_way(checkout: Path, test_path: str) -> bool:
 
 
 def _runs_in(runner: Runner, test_path: str) -> bool:
-    """Whether the test file sits inside the runner's working folder, so _run can name it relative
-    to that folder. A settings mistake then gives a clear result instead of a ValueError.
+    """Whether the test file sits inside the runner's working folder, so the run can name it
+    relative to that folder. A settings mistake then gives a clear result instead of a ValueError.
     """
     return _under(test_path, runner.cwd)
-
-
-def _run(runner: Runner, checkout: Path, test_path: str) -> bool:
-    """True if the test passes. The command comes from the owner's settings, never an agent."""
-    cwd = checkout / runner.cwd
-    relative = (checkout / test_path).relative_to(cwd).as_posix()
-    command = [part.replace("{path}", relative) for part in runner.command]
-    # The test was written by the team, so it gets no Claude sign-in.
-    return run_command(command, cwd=cwd, env=without_sign_in(environment())) == 0
 
 
 def find_reverts(repo: Path, fix_shas: list[str]) -> str | None:

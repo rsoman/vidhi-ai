@@ -25,7 +25,8 @@ jobs:
       - run: uv run lint-imports
       - run: uv run pytest --cov=vidhi --cov-fail-under=80
 
-  # The interview's account is shared by several processes, and only Windows loses their lines.
+  # What behaves differently on Windows: the lines of the shared interview account, and stopping
+  # a test run.
   windows-account:
     runs-on: windows-latest
     steps:
@@ -34,4 +35,4 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --locked
-      - run: uv run pytest tests/test_issue_account_lock.py tests/test_issue_account_units.py
+      - run: uv run pytest tests/test_issue_account_lock.py tests/test_issue_account_units.py tests/test_test_runs.py

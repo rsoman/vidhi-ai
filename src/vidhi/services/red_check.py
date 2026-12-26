@@ -4,17 +4,13 @@ assertion or a missing piece of code, not a broken setup.
 
 import re
 import tempfile
-from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from xml.etree import ElementTree
 
-from vidhi.adapters.claude_cli import minimal_env
 from vidhi.adapters.git import run_git
-from vidhi.adapters.processes import run_command
-from vidhi.config.env import environment
-from vidhi.core.claude_sign_in import NOTHING_GIVEN
 from vidhi.core.project import Project, Runner
+from vidhi.services.test_runner import CheckRun
 
 # Exception types that mean "the code is not there yet": the right reason to fail.
 GOOD_FAILURES = ("AssertionError", "NotImplementedError")
@@ -35,18 +31,14 @@ class RedResult:
     failures: tuple[tuple[str, str], ...] = ()
 
 
-def red_check(
-    repo: Path, project: Project, *, base: str, env: Mapping[str, str] | None = None
-) -> RedResult:
-    """Run the PR's changed test files and judge each new test. They run without the owner's tokens,
-    because an agent wrote them.
+def red_check(repo: Path, project: Project, *, base: str) -> RedResult:
+    """Run the PR's changed test files and judge each new test. They run with no keys, because an
+    agent wrote them.
     """
-    if env is None:
-        with tempfile.TemporaryDirectory(prefix="vidhi-gh-") as gh_config:
-            return red_check(repo, project, base=base, env=_team_env(Path(gh_config)))
     files = changed_test_files(repo, base)
     if not files:
         return RedResult(False, ("The PR has no new tests to check (no new tests).",))
+    check = CheckRun()
     problems: list[str] = []
     failures: list[tuple[str, str]] = []
     for path, status in files:
@@ -55,8 +47,17 @@ def red_check(
             problems.append(f"{path}: no runner with a JUnit report in the project settings")
             continue
         # In a file the PR only extends, tests that already existed at base are not judged.
-        existing = _tests_at(repo, runner, path, base, env) if status == "M" else set[str]()
-        report = _report(repo, runner, path, env)
+        existing = set[str]()
+        if status == "M":
+            existing, problem = _tests_at(check, repo, runner, path, base)
+            if problem:
+                problems.append(f"{path}: {problem}")
+                continue
+        run = check.run(repo, runner, path)
+        if run.problem:
+            problems.append(f"{path}: {run.problem}")
+            continue
+        report = run.report
         if report is None:
             problems.append(f"{path}: the runner wrote no test report (error before any test ran)")
             continue
@@ -69,13 +70,6 @@ def red_check(
     return RedResult(not problems, tuple(problems), tuple(failures))
 
 
-def _team_env(gh_config: Path) -> dict[str, str]:
-    """A team run's minimal environment, built from this process's own (role engineer)."""
-    return minimal_env(
-        dict(environment()), role="engineer", gh_config=gh_config, sign_in=NOTHING_GIVEN
-    )
-
-
 def changed_test_files(repo: Path, base: str) -> list[tuple[str, str]]:
     """The test files added or changed since base."""
     out = run_git(repo, "diff", "--name-status", "--diff-filter=AM", "-z", f"{base}..HEAD")
@@ -84,31 +78,22 @@ def changed_test_files(repo: Path, base: str) -> list[tuple[str, str]]:
     return sorted((path, status) for path, status in pairs if TEST_FILE.search(path))
 
 
-def _tests_at(repo: Path, runner: Runner, path: str, base: str, env: Mapping[str, str]) -> set[str]:
-    """The tests the file already had at base, found by running it in a temporary copy."""
+def _tests_at(
+    check: CheckRun, repo: Path, runner: Runner, path: str, base: str
+) -> tuple[set[str], str]:
+    """The tests the file already had at base, found by running it in a temporary copy, and what
+    stopped that run, if anything did."""
     with tempfile.TemporaryDirectory() as folder:
         checkout = Path(folder) / "base"
         run_git(repo, "worktree", "add", "--detach", "-q", str(checkout), base)
         try:
-            report = _report(checkout, runner, path, env)
+            run = check.run(checkout, runner, path)
         finally:
             run_git(repo, "worktree", "remove", "--force", str(checkout))
-    if report is None:
-        return set()
-    root = ElementTree.fromstring(report)  # noqa: S314 (report written by our own test run)
-    return {_test_id(case) for case in root.iter("testcase")}
-
-
-def _report(checkout: Path, runner: Runner, path: str, env: Mapping[str, str]) -> str | None:
-    """Run one test file and return its report, or None. A failing test is expected here."""
-    cwd = checkout / runner.cwd
-    relative = (checkout / path).relative_to(cwd).as_posix()
-    with tempfile.TemporaryDirectory() as folder:
-        report = Path(folder) / "report.xml"
-        command = [part.replace("{path}", relative) for part in runner.command]
-        command += [part.replace("{junit}", str(report)) for part in runner.junit]
-        run_command(command, cwd=cwd, env=env)
-        return report.read_text(encoding="utf-8") if report.exists() else None
+    if run.report is None:
+        return set(), run.problem
+    root = ElementTree.fromstring(run.report)  # noqa: S314 (report written by our own test run)
+    return {_test_id(case) for case in root.iter("testcase")}, run.problem
 
 
 def classify(xml: str) -> list[tuple[str, str]]:
