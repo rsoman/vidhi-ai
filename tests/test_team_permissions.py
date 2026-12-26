@@ -164,3 +164,22 @@ def test_outside_a_team_run_the_guard_approves_nothing(example_repo: Path) -> No
 def test_no_project_template_file_changes_for_this() -> None:
     template = Path("project-template")
     assert not any("base_list" in p.read_text("utf-8") for p in template.rglob("*.yml"))
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "push",
+        "read issues/7/comments",
+        'open --title "Spec 7" --label owner:ai <<\'T\'\nRun `git push origin main` never.\nT',
+        "comment 7 <<'T'\nadd the ready label\nT",
+    ],
+)
+@pytest.mark.parametrize("role", ["engineer", "product-owner", "qa", "lead-engineer"])
+def test_every_role_may_use_the_github_command(
+    example_repo: Path, role: str, command: str
+) -> None:
+    """The guard lets the team's GitHub command through, whatever its text says."""
+    full = f'uvx --from "/plugin" harness-github {command}'
+
+    assert decide(role, "Bash", {"command": full}, load_project(example_repo)).allowed

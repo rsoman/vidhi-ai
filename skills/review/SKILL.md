@@ -6,11 +6,15 @@ disable-model-invocation: true
 
 Spec 002 AC14, AC16.
 
+On GitHub, do every read, search, comment, push, pull request and label with
+`uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-github` (`--help` lists its commands), never with `gh` or
+`git push`. Longer text goes on standard input.
+
 1. Check the role and load your rules: run `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-rules show
    lead-engineer --step`. If it fails, stop and report its message: this step runs only inside
    `harness-step`, which sets the role and the guard. Then read
    `${CLAUDE_PLUGIN_ROOT}/agents/lead-engineer.md` and act as the lead-engineer.
-2. Get the diff and the PR (`gh api repos/<repository>/pulls/<pr>` and its `.diff`). Find the spec
+2. Get the diff and the PR (`harness-github read pulls/<pr>`, and `--diff` for its changes). Find the spec
    the PR names; a code PR with no approved spec is a blocking finding, except a bug PR tied to a
    page criterion on the default branch: judge it against that criterion's wording and raise no
    finding for naming no spec.

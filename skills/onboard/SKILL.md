@@ -12,6 +12,10 @@ owner's terminal as the product owner. On GitHub an approver puts the `onboardin
 issue whose title or body names the area, and answers in comments; each event starts one run of
 this step as `/vidhi:onboard <issue> --comments`, see "Comment mode" at the end.
 
+On GitHub, do every read, search, comment, push, pull request and label with
+`uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-github` (`--help` lists its commands), never with `gh` or
+`git push`. Longer text goes on standard input.
+
 1. Check the role and load your rules: run `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-rules show
    product-owner --step`. If it fails, stop and report its message: this step runs only when
    started by `harness-step onboard`, which sets the role and the guard. Then read
@@ -65,7 +69,7 @@ the commands of step 4 are run without asking for approval, and the run holds no
 secrets. A behaviour that needs something the run does not have, such as a database or an outside
 service, is reported as only read, naming what was missing.
 
-- Read the whole issue (`gh api repos/<repository>/issues/<issue>` and its comments). The title and
+- Read the whole issue (`harness-github read issues/<issue>` and `issues/<issue>/comments`). The title and
   body name the area; the approver's comments are the answers; the agent App's earlier comments
   are your earlier questions and reports. Run records and harness replies are bookkeeping.
 - Post exactly one comment per run, then stop:

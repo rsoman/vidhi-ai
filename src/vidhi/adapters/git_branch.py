@@ -80,3 +80,18 @@ def _tree(repo: Path, files: dict[str, Path]) -> str:
         capture_output=True,
     )
     return result.stdout.decode().strip()
+
+
+def current_branch(repo: Path) -> str:
+    """The name of the checked-out branch, or "" when no branch is."""
+    return run_git(repo, "branch", "--show-current").strip()
+
+
+def default_branch(repo: Path) -> str:
+    """The name of origin's default branch, or "" when origin does not say."""
+    return _default_ref(repo).removeprefix("refs/heads/")
+
+
+def push_branch(repo: Path, branch: str) -> None:
+    """Push the branch under its own name, never by force."""
+    run_git(repo, "push", "--quiet", "origin", f"refs/heads/{branch}:refs/heads/{branch}")

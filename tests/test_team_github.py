@@ -1,0 +1,353 @@
+"""The team does its GitHub work through harness-github, which allows only what a step needs."""
+
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from tests.fakes import BOT, FakeGitHub
+from vidhi.core.github import Comment, GitHubError
+from vidhi.core.team_github import TEAM_LABELS, read_refusal, search_refusal
+from vidhi.services import team_github
+
+REPO = "acme/shop"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "issues/7",
+        "issues/7/comments",
+        "issues/comments/123",
+        "pulls/7",
+        "pulls/7/comments",
+        "pulls/7/files",
+        "pulls/7/reviews",
+        "commits/0f3a9c1/check-runs",
+        "commits/0f3a9c1",
+        f"repos/{REPO}/issues/7",
+        f"/repos/{REPO}/pulls/7",
+    ],
+)
+def test_what_a_step_reads_is_allowed(path: str) -> None:
+    """Issues, pull requests, commits and checks of the project's repository can be read."""
+    assert read_refusal(path, REPO) == ""
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "repos/other/repo/issues/7",
+        "actions/secrets",
+        "actions/variables",
+        "collaborators",
+        "issues/7/../../collaborators",
+        "issues/7?x=1",
+        "issues/7#x",
+        "issues/%2e%2e/secrets",
+        "commits/main/../../keys",
+        "hooks",
+        "keys",
+        "",
+        "../user",
+        "https://api.github.com/user",
+    ],
+)
+def test_nothing_else_can_be_read(path: str) -> None:
+    """Another repository, settings, secrets or a path that climbs out is refused."""
+    assert read_refusal(path, REPO) != ""
+
+
+@pytest.mark.parametrize("words", ["login fails", "is:open label:bug crash", '"exact words"'])
+def test_a_search_of_the_repository_is_allowed(words: str) -> None:
+    """Plain words and ordinary filters are allowed."""
+    assert search_refusal(words) == ""
+
+
+@pytest.mark.parametrize(
+    "words", ["repo:other/x a", "a ORG:other", "user:someone", "-repo:acme/shop a", '"repo:x"', ""]
+)
+def test_a_search_cannot_look_elsewhere(words: str) -> None:
+    """A search may not name a repository, an organisation or a user."""
+    assert search_refusal(words) != ""
+
+
+def test_the_team_may_add_only_its_own_labels() -> None:
+    """No label that starts, steers or approves work is one the team may set."""
+    assert {
+        "owner:ai",
+        "ai:spec-review",
+        "ai:needs-human",
+        "ai:needs-spec",
+        "bug",
+        "feature",
+    } == set(TEAM_LABELS)
+
+
+@pytest.mark.parametrize(
+    "label", ["ready", "ai:pipeline", "ai:ready-to-merge", "screens", "interview", "Ready", "x"]
+)
+def test_another_label_is_refused_both_ways(label: str) -> None:
+    """The label is neither added nor taken off."""
+    github = FakeGitHub(labels=["screens", "x"])
+
+    added = team_github.label(github, 7, label, remove=False)
+    removed = team_github.label(github, 7, label, remove=True)
+
+    assert (added.code, removed.code) == (1, 1)
+    assert github.labels == ["screens", "x"]
+
+
+def test_a_team_label_is_added_and_removed() -> None:
+    """The labels a step uses work."""
+    github = FakeGitHub(labels=[])
+
+    assert team_github.label(github, 7, "ai:needs-human", remove=False).code == 0
+    assert github.labels == ["ai:needs-human"]
+    assert team_github.label(github, 7, "ai:needs-human", remove=True).code == 0
+    assert github.labels == []
+
+
+def test_a_comment_is_posted() -> None:
+    """The text is posted on the issue or pull request."""
+    github = FakeGitHub()
+
+    outcome = team_github.comment(github, 7, "hello\n")
+
+    assert outcome.code == 0
+    assert github.stored[-1].body == "hello\n"
+
+
+@pytest.mark.parametrize("text", ["", "  \n"])
+def test_an_empty_comment_is_refused(text: str) -> None:
+    """Nothing to say is a mistake, not a comment."""
+    github = FakeGitHub()
+
+    assert team_github.comment(github, 7, text).code == 1
+    assert github.stored == []
+
+
+def test_the_teams_own_comment_can_be_edited() -> None:
+    """A comment the team wrote can be changed."""
+    github = FakeGitHub(stored=[Comment(id=4, body="old", author=BOT)])
+
+    assert team_github.edit_comment(github, 4, "new", own=BOT).code == 0
+    assert github.stored[0].body == "new"
+
+
+@pytest.mark.parametrize(
+    ("author", "body"),
+    [
+        ("someone", "old"),
+        (BOT, "<!-- harness-ledger v1 project=x -->\n[]"),
+        (BOT, "  <!-- harness-run-record v1 -->"),
+    ],
+)
+def test_another_comment_cannot_be_edited(author: str, body: str) -> None:
+    """A person's comment and the harness's own records stay as they are."""
+    github = FakeGitHub(stored=[Comment(id=4, body=body, author=author)])
+
+    assert team_github.edit_comment(github, 4, "new", own=BOT).code == 1
+    assert github.stored[0].body == body
+
+
+def _git(folder: Path, *words: str) -> str:
+    """Run git in a folder."""
+    command = ["git", "-C", str(folder), "-c", "user.name=t", "-c", "user.email=t@t", *words]
+    return subprocess.run(command, check=True, capture_output=True, text=True).stdout.strip()
+
+
+@pytest.fixture
+def checkout(tmp_path: Path) -> Path:
+    """A copy of a repository with a default branch called trunk, on a branch of its own."""
+    origin, copy = tmp_path / "origin.git", tmp_path / "copy"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "trunk", str(origin)], check=True)
+    subprocess.run(["git", "clone", "-q", str(origin), str(copy)], check=True, capture_output=True)
+    _git(copy, "checkout", "-q", "-b", "trunk")
+    _git(copy, "commit", "-q", "--allow-empty", "-m", "start")
+    _git(copy, "push", "-q", "origin", "trunk")
+    _git(copy, "checkout", "-q", "-b", "spec-1")
+    _git(copy, "commit", "-q", "--allow-empty", "-m", "work")
+    return copy
+
+
+def _branches(checkout: Path) -> dict[str, str]:
+    """The branches of the origin, with their commits."""
+    listed = _git(checkout, "ls-remote", "--heads", "origin").splitlines()
+    return {line.split("refs/heads/")[1]: line.split()[0] for line in listed}
+
+
+def test_the_branch_is_pushed(checkout: Path) -> None:
+    """The step's branch arrives with its commit."""
+    assert team_github.push(checkout).code == 0
+    assert _branches(checkout)["spec-1"] == _git(checkout, "rev-parse", "HEAD")
+
+
+@pytest.mark.parametrize("branch", ["trunk", "main", "master"])
+def test_the_default_branch_is_never_pushed(checkout: Path, branch: str) -> None:
+    """Whatever it is called, nothing is pushed to it, nor to main or master."""
+    before = _branches(checkout)
+    _git(checkout, "checkout", "-q", "-B", branch)
+    _git(checkout, "commit", "-q", "--allow-empty", "-m", "more")
+
+    outcome = team_github.push(checkout)
+
+    assert outcome.code == 1
+    assert _branches(checkout) == before
+
+
+def test_a_push_never_forces(checkout: Path) -> None:
+    """A branch that moved in the meantime is refused, not overwritten."""
+    team_github.push(checkout)
+    there = _git(checkout, "rev-parse", "HEAD")
+    _git(checkout, "reset", "-q", "--hard", "HEAD~1")
+    _git(checkout, "commit", "-q", "--allow-empty", "-m", "other")
+
+    outcome = team_github.push(checkout)
+
+    assert outcome.code == 1
+    assert _branches(checkout)["spec-1"] == there
+
+
+def test_no_branch_means_no_push(checkout: Path) -> None:
+    """A commit that is on no branch is not pushed."""
+    _git(checkout, "checkout", "-q", "--detach")
+
+    assert team_github.push(checkout).code == 1
+
+
+class Pulls(FakeGitHub):
+    """A GitHub that also opens and describes pull requests."""
+
+    opened: tuple[str, str, str, str] | None = None
+    described: tuple[int, str] | None = None
+
+    def create_pull(self, title: str, body: str, head: str, base: str) -> int:
+        """Note a draft pull request and give its number."""
+        self.opened = (title, body, head, base)
+        return 12
+
+    def edit_pull(self, number: int, body: str) -> None:
+        """Note the new description."""
+        self.described = (number, body)
+
+
+def test_a_draft_pull_request_is_opened_with_its_labels(checkout: Path) -> None:
+    """It goes from the current branch to the default branch."""
+    github = Pulls(labels=[])
+    team_github.push(checkout)
+
+    outcome = team_github.open_pull(
+        github, checkout, "Spec 1", "Closes #7\n", ["owner:ai", "ai:spec-review"]
+    )
+
+    assert outcome.code == 0
+    assert github.opened == ("Spec 1", "Closes #7\n", "spec-1", "trunk")
+    assert github.labels == ["owner:ai", "ai:spec-review"]
+    assert "12" in outcome.lines[0].text
+
+
+def test_no_pull_request_with_a_label_the_team_may_not_set(checkout: Path) -> None:
+    """Nothing is opened when one of the labels is refused."""
+    github = Pulls(labels=[])
+
+    outcome = team_github.open_pull(github, checkout, "t", "b", ["ai:pipeline"])
+
+    assert outcome.code == 1
+    assert github.opened is None
+
+
+def test_a_description_is_replaced() -> None:
+    """The pull request's text is the new one."""
+    github = Pulls()
+
+    assert team_github.describe(github, 7, "new text").code == 0
+    assert github.described == (7, "new text")
+
+
+def test_a_refusal_of_github_is_told(checkout: Path) -> None:
+    """What GitHub will not do is reported, not hidden."""
+
+    class Refusing(Pulls):
+        def create_pull(self, title: str, body: str, head: str, base: str) -> int:
+            """Refuse."""
+            raise GitHubError("GitHub answered 422")
+
+    with pytest.raises(GitHubError):
+        team_github.open_pull(Refusing(), checkout, "t", "b", [])
+
+
+class Reading(Pulls):
+    """A GitHub that notes what is asked of it."""
+
+    asked: tuple[str, str] | None = None
+    repository = REPO
+
+    def get(self, path: str, params: dict[str, str] | None = None) -> object:
+        """One thing."""
+        self.asked = ("get", path if params is None else f"{path} {params['q']}")
+        return {"number": 7}
+
+    def pages(self, path: str, params: dict[str, str] | None = None) -> list[dict[str, str]]:
+        """A list."""
+        self.asked = ("pages", path)
+        return [{"body": "a"}]
+
+    def diff(self, path: str) -> str:
+        """The changes."""
+        self.asked = ("diff", path)
+        return "+line"
+
+
+@pytest.mark.parametrize(
+    ("path", "diff", "asked"),
+    [
+        ("issues/7", False, ("get", f"/repos/{REPO}/issues/7")),
+        (f"repos/{REPO}/issues/7/comments", False, ("pages", f"/repos/{REPO}/issues/7/comments")),
+        ("pulls/7/files", False, ("pages", f"/repos/{REPO}/pulls/7/files")),
+        ("issues/comments/5", False, ("get", f"/repos/{REPO}/issues/comments/5")),
+        ("pulls/7", True, ("diff", f"/repos/{REPO}/pulls/7")),
+    ],
+)
+def test_reading_asks_the_right_thing(path: str, diff: bool, asked: tuple[str, str]) -> None:
+    """Lists come whole, one thing comes alone, and changes come as text."""
+    github = Reading()
+
+    outcome = team_github.read(github, path, diff=diff)
+
+    assert (outcome.code, github.asked) == (0, asked)
+
+
+def test_a_refused_read_asks_nothing() -> None:
+    """GitHub is not called at all."""
+    github = Reading()
+
+    assert team_github.read(github, "actions/secrets").code == 1
+    assert github.asked is None
+
+
+def test_a_search_stays_in_the_repository() -> None:
+    """The repository is always named by the harness."""
+    github = Reading()
+
+    assert team_github.search(github, "crash").code == 0
+    assert github.asked == ("get", f"/search/issues repo:{REPO} crash")
+
+
+SKILLS = Path(__file__).parent.parent / "skills"
+# The skills whose step reads or writes on GitHub. /vidhi:run only starts other steps.
+ON_GITHUB = sorted(
+    path.parent.name for path in SKILLS.glob("*/SKILL.md") if path.parent.name != "run"
+)
+HOW = 'uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-github'
+
+
+@pytest.mark.parametrize("skill", ON_GITHUB)
+def test_each_step_is_told_to_use_the_command(skill: str) -> None:
+    """The team does not reach for gh or git push on its own."""
+    text = (SKILLS / skill / "SKILL.md").read_text(encoding="utf-8")
+
+    assert HOW in text
+    assert "never with `gh` or `git push`" in " ".join(text.split())
+    assert "gh api" not in text
+    assert "gh issue" not in text or "never with `gh issue comment`" in text

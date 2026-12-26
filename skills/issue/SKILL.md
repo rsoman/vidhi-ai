@@ -20,6 +20,10 @@ of this step as `/vidhi:issue <issue> --comments --draft <file>`, with `--short`
 applies; see
 "Comment mode" at the end.
 
+On GitHub, do every read, search, comment, push, pull request and label with
+`uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-github` (`--help` lists its commands), never with `gh` or
+`git push`. Longer text goes on standard input.
+
 1. Check the role and load your rules: run `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-rules show
    product-owner --step`. If it fails, stop and report its message: this step runs only when
    started by `harness-step issue "<rough line>"`, which sets the role and the guard. Then read
@@ -33,8 +37,7 @@ applies; see
    "How I write an issue"; the harness does not create a draft that misses one.
 4. Before your first question, read what the project already says: `specs/`, `docs/product/`,
    `docs/adr/`, any design records (`docs/design/`), and the open issues
-   (`gh api -X GET search/issues -f q='repo:<repository> is:open <terms>'`, the repository from
-   `.harness/project.toml`). Then tell the owner, in this order and in a few lines:
+   (`harness-github search "is:open <terms>"`). Then tell the owner, in this order and in a few lines:
    - possible duplicates or overlapping issues and specs, each with its link or path;
    - what you already know about the requirement from the line and those documents;
    - how many open decisions you see, as a number.
@@ -87,14 +90,14 @@ applies; see
 When the arguments are `<issue> --comments [--short] --draft <file>`, the interview runs on that issue
 on GitHub, and no one is in this session to answer. Step 1 applies as written. Then:
 
-- Read the whole issue: `gh api repos/<repository>/issues/<issue>` and its comments
-  (`gh api repos/<repository>/issues/<issue>/comments --paginate`). The title and body are the rough
+- Read the whole issue: `harness-github read issues/<issue>` and its comments
+  (`harness-github read issues/<issue>/comments`). The title and body are the rough
   line; the approver's comments are the answers, and the product owner's earlier comments (the
   agent App's) are your earlier questions. Run records and harness replies are bookkeeping, not
   part of the conversation. One exception: when the newest harness reply starts "The draft was not
   shown", write the draft again and fix every problem it names.
 - While a question is still open, post exactly one comment on the issue per run, with
-  `gh api repos/<repository>/issues/<issue>/comments -f body=...`, then stop:
+  `harness-github comment <issue>`, then stop:
   - no earlier question of yours: the opening of step 4 (duplicates, what you know, the number of
     open decisions) and your first question;
   - otherwise the next single question of step 7 (with `--short`, a few questions at once, as in

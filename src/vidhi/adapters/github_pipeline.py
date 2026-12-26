@@ -3,7 +3,9 @@
 from typing import Any, cast
 
 from vidhi.adapters.github_issues import IssueClient
+from vidhi.adapters.github_rest import raise_for
 from vidhi.core.github import Comment, GitHubError, WorkflowRun
+from vidhi.core.secret_scan import mask
 
 
 class PipelineClient(IssueClient):
@@ -42,3 +44,25 @@ class PipelineClient(IssueClient):
         """Ask GitHub to run every job of this workflow run again, as a new attempt of the same
         run: it keeps its event and commit, so its check lands on the same PR commit."""
         self._send("POST", f"/repos/{self.repository}/actions/runs/{run_id}/rerun", None)
+
+    def diff(self, path: str) -> str:
+        """The changes of a pull request or commit as text."""
+        response = self._call("GET", path, headers={"Accept": "application/vnd.github.diff"})
+        raise_for(response)
+        return response.text
+
+    def create_pull(self, title: str, body: str, head: str, base: str) -> int:
+        """Open a draft pull request (title and body masked like every post)."""
+        payload = {
+            "title": mask(title, known=(self._token,)),
+            "body": mask(body, known=(self._token,)),
+            "head": head,
+            "base": base,
+            "draft": True,
+        }
+        return int(self._send("POST", f"/repos/{self.repository}/pulls", payload)["number"])
+
+    def edit_pull(self, number: int, body: str) -> None:
+        """Replace a pull request's description, masked too."""
+        payload = {"body": mask(body, known=(self._token,))}
+        self._send("PATCH", f"/repos/{self.repository}/pulls/{number}", payload)
