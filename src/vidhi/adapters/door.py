@@ -5,6 +5,7 @@ listed websites. Everything else is refused.
 """
 
 import http.client
+import json
 import re
 import socket
 import socketserver
@@ -24,6 +25,7 @@ from vidhi.adapters.door_connections import (
     connect_to,
     copy_both_ways,
 )
+from vidhi.core.box_commands import BoxAnswer, BoxCall, command_refusal, parse_call
 from vidhi.core.claude_sign_in import SUBSCRIPTION, Kind
 from vidhi.core.door_rules import is_claude, model_refusal, plain_refusal, site_refusal
 
@@ -42,11 +44,13 @@ TO_BOX = ("anthropic-", "content-type", "request-id", "retry-after", "x-should-r
 
 @dataclass(frozen=True)
 class Allowed:
-    """What a step may reach: the listed websites, and Claude with this sign-in."""
+    """What a step may reach: the listed websites, Claude with this sign-in, and the harness's
+    own commands."""
 
     sites: tuple[str, ...]
     kind: Kind
     secret: str = field(repr=False)
+    commands: Callable[[BoxCall], BoxAnswer] | None = None
 
 
 @dataclass(frozen=True)
@@ -176,12 +180,32 @@ class Request(BaseHTTPRequestHandler):
         if len(body) < int(size):
             self.close_connection = True
             return
+        if self.path == "/harness":
+            return self.run_command(body)
         # Checking a large request takes much memory, so only a few are checked at a time.
         with self.server.checking:
             reason = model_refusal("POST", self.path, body)
         if reason:
             return self.forbid(reason)
         self.ask_claude(body)
+
+    def run_command(self, body: bytes) -> None:
+        """Run one of the harness's commands for the container and send back what it said."""
+        call, run = parse_call(body), self.server.allowed.commands
+        if call is None or run is None:
+            return self.forbid("Refused a request for a command that could not be read.")
+        reason = command_refusal(call)
+        if reason:
+            return self.forbid(reason)
+        answer = run(call)
+        data = json.dumps({"code": answer.code, "out": answer.out, "err": answer.err}).encode()
+        self.close_connection = True
+        self.send_response(200)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(data)))
+        self.send_header("connection", "close")
+        self.end_headers()
+        self.wfile.write(data)
 
     def ask_claude(self, body: bytes) -> None:
         """Send the call with the sign-in, and pass the answer back as it arrives."""

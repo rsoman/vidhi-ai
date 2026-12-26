@@ -1,0 +1,104 @@
+"""The commands the team's container may ask the harness to run outside it."""
+
+import base64
+import binascii
+import json
+import re
+from dataclasses import dataclass
+from typing import Any, cast
+
+# Each program the team needs GitHub for, its module, and which of its commands may be asked for.
+# An empty list means the program has no commands to choose from.
+PROGRAMS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "harness-github": (
+        "vidhi.cli.github",
+        (
+            *("read", "search", "comment", "edit-comment", "review-comment"),
+            *("push", "open", "describe", "label"),
+        ),
+    ),
+    "harness-ledger": ("vidhi.cli.ledger", ("show", "add", "move", "check", "ready")),
+    "harness-issue": ("vidhi.cli.issue", ("create",)),
+    "harness-questions": ("vidhi.cli.questions", ("ask", "answered")),
+    "harness-test-dispute": ("vidhi.cli.test_dispute", ()),
+    "harness-walkthrough-check": ("vidhi.cli.walkthrough", ()),
+    "harness-architecture-review": ("vidhi.cli.architecture_review", ("draft",)),
+}
+# Commands that read the team's commits, and commands that read a text from standard input.
+NEEDS_COMMITS = {("harness-github", "push")} | {
+    ("harness-ledger", name) for name in ("add", "move", "check")
+}
+TAKES_INPUT = {
+    ("harness-github", name)
+    for name in ("comment", "edit-comment", "review-comment", "open", "describe")
+} | {
+    ("harness-ledger", "add"),
+    ("harness-issue", "create"),
+    ("harness-questions", "ask"),
+    ("harness-architecture-review", "draft"),
+}
+COMMIT = re.compile(r"[0-9a-f]{40}([0-9a-f]{24})?")
+# A branch name git takes as a name, never as an option.
+BRANCH = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._/#+-]*")
+
+
+@dataclass(frozen=True)
+class BoxCall:
+    """One command asked for, with the text it reads and the container's commits."""
+
+    program: str
+    args: tuple[str, ...]
+    input: str
+    branch: str
+    head: str
+    bundle: bytes
+
+
+@dataclass(frozen=True)
+class BoxAnswer:
+    """What the command said and how it ended."""
+
+    code: int
+    out: str
+    err: str
+
+
+def parse_call(body: bytes) -> BoxCall | None:
+    """The request the container sent, or None when it is not of the expected shape."""
+    try:
+        data: Any = json.loads(body)
+        if not isinstance(data, dict):
+            return None
+        sent = cast("dict[str, Any]", data)
+        texts = [sent[name] for name in ("program", "input", "branch", "head", "bundle")]
+        args = sent["args"]
+        if not isinstance(args, list) or not all(isinstance(text, str) for text in texts):
+            return None
+        words = cast("list[Any]", args)
+        if not all(isinstance(word, str) and "\0" not in word for word in words):
+            return None
+        program, text, branch, head, bundle = cast("list[str]", texts)
+        if (head and not COMMIT.fullmatch(head)) or (branch and not BRANCH.fullmatch(branch)):
+            return None
+        commits = base64.b64decode(bundle, validate=True)
+    except (ValueError, KeyError, RecursionError, binascii.Error):
+        return None
+    return BoxCall(program, tuple(words), text, branch, head, commits)
+
+
+def command_refusal(call: BoxCall) -> str:
+    """Why a command is not run outside the container, or "" when it may be."""
+    known = PROGRAMS.get(call.program)
+    if known and (not known[1] or (call.args[:1] and call.args[0] in known[1])):
+        return ""
+    return "Refused a command the harness does not run for the container."
+
+
+def command_key(program: str, args: tuple[str, ...]) -> tuple[str, str]:
+    """The program and its command, as the lists above name them."""
+    return (program, args[0] if args else "")
+
+
+def takes_input(program: str, args: tuple[str, ...]) -> bool:
+    """Whether the command reads a text from standard input."""
+    return program == "harness-test-dispute" or command_key(program, args) in TAKES_INPUT

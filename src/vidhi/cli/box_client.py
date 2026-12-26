@@ -1,0 +1,36 @@
+"""Stands in, inside the container, for the commands that the harness runs outside it.
+
+python -m vidhi.cli.box_client harness-ledger show 7
+"""
+
+import subprocess
+import sys
+from pathlib import Path
+
+from vidhi.adapters.door_client import run_outside
+from vidhi.adapters.git_branch import current_branch
+from vidhi.adapters.git_bundle import make_bundle
+from vidhi.cli.output import fail
+from vidhi.config.env import door_socket
+from vidhi.core.box_commands import NEEDS_COMMITS, BoxCall, command_key, takes_input
+
+
+def main() -> None:
+    """Send the command to the harness and show what it answered."""
+    program, args = sys.argv[1] if sys.argv[1:] else "", tuple(sys.argv[2:])
+    path = door_socket()
+    if not path:
+        fail("VIDHI_DOOR is not set: this command only works inside the container.", 2)
+    try:
+        branch, head, bundle = "", "", b""
+        if command_key(program, args) in NEEDS_COMMITS:
+            branch, head, bundle = make_bundle(Path.cwd())
+        else:
+            branch = current_branch(Path.cwd())
+        text = sys.stdin.read() if takes_input(program, args) else ""
+        answer = run_outside(path, BoxCall(program, args, text, branch, head, bundle))
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        fail(f"The harness did not run the command: {error}", 2)
+    sys.stdout.write(answer.out)
+    sys.stderr.write(answer.err)
+    sys.exit(answer.code)
