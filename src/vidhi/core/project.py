@@ -1,5 +1,6 @@
 """Reads a project's settings from .harness/project.toml."""
 
+import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -17,6 +18,10 @@ SETTINGS_FILE = Path(".harness") / "project.toml"
 
 # Always forbidden to every role, whatever the project's list says. Without it, a project that
 # leaves .claude/ out would let a role switch the guard off.
+# An image name, with or without its digest. Nothing that docker could read as an option or
+# that could start a new line in a log.
+IMAGE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/:-]*(@sha256:[0-9a-f]{64})?")
+
 FLOOR = (".harness/", ".claude/", ".github/", "CLAUDE.md", ".env*")
 
 
@@ -186,7 +191,7 @@ def _optional_text(table: dict[str, Any], key: str) -> str:
 def _image(table: dict[str, Any]) -> str:
     """A container image name that may be left out."""
     image = _optional_text(table, "image")
-    if image.startswith("-"):
+    if image and not IMAGE_NAME.fullmatch(image):
         raise ProjectConfigError(f"image must be an image name in {SETTINGS_FILE.as_posix()}.")
     return image
 

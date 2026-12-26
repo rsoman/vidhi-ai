@@ -9,12 +9,14 @@ from pathlib import Path
 from typing import Any
 
 from vidhi.adapters.github_cli import AppCheckError, Gh
+from vidhi.config.env import environment
 from vidhi.core.architecture_settings import unused_settings
-from vidhi.core.outcome import Outcome
+from vidhi.core.outcome import Line, Outcome
 from vidhi.core.project import SETTINGS_FILE, Project, ProjectConfigError, load_project
 from vidhi.core.rules import RulesError, resolve_rule, resolve_rules
 from vidhi.core.version_places import HARNESS_REPOSITORY, USES
 from vidhi.services.github_settings import OLD_CHECK, github_checks, required_on_github
+from vidhi.services.images import age_warnings, missing_images
 from vidhi.services.label_settings import label_check
 from vidhi.services.metrics_settings import metrics_checks
 
@@ -56,6 +58,7 @@ def check_project(root: Path, *, generic_dir: Path | None, running_version: str)
         problems += _pipeline_caller(root)
     problems += _workflow_refs(root, version)
     problems += _rule_problems(project, generic_dir)
+    problems += missing_images(root, project)
     return problems
 
 
@@ -167,6 +170,7 @@ def diagnose(  # noqa: PLR0913
         )
     for note in _unused_settings(root):
         outcome.say(note)
+    outcome.lines.extend(_age_warnings(root))
     required: frozenset[str] = frozenset()
     if github is not None:
         try:
@@ -188,6 +192,16 @@ def diagnose(  # noqa: PLR0913
         outcome.say(note)
     outcome.code = 1 if failed else 0
     return outcome
+
+
+def _age_warnings(root: Path) -> list[Line]:
+    """The lines about old test images. GitHub shows a marked line on the pull request's checks."""
+    try:
+        project = load_project(root)
+    except ProjectConfigError:
+        return []
+    mark = "::warning::" if environment().get("GITHUB_ACTIONS") == "true" else ""
+    return [Line(mark + warning) for warning in age_warnings(project)]
 
 
 def _old_walkthrough(root: Path, required: frozenset[str]) -> list[str]:

@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import TextIO
 
 from vidhi.adapters.github_cli import Gh, GhCli
+from vidhi.cli.setup_images import ImageSetup, check_image_answers
 from vidhi.config.env import environment, generic_dir
 from vidhi.core.project import SETTINGS_FILE, ProjectConfigError, load_project
 from vidhi.core.run_record import vidhi_version
@@ -32,6 +33,7 @@ from vidhi.services.github_settings import (
     own_checks,
     planned_changes,
 )
+from vidhi.services.images import LookUp
 from vidhi.services.label_settings import label_change
 from vidhi.services.metrics_settings import ENVIRONMENT, SECRET, metrics_changes
 from vidhi.services.setup_files import (
@@ -134,6 +136,13 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--approvers", help="approvers' GitHub logins, comma-separated")
     parser.add_argument("--checks", help="the project's own required checks, comma-separated")
     parser.add_argument("--agent-slug", help="the agent App's slug")
+    parser.add_argument("--image", help="the container image for tests, or none")
+    parser.add_argument(
+        "--install",
+        action="append",
+        default=[],
+        help="the install command of one kind of test, as prefix=command; repeat for each",
+    )
     parser.add_argument("--github", choices=("now", "manual"), help="apply GitHub settings now")
     parser.add_argument("--yes", action="store_true", help="confirm the files and each change")
     parser.add_argument("--no-input", action="store_true", help="ask no questions")
@@ -173,6 +182,7 @@ def run(  # noqa: PLR0913
     template_dir: Path | None,
     rules_dir: Path | None,
     version: str,
+    look_up: LookUp | None = None,
 ) -> int:
     """The whole setup. Saying no to the files still offers the GitHub settings, when the project
     has a settings file. Exit 0 done or declined, 1 a check failed or GitHub refused, 2 a missing
@@ -197,6 +207,7 @@ def run(  # noqa: PLR0913
         answers, approvers = _gather(asker, args, root, rules_dir, gh)
         if args.no_input:
             _check_github_answers(args)
+        check_image_answers(root, args.image, args.install)
         changes = plan_files(root, template_dir, answers, version)
     except MissingAnswer as missing:
         out.write(f"{missing} Nothing written.\n")
@@ -205,7 +216,16 @@ def run(  # noqa: PLR0913
         out.write(f"{error}\nNothing written.\n")
         return 2
     out.write("\n" + ONE_VERSION.format(version=version) + "\n\n")
-    code = _files_step(asker, args, root, changes=changes, rules_dir=rules_dir, version=version)
+    images = ImageSetup(asker, root, look_up, yes=args.yes)
+    code = _files_step(
+        asker,
+        args,
+        root,
+        changes=changes,
+        rules_dir=rules_dir,
+        version=version,
+        images=images,
+    )
     if code is None and (stopped := _stop_without_files(out, root)) is not None:
         return stopped
     _name_onboarding(out, root)
@@ -344,6 +364,7 @@ def _files_step(  # noqa: PLR0913
     changes: list[FileChange],
     rules_dir: Path,
     version: str,
+    images: ImageSetup,
 ) -> int | None:
     """Show, confirm, write and check the files. None when the owner declined (nothing is
     written or checked), else 0 when the health check passed and 1 when it did not."""
@@ -366,6 +387,7 @@ def _files_step(  # noqa: PLR0913
             return None
         written = write_files(root, changes)
         out.write(f"Wrote {len(written)} files.\n")
+    images.run(args.image, args.install)
     out.write("\nHealth check:\n")
     problems = check_project(root, generic_dir=rules_dir, running_version=version)
     for problem in problems:

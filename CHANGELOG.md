@@ -14,14 +14,19 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
   lock a test in: it can still read a key from the harness's own running program, or a file by its
   full path.
 
-  **Breaking, on GitHub:** tests now run in throwaway containers with no network. Upgrade: in
-  `.harness/project.toml` name an image with its digest (`[tests] image`, or `image` on a runner)
-  that holds git, and an `install` command on each runner that needs one, installing into the
-  project folder. Without an image, the steps that run tests stop and say so. Tests that need the
-  network, another service such as a database, or past commits do not work there. Browser tests
-  work when the image holds the browser and the test starts everything it opens. Images and test
-  commands are read from the default branch. The team's own commands can still read the keys until
-  issue #221.
+  **Breaking, on GitHub:** tests now run in throwaway containers with no network. A test that needs
+  the network, another service such as a database, or past commits does not work there. A browser
+  test works when the image holds the browser and the test starts everything it opens. The team's
+  own commands can still read the keys until issue #221.
+
+  Upgrade: name a test image, or the steps that run tests stop and `harness-doctor` fails.
+  1. Run `harness-move` of this version in the project (see "One command moves a project" below).
+     Its health check fails until step 2 is done.
+  2. Run `harness-init` of this version. It asks for the test image and writes its digest, and asks
+     for each kind of test's install command. The image must hold git, and an install command
+     installs into the project folder.
+  3. Merge both changes to the default branch in one PR, then run `harness-doctor`. It warns,
+     without failing, about an image built more than 60 days ago.
 
   Upgrade: a test run in these checks is given only the basic settings a program needs to start,
   such as `PATH` and the temporary folder. Other variables are not passed on, also `CI`, `UV_*`,
