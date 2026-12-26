@@ -11,7 +11,7 @@ import tempfile
 import threading
 import time
 from collections.abc import Callable, Generator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -24,6 +24,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
 from vidhi.adapters import door as doors
+from vidhi.adapters import door_connections
 from vidhi.adapters.door import Allowed, Door, Reach, open_door
 from vidhi.core.claude_sign_in import API_KEY, SUBSCRIPTION, Kind
 
@@ -64,6 +65,8 @@ def service(**settings: object) -> Generator[Service]:
     stand_in = Service(**settings)  # type: ignore[arg-type]
 
     class Handler(BaseHTTPRequestHandler):
+        """Answers each call the way the test asked for."""
+
         def log_message(self, format: str, *args: object) -> None:
             """Say nothing."""
 
@@ -126,6 +129,7 @@ class Sites:
         near, far = socket.socketpair()
 
         def echo() -> None:
+            """Send back what arrives, until the other end closes."""
             with far:
                 while data := far.recv(1024):
                     far.sendall(data.upper())
@@ -471,6 +475,7 @@ def test_a_request_that_breaks_the_door_prints_nothing(
     """A fault while handling a request shows no traceback, which could hold the sign-in."""
 
     def fault(host: str, port: int) -> socket.socket:
+        """Break in the middle of a request, with the token in the error."""
         raise RuntimeError(MADE_UP)
 
     with door(folder, connect=fault):
@@ -486,8 +491,8 @@ def test_the_record_holds_each_refusal_once_and_not_without_end(folder: Path) ->
     with door(folder) as opened:
         for number in (1, 1, *range(2, 70)):
             tunnel(folder, f"site{number}.test:443")[1].close()
-    assert len(opened.refusals) == 50
-    assert len(set(opened.refusals)) == 50
+    assert len(set(opened.refusals)) == len(opened.refusals) == 51
+    assert opened.refusals[-1] == "More requests were refused than are listed here."
 
 
 def test_an_answer_that_breaks_off_does_not_look_complete(folder: Path) -> None:
@@ -582,6 +587,84 @@ def test_closing_does_not_wait_for_a_service_that_says_nothing(folder: Path, sch
 def test_closing_does_not_wait_for_a_half_sent_request(folder: Path) -> None:
     """A request the container never finishes ends with the step."""
     closes_quickly(folder, "http://127.0.0.1:9", WHOLE[:-5])
+
+
+def test_requests_that_never_arrive_do_not_block_other_calls(folder: Path) -> None:
+    """Calls that announce a body and do not send it leave Claude reachable."""
+    stuck: list[socket.socket] = []
+    with service() as claude:
+        claude.hold.set()
+        with door(folder, claude.address):
+            for _ in range(doors.CHECKED_AT_ONCE + 1):
+                near = socket.socket(socket.AF_UNIX)
+                near.connect(str(folder / "door"))
+                near.sendall(WHOLE[:-5])
+                stuck.append(near)
+            assert ask(folder)[0] == 200
+    for near in stuck:
+        near.close()
+
+
+def test_a_request_cut_short_is_not_recorded(folder: Path) -> None:
+    """A half-sent request is no refusal worth telling the owner about."""
+    near = socket.socket(socket.AF_UNIX)
+    with door(folder) as opened:
+        near.connect(str(folder / "door"))
+        near.sendall(WHOLE[:-5])
+        time.sleep(0.2)
+    near.close()
+    assert opened.refusals == []
+
+
+def test_closing_does_not_wait_for_a_website_that_reads_nothing(folder: Path) -> None:
+    """A tunnel stuck sending to a website ends with the step."""
+    far_ends: list[socket.socket] = []
+
+    def deaf(host: str, port: int) -> socket.socket:
+        """A website that accepts the connection and never reads."""
+        near, far = socket.socketpair()
+        far_ends.append(far)
+        return near
+
+    with door(folder, connect=deaf):
+        _, box = tunnel(folder, "pypi.org:443")
+        box.settimeout(0.5)
+        # Send until the proxy itself is stuck and takes no more.
+        with suppress(TimeoutError):
+            while True:
+                box.send(b"x" * 65536)
+        started = time.monotonic()
+    assert time.monotonic() - started < 3
+    box.close()
+    far_ends[0].close()
+
+
+def test_ending_a_connection_leaves_its_encryption_in_place() -> None:
+    """A secure socket's own way of closing would let a late send go out in clear text."""
+
+    class Watched(socket.socket):
+        """A socket that notes when its own closing is used."""
+
+        used = False
+
+        def shutdown(self, how: int) -> None:
+            """Note the use."""
+            self.used = True
+
+    first, second = socket.socketpair()
+    with Watched(fileno=first.detach()) as watched, second:
+        door_connections.end(watched)
+        assert not watched.used
+        assert second.recv(1) == b""
+
+
+def test_the_claude_service_asked_for_as_a_website_is_not_recorded(folder: Path) -> None:
+    """Claude Code tries this by itself, so it is refused without advice to the owner."""
+    with door(folder) as opened:
+        first, near = tunnel(folder, "api.anthropic.com:443")
+        near.close()
+    assert first.startswith(b"HTTP/1.1 403")
+    assert opened.refusals == []
 
 
 def test_finished_calls_are_forgotten(folder: Path) -> None:

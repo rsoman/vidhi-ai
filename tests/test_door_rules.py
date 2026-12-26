@@ -227,7 +227,7 @@ def test_the_claude_service_is_never_opened_as_a_website(target: str) -> None:
     assert site_refusal(target, ("api.anthropic.com",)) != ""
 
 
-HOSTILE = "\ud800\n<!-- x --> @owner `" + "a" * 5000
+HOSTILE = "\ud800\n<!-- x --> @owner `![i](x) fixes #12 " + "a" * 5000
 
 
 @pytest.mark.parametrize(
@@ -246,7 +246,7 @@ def test_a_reason_holds_only_short_plain_text(reason: str) -> None:
     """What came from the container cannot add lines, mentions or hidden text to a record."""
     assert 0 < len(reason) < 300
     assert all(" " <= letter <= "~" for letter in reason)
-    assert not set("<>@`") & set(reason)
+    assert not set("<>@`[]()!#*|~") & set(reason)
 
 
 def test_an_unsecured_website_request_names_the_website() -> None:

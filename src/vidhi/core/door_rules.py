@@ -42,7 +42,7 @@ SENT_AS_DATA = ("base64", "text", "content")
 # Never opened as a website, or calls could go past every rule about them.
 CLAUDE_HOSTS = ("api.anthropic.com",)
 # What may not appear in a reason, which ends up in a record that people read.
-NOT_PLAIN = re.compile(r"[^ -~]|[<>@`]")
+NOT_PLAIN = re.compile(r"[^A-Za-z0-9 ._/:?=-]")
 
 
 class Refused(Exception):
@@ -61,6 +61,11 @@ def site_refusal(target: str, allowed: Iterable[str]) -> str:
         f"Refused website: {plain(host or target)}. If the step needs it, add it to the allowed "
         "websites in the project settings."
     )
+
+
+def is_claude(target: str) -> bool:
+    """Whether "host:port" names the Claude service."""
+    return target.lower().rpartition(":")[0].removesuffix(".") in CLAUDE_HOSTS
 
 
 def plain_refusal(target: str, allowed: Iterable[str]) -> str:

@@ -25,7 +25,7 @@ from vidhi.adapters.door_connections import (
     copy_both_ways,
 )
 from vidhi.core.claude_sign_in import SUBSCRIPTION, Kind
-from vidhi.core.door_rules import model_refusal, plain_refusal, site_refusal
+from vidhi.core.door_rules import is_claude, model_refusal, plain_refusal, site_refusal
 
 CLAUDE = "https://api.anthropic.com"
 SUBSCRIPTION_FEATURE = "oauth-2025-04-20"
@@ -34,6 +34,7 @@ BODY_LIMIT = 32 * 1024 * 1024
 AT_ONCE = 100
 CHECKED_AT_ONCE = 4
 REFUSALS_KEPT = 50
+LIST_FULL = "More requests were refused than are listed here."
 # The only headers passed on, from the container to Claude and back.
 FROM_BOX = ("anthropic-", "content-type", "user-agent", "x-app", "x-claude-code-", "x-stainless-")
 TO_BOX = ("anthropic-", "content-type", "request-id", "retry-after", "x-should-retry")
@@ -104,8 +105,9 @@ class Door(socketserver.ThreadingMixIn, socketserver.TCPServer):
     def record(self, reason: str) -> None:
         """Keep a refusal for the step's record, once, and not without end."""
         with self._lock:
-            if reason not in self.refusals and len(self.refusals) < REFUSALS_KEPT:
-                self.refusals.append(reason)
+            if reason in self.refusals or LIST_FULL in self.refusals:
+                return
+            self.refusals.append(reason if len(self.refusals) < REFUSALS_KEPT else LIST_FULL)
 
     def close(self) -> None:
         """End every connection and stop listening."""
@@ -170,8 +172,12 @@ class Request(BaseHTTPRequestHandler):
         known = re.fullmatch(r"[0-9]{1,9}", size) and "transfer-encoding" not in self.headers
         if not known or int(size) > BODY_LIMIT:
             return self.forbid("Refused a request whose size is unknown or too large.")
+        body = self.rfile.read(int(size))
+        if len(body) < int(size):
+            self.close_connection = True
+            return
+        # Checking a large request takes much memory, so only a few are checked at a time.
         with self.server.checking:
-            body = self.rfile.read(int(size))
             reason = model_refusal("POST", self.path, body)
         if reason:
             return self.forbid(reason)
@@ -225,6 +231,9 @@ class Request(BaseHTTPRequestHandler):
     def do_CONNECT(self) -> None:
         """Open a path to a listed website and copy bytes both ways."""
         reason = site_refusal(self.path, self.server.allowed.sites)
+        if reason and is_claude(self.path):
+            # Claude Code tries this by itself, and no setting would change the answer.
+            return self.refuse(403, reason)
         if reason:
             return self.forbid(reason)
         host, _, port = self.path.lower().rpartition(":")
