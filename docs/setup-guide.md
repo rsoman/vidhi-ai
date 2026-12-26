@@ -180,6 +180,7 @@ Open `.harness/project.toml` and check:
   a Gherkin runner for Playwright.
 - `[roles.engineer] write`: the folders the engineer may change; add any code folder missing.
 - `[rules] stack`: the languages and frameworks whose rules load.
+- `[[runners]]`: the kinds of test; see [Kinds of test](#kinds-of-test).
 - `[models]`: optional, a model for some steps; see [Choose a model per step](#choose-a-model-per-step).
 - `[design]`: optional, where the design system lives; see [Name your design system](#name-your-design-system).
 
@@ -195,6 +196,33 @@ every PR gets reviewed twice and the old rules compete with the harness's. Keep 
 CI, which runs its test suite: the harness does not run that suite on a PR.
 
 **It worked when:** `harness-doctor` prints `vidhi X.Y.Z everywhere` and exits without problems.
+
+### Kinds of test
+
+Each `[[runners]]` table is one kind of test. Setup writes one for Python and one for TypeScript,
+for each it finds; change the command if your project runs its tests another way. To add another
+tool, such as a browser testing tool, add a table. The settings file has an example in a comment, above the kinds setup wrote.
+
+| Setting | What it says |
+|---|---|
+| `prefix` | The folder that holds these tests (a whole folder, not the start of a name) |
+| `cwd` | The folder the command runs in; it holds the tests |
+| `files` | The file names that are tests, such as `["*.spec.ts"]`. Left out: `test_*.py`, `*.test.ts`, `*.test.tsx` |
+| `command` | How to run one file; `{path}` is the file |
+| `junit` | The extra words that write a JUnit XML report; `{junit}` is its place |
+| `name` | What messages call this kind |
+| `expected_types` | How the reported kind of a good failure starts. Left out: `AssertionError`, `NotImplementedError` |
+| `expected_messages` | How the message of a good failure starts. Left out: those two, `assert ` and `expected ` |
+| `errors_expected` | `true` when a failure the tool reports as an error can be a good one |
+| `env` | Fixed values given to the tests, such as where a tool writes its report. Sign-ins and `PATH`, `HOME`, `USERPROFILE` are refused |
+
+A new test must fail in an expected way: the code is not there yet or does the wrong thing. A test
+whose setup is broken does not count. Capitals do not matter in the marks. A file that has a test's
+name but is in no kind's folder stops the step. When a file fits two kinds, the first one runs it.
+Playwright needs version 1.59 or later, because older ones report a failed check and a crash alike.
+
+Browser tests run on GitHub, in a browser testing image. On your own computer they do not work: a
+test run there gets an empty home folder and no browser path, so the installed browser is not found.
 
 ### Name the test image
 
@@ -216,7 +244,10 @@ junit = ["--reporter=junit", "--outputFile={junit}"]
 ```
 
 - The image must hold git and every tool the install and test commands use. An official Python
-  image has no `uv`, so a project that uses it names an image that does.
+  image has no `uv` and no `pytest`. Either name an image that has them, or install into the project
+  folder, for example `install = ["sh", "-c", "python -m venv .venv && .venv/bin/pip install pytest"]`
+  with `command = [".venv/bin/python", "-m", "pytest", "{path}"]`.
+- When kinds of test need different images, such as Python and Node, setup asks for each.
 - The install command runs in a copy of the code and installs into the project folder. What it puts
   anywhere else is lost. Leave it out, or answer `none`, when the image holds everything.
 - The tests then run with no network. A test that needs the network, another service such as a
@@ -224,7 +255,7 @@ junit = ["--reporter=junit", "--outputFile={junit}"]
   and the test starts everything it opens.
 - Images and commands are read from the default branch, so a change on a branch counts only after it
   is merged.
-- Without questions, give `--image name:tag` and `--install prefix=command` (once per kind of test).
+- Without questions, give `--image name:tag` and `--install prefix=command` (once per kind of test; the kind's name works in place of the prefix, which is needed when two kinds share a folder).
 - Run `harness-init` again to add a missing digest or take the newer build of the same tag.
   `harness-doctor` warns when an image was built more than 60 days ago.
 

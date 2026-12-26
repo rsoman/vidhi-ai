@@ -28,11 +28,9 @@ def missing_images(root: Path, project: Project) -> list[str]:
     workflows = [*folder.glob("*.yml"), *folder.glob("*.yaml")] if folder.is_dir() else []
     if not any(USES.search(path.read_text(encoding="utf-8")) for path in workflows):
         return []
-    return [
-        UNSET.format(prefix=prefix)
-        for prefix, image in images_by_runner(project)
-        if "@sha256:" not in image
-    ]
+    missing = [prefix for prefix, image in images_by_runner(project) if "@sha256:" not in image]
+    # Two kinds of test may share a folder, which is named once.
+    return [UNSET.format(prefix=prefix) for prefix in dict.fromkeys(missing)]
 
 
 def age_warnings(project: Project) -> list[str]:

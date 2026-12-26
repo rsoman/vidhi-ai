@@ -9,11 +9,13 @@ from pathlib import Path
 from vidhi.adapters.git import add_worktree, commit_id, diff_text, lines, run_git
 from vidhi.core.commands import FIX, is_command
 from vidhi.core.context import PrContext
+from vidhi.core.fix_proof import after_problem, failed_before
 from vidhi.core.github import Comment, GitHub
 from vidhi.core.ledger import Finding, Ledger
 from vidhi.core.markers import read_markers
 from vidhi.core.owner import is_approver_comment
 from vidhi.core.project import Project, Runner
+from vidhi.core.test_files import kind_for
 from vidhi.services.test_runner import CheckRun
 from vidhi.services.test_settings import SettingsForTestsError, settings_for_tests
 
@@ -78,10 +80,9 @@ def check_regression(  # noqa: C901
                     f"Runner folder {runner.cwd} does not hold {test_path}; check [[runners]] "
                     "in the project settings",
                 )
-            run = check.run(before, runner, test_path)
-            if run.passed or run.problem:
-                passed = f"{test_path} passed before the fix, so it proves nothing"
-                return CheckResult(False, run.problem or passed)
+            old = failed_before(check.run(before, runner, test_path), runner, test_path)
+            if old.problem:
+                return CheckResult(False, old.problem)
         finally:
             run_git(repo, "worktree", "remove", "--force", str(before))
             shutil.rmtree(before, ignore_errors=True)
@@ -93,9 +94,9 @@ def check_regression(  # noqa: C901
                     False, f"{test_path} leads outside the repository in the fix commit"
                 )
             run = check.run(after, runner, test_path)
-            if not run.passed:
-                failed = f"{test_path} still fails after the fix"
-                return CheckResult(False, run.problem or failed)
+            problem = after_problem(run, runner, test_path, old.names)
+            if problem:
+                return CheckResult(False, problem)
         finally:
             run_git(repo, "worktree", "remove", "--force", str(after))
     return CheckResult(True, f"{test_path} failed before the fix and passes after it")
@@ -107,7 +108,7 @@ def _runner_for(project: Project, test_path: str) -> tuple[Project, Runner] | st
         settings = settings_for_tests(project)
     except SettingsForTestsError as error:
         return str(error)
-    runner = next((r for r in settings.runners if _under(test_path, r.prefix)), None)
+    runner = kind_for(test_path, settings.runners)
     if runner is None:
         return f"No test runner in the project settings for {test_path}"
     return settings, runner
@@ -116,12 +117,6 @@ def _runner_for(project: Project, test_path: str) -> tuple[Project, Runner] | st
 def _holds(repo: Path, commit: str, test_path: str) -> bool:
     """Whether the commit has the test file."""
     return bool(run_git(repo, "ls-tree", commit, "--", test_path).strip())
-
-
-def _under(test_path: str, prefix: str) -> bool:
-    """Whether the test file is inside the folder."""
-    prefix_parts = Path(prefix).parts
-    return Path(test_path).parts[: len(prefix_parts)] == prefix_parts
 
 
 def _no_symlink_on_the_way(checkout: Path, test_path: str) -> bool:
@@ -138,7 +133,8 @@ def _runs_in(runner: Runner, test_path: str) -> bool:
     """Whether the test file sits inside the runner's working folder, so the run can name it
     relative to that folder. A settings mistake then gives a clear result instead of a ValueError.
     """
-    return _under(test_path, runner.cwd)
+    folder = Path(runner.cwd).parts
+    return Path(test_path).parts[: len(folder)] == folder
 
 
 def find_reverts(repo: Path, fix_shas: list[str]) -> str | None:

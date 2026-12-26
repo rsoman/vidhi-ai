@@ -88,6 +88,40 @@ def write_settings(root: Path, extra: str = "") -> None:
     (root / ".harness" / "project.toml").write_text(EXAMPLE_SETTINGS + extra, encoding="utf-8")
 
 
+# A stand-in test tool for proving fixes: it runs the file and writes a report of how it ended.
+REPORTING_TOOL = """
+import runpy, sys
+from xml.sax.saxutils import quoteattr
+said = ""
+try:
+    runpy.run_path(sys.argv[1], run_name="__main__")
+except SystemExit as stop:
+    said = "assert exit" if stop.code else ""
+except AssertionError:
+    said = "AssertionError"
+except Exception as error:
+    said = f"{type(error).__name__}: {error}"
+failure = f"<failure message={quoteattr(said)}/>" if said else ""
+with open(sys.argv[2], "w", encoding="utf-8") as report:
+    report.write(f'<testsuite><testcase name="t">{failure}</testcase></testsuite>')
+sys.exit(1 if said else 0)
+"""
+
+
+def write_reports(root: Path) -> None:
+    """Change the example kind of test so that any Python file in it is a test and a report is
+    written."""
+    path = root / ".harness" / "project.toml"
+    text = path.read_text(encoding="utf-8")
+    old = 'command = ["python3", "{path}"]\n'
+    new = (
+        f'command = ["python3", "-c", {json.dumps(REPORTING_TOOL)}, "{{path}}"]\n'
+        'junit = ["{junit}"]\nfiles = ["*.py"]\n'
+    )
+    assert old in text
+    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+
 @pytest.fixture
 def example_repo(tmp_path: Path) -> Path:
     """A folder with the example project settings (not a git repository)."""
@@ -300,6 +334,10 @@ def pytest_sessionstart(session: pytest.Session) -> None:
     for number in range(1, 14):
         session.config.addinivalue_line(
             "markers", f"spec063_AC{number}: spec 063 acceptance criterion {number}"
+        )
+    for number in range(1, 12):
+        session.config.addinivalue_line(
+            "markers", f"spec064_AC{number}: spec 064 acceptance criterion {number}"
         )
 
 

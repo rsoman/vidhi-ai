@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.conftest import write_reports
 from tests.fakes import BOT, FakeGitHub
 from tests.test_loop_review_findings import _commit
 from tests.test_next_step import STATES
@@ -446,6 +447,7 @@ def test_the_owner_can_dismiss_a_plan_finding_left_after_the_tests(project: Proj
 
 @pytest.mark.spec055_AC7
 def test_a_bug_fixed_by_hand_is_proven_by_a_test_added_later(git_repo: Path) -> None:
+    write_reports(git_repo)
     (git_repo / "pkg").mkdir()
     code = git_repo / "pkg" / "a.py"
     code.write_text("x = 0\n", encoding="utf-8")

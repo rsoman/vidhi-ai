@@ -62,7 +62,10 @@ def suggested_image(stack: tuple[str, ...], runners: tuple[Runner, ...]) -> str:
     if "playwright" in words:
         return BROWSER_IMAGE
     node = any(tool in words.split() for tool in ("npm", "npx", "pnpm", "yarn", "node"))
-    return NODE_IMAGE if node or "typescript-react" in stack else PYTHON_IMAGE
+    # The stack speaks only when there is no command to go by.
+    if node or (not words and "typescript-react" in stack):
+        return NODE_IMAGE
+    return PYTHON_IMAGE
 
 
 def images_by_runner(project: Project) -> list[tuple[str, str]]:

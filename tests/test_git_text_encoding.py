@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.conftest import git
+from tests.conftest import git, write_reports
 from vidhi.cli import ac_coverage as coverage_command
 from vidhi.cli import test_guard as guard_command
 from vidhi.core.project import load_project
@@ -88,11 +88,11 @@ def test_a_regression_test_that_is_not_utf8_is_copied_byte_for_byte(
     git(git_repo, "config", "core.autocrlf", "false")
     settings = git_repo / ".harness" / "project.toml"
     head = settings.read_text(encoding="utf-8").split("[caps]")[0]
-    command = Path(sys.executable).as_posix()
     settings.write_text(
-        f'{head}[[runners]]\nprefix = "pkg/"\ncwd = "pkg"\ncommand = ["{command}", "{{path}}"]\n',
+        f'{head}[[runners]]\nprefix = "pkg/"\ncwd = "pkg"\ncommand = ["python3", "{{path}}"]\n',
         encoding="utf-8",
     )
+    write_reports(git_repo)
     (git_repo / "pkg").mkdir()
     (git_repo / "pkg" / "value.py").write_text("VALUE = 1\n", encoding="utf-8")
     _commit(git_repo, "base")
