@@ -68,8 +68,8 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | BUILD-50 | The issue and its PR each have one status comment, changed in place: the step that runs and what follows, that the team waits for the owner with a link, the feature it waits behind, or that it stopped. A step runs even when the comment cannot be written. | [spec 057 AC3 to AC8](../../specs/057-the-owner-sees-which-step-runs.md#acceptance-criteria) | built |
 | BUILD-51 | Every step has one plain name, used in the list of runs, the status comment and the run record. | [spec 057 AC9](../../specs/057-the-owner-sees-which-step-runs.md#acceptance-criteria) | built |
 | BUILD-52 | A plan walks the owner through the problem, the flow, the approaches, the choice and its cost, the design and what could break it, before any file list; a plan missing a part cannot be approved. Changes BUILD-15. | [spec 062 AC1 to AC5, AC8 to AC10](../../specs/062-plans-and-walkthroughs-explain-the-design.md#acceptance-criteria) | built |
-| BUILD-53 | Each kind of test names which files are its tests, what marks an expected failure and the fixed values its tests get, so a new test tool needs only a settings change. Unchanged projects behave as before. | [spec 064 AC1 to AC6, AC9](../../specs/064-any-test-tool-by-settings.md#acceptance-criteria) | planned |
-| BUILD-54 | A change with no recognised new test, a report with no test in it or no report at all fails the step and says what to check. | [spec 064 AC3, AC7, AC8, AC10](../../specs/064-any-test-tool-by-settings.md#acceptance-criteria) | planned |
+| BUILD-53 | Each kind of test names which files are its tests, what marks an expected failure and the fixed values its tests get, so a new test tool needs only a settings change. Unchanged projects behave as before. | [spec 064 AC1 to AC6, AC9](../../specs/064-any-test-tool-by-settings.md#acceptance-criteria) | built |
+| BUILD-54 | A change with no recognised new test, a report with no test in it or no report at all fails the step and says what to check. | [spec 064 AC3, AC7, AC8, AC10](../../specs/064-any-test-tool-by-settings.md#acceptance-criteria) | built |
 
 ## History
 

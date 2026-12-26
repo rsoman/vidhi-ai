@@ -30,6 +30,8 @@ class Box:
     home: str
     user: str
     network: bool = False
+    # Fixed values the project gives its tests, as names and text.
+    env: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -106,6 +108,8 @@ def _options(box: Box) -> Sequence[str]:
         options += ["--network", "none"]
     for folder, inside in box.folders:
         options += ["--volume", f"{folder}:{inside}"]
+    for name, value in box.env:
+        options += ["--env", f"{name}={value}"]
     options += ["--env", f"HOME={box.home}", "--workdir", box.workdir]
     return [*options, "--entrypoint", "sh"]
 

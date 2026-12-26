@@ -8,6 +8,17 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **Any test tool, by settings** (spec 064, issue #265). Each kind of test names its test files,
+  its expected failures and fixed values for its tests, so a browser testing tool needs only a
+  settings change. Setup writes a Python and a TypeScript kind.
+
+  Upgrade: nothing to do unless one of these is true. A `prefix` now means a whole folder:
+  `tests/test_` no longer matches `tests/test_a.py`.
+  1. A test file the harness should check is in no kind's `prefix` folder, or has another name than
+     `test_*.py`, `*.test.ts` or `*.test.tsx`: change `prefix` or add `files`.
+  2. A kind of test writes no JUnit report: add `junit`. The proof of a bug fix now reads the report
+     too, and needs an expected failure before the fix.
+
 - **The tests the harness runs are handed no keys** (spec 063, issue #218). The check that a new test fails
   first, and the proof of a fix, run with an empty home folder and no token or sign-in. A test file
   is stopped after 10 minutes, and all the files of one check after 25. On a computer this does not

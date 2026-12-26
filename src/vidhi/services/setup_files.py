@@ -13,6 +13,7 @@ from typing import Any, cast
 from vidhi.adapters.git import run_git
 from vidhi.core.json_text import JsonTextError, insert_member, member_value_start, skip_space
 from vidhi.release import STAMPS, restamp
+from vidhi.services.setup_kinds import kind_tables
 
 CLAUDE_SETTINGS = ".claude/settings.json"
 PROJECT_SETTINGS = ".harness/project.toml"
@@ -193,6 +194,7 @@ def plan_files(root: Path, template: Path, answers: Answers, version: str) -> li
         content = stamp(relative, path.read_text(encoding="utf-8"), version)
         if relative == PROJECT_SETTINGS:
             content = fill_project_settings(content, answers)
+            content += kind_tables(root, answers.stack, answers.tests)
         target = root / relative
         if not target.exists():
             changes.append(FileChange(relative, "add", content))

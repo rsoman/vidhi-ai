@@ -770,9 +770,13 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   reuses the coverage check's criterion patterns); git is `vidhi.services.spec_check`.
 - Red check (spec 002 AC10): `vidhi.services.red_check`, run by `harness-step` after a clean `tests` step
   in the current checkout. Each test file added or changed since the PR's base (`PullRequest
-  .base_sha`) runs once with the project's runner and its `junit` arguments (`[[runners]] junit`,
-  which must contain `{junit}`); assertions and `NotImplementedError` are good red; errors,
-  skips, passes and other exceptions are bad red. Tests that a changed file had at base (listed
+  .base_sha`) that has a test's name runs once with its kind of test (`core.test_files`: the first
+  `[[runners]]` entry whose `prefix` holds it and whose `files` match; a test name in no folder
+  fails). `core.runners` reads a kind and `core.test_verdict` judges the JUnit report for it: a
+  failure is expected when its type or message starts with one of the kind's marks, and an error
+  only when `errors_expected` is set. Skips, passes, a report with no test and no report fail. The
+  report's place is `{junit}` in `junit` or in an `env` value. The proof of a fix
+  (`core.fix_proof`) uses the same reading: an expected failure before, a pass after. Tests that a changed file had at base (listed
   from a `git worktree` of base) are not judged. The tests run as "Test runs" says, with no keys. Problems are posted on the PR and fail the step.
 - Red output (spec 049): `services.new_tests.show_red_output` keeps one comment per PR
   (`harness-red-output`, written again by `services.one_comment`) with the failing output of the new
@@ -1514,8 +1518,8 @@ Containers run as the harness's user (`nobody` if that is the administrator), wi
 privileges, 512 processes, 4 GB and a home folder of their own, and are removed afterwards. Docker
 is asked whether memory ran out, because a child process ended for memory can leave the exit code
 at 0. A run that judged nothing gives no verdict, so it is never taken for a failing test: docker
-failed or stopped answering, the command could not start or was killed (exit 125, or 126 and above),
-or a runner that writes JUnit wrote no report. Installing has 15 minutes, taken from the check's 25.
+failed or stopped answering, the command could not start or was killed (exit 125, or 126 and above).
+A run with no report is refused by the checks, which name the report setting. Installing has 15 minutes, taken from the check's 25.
 
 **Settings** (`services.test_settings`): in containers, images and commands come from the default
 branch, read through the GitHub API from the repository `GITHUB_REPOSITORY` names. Before a step in
