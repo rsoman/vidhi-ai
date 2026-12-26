@@ -224,6 +224,39 @@ Playwright needs version 1.59 or later, because older ones report a failed check
 Browser tests run on GitHub, in a browser testing image. On your own computer they do not work: a
 test run there gets an empty home folder and no browser path, so the installed browser is not found.
 
+### A database or another service
+
+On GitHub a kind of test can name services that are started for each test file, fresh, and removed
+afterwards. The tests reach them at `localhost` on their usual ports, and nothing else: not the
+internet and not the machine. For PostgreSQL:
+
+```toml
+[[runners]]
+prefix = "tests/"
+cwd = "."
+install = ["sh", "-c", "python -m venv .venv && .venv/bin/pip install -r requirements.txt pytest"]
+command = [".venv/bin/python", "-m", "pytest", "{path}"]
+junit = ["--junitxml={junit}"]
+env = { DATABASE_URL = "postgresql://postgres:test-only@localhost:5432/postgres" }
+
+[[runners.services]]
+name = "db"
+image = "postgres:16"                # harness-init adds its digest on your yes
+env = { POSTGRES_PASSWORD = "test-only" }
+ready = ["pg_isready", "-h", "127.0.0.1"]
+```
+
+- `ready` is a command run inside the service until it succeeds, for 2 minutes at most. Check over
+  the network address (`-h 127.0.0.1`), because some databases answer on a local socket before
+  they accept connections.
+- `env` under the service holds the values it starts with. `env` under the kind of test tells the
+  tests how to connect. A password here guards nothing: the database holds only test data.
+- Each service may use 4 GB of memory and 512 processes. Two services cannot use the same port.
+- Services are read from the default branch. A service image needs a digest, as a test image does.
+- On your own computer the harness starts no service: run the database yourself.
+- The team's own commands, run while it writes code, have no services until
+  [issue #221](https://github.com/rsoman/vidhi-ai/issues/221) is done.
+
 ### Name the test image
 
 On GitHub the tests the harness runs happen in a throwaway container with no network and no keys, so
@@ -251,7 +284,7 @@ junit = ["--reporter=junit", "--outputFile={junit}"]
 - The install command runs in a copy of the code and installs into the project folder. What it puts
   anywhere else is lost. Leave it out, or answer `none`, when the image holds everything.
 - The tests then run with no network. A test that needs the network, another service such as a
-  database, or past commits does not work. A browser test works when the image holds the browser
+  database that is not [named as a service](#a-database-or-another-service), or past commits does not work. A browser test works when the image holds the browser
   and the test starts everything it opens.
 - Images and commands are read from the default branch, so a change on a branch counts only after it
   is merged.

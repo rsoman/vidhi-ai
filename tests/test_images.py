@@ -598,3 +598,18 @@ def test_a_folder_shared_by_two_kinds_is_named_once(repo: Path) -> None:
     problems = missing_images(repo, load_project(repo))
 
     assert len(problems) == 1
+
+
+@pytest.mark.spec065_AC8
+def test_setup_writes_a_service_digest_beside_a_kind_with_no_service(repo: Path) -> None:
+    """The second kind of test has the only service."""
+    path = repo / ".harness" / "project.toml"
+    path.write_text(
+        path.read_text(encoding="utf-8")
+        + '\n[[runners.services]]\nname = "db"\nimage = "postgres:16"\nready = ["x"]\n',
+        encoding="utf-8",
+    )
+
+    _, out = _setup(repo, Script({"postgres:16 has no digest": "y"}))
+
+    assert f'image = "postgres:16@{NEW}"' in path.read_text(encoding="utf-8"), out

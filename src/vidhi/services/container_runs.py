@@ -5,6 +5,7 @@ import os
 import shutil
 import stat
 import tempfile
+import time
 from contextlib import suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -18,6 +19,7 @@ from vidhi.core.test_runs import (
     DOCKER_FAILED,
     INSTALL_FAILED,
     NO_CONTAINERS,
+    NO_SERVICE_DIGEST,
     NO_VERDICT_FROM,
     NOT_A_TEST_FILE,
     NOT_RUN,
@@ -25,6 +27,7 @@ from vidhi.core.test_runs import (
     FileRun,
     stopped_file,
 )
+from vidhi.services import test_services
 
 WORK, HOME, REPORT = "/work", "/home/run", "/report"
 # The account "nobody", used when the harness itself runs as the administrator.
@@ -64,6 +67,9 @@ class ContainerRuns:
     def prepare(self, checkout: Path, runner: Runner, *, seconds: int) -> FileRun | None:
         """Copy the checked-out commit and install what its tests need, once for each kind of test.
         Returns why that failed, or None."""
+        unpinned = [s.image for s in runner.services if "@sha256:" not in s.image]
+        if unpinned:
+            return FileRun(False, problem=NO_SERVICE_DIGEST.format(image=unpinned[0]))
         key = (checkout, runner)
         if key not in self._copies:
             self._copies[key] = self._install(checkout, runner, seconds)
@@ -114,10 +120,10 @@ class ContainerRuns:
         )
         env = tuple((name, text.replace("{junit}", place)) for name, text in runner.env.items())
         folders = ((volume, WORK), (home, HOME), (report, REPORT))
-        try:
-            ran = docker.run(replace(self._box(runner, command, folders), env=env), seconds)
-        except TimedOut:
-            return stopped_file(seconds)
+        box = replace(self._box(runner, command, folders), env=env)
+        ran = _run_with_services(runner, box, seconds)
+        if isinstance(ran, FileRun):
+            return ran
         if ran.out_of_memory:
             return FileRun(False, problem=OUT_OF_MEMORY)
         # From here to the end: a run that never judged the test must not count as a failing test.
@@ -146,6 +152,29 @@ class ContainerRuns:
         folder = Path(tempfile.mkdtemp(prefix=f"{kind}-", dir=self._root))
         _give_away(folder)
         return folder
+
+
+def _run_with_services(runner: Runner, box: docker.Box, seconds: int) -> docker.Ran | FileRun:
+    """Run a test's container beside its services. Returns how it ended, or why the run cannot
+    judge the test."""
+    try:
+        if not runner.services:
+            return docker.run(box, seconds)
+        end = time.monotonic() + seconds
+        with test_services.running(
+            runner.services, holder_image=box.image, user=box.user, seconds=seconds
+        ) as services:
+            if services.problem:
+                return services.problem
+            left = max(1, int(end - time.monotonic()))
+            try:
+                ran = docker.run(replace(box, shares=services.network), left)
+            except TimedOut:
+                # A test can hang because its service is gone, which is then what to say.
+                return services.failed() or stopped_file(seconds)
+            return services.failed() or ran
+    except TimedOut:
+        return stopped_file(seconds)
 
 
 def _docker_failed(code: int) -> bool:
