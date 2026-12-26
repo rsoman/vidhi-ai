@@ -10,7 +10,7 @@ import socket
 import socketserver
 import threading
 from collections.abc import Callable, Generator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
@@ -283,4 +283,6 @@ def open_door(path: Path, allowed: Allowed, reach: Reach | None = None) -> Gener
     finally:
         door.close()
         thread.join()
-        path.unlink(missing_ok=True)
+        # The container can put something else where the socket was; the folder goes anyway.
+        with suppress(OSError):
+            path.unlink(missing_ok=True)

@@ -1,15 +1,22 @@
 """Gets the harness ready, before the team's container starts, for use inside it."""
 
 import os
+import shutil
+import subprocess
 from collections.abc import Sequence
 from pathlib import Path
 
 from vidhi.adapters import launcher
+from vidhi.adapters.git import run_git
 
 # The Python the harness runs on inside: fetched for it, so no image needs to hold one.
 PYTHON = "3.12"
 # Stands in for uvx inside the container, where nothing is downloaded to run a command.
 STAND_IN = "#!{python}\nfrom vidhi.cli.box_uvx import main\n\nmain()\n"
+
+
+# What a folder that is not a git checkout may hold beside the plugin's own files.
+LEFT_OUT = (".git", ".env*", ".venv", "node_modules", "__pycache__", ".*_cache")
 
 
 class InstallError(Exception):
@@ -43,6 +50,21 @@ def install_harness(plugin: Path, folder: Path, data: Path, version: str) -> Pat
     stand_in.write_text(STAND_IN.format(python=python), encoding="utf-8")
     stand_in.chmod(0o755)
     return commands
+
+
+def copy_plugin(source: Path, copy: Path) -> None:
+    """A copy of the plugin for the container to read: in a git checkout the files git keeps,
+    otherwise everything but the usual private and built ones."""
+    try:
+        names = run_git(source, "ls-files", "-z").split("\0") if (source / ".git").exists() else []
+    except subprocess.CalledProcessError as error:
+        raise InstallError(f"The plugin's files could not be listed: {error.stderr}") from None
+    if not names:
+        shutil.copytree(source, copy, ignore=shutil.ignore_patterns(*LEFT_OUT))
+        return
+    for name in filter(None, names):
+        (copy / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source / name, copy / name, follow_symlinks=False)
 
 
 def _must(run: launcher.Runner, command: list[str]) -> None:

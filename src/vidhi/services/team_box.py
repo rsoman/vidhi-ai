@@ -10,12 +10,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from vidhi.adapters import docker
-from vidhi.adapters.box_install import install_harness
+from vidhi.adapters.box_install import copy_plugin, install_harness
 from vidhi.adapters.claude_cli import ClaudeOutput, run_claude_process
 from vidhi.adapters.door import Allowed, Reach, open_door
+from vidhi.adapters.processes import endings_raise
+from vidhi.core.base_list import team_settings
 from vidhi.core.box_commands import BoxAnswer, BoxCall
-from vidhi.core.box_env import box_env
+from vidhi.core.box_env import PROXY_NAMES, box_env
 from vidhi.core.claude_sign_in import Kind
+from vidhi.core.constants import GUARD_SIGN_VARIABLE
 from vidhi.core.run_record import vidhi_version
 
 PORT = 8765
@@ -56,37 +59,55 @@ class TeamBox:
     def __call__(
         self, command: list[str], env: dict[str, str], *, timeout_s: float | None = None
     ) -> ClaudeOutput:
-        """Run Claude Code in the container with what of env may go in."""
+        """Run Claude Code in the container with what of env may go in. A run past its time ends
+        the container, so that nothing goes on working in it."""
         inside = box_env(env, kind=self.setup.kind, port=PORT, socket=str(_socket(self.folder)))
-        inside["CLAUDE_PLUGIN_ROOT"] = str(self.setup.plugin)
-        program = str(self.setup.claude.resolve())
-        words = ["sh", "-c", ON_PATH, str(self.folder / "bin"), program, *command[1:]]
+        inside["CLAUDE_PLUGIN_ROOT"] = str(self.folder / "plugin")
+        sign = self.folder / "sign" / "guard-was-called"
+        inside[GUARD_SIGN_VARIABLE] = str(sign)
+        program = str(self.folder / "cli" / "claude")
+        words = ["sh", "-c", ON_PATH, str(self.folder / "bin"), program, *self._args(command)]
         full = docker.exec_command(self.name, str(self.setup.work), inside, words)
-        return run_claude_process(full, dict(os.environ), timeout_s=timeout_s)
+        output = run_claude_process(full, dict(os.environ), timeout_s=timeout_s)
+        if output.timed_out:
+            docker.remove(self.name)
+        # Only the fact that the guard ran is taken out, never a file the team made.
+        outside = env.get(GUARD_SIGN_VARIABLE)
+        if outside and sign.is_file():
+            Path(outside).touch()
+        return output
+
+    def _args(self, command: list[str]) -> list[str]:
+        """Claude's arguments with the files they name as the container sees them. It is told to
+        read no other settings, which the team could write."""
+        args = command[1:]
+        for name, path in (("--settings", "settings.json"), ("--plugin-dir", "plugin")):
+            if name in args[:-1]:
+                args[args.index(name) + 1] = str(self.folder / path)
+        return [*args, "--setting-sources", ""]
 
 
 @contextmanager
 def open_box(setup: BoxSetup, reach: Reach | None = None) -> Generator[TeamBox]:
-    """Start the proxy and the container for one step, and remove both afterwards."""
+    """Start the proxy and the container for one step, and remove both afterwards, also when the
+    harness is asked to end."""
     # A short folder, because a socket's path may not be long.
-    folder = Path(tempfile.mkdtemp(prefix="vidhi"))
+    folder = Path(tempfile.mkdtemp(prefix="vidhi")).resolve()
     try:
-        for name in ("home", "door"):
-            (folder / name).mkdir()
-        data = folder / "home" / ".claude" / "plugins" / "data" / "vidhi-inline"
-        install_harness(setup.plugin, folder, data, vidhi_version())
-        allowed = Allowed(setup.sites, setup.kind, setup.secret, setup.commands)
-        with open_door(_socket(folder), allowed, reach):
-            name = docker.keep(_box(setup, folder, data))
-            if not name:
-                raise BoxError(f"The team's container could not be started from {setup.image}.")
-            try:
-                _open_way(name, folder)
-                yield TeamBox(name, folder, setup)
-            finally:
-                docker.remove(name)
+        with endings_raise():
+            _prepare(setup, folder)
+            allowed = Allowed(setup.sites, setup.kind, setup.secret, setup.commands)
+            with open_door(_socket(folder), allowed, reach):
+                name = docker.keep(_box(setup, folder))
+                if not name:
+                    raise BoxError(f"The team's container could not be started: {setup.image}")
+                try:
+                    _open_way(name, folder)
+                    yield TeamBox(name, folder, setup)
+                finally:
+                    docker.remove(name)
     finally:
-        shutil.rmtree(folder, ignore_errors=True)
+        _clear(folder)
 
 
 def _socket(folder: Path) -> Path:
@@ -94,16 +115,45 @@ def _socket(folder: Path) -> Path:
     return folder / "door" / "s"
 
 
-def _box(setup: BoxSetup, folder: Path, data: Path) -> docker.Box:
+def _data(folder: Path) -> Path:
+    """The plugin's data folder in the container's home, where the guard's program is."""
+    return folder / "home" / ".claude" / "plugins" / "data" / "vidhi-inline"
+
+
+def _prepare(setup: BoxSetup, folder: Path) -> None:
+    """Put everything the container reads into the step's folder."""
+    for name in ("home", "door", "sign", "cli"):
+        (folder / name).mkdir()
+    copy_plugin(setup.plugin, folder / "plugin")
+    shutil.copy2(setup.claude.resolve(), folder / "cli" / "claude")
+    shutil.copyfile(team_settings(), folder / "settings.json")
+    install_harness(folder / "plugin", folder, _data(folder), vidhi_version())
+
+
+def _box(setup: BoxSetup, folder: Path) -> docker.Box:
     """The container's image, user and folders, each at the same path as outside."""
-    program = setup.claude.resolve().parent
-    written = (setup.work, folder / "home", folder / "door")
-    read = (folder / "python", folder / "harness", folder / "bin", setup.plugin, program, data)
-    folders = tuple((path.resolve(), str(path.resolve())) for path in written)
-    folders += tuple((path.resolve(), f"{path.resolve()}:ro") for path in read)
+    home = folder / "home"
+    written = [setup.work.resolve(), home, folder / "door", folder / "sign"]
+    # A folder that is mounted cannot be moved aside and replaced, so each one above the
+    # guard's program is mounted too.
+    written += [_data(folder).parents[2], _data(folder).parents[1], _data(folder).parent]
+    names = ("python", "harness", "bin", "plugin", "cli", "settings.json")
+    read = [folder / name for name in names] + [_data(folder)]
+    folders = tuple((path, str(path)) for path in written)
+    folders += tuple((path, f"{path}:ro") for path in read)
     user = f"{os.getuid()}:{os.getgid()}" if hasattr(os, "getuid") else ""
-    home = str(folder / "home")
-    return docker.Box(setup.image, (), folders, str(setup.work), home, user)
+    empty = tuple((name, "") for name in PROXY_NAMES)
+    return docker.Box(setup.image, (), folders, str(setup.work), str(home), user, env=empty)
+
+
+def _clear(folder: Path) -> None:
+    """Remove the step's folder, also what the team made unreadable."""
+    for root, folders, _ in os.walk(folder):
+        for name in folders:
+            path = Path(root) / name
+            if not path.is_symlink():
+                path.chmod(0o700)
+    shutil.rmtree(folder, ignore_errors=True)
 
 
 def _open_way(name: str, folder: Path) -> None:
