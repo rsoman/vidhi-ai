@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -523,3 +524,33 @@ def test_nothing_a_test_does_to_the_folder_reaches_the_next(tmp_path: Path) -> N
     assert first.passed and second.passed, first.problem or second.problem
     assert first.report == second.report
     assert _volumes() == before
+
+
+def _ran(tmp_path: Path, *command: str) -> tuple[docker.Ran, float]:
+    """Run one command in a container, giving how it ended and how long it took."""
+    box = docker.Box(IMAGE, command, ((tmp_path, "/work"),), "/work", "/work", "0:0")
+    started = time.monotonic()
+    ran = docker.run(box, 60)
+    return ran, time.monotonic() - started
+
+
+@pytest.mark.spec063_AC9
+def test_a_killed_command_keeps_its_container_a_moment(tmp_path: Path) -> None:
+    """Docker can miss the reason for a kill when the container ends at once."""
+    ran, took = _ran(tmp_path, "python", "-c", "import os; os.kill(os.getpid(), 9)")
+
+    assert ran == docker.Ran(137)
+    assert took >= 1
+
+
+@pytest.mark.spec063_AC9
+@pytest.mark.parametrize("code", [0, 1, 3])
+def test_a_command_in_a_container_keeps_its_words_and_exit_code(tmp_path: Path, code: int) -> None:
+    """Running through the shell changes nothing the command is given or gives back."""
+    script = "import sys; open('said', 'w').write(repr(sys.argv[1:])); sys.exit(int(sys.argv[1]))"
+    words = (str(code), "two words", "$HOME", "*", "")
+
+    ran, _ = _ran(tmp_path, "python", "-c", script, *words)
+
+    assert ran == docker.Ran(code)
+    assert (tmp_path / "said").read_text() == repr(list(words))
