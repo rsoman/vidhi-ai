@@ -34,3 +34,7 @@ def main() -> None:
     sys.stdout.write(answer.out)
     sys.stderr.write(answer.err)
     sys.exit(answer.code)
+
+
+if __name__ == "__main__":
+    main()

@@ -3,6 +3,7 @@
 import http.client
 import io
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -478,3 +479,24 @@ def test_the_door_takes_only_a_few_commands_at_once_and_none_after_it_closes(
     for sender in senders:
         sender.join(5)
     assert len(ran) == 1
+
+
+def test_the_client_runs_as_a_program(places: tuple[Path, Path, str]) -> None:
+    """Started the way the container starts it, it does its work and does not end quietly."""
+    _, box, _ = places
+    command = [sys.executable, "-m", "vidhi.cli.box_client", "harness-ledger", "show", "7"]
+    env = os.environ | {"VIDHI_DOOR": "/nowhere/door"}
+    done = subprocess.run(command, cwd=box, env=env, capture_output=True, text=True, check=False)
+    assert (done.returncode, "did not run" in done.stderr) == (2, True)
+
+
+@pytest.mark.parametrize("branch", ["dependabot/npm/@types/node", "fix/año", "a+b=c"])
+def test_every_branch_name_git_allows_is_read(branch: str) -> None:
+    """An unusual branch name does not block the commands."""
+    assert parse_call(json.dumps(GOOD | {"branch": branch}).encode())
+
+
+@pytest.mark.parametrize("branch", ["a:b", "a b", "a*", "x\nmain", "a^1"])
+def test_a_branch_that_git_would_read_otherwise_is_refused(branch: str) -> None:
+    """A name that means something else to git is not read."""
+    assert parse_call(json.dumps(GOOD | {"branch": branch}).encode()) is None

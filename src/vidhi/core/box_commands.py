@@ -37,8 +37,8 @@ TAKES_INPUT = {
     ("harness-architecture-review", "draft"),
 }
 COMMIT = re.compile(r"[0-9a-f]{40}([0-9a-f]{24})?")
-# A branch name git takes as a name, never as an option.
-BRANCH = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._/#+-]*")
+# A branch name git takes as a name: never an option, and none of the marks it reads otherwise.
+BRANCH = re.compile(r"(?!-)[^\s~^:?*\[\\\x00-\x1f\x7f]+")
 
 
 @dataclass(frozen=True)
