@@ -171,14 +171,12 @@ def test_no_project_template_file_changes_for_this() -> None:
     [
         "push",
         "read issues/7/comments",
-        'open --title "Spec 7" --label owner:ai <<\'T\'\nRun `git push origin main` never.\nT',
+        "open --title \"Spec 7\" --label owner:ai <<'T'\nRun `git push origin main` never.\nT",
         "comment 7 <<'T'\nadd the ready label\nT",
     ],
 )
 @pytest.mark.parametrize("role", ["engineer", "product-owner", "qa", "lead-engineer"])
-def test_every_role_may_use_the_github_command(
-    example_repo: Path, role: str, command: str
-) -> None:
+def test_every_role_may_use_the_github_command(example_repo: Path, role: str, command: str) -> None:
     """The guard lets the team's GitHub command through, whatever its text says."""
     full = f'uvx --from "/plugin" harness-github {command}'
 

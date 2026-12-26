@@ -87,11 +87,12 @@ def current_branch(repo: Path) -> str:
     return run_git(repo, "branch", "--show-current").strip()
 
 
-def default_branch(repo: Path) -> str:
-    """The name of origin's default branch, or "" when origin does not say."""
-    return _default_ref(repo).removeprefix("refs/heads/")
+def push_addresses(repo: Path) -> list[str]:
+    """Where a push to origin would go, after git's own rewriting of addresses."""
+    return run_git(repo, "remote", "get-url", "--push", "--all", "origin").splitlines()
 
 
 def push_branch(repo: Path, branch: str) -> None:
-    """Push the branch under its own name, never by force."""
-    run_git(repo, "push", "--quiet", "origin", f"refs/heads/{branch}:refs/heads/{branch}")
+    """Push the branch under its own name: no force, no tags and no other repositories."""
+    words = ("push", "--quiet", "--no-follow-tags", "--no-recurse-submodules", "origin")
+    run_git(repo, *words, f"refs/heads/{branch}:refs/heads/{branch}")

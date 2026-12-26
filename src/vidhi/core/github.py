@@ -236,6 +236,14 @@ class TeamGitHub(CommentReader, Protocol):
         """Replace a pull request's description."""
         ...
 
+    def create_review_comment(self, number: int, path: str, line: int, body: str) -> None:
+        """Comment on one line of a pull request."""
+        ...
+
+    def default_branch(self) -> str:
+        """The name of the default branch, or "" when not known."""
+        ...
+
 
 class InterviewGitHub(IssueReader, CommentReader, Protocol):
     """What the interviews on GitHub need: the issue, its comments and label changes, and one

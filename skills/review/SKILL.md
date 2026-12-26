@@ -29,7 +29,8 @@ On GitHub, do every read, search, comment, push, pull request and label with
    working` because of the PR's bug: the harness changes both to `built` after review and QA. Do not
    look for missing docstrings in Python code: the harness has checked that. Say so when one is
    misleading.
-4. Finding ids `R1`, `R2`...; file-specific ones also as inline comments. Each has a confidence
+4. Finding ids `R1`, `R2`...; file-specific ones also as inline comments
+   (`harness-github review-comment <pr> --path <file> --line <n>`). Each has a confidence
    (`low` never blocks). At most 5 non-blocking. Breaking an accepted ADR is blocking; a clearly
    simpler design is a non-blocking suggestion.
 5. Round 2 and later: only the commits since the previous review, and for each earlier finding

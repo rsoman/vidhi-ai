@@ -9,8 +9,8 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 ### What changed
 
 - **The team does its GitHub work through one command** (spec 066, issue #221). Steps read,
-  comment, push, open pull requests and label with `harness-github`, which refuses the default
-  branch, forced pushes and the labels only people and the harness set.
+  comment, push, open pull requests and label with `harness-github`. It never pushes the default
+  branch or by force, and writes no label, record or command that belongs to people or the harness.
 
   Upgrade: nothing to do.
 

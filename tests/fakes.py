@@ -39,6 +39,8 @@ class FakeGitHub:
     # Whether the PR is a draft; mark_ready turns it off.
     draft: bool = False
     head_repo: str = "acme/example"
+    # The name of the PR's branch.
+    head_ref: str = ""
     base_repo: str = "acme/example"
     # Every label added or taken off, oldest first, with who did it (the issue events API).
     events: list[LabelEvent] = field(default_factory=list[LabelEvent])
@@ -121,6 +123,7 @@ class FakeGitHub:
             merged=self.merged,
             draft=self.draft,
             head_repo=self.head_repo,
+            head_ref=self.head_ref,
             base_repo=self.base_repo,
         )
 

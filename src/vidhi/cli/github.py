@@ -5,6 +5,7 @@ uv run harness-github read pulls/7 --diff
 uv run harness-github search "login fails"
 uv run harness-github comment 7 < text.md
 uv run harness-github edit-comment <comment id> < text.md
+uv run harness-github review-comment 7 --path src/a.py --line 3 < text.md
 uv run harness-github push
 uv run harness-github open --title "Spec 7" --label owner:ai < body.md
 uv run harness-github describe 7 < body.md
@@ -35,6 +36,10 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("search").add_argument("words")
     commands.add_parser("comment").add_argument("number", type=int)
     commands.add_parser("edit-comment").add_argument("comment_id", type=int)
+    inline = commands.add_parser("review-comment")
+    inline.add_argument("number", type=int)
+    inline.add_argument("--path", required=True)
+    inline.add_argument("--line", required=True, type=int)
     commands.add_parser("push")
     opening = commands.add_parser("open")
     opening.add_argument("--title", required=True)
@@ -65,10 +70,15 @@ def _run(args: argparse.Namespace, github: TeamGitHub, root: Path) -> Outcome:
         case "edit-comment":
             own = _own_login(github)
             return team_github.edit_comment(github, args.comment_id, sys.stdin.read(), own=own)
+        case "review-comment":
+            text = sys.stdin.read()
+            return team_github.review_comment(github, args.number, args.path, args.line, text)
+        case "push":
+            return team_github.push(github, root)
         case "open":
             return team_github.open_pull(github, root, args.title, sys.stdin.read(), args.label)
         case "describe":
-            return team_github.describe(github, args.number, sys.stdin.read())
+            return team_github.describe(github, root, args.number, sys.stdin.read())
         case _:
             return team_github.label(github, args.number, args.name, remove=args.remove)
 
@@ -78,9 +88,12 @@ def main() -> None:
     args = _parser().parse_args()
     root = Path.cwd()
     try:
-        if args.command == "push":
-            finish(team_github.push(root))
-        finish(_run(args, team_client(load_project(root)), root))
+        project = load_project(root)
+        # On GitHub the run says which repository it works in; a settings file may not differ.
+        running = os.environ.get("GITHUB_REPOSITORY", "")
+        if running and running.lower() != project.repository.lower():
+            fail(f"The settings name {project.repository}, but this run is for {running}.", 1)
+        finish(_run(args, team_client(project), root))
     except MissingTokenError as error:
         fail(error, 2)
     except (ProjectConfigError, GitHubError, ValueError) as error:

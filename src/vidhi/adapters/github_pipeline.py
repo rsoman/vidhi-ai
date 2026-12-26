@@ -66,3 +66,18 @@ class PipelineClient(IssueClient):
         """Replace a pull request's description, masked too."""
         payload = {"body": mask(body, known=(self._token,))}
         self._send("PATCH", f"/repos/{self.repository}/pulls/{number}", payload)
+
+    def create_review_comment(self, number: int, path: str, line: int, body: str) -> None:
+        """Comment on a line of the pull request's latest commit, masked like every post."""
+        payload = {
+            "body": mask(body, known=(self._token,)),
+            "commit_id": self.pull_request(number).head_sha,
+            "path": path,
+            "line": line,
+            "side": "RIGHT",
+        }
+        self._send("POST", f"/repos/{self.repository}/pulls/{number}/comments", payload)
+
+    def default_branch(self) -> str:
+        """The name of the repository's default branch."""
+        return str(self.get(f"/repos/{self.repository}").get("default_branch") or "")
