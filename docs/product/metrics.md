@@ -11,6 +11,7 @@ The project owner, who approves at the gates and merges; later, other approvers 
 - **Improve the team.** Weekly, the owner runs one command and gets a metrics file: how each PR went, what it cost in tokens, and how much was rework. ([spec 002 journey 9](../../specs/002-harness-v1.md#journeys))
 - **Weekly on GitHub.** The metrics run updates the project's metrics file every week without the owner running anything, keeps earlier weeks readable, and never replaces a good file with a failed run. ([spec 010 journeys](../../specs/010-weekly-metrics-on-github.md#journeys))
 - **See where mistakes start.** Each finding names the step that caused it, which the owner can correct, and each requirement shows how many questions were asked before building. ([spec 038 journeys](../../specs/038-each-finding-names-its-root-step.md#journeys))
+- **Watch a ticket's cost.** The owner reads on the issue or PR what the ticket has taken so far. ([spec 067 journeys](../../specs/067-a-ticket-shows-its-totals.md#journeys))
 
 ## Current criteria
 
@@ -46,6 +47,11 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | MET-31 | A run record shows its time, turns and estimated cost in its first line, such as `42 s, 16 turns, estimated cost $0.26`, the same on GitHub and on the owner's computer, including for a run that did not finish. | [spec 050 AC1 to AC5, AC8, AC9](../../specs/050-run-record-shows-time-turns-and-cost.md#acceptance-criteria) | built |
 | MET-32 | A figure that is not known or is zero is left out, and with none known the first line stays as it was. A terminal interview shows no turns, and its cost only on the record that holds it. | [spec 050 AC6, AC7, AC10](../../specs/050-run-record-shows-time-turns-and-cost.md#acceptance-criteria) | built |
 | MET-33 | The figures change nothing in the hidden part of a run record, and everything that reads run records reads them with or without the figures, released earlier versions included. | [spec 050 AC11, AC12](../../specs/050-run-record-shows-time-turns-and-cost.md#acceptance-criteria) | built |
+| MET-34 | The status comment gives a ticket's totals in one line: runs, time, turns and estimated cost, with no breakdown by step; costs are added exactly and rounded once. | [spec 067 AC1, AC8](../../specs/067-a-ticket-shows-its-totals.md#acceptance-criteria) | planned |
+| MET-35 | A ticket's totals count every run record the harness posted on its issue and on the PRs that close it; a PR that closes several issues counts only in the lowest-numbered one; every other issue or PR with a run record shows its own totals. | [spec 067 AC2, AC4, AC5](../../specs/067-a-ticket-shows-its-totals.md#acceptance-criteria) | planned |
+| MET-36 | The same totals line is on the issue and its PRs, is updated each time a run ends, wherever it ran, and stays through later status changes and after the merge; a ticket begun earlier gets all its runs at the next one. | [spec 067 AC3, AC6, AC7, AC11](../../specs/067-a-ticket-shows-its-totals.md#acceptance-criteria) | planned |
+| MET-37 | A run with an unknown time, turns or cost is counted and the gap is named in the line; a run that used no Claude is not a gap. | [spec 067 AC9, AC10](../../specs/067-a-ticket-shows-its-totals.md#acceptance-criteria) | planned |
+| MET-38 | When the run records cannot all be read, the old totals stay, the step's result is unchanged and the log says why. | [spec 067 AC12](../../specs/067-a-ticket-shows-its-totals.md#acceptance-criteria) | planned |
 
 ## History
 
