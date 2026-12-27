@@ -87,6 +87,7 @@ answer 1a, as a separate job rather than a step inside the review job.
 | A GitHub token without the needed right | The line is not written there; the log says so | Until the owner applies the workflow files (inferred from GitHub's permission model, not run) | Handled by the workflow changes (owner's answer 1a) |
 | A PR description closes an issue only inside an example, or names a number that is no issue or was deleted | It does not count for the ticket. The pipeline still reads the first closing line its own way | Low (plan findings P3, P7) | Handled for the totals. The pipeline's own reading is left as it is: changing it is not this spec |
 | An example written as indented code, with no fence, holds its closing line as a list item; or a real closing line without a bullet is indented four spaces under a list item | The first counts, the second does not | Very low: telling these apart needs a full Markdown reader (plan finding P6) | Accepted. No new dependency for it |
+| A closing line shown as an example inside backticks that open and close on different lines | It counts | Very low (plan finding P8) | Accepted. Pairing across lines would let one stray backtick hide a real closing line |
 | An approver pastes a whole run record as a comment of its own | It is counted | Very low. A run on the owner's computer posts under that login, so the two look the same; the weekly file reads them the same way | Accepted |
 | A new record writer that posts without `post_run_record` | Its runs are counted only at the next run | Medium | A test fails on it |
 | Very many PRs in a repository | More pages read at the end of each run | 3 pages at about 286 PRs | Accepted |
@@ -100,10 +101,12 @@ answer 1a, as a separate job rather than a step inside the review job.
    go through `post_run_record`.
 2. A ticket's root is the lowest issue number a PR closes, else the place itself. A PR is a place
    of the ticket only when its lowest closed issue is the root. All closing lines of a PR are read,
-   only from PRs, never from an issue's text. Ignored, in this order: fenced code blocks, text in
-   backticks, closed HTML comments, and lines indented four spaces or more (or by a tab) that are
-   not list items. An indented list item counts. A comment mark that is never closed hides
-   nothing. A number that GitHub answers "not found" (404) or "gone" (410) for, or that is a PR,
+   only from PRs, never from an issue's text. Ignored, in this order: fenced code blocks, text
+   between backticks on one line, closed HTML comments, and lines indented four spaces or more (or
+   by a tab) that are not list items. An indented list item counts. A backtick never pairs with
+   one on another line, and a comment mark that is never closed hides nothing. A fence that is
+   never closed runs to the end of the description, as GitHub shows it. A number that GitHub
+   answers "not found" (404) or "gone" (410) for, or that is a PR,
    is skipped and the next lowest is taken; any other failed read is promise 9. The pipeline keeps
    using the first closing line for its own work, as today.
 3. Only whole run record comments from trusted accounts count. The agent App's login is trusted
@@ -152,7 +155,8 @@ rules also as plain tests.
   an example closing line for 3 in a fenced block (also one holding a shorter fence), in an HTML
   comment and as indented code, counts for 214 and writes nothing on 3. A nested list item four
   spaces in counts, and so does a closing line after a comment mark quoted in backticks or never
-  closed. A closing line naming a PR, a missing number (404) or a deleted issue (410) is skipped.
+  closed, and after a single stray backtick with another one further down. A closing line below a
+  fence that is never closed does not count. A closing line naming a PR, a missing number (404) or a deleted issue (410) is skipped.
 - AC5: an architecture report issue, an onboarding issue and a PR closing no issue each show
   `1 run`.
 - AC6, Promise 1: an interview run, then a failed and a stopped one, locally and as on GitHub:
