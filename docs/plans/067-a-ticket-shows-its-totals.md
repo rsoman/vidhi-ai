@@ -24,7 +24,7 @@ flowchart LR
 
 1. From the place of the record, take the lowest issue it closes (a PR), or the place itself (an
    issue, or a PR that closes nothing). A closing line shown only as an example, or naming a number
-   that is not an issue, does not count.
+   that is not an issue or no longer exists, does not count.
 2. The places of the ticket are that number and every PR whose lowest closed issue is that number.
 3. Read the comments of every place. If any read fails, write nothing and log why.
 4. Add up the records and write the line. A status comment is changed in place, or posted when
@@ -85,7 +85,8 @@ answer 1a, as a separate job rather than a step inside the review job.
 |---|---|---|---|
 | Two runs of one ticket end at the same moment | The line can miss one run until the next run ends. Where no status comment existed, two could be posted | Low: an automatic review beside a pipeline step (two concurrency groups, `review.yml` and `step.yml`) | Accepted. A lock across workflows costs more than the fault |
 | A GitHub token without the needed right | The line is not written there; the log says so | Until the owner applies the workflow files (inferred from GitHub's permission model, not run) | Handled by the workflow changes (owner's answer 1a) |
-| A PR description closes an issue only inside an example, or names a number that is no issue | It does not count for the ticket. The pipeline still reads the first closing line its own way | Low (plan finding P3) | Handled for the totals. The pipeline's own reading is left as it is: changing it is not this spec |
+| A PR description closes an issue only inside an example, or names a number that is no issue or was deleted | It does not count for the ticket. The pipeline still reads the first closing line its own way | Low (plan findings P3, P7) | Handled for the totals. The pipeline's own reading is left as it is: changing it is not this spec |
+| An example written as indented code, with no fence, holds its closing line as a list item; or a real closing line without a bullet is indented four spaces under a list item | The first counts, the second does not | Very low: telling these apart needs a full Markdown reader (plan finding P6) | Accepted. No new dependency for it |
 | An approver pastes a whole run record as a comment of its own | It is counted | Very low. A run on the owner's computer posts under that login, so the two look the same; the weekly file reads them the same way | Accepted |
 | A new record writer that posts without `post_run_record` | Its runs are counted only at the next run | Medium | A test fails on it |
 | Very many PRs in a repository | More pages read at the end of each run | 3 pages at about 286 PRs | Accepted |
@@ -99,10 +100,12 @@ answer 1a, as a separate job rather than a step inside the review job.
    go through `post_run_record`.
 2. A ticket's root is the lowest issue number a PR closes, else the place itself. A PR is a place
    of the ticket only when its lowest closed issue is the root. All closing lines of a PR are read,
-   only from PRs, never from an issue's text. Lines inside fenced code blocks or HTML comments,
-   and lines indented four spaces or more, are ignored. A number that GitHub answers "not found"
-   for, or that is a PR, is skipped and the next lowest is taken; any other failed read is
-   promise 9. The pipeline keeps using the first closing line for its own work, as today.
+   only from PRs, never from an issue's text. Ignored, in this order: fenced code blocks, text in
+   backticks, closed HTML comments, and lines indented four spaces or more (or by a tab) that are
+   not list items. An indented list item counts. A comment mark that is never closed hides
+   nothing. A number that GitHub answers "not found" (404) or "gone" (410) for, or that is a PR,
+   is skipped and the next lowest is taken; any other failed read is promise 9. The pipeline keeps
+   using the first closing line for its own work, as today.
 3. Only whole run record comments from trusted accounts count. The agent App's login is trusted
    also on the owner's computer when `VIDHI_AGENT_SLUG` is not set.
 4. A record used no Claude when it says `harness=none` and not `usage=unknown`. Its zeros add
@@ -123,12 +126,13 @@ answer 1a, as a separate job rather than a step inside the review job.
    ("The status comment could not be written") and the other places are still written.
 10. A status comment is never taken as something the team said in an issue interview, neither when
     looking for the shown draft nor when checking that a run said something.
-11. A run that leaves no run record (cut off before Claude's final message) updates nothing and is
-    not counted.
+11. A run that leaves no run record (cut off before Claude's final message) is not counted and
+    starts no update. The one exception is the job of promise 13, which writes the line again from
+    the records there are; on a ticket older than this feature that adds the line.
 12. The system pages name the two new modules and the flow.
 13. After an automatic review, also a failed or cancelled one, a separate job that runs no Claude
-    updates the totals. It uses only the default branch's files, and changes nothing when the
-    review run left no record.
+    updates the totals. It uses only the default branch's files and always adds up again, without
+    looking for the review's own record, so a record with no link to the run is counted too.
 14. The interview, onboarding and architecture review jobs may read PRs, and a new ADR (0013)
     amends ADR 0005 for the second token.
 
@@ -145,8 +149,10 @@ rules also as plain tests.
 - AC3: the same line on the issue, the spec PR and the code PR.
 - AC4, Promise 2: PR 12 closes 7 and 9; issue 7 and PR 12 show 3 runs, issue 9 shows 1. An issue
   whose text says "Closes #3" stays its own ticket. A PR whose real closing line names 214, with
-  an example closing line for 3 in a fenced block, in an HTML comment and indented, counts for 214
-  and writes nothing on 3. A closing line naming a missing number or a PR is skipped.
+  an example closing line for 3 in a fenced block (also one holding a shorter fence), in an HTML
+  comment and as indented code, counts for 214 and writes nothing on 3. A nested list item four
+  spaces in counts, and so does a closing line after a comment mark quoted in backticks or never
+  closed. A closing line naming a PR, a missing number (404) or a deleted issue (410) is skipped.
 - AC5: an architecture report issue, an onboarding issue and a PR closing no issue each show
   `1 run`.
 - AC6, Promise 1: an interview run, then a failed and a stopped one, locally and as on GitHub:
@@ -169,12 +175,12 @@ rules also as plain tests.
   `VIDHI_AGENT_SLUG`, `HARNESS_OWNER`, no agent token or key) and shows the failed run counted.
 - Promise 10: a shown draft, then a new status comment, then the create command still creates the
   issue; an issue interview run that leaves only a status comment is seen as silent.
-- Promise 11: Claude gives no final message: no record and no status comment change.
+- Promise 11: Claude gives no final message in a team step: no record and no status comment change.
 - Promise 12: no test, a documentation change; the reviewer checks it.
-- Promise 13: `harness-review totals` writes the issue's line after a failed review's record, and
-  nothing when no record names the run. A test reads `review.yml`: the job runs with `always()`,
-  checks out only the default branch, gets no Claude secret, and no job that runs Claude there has
-  `issues: write`.
+- Promise 13: `harness-review totals` counts a failed review's record, also the one left when the
+  plugin did not load (it has no link to the run), and run twice writes the same line once. A test
+  reads `review.yml`: the job runs with `always()`, checks out only the default branch, gets no
+  Claude secret, and no job that runs Claude there has `issues: write`.
 - Promise 14: a test reads `step.yml` and `architecture.yml` for the read access; it and the
   `review.yml` test stay red until the owner applies the files. The ADR: no test, the reviewer
   checks it.
@@ -206,7 +212,7 @@ Run records and their hidden fields do not change.
 - `core/interview.py`: `status` joins the bookkeeping kinds, and the check becomes public.
   `services/interview.py`: the silence check uses it.
 - `config/wiring.py`: `app_context(context)`, the context that writes as the agent App.
-- `cli/review.py`: `harness-review totals --pr N --run URL`.
+- `cli/review.py`: `harness-review totals --pr N`.
 - Workflows (owner's answer 1a): `review.yml` gets a job `totals` (`needs` the review,
   `if: always()` when a review was decided, its own token with `issues: write`); the interview,
   onboarding and architecture review jobs get `permission-pull-requests: read`. The agents cannot
