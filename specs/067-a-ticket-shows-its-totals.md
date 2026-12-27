@@ -74,7 +74,8 @@ while there is still time to act on it.
   own runs only. (spec answer 3)
 - **AC6** When a run ends, whether it succeeded, failed or was stopped, on GitHub or on the owner's
   computer, the owner sees the totals line counting that run on each issue and PR of the ticket,
-  in a newly posted status comment where there was none. (issue #214 decision 4)
+  in a newly posted status comment where there was none. A run of the automatic review is counted
+  on the ticket's lines from the ticket's next run on. (issue #214 decision 4; owner's answer 1c)
 - **AC7** The owner still sees the totals line when the rest of the status comment changes and
   after the merge, and a run that ends after the merge is added to it. (issue #214 decision 4)
 - **AC8** The owner sees an estimated cost added from the exact figures the run records hold and
