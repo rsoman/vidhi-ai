@@ -1,0 +1,178 @@
+# Plan 067: the status comment shows a ticket's totals
+
+Technical plan for `specs/067-a-ticket-shows-its-totals.md` (issue #214).
+
+## The problem
+
+Each run posts its own time, turns and cost. To know what a ticket has taken, the owner opens the
+issue and every PR and adds the run records up by hand. A ticket with a spec PR and a code PR can
+easily hold 20 of them.
+
+## How it works
+
+Nothing new is stored. Each time the harness posts a run record, it reads all run records of that
+ticket again, works out one line and writes it into the status comment of each place.
+
+```mermaid
+flowchart LR
+  run[A run ends] --> post[Post its run record]
+  post --> ticket[Find the ticket: lowest issue closed, and the PRs that count for it]
+  ticket --> read[Read the run records of every place]
+  read --> line[Add them up into one line]
+  line --> write[Write the line into each place's status comment]
+```
+
+1. From the place of the record, take the lowest issue it closes (a PR), or the place itself (an
+   issue, or a PR that closes nothing).
+2. The places of the ticket are that number and every PR whose lowest closed issue is that number.
+3. Read the comments of every place. If any read fails, write nothing and log why.
+4. Add up the records and write the line. A status comment is changed in place, or posted when
+   there is none.
+5. When the pipeline later changes the status text, the totals line is carried over.
+
+## Approaches
+
+| Approach | For | Against and how it fails |
+|---|---|---|
+| Recompute from the run records each time one is posted | One source of truth. Old tickets are right at their next run. A missed or clashing update heals itself | Some extra GitHub reads at the end of every run |
+| Keep a running sum in the status comment and add each run to it | Fewer reads | Two runs at once lose one. A missed update stays wrong for ever. Earlier runs need a separate back-fill |
+| A separate GitHub job that recomputes when a record appears | Nothing changes in the run itself | Misses nothing only if every project has the job. Runs on the owner's computer depend on GitHub. One more workflow to keep |
+| Let the GitHub client notice a run record and update the totals by itself | No caller can forget | Hidden behaviour in an adapter, which would then hold the ticket rules (breaks the layers) |
+
+## The choice
+
+Recompute each time, started by one function, `post_run_record`, that every record writer calls.
+It removes drift and back-fill as kinds of problem. A test keeps every record writer on that
+function. The price is a few more reads per run: one page of the PR list per 100 PRs, and two or
+three reads for each place of the ticket.
+
+## Design
+
+| Part | One job |
+|---|---|
+| `core/ticket_totals.py` (new) | Turn a list of run records into the totals line. Pure |
+| `core/status_comment.py` | Words of the status comment, now also putting in and reading out the totals line, and saying whether a comment is the status comment |
+| `services/ticket_totals.py` (new) | Find the ticket's places, read the records, ask for the line, have it written. Holds `post_run_record` |
+| `services/status_comment.py` | The only writer of the status comment: for the status text and for the totals line |
+| `config/wiring.py` | Give the client that writes as the agent App |
+
+No logic is repeated: the words for time, turns and cost come from the existing `run_figures`,
+records are read with `read_run_records`, and both writes of the status comment find it the same
+way. A new figure is one more sum in the core module. A new kind of record writer calls
+`post_run_record` and needs nothing else.
+
+Two identities matter. On the owner's computer a step's run record is posted under the owner's
+login, but the status comment must be the agent App's, or the pipeline would not know it as its
+own and would post a second one. So the totals are always written with the agent App's client,
+and that App's login is added to the trusted accounts for the reading.
+
+## What could break it
+
+| Change or event | What happens | Likelihood, source | Handled or accepted |
+|---|---|---|---|
+| Two runs of one ticket end at the same moment | The line can miss one run until the next run ends. Where no status comment existed, two could be posted | Low: an automatic review beside a pipeline step (two concurrency groups, `review.yml` and `step.yml`) | Accepted. A lock across workflows costs more than the fault |
+| A GitHub token without the needed right | The line is not written there; the log says so | Certain today for the automatic review and on private repositories for three jobs (inferred from GitHub's permission model, not run) | Needs the owner: see the question on the PR |
+| An approver pastes a whole run record as a comment of its own | It is counted | Very low. A run on the owner's computer posts under that login, so the two look the same; the weekly file reads them the same way | Accepted |
+| A new record writer that posts without `post_run_record` | Its runs are counted only at the next run | Medium | A test fails on it |
+| Very many PRs in a repository | More pages read at the end of each run | 3 pages at about 286 PRs | Accepted |
+| A new kind of run that uses no Claude | It is recognised by `harness=none` with no "usage unknown"; a writer that sets this wrongly hides a gap | Low | Covered by tests of today's two writers |
+| Tests that take "the last comment" to be the run record | They fail, because a status comment may now follow it | Certain, for example `tests/test_page_status_by_code.py`, `tests/test_interview.py`, `tests/test_onboarding_on_github.py`, `tests/bdd/test_run_figures_feature.py`; the minimal fake in `tests/test_run_ran_by.py` also needs the new reads | The tests step changes how they find the record, not what they check, with the owner's permission where the guard asks for it |
+
+## Promises
+
+1. Every run record the harness posts is followed by a totals update for its ticket. All five
+   writers (team step, product page step, plugin failure, terminal interview, failed interview job)
+   go through `post_run_record`.
+2. A ticket's root is the lowest issue number a PR closes, else the place itself. A PR is a place
+   of the ticket only when its lowest closed issue is the root. All closing lines of a PR are read,
+   only from PRs, never from an issue's text. The pipeline keeps using the first closing line for
+   its own work, as today.
+3. Only whole run record comments from trusted accounts count. The agent App's login is trusted
+   also on the owner's computer when `VIDHI_AGENT_SLUG` is not set.
+4. A record used no Claude when it says `harness=none` and not `usage=unknown`. Its zeros add
+   nothing and are never a gap.
+5. Time is not known when the record has none, or says `usage=unknown` with 0 seconds. Turns are
+   not known when the record has none. Cost is not known when the record has none and no
+   `usage_on`. A recorded 0 is a known figure.
+6. Costs are added as decimals from the four places the records hold, and rounded once, by the
+   same code that writes a run record's figures.
+7. The status comment holds the line under the status text, followed by a hidden
+   `harness-totals` marker. A later change of the status text keeps it.
+8. The status comment is written as the agent App. On the owner's computer with no agent App key,
+   nothing is written and the totals message gives that as the reason.
+9. A failed read, or a failed App token, leaves every line as it was, logs the spec's AC12 message
+   and changes neither the step's exit code nor its result. A refused write is logged as today
+   ("The status comment could not be written") and the other places are still written.
+10. A status comment is never taken as something the team said in an issue interview.
+11. A run that leaves no run record (cut off before Claude's final message) updates nothing and is
+    not counted.
+12. The system pages name the two new modules and the flow.
+
+## Tests
+
+Scenarios in one feature file tagged `@spec-067`, run against the in-memory GitHub; the core
+rules also as plain tests.
+
+- AC1, Promise 6: 8 records give the spec's example line; one record gives `1 run`, and no line per
+  step.
+- AC2, Promise 3: a terminal interview, a failed, a stopped and a repeated run and a run on a PR
+  closed unmerged give 5 runs; a quoted record and an outside account's copy add nothing; a local
+  run counts records of the App with no slug set.
+- AC3: the same line on the issue, the spec PR and the code PR.
+- AC4, Promise 2: PR 12 closes 7 and 9; issue 7 and PR 12 show 3 runs, issue 9 shows 1. An issue
+  whose text says "Closes #3" stays its own ticket.
+- AC5: an architecture report issue, an onboarding issue and a PR closing no issue each show
+  `1 run`.
+- AC6, Promise 1: an interview run, then a failed and a stopped one, locally and as on GitHub:
+  one status comment, `1`, `2`, `3 runs`. One test per writer, and one that fails when a module
+  uses `format_record` without `post_run_record`.
+- AC7, Promise 7: the line survives "Waiting for you" and "Stopped", and a run after the merge
+  raises it.
+- AC8: three runs of $0.004 show `estimated cost $0.01`.
+- AC9, Promise 5: the spec's four runs give the full note; one run with no cost shows no cost
+  figure.
+- AC10, Promise 4: a product page step and a plugin failure are counted with no note.
+- AC11: 6 records and no line, then one run: `7 runs`; a second merged ticket is untouched.
+- AC12, Promise 9: the reading of one PR's comments is refused: old line kept, or none; exit code
+  unchanged; the exact message in the log. A failed App token and a refused write likewise.
+- AC13: records with `usage_on` show their time and only the turns note, also with no holder
+  record.
+- Promise 8: with an agent token the writing client uses it; on a computer without one nothing is
+  written and the reason is logged.
+- Promise 10: an issue interview run that says nothing is still seen as silent.
+- Promise 11: Claude gives no final message: no record and no status comment change.
+- Promise 12: no test, a documentation change; the reviewer checks it.
+
+## Contract
+
+One new GitHub read, `issues_closed_by(number) -> tuple[int, ...]`: `GET
+/repos/{repo}/issues/{number}`, returning the closed issue numbers only when the answer is a PR.
+Run records and their hidden fields do not change.
+
+## Changes
+
+- `core/ticket_totals.py` (new): `Totals` (runs, seconds, turns, cost, and the number of runs
+  missing each), `add_up(records)`, `totals_line(totals)`.
+- `core/status_comment.py`: compose the body with a totals line, read the line out, and
+  `is_status` (moved from the service).
+- `core/github.py`, `adapters/github_rest.py`: `issues_closed_by`.
+- `services/ticket_totals.py` (new): `post_run_record(context, number, record, log)`,
+  `update_totals(context, number, log)`.
+- `services/status_comment.py`: `set_totals(context, place, line, log)`; `show` keeps the line.
+- `services/run_step.py`, `page_status.py`, `plugin_record.py`, `interview_record.py`,
+  `interview_failed.py`: post through `post_run_record`. The interview's client type becomes the
+  full GitHub client, which the command already passes.
+- `services/interview.py`: the silence check ignores the status comment.
+- `config/wiring.py`: `team_context(context)`, the context that writes as the agent App.
+- Workflows, subject to the owner's answer: `review.yml` gets a second token and a step that
+  writes the totals (`harness-review totals --pr N`, in `cli/review.py`), and the interview,
+  onboarding and architecture jobs get `pull-requests: read` so they can find a ticket's PRs. A
+  new ADR amends ADR 0005. The agents cannot write workflow files, so the owner applies these.
+- `docs/system/architecture.md` and `technical-design.md`; `docs/product/metrics.md` rows MET-34
+  to MET-38 move to built.
+- No new dependency.
+
+## Non-behavioural criteria
+
+- [ ] Lint, format, types, build and tests pass in CI.
+- [ ] At least 80% of changed lines covered.
