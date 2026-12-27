@@ -40,12 +40,23 @@ flowchart LR
 | A separate GitHub job that recomputes when a record appears | Nothing changes in the run itself | Misses nothing only if every project has the job. Runs on the owner's computer depend on GitHub. One more workflow to keep |
 | Let the GitHub client notice a run record and update the totals by itself | No caller can forget | Hidden behaviour in an adapter, which would then hold the ticket rules (breaks the layers) |
 
+**How to tell a real closing line from an example**
+
+| Approach | For | Against and how it fails |
+|---|---|---|
+| More hand-written rules for fences, comments and indentation (also the lead engineer's fix for P9: read fences and comments in one pass) | No new library | Each round has found another Markdown case the rules get wrong (P3, P6, P8, P9) |
+| A Markdown parser (`markdown-it-py`) says which lines are code or a comment | Removes that kind of fault: fences, indentation, lists and comments are read by the CommonMark standard, which GitHub builds on | One more dependency for the harness. The two inline rules below stay ours |
+| Ask GitHub which issues a PR closes | No reading of our own | It follows GitHub's rule, not the harness's: a "fixes #12" inside a sentence would count, and it covers only PRs into the default branch (from GitHub's documentation, not checked here). A new kind of GitHub call |
+
 ## The choice
 
 Recompute each time, started by one function, `post_run_record`, that every record writer calls.
 It removes drift and back-fill as kinds of problem. A test keeps every record writer on that
 function. The price is a few more reads per run: one page of the PR list per 100 PRs, and two or
 three reads for each place of the ticket.
+
+For closing lines, the Markdown parser: it ends the run of one-off rules. The pattern that finds a
+closing line stays the one the pipeline uses today.
 
 ## Design
 
@@ -54,7 +65,7 @@ three reads for each place of the ticket.
 | `core/ticket_totals.py` (new) | Turn a list of run records into the totals line. Pure |
 | `core/status_comment.py` | Words of the status comment, now also putting in and reading out the totals line, and saying whether a comment is the status comment |
 | `core/interview.py` | The one rule for what is not part of the conversation, now including the status comment |
-| `adapters/github_files.py` | Read the closing lines of a PR description |
+| `adapters/github_files.py` | Read the closing lines of a PR description, asking the Markdown parser which lines are examples |
 | `services/ticket_totals.py` (new) | Find the ticket's places, read the records, ask for the line, have it written. Holds `post_run_record`, which also picks who writes |
 | `services/status_comment.py` | The only writer of the status comment: for the status text and for the totals line |
 | `config/wiring.py` | Make a client that writes as the agent App, for when a person's login posted the record |
@@ -86,8 +97,9 @@ answer 1a, as a separate job rather than a step inside the review job.
 | Two runs of one ticket end at the same moment | The line can miss one run until the next run ends. Where no status comment existed, two could be posted | Low: an automatic review beside a pipeline step (two concurrency groups, `review.yml` and `step.yml`) | Accepted. A lock across workflows costs more than the fault |
 | A GitHub token without the needed right | The line is not written there; the log says so | Until the owner applies the workflow files (inferred from GitHub's permission model, not run) | Handled by the workflow changes (owner's answer 1a) |
 | A PR description closes an issue only inside an example, or names a number that is no issue or was deleted | It does not count for the ticket. The pipeline still reads the first closing line its own way | Low (plan findings P3, P7) | Handled for the totals. The pipeline's own reading is left as it is: changing it is not this spec |
-| An example written as indented code, with no fence, holds its closing line as a list item; or a real closing line without a bullet is indented four spaces under a list item | The first counts, the second does not | Very low: telling these apart needs a full Markdown reader (plan finding P6) | Accepted. No new dependency for it |
+| A closing line shown as an example in a way other than code or a comment, such as a `<pre>` tag | It counts | Very low (inferred) | Accepted |
 | A closing line shown as an example inside backticks that open and close on different lines | It counts | Very low (plan finding P8) | Accepted. Pairing across lines would let one stray backtick hide a real closing line |
+| GitHub shows a description differently from the CommonMark standard, or a new parser version reads it differently | A PR could count for the wrong ticket until its description is edited | Very low (inferred: GitHub's Markdown extends CommonMark) | Handled by tests of each case and the locked version in the repository |
 | An approver pastes a whole run record as a comment of its own | It is counted | Very low. A run on the owner's computer posts under that login, so the two look the same; the weekly file reads them the same way | Accepted |
 | A new record writer that posts without `post_run_record` | Its runs are counted only at the next run | Medium | A test fails on it |
 | Very many PRs in a repository | More pages read at the end of each run | 3 pages at about 286 PRs | Accepted |
@@ -101,14 +113,16 @@ answer 1a, as a separate job rather than a step inside the review job.
    go through `post_run_record`.
 2. A ticket's root is the lowest issue number a PR closes, else the place itself. A PR is a place
    of the ticket only when its lowest closed issue is the root. All closing lines of a PR are read,
-   only from PRs, never from an issue's text. Ignored, in this order: fenced code blocks, text
-   between backticks on one line, closed HTML comments, and lines indented four spaces or more (or
-   by a tab) that are not list items. An indented list item counts. A backtick never pairs with
-   one on another line, and a comment mark that is never closed hides nothing. A fence that is
-   never closed runs to the end of the description, as GitHub shows it. A number that GitHub
-   answers "not found" (404) or "gone" (410) for, or that is a PR,
-   is skipped and the next lowest is taken; any other failed read is promise 9. The pipeline keeps
-   using the first closing line for its own work, as today.
+   only from PRs, never from an issue's text. A Markdown parser reads the description first, and
+   these do not count: code blocks (fenced or indented) and comments that start a line, both as
+   the CommonMark standard defines them, then, within one paragraph, text between backticks on one
+   line and closed comments. So a fence or comment mark inside the other, or inside a sentence,
+   starts nothing. A list item counts however deep it is. A fence or a line-starting comment that
+   is never closed runs to the end of the description, as GitHub shows it; an unclosed comment
+   mark inside a sentence hides nothing. A backtick never pairs with one on another line. A number
+   that GitHub answers "not found" (404) or "gone" (410) for, or that is a PR, is skipped and the
+   next lowest is taken; any other failed read is promise 9. The pipeline keeps using the first
+   closing line for its own work, as today.
 3. Only whole run record comments from trusted accounts count. The agent App's login is trusted
    also on the owner's computer when `VIDHI_AGENT_SLUG` is not set.
 4. A record used no Claude when it says `harness=none` and not `usage=unknown`. Its zeros add
@@ -153,10 +167,13 @@ rules also as plain tests.
 - AC4, Promise 2: PR 12 closes 7 and 9; issue 7 and PR 12 show 3 runs, issue 9 shows 1. An issue
   whose text says "Closes #3" stays its own ticket. A PR whose real closing line names 214, with
   an example closing line for 3 in a fenced block (also one holding a shorter fence), in an HTML
-  comment and as indented code, counts for 214 and writes nothing on 3. A nested list item four
-  spaces in counts, and so does a closing line after a comment mark quoted in backticks or never
-  closed, and after a single stray backtick with another one further down. A closing line below a
-  fence that is never closed does not count. A closing line naming a PR, a missing number (404) or a deleted issue (410) is skipped.
+  comment and as indented code (also written as a list item), counts for 214 and writes nothing on
+  3. A closing line counts in each of these: a list item nested four spaces in; after a comment
+  that holds a line of three backticks; after a line that starts with inline triple-backtick code;
+  after a comment mark quoted in backticks or left unclosed inside a sentence; after a single stray
+  backtick with another one further down; directly inside a `<details>` tag; and underlined with
+  `---`. A closing line below a fence or a line-starting comment that is never closed does not
+  count. A closing line naming a PR, a missing number (404) or a deleted issue (410) is skipped.
 - AC5: an architecture report issue, an onboarding issue and a PR closing no issue each show
   `1 run`.
 - AC6, Promise 1: an interview run, then a failed and a stopped one, locally and as on GitHub:
@@ -224,7 +241,8 @@ Run records and their hidden fields do not change.
 - `docs/adr/0013-...` (new): the second token after the automatic review.
 - `docs/system/architecture.md` and `technical-design.md`; `docs/product/metrics.md` rows MET-34
   to MET-38 move to built.
-- No new dependency.
+- New dependency `markdown-it-py` (in `pyproject.toml` and `uv.lock`, where it already is as a
+  dependency of `rich`): it reads PR descriptions so that examples are not taken as closing lines.
 
 ## Non-behavioural criteria
 
