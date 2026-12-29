@@ -1618,6 +1618,30 @@ through the proxy. A container or way out that stopped working ends the step and
 from it. The harness asks the proxy through the container while Claude runs, ends the container
 before it reads the team's commits, and keeps what Claude said when the commits cannot be taken. The run record can list what was refused; the switch-on passes it in.
 
+## File tools beside a container (plan 066, being built; no step uses it yet)
+
+Plan 066 moves to running only the team's commands in the container. Claude Code and its file tools
+stay outside, so the guard decides where a file tool may go. This is off unless `VIDHI_BOX` names a
+folder that describes the step's container (`services.box_guard.save_box`). The folder is not
+mounted in the container.
+
+- Before a file tool (Read, Write, Edit, MultiEdit, NotebookRead, NotebookEdit, Glob, Grep) the
+  guard runs `docker pause`, then checks, so no command can swap a link between the check and the
+  read. `PostToolUse`, `PostToolUseFailure` and `PostToolBatch` release it. A refused call releases
+  at once. Calls side by side are counted in a locked list (`adapters.freeze`), and the container
+  runs again after the last one.
+- `core.file_reach` follows each path link by link. It may end in the clone, the team's temporary
+  folder, or (to read only) the read-only places and the session's task output and tool results.
+  A file the harness waits for may be written. A path through `/proc`, starting with `~`, or with
+  unseen characters at its ends is refused, and so is a search pattern that could leave its folder.
+- The role's rules are asked about the path as given and about where it ends, so a link cannot
+  rename a secret file.
+- Tools are named one by one. `WebFetch`, `WebSearch`, a helper in its own worktree, a watch of a
+  network address and any unnamed tool are refused.
+- When the container cannot be frozen or released, or the list cannot be read, the folder gets a
+  `broken` file and every later call is refused. Ending the step on it, and on a freeze that stays
+  too long, comes with the command wrapper.
+
 ## Third-party libraries
 
 Each library outside the standard library is approved by the owner and recorded in an ADR
