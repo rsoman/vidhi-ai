@@ -1,27 +1,26 @@
 """Runs one team step as its role and posts a record of the run."""
 
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from datetime import UTC, datetime
 from functools import partial
-from pathlib import Path
 from typing import Any, cast
 
 from vidhi.adapters.claude_cli import (
     Claude,
     claude_command,
-    model_refused,
     result_message,
     secret_values,
 )
-from vidhi.adapters.transcripts import provider_of, save_transcript
-from vidhi.config.env import environment, transcripts_folder
+from vidhi.adapters.transcripts import provider_of
+from vidhi.config.env import environment
 from vidhi.config.wiring import with_agent_token
-from vidhi.core.claude_sign_in import SignIn
+from vidhi.core.claude_sign_in import Kind, SignIn
 from vidhi.core.context import PrContext
+from vidhi.core.door_rules import refusal_words
 from vidhi.core.github import GitHub
 from vidhi.core.outcome import Outcome
-from vidhi.core.project import SETTINGS_FILE, Project, StepModel
+from vidhi.core.project import Project
 from vidhi.core.round_limit import latest_fix
 from vidhi.core.run_output import last_words, shown_last_words
 from vidhi.core.run_record import (
@@ -44,11 +43,19 @@ from vidhi.core.steps import (
 )
 from vidhi.services import guard_sign
 from vidhi.services.around_step import (
+    Before,
     answer_after,
     check_after,
     look_before,
     pass_gates,
 )
+from vidhi.services.claude_run import (
+    ClaudeRun,
+    explain_refused_model,
+    keep_transcript,
+    kept,
+)
+from vidhi.services.claude_run import RunPlace as RunPlace
 from vidhi.services.fix_loop import note_fix_used, step_prompt
 from vidhi.services.gates import GateInput, open_blocking_tests
 from vidhi.services.owner_commands import apply_owner_commands
@@ -59,37 +66,6 @@ from vidhi.services.sign_in import run_sign_in
 from vidhi.services.step_result import Ended
 from vidhi.services.test_settings import setup_problem
 from vidhi.services.ticket_totals import post_run_record
-
-# The run record's transcript pointer when a run on GitHub keeps none: the repository is public, and
-# GitHub lets every signed-in user download a public repository's run files.
-NOT_KEPT_PUBLIC = "not-kept:public-repository"
-
-
-@dataclass(frozen=True)
-class RunPlace:
-    """Where a step runs, for its record and log."""
-
-    ran_on: str = "local"
-    run_url: str = ""
-    keep_transcript: bool = True
-    ran_by: str = "unknown"
-
-
-LOCAL = RunPlace()
-
-
-@dataclass(frozen=True)
-class ClaudeRun[C: Claude]:
-    """How and where Claude is started for a step."""
-
-    claude: C
-    generic_dir: Path | None = None
-    repo: Path | None = None
-    plugin_dir: Path | None = None
-    place: RunPlace = LOCAL
-    arguments: tuple[str, ...] = ()
-    # Set when the flow has already decided it, so it is not asked twice.
-    sign_in: SignIn | None = None
 
 
 def run_step(
@@ -128,11 +104,17 @@ def run_step(
     )
     source = with_agent_token(dict(environment()), project)
     with prepared_run(
-        project, source, step=step, model=model.name, plugin_dir=plugin_dir, signed=signed
+        project,
+        source,
+        step=step,
+        model=model.name,
+        plugin_dir=plugin_dir,
+        signed=signed,
+        box=run.box,
     ) as ready:
         if ready.problem:
             post_record_without_plugin(
-                context, pr, step, round_number, place.ran_by, signed.kind, outcome
+                context, pr, step, round_number, place.ran_by, signed.kind, outcome, note=ready.note
             )
             return _stop(outcome, 1, ready.problem)
         env = ready.env
@@ -142,13 +124,16 @@ def run_step(
             return _stop(outcome, 1, stopped)
         started = utc_now()
         undo = partial(check_after, gate, run.repo, before, Ended(finished=False))
-        output = _ask(partial(claude, command, env), undo if before.merge else None)
+        failed: list[str] = []
+        output = _ask(
+            partial(kept, partial(claude, command, env), failed), undo if before.merge else None
+        )
         ended = utc_now()
         guarded = ready.guard_called()
     known = secret_values(env)
     outcome.last_message = shown_last_words(last_words(output), known=known)
     # The file name says which run it is; no ":" in the time, which Windows does not allow.
-    transcript = _keep_transcript(
+    transcript = keep_transcript(
         place,
         f"{project.id}-pr{pr}-{step}-r{round_number}-{started.replace(':', '')}.jsonl",
         output,
@@ -156,11 +141,9 @@ def run_step(
     )
     result = result_message(output)
     if result is None:
-        check_after(gate, run.repo, before, Ended(finished=False))
-        outcome.warn("Claude produced no result message; no run record posted.")
-        return _stop(outcome, 1, outcome.last_message)
+        return _no_result(gate, run, before, failed, (place.ran_by, signed.kind), outcome)
 
-    claude_ended = _claude_ended(outcome, result, guarded=guarded)
+    claude_ended = _claude_ended(outcome, result, guarded=guarded, failed=failed)
     models = tuple(cast(dict[str, Any], result.get("modelUsage") or {}))
     details = RunDetails(
         provider=provider_of(models),
@@ -174,6 +157,7 @@ def run_step(
         run_url=place.run_url,
         model=model.name,
         model_from=model.source,
+        refused=_refused(run),
     )
     checked = check_after(gate, run.repo, before, Ended(claude_ended == "ok", outcome.last_message))
     # Work that fails its checks is not done yet, so the run is not ok.
@@ -198,7 +182,7 @@ def run_step(
     if claude_ended == "ok":
         return _finished(outcome, gate, checked)
     outcome.warn(f"Step '{step}' did not finish (outcome: {claude_ended}).")
-    _explain_refused_model(outcome, result, model)
+    explain_refused_model(outcome, result, model)
     return _stop(outcome, 1, outcome.last_message)
 
 
@@ -232,9 +216,46 @@ def _ask[Said](ask: Callable[[], Said], undo: Callable[[], object] | None) -> Sa
         raise
 
 
-def _claude_ended(outcome: Outcome, result: dict[str, Any], *, guarded: bool) -> str:
-    """How the run ended. One in which the guard was never called failed, and the message says so
-    before anything else."""
+def _no_result(  # noqa: PLR0913, PLR0917 (the facts of a run that left nothing to count)
+    gate: GateInput,
+    run: ClaudeRun[Claude],
+    before: Before,
+    failed: list[str],
+    billed: tuple[str, Kind | None],
+    outcome: Outcome,
+) -> Outcome:
+    """Close a run that left no result to count. One the container stopped still gets a record,
+    which names what was refused."""
+    check_after(gate, run.repo, before, Ended(finished=False))
+    if not failed:
+        outcome.warn("Claude produced no result message; no run record posted.")
+        return _stop(outcome, 1, outcome.last_message)
+    note = "The container stopped the step, so there is no usage to count."
+    post_record_without_plugin(
+        gate.context,
+        gate.pr,
+        gate.step,
+        gate.round_number,
+        *billed,
+        outcome,
+        note=note + refusal_words(_refused(run)),
+    )
+    return _stop(outcome, 1, failed[0])
+
+
+def _refused(run: ClaudeRun[Claude]) -> tuple[str, ...]:
+    """What the run's container refused."""
+    return run.box.refused if run.box else ()
+
+
+def _claude_ended(
+    outcome: Outcome, result: dict[str, Any], *, guarded: bool, failed: list[str]
+) -> str:
+    """How the run ended. One whose container failed, or in which the guard was never called,
+    failed, and the message says so before anything else."""
+    if failed:
+        outcome.warn(failed[0])
+        return "error"
     if guarded:
         return outcome_of(result)
     outcome.warn(guard_sign.NOT_STARTED)
@@ -266,26 +287,6 @@ def _stop(outcome: Outcome, code: int, message: str) -> Outcome:
     outcome.warn(message)
     outcome.code = code
     return outcome
-
-
-def _explain_refused_model(outcome: Outcome, result: dict[str, Any], model: StepModel) -> None:
-    """Say which setting chose the model when Claude refused it."""
-    if model_refused(result):
-        outcome.warn(
-            f"Step '{model.step}' did not start: Claude refused the model '{model.name}' (from "
-            f"{model.setting} in {SETTINGS_FILE.as_posix()}). Choose a model Claude Code knows "
-            "and the subscription includes."
-        )
-
-
-def _keep_transcript(place: RunPlace, name: str, output: str, known: tuple[str, ...]) -> str:
-    """Save the run's log, if this place may keep it, and return where it is."""
-    if not place.keep_transcript:
-        return NOT_KEPT_PUBLIC
-    pointer = save_transcript(transcripts_folder(), name, output, known=known)
-    if place.ran_on == "github" and pointer.startswith("local:"):
-        return "artifact:" + pointer.removeprefix("local:")
-    return pointer
 
 
 def utc_now() -> str:

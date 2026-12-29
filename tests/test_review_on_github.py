@@ -36,6 +36,7 @@ from vidhi.services.review import (
     review_on_github,
 )
 from vidhi.services.run_step import ClaudeRun, RunPlace
+from vidhi.services.team_box import BoxError
 
 OWNER = "the-owner"
 TRUSTED = frozenset({BOT, OWNER})
@@ -1053,3 +1054,23 @@ def test_the_review_asks_for_the_sign_in_once(
     outcome = _review_outcome(project, FakeGitHub(), Runner(_ok()))
     assert outcome.code == 0
     assert len(asked) == 1
+
+
+@pytest.mark.parametrize("printed", ["", _result() + "\n"], ids=["no output", "with output"])
+def test_a_review_whose_container_fails_keeps_the_findings_and_says_why(
+    project: Project, printed: str
+) -> None:
+    github = FakeGitHub()
+    github.create_comment(7, _ledger("R1"))
+    before = github.stored[0].body
+    reason = "The container could no longer be used, so the step stopped."
+
+    def fails() -> None:
+        github.update_comment(1, _ledger("R2"))
+        raise BoxError(reason, ClaudeOutput(stdout=printed) if printed else None)
+
+    outcome = _review_outcome(project, github, Runner(ClaudeOutput(stdout=""), during=fails))
+    assert outcome.code == 1
+    assert github.stored[0].body == before
+    said = [note.body for note in _notes(github)]
+    assert any(reason in body for body in said), said

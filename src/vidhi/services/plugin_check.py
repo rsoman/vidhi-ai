@@ -2,6 +2,7 @@
 guard. The check costs nothing.
 """
 
+from collections.abc import Callable
 from pathlib import Path
 
 from vidhi.adapters.claude_cli import claude_command, run_claude
@@ -14,11 +15,16 @@ PREFLIGHT = run_claude
 
 
 def plugin_problem(
-    step: str, *, model: str, plugin_dir: Path | None, env: dict[str, str]
+    step: str,
+    *,
+    model: str,
+    plugin_dir: Path | None,
+    env: dict[str, str],
+    start: Callable[[list[str], dict[str, str]], str] | None = None,
 ) -> str | None:
     """None when the plugin loads. Otherwise, a message saying what is wrong and what to do."""
     command = claude_command(NO_WORK_PROMPT, model=model, plugin_dir=plugin_dir)
-    output = PREFLIGHT(command, env)
+    output = (start or PREFLIGHT)(command, env)
     if PLUGIN in loaded_plugins(output):
         return None
     if not session_started(output):

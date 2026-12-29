@@ -24,6 +24,7 @@ from vidhi.services.owner_commands import apply_owner_commands
 from vidhi.services.run_by import ran_by_from_environment
 from vidhi.services.run_step import ClaudeRun, RunPlace, run_step
 from vidhi.services.sign_in import run_sign_in
+from vidhi.services.team_box import BoxError
 
 # The label the owner adds to ask for another review.
 RE_REVIEW = "re-review"
@@ -173,10 +174,17 @@ class TimedClaude:
         self.timeout_s = timeout_s
         self.runner = runner
         self.last: ClaudeOutput | None = None
+        # Why the container stopped the last run, or "".
+        self.failed = ""
 
     def __call__(self, command: list[str], env: dict[str, str]) -> str:
         """Run Claude through the runner with the limit, remember the result, return the output."""
-        self.last = self.runner(command, env, timeout_s=self.timeout_s)
+        self.last, self.failed = None, ""
+        try:
+            self.last = self.runner(command, env, timeout_s=self.timeout_s)
+        except BoxError as error:
+            self.last, self.failed = error.output, str(error)
+            raise
         return self.last.stdout
 
 
@@ -229,7 +237,7 @@ def review_on_github(
         step = run_step(kind, pr, context, asked, commands=False)
         outcome.include(step)
         outcome.code = step.code
-        unfinished = _unfinished(run.claude.last)
+        unfinished = _stopped(run.claude.failed) or _unfinished(run.claude.last)
         if unfinished is not None:
             _restore_ledger(github, project, pr, ledger)
             if unfinished.note:
@@ -256,6 +264,14 @@ class _Unfinished:
 
     message: str
     note: str
+
+
+def _stopped(why: str) -> _Unfinished | None:
+    """The review the container stopped, or None when it did not."""
+    if not why:
+        return None
+    note = f"The review did not finish: {why} No findings were recorded. {AGAIN}"
+    return _Unfinished(why, note)
 
 
 def _unfinished(output: ClaudeOutput | None) -> _Unfinished | None:

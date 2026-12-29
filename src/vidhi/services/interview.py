@@ -157,6 +157,8 @@ def _ask(
         file = Path(folder) / "draft.json"
         short = ("--short",) if is_short(issue) else ()
         arguments = ("--comments", *short, "--draft", str(file))
+        if run.box:
+            run.box.returns(file)
         before = {comment.id: comment.body for comment in comments}
         try:
             outcome = step_runner("issue", issue.number, context, replace(run, arguments=arguments))

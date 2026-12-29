@@ -72,7 +72,9 @@ class HostCommands:
 
     def _on_server(self, branch: str) -> str:
         """The commit the branch holds on the server, or "" when there is no such branch."""
-        found = run_git(self.checkout, "ls-remote", "origin", f"refs/heads/{branch}")
+        ref = f"refs/heads/{branch}"
+        # The step's own git settings carry the token a private repository asks for.
+        found = run_git(self.checkout, "ls-remote", "origin", ref, added_env=dict(self.env))
         return found.split()[0] if found.strip() else ""
 
     def _environment(self, call: BoxCall) -> dict[str, str]:

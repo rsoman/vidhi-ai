@@ -62,6 +62,8 @@ class BoxSetup:
     network: str = ""
     # Fixed values the project gives its tests, as names and text.
     values: tuple[tuple[str, str], ...] = ()
+    # Files outside the step's folders that the harness waits for.
+    returned: tuple[Path, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -198,6 +200,7 @@ def _describe(team: TeamBox) -> None:
         temp=team.setup.temp,
         claude_temp=team.setup.claude_temp,
         read_only=tuple(read_only),
+        returned=team.setup.returned,
         env=tuple(team.env.items()),
         python=str(team.folder / "harness" / "bin" / "python"),
     )

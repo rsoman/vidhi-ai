@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
+from vidhi.adapters.box_install import copy_plugin
 from vidhi.adapters.claude_cli import ClaudeOutput, run_claude_process
 from vidhi.core.constants import AGENT_TOKEN_VARIABLE, SETTINGS_VARIABLE
 from vidhi.services.box_guard import BOX_VARIABLE, GUARD_STOPPED
@@ -61,6 +62,20 @@ def run_claude(team: TeamBox, asked: Asked, limits: Limits, said: list[ClaudeOut
         raise BoxError(reason)
 
 
+def check_claude(
+    command: list[str], env: dict[str, str], plugin: Path, folder: Path, timeout_s: float
+) -> str:
+    """Run a command of Claude that does no work, in an empty folder, with its own copy of the
+    plugin, no way into GitHub and nothing of the project. Gives what it printed."""
+    private = folder / "claude"
+    empty = private / "empty"
+    for each in (private / "home", private / "tmp", empty):
+        each.mkdir(parents=True)
+    copy_plugin(plugin, private / "plugin")
+    words = _locked(command, private / "plugin")
+    return run_claude_process(words, _own_env(env, private), timeout_s=timeout_s, cwd=empty).stdout
+
+
 def _stopped_by_a_hook(printed: str) -> bool:
     """Whether Claude Code ended because a hook it must have could not run. It still calls such a
     run a success."""
@@ -74,33 +89,46 @@ def _stopped_by_a_hook(printed: str) -> bool:
     return False
 
 
+def _own_env(env: dict[str, str], private: Path) -> dict[str, str]:
+    """The run's settings for Claude Code outside: its sign-in, its own folders, no way into
+    GitHub, and nothing of the project read by git or uv."""
+    own = {name: text for name, text in env.items() if name not in NOT_FOR_CLAUDE}
+    own["HOME"] = str(private / "home")
+    own["TMPDIR"] = str(private / "tmp")
+    # Not a repository, so that Git outside never reads the settings the team writes.
+    own["GIT_DIR"] = str(private / "no-repository")
+    # Nothing the harness starts takes its Python or its packages from the project's files.
+    own["UV_NO_CONFIG"] = own["UV_NO_PROJECT"] = "1"
+    return own
+
+
 def _claude_env(team: TeamBox, asked: Asked) -> dict[str, str]:
-    """What Claude Code gets: the run's settings and sign-in, no way into GitHub, and where its
-    commands and files go."""
-    env = {name: text for name, text in asked.env.items() if name not in NOT_FOR_CLAUDE}
+    """What Claude Code gets during a step: also where its commands and files go."""
+    env = _own_env(asked.env, asked.private)
     env["CLAUDE_CODE_SHELL_PREFIX"] = str(team.wrapper)
     env[BOX_VARIABLE] = str(team.box)
-    env["HOME"] = str(asked.private / "home")
-    env["TMPDIR"] = str(asked.private / "tmp")
     env["CLAUDE_CODE_TMPDIR"] = str(team.setup.claude_temp)
-    # Not a repository, so that Git outside never reads the settings the team writes.
-    env["GIT_DIR"] = str(asked.private / "no-repository")
-    # Nothing the harness starts takes its Python or its packages from the clone's files.
-    env["UV_NO_CONFIG"] = env["UV_NO_PROJECT"] = "1"
     env[SETTINGS_VARIABLE] = str(team.folder / "default")
     return env
 
 
-def _claude_words(team: TeamBox, asked: Asked) -> list[str]:
-    """Claude's command line. It loads the plugin the container sees, reads no settings of the
-    clone, and is told where the step's settings and temporary folder are."""
-    words = list(asked.command)
+def _locked(command: list[str], plugin: Path) -> list[str]:
+    """Claude's command line, loading the harness's copy of the plugin and no settings or tool
+    servers of the project."""
+    words = list(command)
     if "--plugin-dir" in words[:-1]:
-        words[words.index("--plugin-dir") + 1] = str(team.folder / "plugin")
-    told = [asked.instructions] if asked.instructions else []
-    told.append(TOLD_SETTINGS.format(where=team.folder / "default" / ".harness"))
-    told.append(TOLD_TEMP.format(where=team.setup.temp))
-    words += ["--append-system-prompt", "\n\n".join(told), "--setting-sources", ""]
+        words[words.index("--plugin-dir") + 1] = str(plugin)
+    words += ["--setting-sources", ""]
     if "--strict-mcp-config" not in words:
         words.append("--strict-mcp-config")
     return words
+
+
+def _claude_words(team: TeamBox, asked: Asked) -> list[str]:
+    """Claude's command line for a step. It loads the plugin the container sees and is told
+    where the step's settings and temporary folder are."""
+    told = [asked.instructions] if asked.instructions else []
+    told.append(TOLD_SETTINGS.format(where=team.folder / "default" / ".harness"))
+    told.append(TOLD_TEMP.format(where=team.setup.temp))
+    words = _locked(asked.command, team.folder / "plugin")
+    return [*words, "--append-system-prompt", "\n\n".join(told)]

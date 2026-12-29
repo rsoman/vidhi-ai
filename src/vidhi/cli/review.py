@@ -13,12 +13,12 @@ from pathlib import Path
 from typing import Any, cast
 
 from vidhi.adapters.github_issues import IssueClient
+from vidhi.cli.claude_run import boxed_claude_run
 from vidhi.cli.output import fail, finish
 from vidhi.config.env import (
     approvers,
     environment,
     generic_dir,
-    plugin_folder,
     take_workflow_approvers,
     trusted_accounts,
 )
@@ -30,18 +30,14 @@ from vidhi.core.run_record import vidhi_version
 from vidhi.services.doctor import check_project
 from vidhi.services.review import (
     AUTO_VARIABLE,
-    DEFAULT_MINUTES,
     GUIDE,
-    TimedClaude,
     decide,
     github_refused,
     missing_settings,
-    place_from_env,
     post_fork_note,
     review_on_github,
     use_default_branch_settings,
 )
-from vidhi.services.run_step import ClaudeRun
 
 
 def _client(token_names: tuple[str, ...]) -> IssueClient:
@@ -122,18 +118,11 @@ def _cmd_run(pr: int) -> Outcome:
         project = load_project(root)
         take_workflow_approvers(project)
         slug = env.get("VIDHI_AGENT_SLUG", "")
-        minutes = float(env.get("VIDHI_STEP_TIMEOUT_MIN") or DEFAULT_MINUTES)
         github = _client(("GH_TOKEN", "VIDHI_AGENT_TOKEN"))
         return review_on_github(
             pr,
             PrContext(project, github, approvers(project), trusted_accounts(project)),
-            ClaudeRun(
-                TimedClaude(minutes * 60),
-                generic_dir=rules_dir,
-                repo=root,
-                plugin_dir=plugin_folder(),
-                place=place_from_env(env),
-            ),
+            boxed_claude_run(root),
             agent_login=f"{slug}[bot]",
             problems=problems,
         )

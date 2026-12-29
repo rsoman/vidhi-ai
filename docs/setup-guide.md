@@ -292,8 +292,17 @@ junit = ["--reporter=junit", "--outputFile={junit}"]
 - Run `harness-init` again to add a missing digest or take the newer build of the same tag.
   `harness-doctor` warns when an image was built more than 60 days ago.
 
-The team's own commands, run while it writes code, can still read the keys until
-[issue #221](https://github.com/rsoman/vidhi-ai/issues/221) is done.
+The team's own commands also run in a container on GitHub, in the `[tests] image`, in every step,
+also the interview, onboarding and the reviews. So the project must name that image and list the
+websites the commands may reach, such as where its packages come from:
+
+```toml
+[network]
+allowed = ["pypi.org", "files.pythonhosted.org"]
+```
+
+Without the image or Docker a step does not start. Only listed websites can be reached, so a
+missing one makes the install fail; the step's run record names it.
 
 ## Step 6: Set up GitHub
 
