@@ -455,6 +455,27 @@ def ready(tmp_path: Path, body: str, after: str = "") -> tuple[Path, BoxedStep]:
     return checkout, step(checkout)
 
 
+@needs_docker
+@pytest.mark.parametrize("asked", ["earlier", "nobody-pushed-it", "main", ""])
+def test_a_retry_goes_on_from_the_branch_an_earlier_run_pushed(tmp_path: Path, asked: str) -> None:
+    """The team starts on it and may push to it again. Anything else starts as usual."""
+    own = '[ "$(git branch --show-current)" = earlier ] || git checkout -qb mine\n'
+    checkout, boxed = ready(tmp_path, own + committed("more"))
+    seed = tmp_path / "seed"
+    git(seed, "checkout", "-q", "-b", "earlier", "main")
+    commit(seed, "first.txt", "x")
+    git(seed, "push", "-q", str(tmp_path / "server.git"), "earlier")
+    git(checkout, "fetch", "-q", "origin")
+    git(checkout, "checkout", "-q", "main")
+    boxed.continues(asked)
+    boxed(["claude"], given(tmp_path), timeout_s=200)
+    if asked == "earlier":
+        assert git(checkout, "rev-parse", "--abbrev-ref", "HEAD").strip() == "earlier"
+        assert git(checkout, "log", "--format=%s", "-2").split() == ["more", "first.txt"]
+    else:
+        assert not (checkout / "first.txt").exists()
+
+
 def test_the_settings_are_the_servers_when_the_step_starts(tmp_path: Path) -> None:
     """A change made since the checkout counts, and a clash stops the step before any work."""
     checkout = project(tmp_path, settings())

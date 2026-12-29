@@ -141,3 +141,18 @@ def _wrong_count(step: str, review: Marker, left: Left) -> str:
         return ""
     word = "finding" if named == 1 else "findings"
     return f"The review names {named} {word}, but the findings list got {added}."
+
+
+# What the harness writes, after what is missing, when a run pushed its work and did not finish.
+WORK_ON = "Its work is on the branch `{branch}`."
+# A branch name that cannot be read as an option of a command.
+NAMED_BRANCH = re.compile(WORK_ON.format(branch=r"([A-Za-z0-9][\w./-]*)").replace(".", r"\.", 1))
+
+
+def earlier_branch(notes: list[str], step: str, issue: int) -> str:
+    """The branch an earlier run of this issue left, or "". notes are the harness's own comments,
+    oldest first. A bug's branch has a set name, so it needs no note."""
+    named = [branch for note in notes for branch in NAMED_BRANCH.findall(note)]
+    if named:
+        return named[-1]
+    return f"bug-{issue}" if step == "bug-repro" else ""

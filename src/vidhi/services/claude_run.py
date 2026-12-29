@@ -41,6 +41,10 @@ class Box(Protocol):
         """Run a command of Claude that does no work, and give what it printed."""
         ...
 
+    def continues(self, branch: str) -> None:
+        """Start the next run on this branch, when the server has it."""
+        ...
+
     def returns(self, file: Path) -> None:
         """Let the next run write this file, which the harness waits for."""
         ...

@@ -63,7 +63,7 @@ from vidhi.services.page_status import run_page_status
 from vidhi.services.plugin_record import post_record_without_plugin
 from vidhi.services.prepared_run import prepared_run
 from vidhi.services.sign_in import run_sign_in
-from vidhi.services.step_result import Ended
+from vidhi.services.step_result import Ended, continue_earlier_work
 from vidhi.services.test_settings import setup_problem
 from vidhi.services.ticket_totals import post_run_record
 
@@ -118,6 +118,7 @@ def run_step(
             )
             return _stop(outcome, 1, ready.problem)
         env = ready.env
+        continue_earlier_work(gate, run.box)
         before = look_before(gate, run.repo, env)
         stopped = before.refusal or (before.merge and before.merge.refusal)
         if stopped:
