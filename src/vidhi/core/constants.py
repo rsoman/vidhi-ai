@@ -57,5 +57,7 @@ GUARD_SIGN_VARIABLE = "VIDHI_GUARD_SIGN"
 CONFLICTS_VARIABLE = "VIDHI_CONFLICTS"
 # Set in a team run started on GitHub, so tests it starts also run in containers.
 ISOLATE_VARIABLE = "VIDHI_ISOLATE"
+# Names the folder with the default branch's settings, inside the team's container.
+SETTINGS_VARIABLE = "VIDHI_SETTINGS_ROOT"
 # Names the branch a command run for the container works on, as its copy has none checked out.
 STEP_BRANCH_VARIABLE = "VIDHI_STEP_BRANCH"

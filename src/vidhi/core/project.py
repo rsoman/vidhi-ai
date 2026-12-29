@@ -90,11 +90,12 @@ class Project:
         return StepModel(self.model, "project", step)
 
 
-def load_project(root: Path) -> Project:
-    """Read the project settings under root. Raises ProjectConfigError with a clear message."""
-    path = root / SETTINGS_FILE
+def load_project(root: Path, *, settings: Path | None = None) -> Project:
+    """Read the settings of the project at root, from another folder when one is given. Raises
+    ProjectConfigError with a clear message."""
+    path = (settings or root) / SETTINGS_FILE
     if not path.is_file():
-        raise ProjectConfigError(f"No {SETTINGS_FILE.as_posix()} found in {root}.")
+        raise ProjectConfigError(f"No {SETTINGS_FILE.as_posix()} found in {path.parents[1]}.")
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as error:

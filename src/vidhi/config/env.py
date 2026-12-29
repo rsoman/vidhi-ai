@@ -6,7 +6,12 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from vidhi.adapters.transcripts import DEFAULT_FOLDER, FOLDER_VARIABLE
-from vidhi.core.constants import ACTIONS_BOT, AGENT_SLUG_VARIABLE, STEP_BRANCH_VARIABLE
+from vidhi.core.constants import (
+    ACTIONS_BOT,
+    AGENT_SLUG_VARIABLE,
+    SETTINGS_VARIABLE,
+    STEP_BRANCH_VARIABLE,
+)
 from vidhi.core.issue_account import ACCOUNT_VARIABLE, BY_COMMAND_VARIABLE
 from vidhi.core.project import Project
 
@@ -44,6 +49,11 @@ def approvers(project: Project) -> frozenset[str]:
                 )
             stripped_names.append(stripped)
     return frozenset(stripped_names)
+
+
+def settings_folder(project: Path) -> Path:
+    """Where the project's settings are read: the folder the harness names, else the project."""
+    return Path(os.environ.get(SETTINGS_VARIABLE) or project)
 
 
 def generic_dir() -> Path | None:

@@ -1566,6 +1566,18 @@ for an image over 60 days old, marked `::warning::` on GitHub so it shows on the
 The harness sets Claude Code's command limit to 30 minutes, and the jobs in `step.yml` and
 `review.yml` that run a step may take 90.
 
+## The team's container (spec 066, plan 066, being built; no step uses it yet)
+
+`services.team_box` starts it. `adapters.team_clone` gives it a clone of its own, which shares no
+file, setting, hook or credential with the harness's checkout. The default branch's harness
+settings are written to a folder the container can only read, and `VIDHI_SETTINGS_ROOT` names it,
+so `harness-hook` and `harness-rules` follow them and not the clone's. The default branch's
+`CLAUDE.md` goes to Claude as added instructions.
+
+Bringing work back, the branch, commit and bundle are not trusted. The checkout moves only to the
+commit the bundle ends at, only when it builds on what the branch held, never onto the default
+branch and never over a file git does not keep. What was not committed is dropped.
+
 ## Third-party libraries
 
 Each library outside the standard library is approved by the owner and recorded in an ADR

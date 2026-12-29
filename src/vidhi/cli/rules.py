@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 from typing import TextIO
 
-from vidhi.config.env import generic_dir, project_dir, run_role
+from vidhi.config.env import generic_dir, project_dir, run_role, settings_folder
 from vidhi.core.project import ProjectConfigError, load_project
 from vidhi.core.rules import RulesError, render, resolve_rules, rules_hash
 
@@ -39,11 +39,12 @@ def run_cli(  # noqa: PLR0913
         err.write("Cannot find the generic rules: set CLAUDE_PLUGIN_ROOT or VIDHI_RULES_DIR.\n")
         return 1
     try:
-        project = load_project(project_root)
+        settings = settings_folder(project_root)
+        project = load_project(project_root, settings=settings)
         if argv[1] not in project.role_writes:
             known = ", ".join(sorted(project.role_writes))
             raise RulesError(f"Unknown role '{argv[1]}'. Roles in this project: {known}.")
-        rules = resolve_rules(generic_dir, project_root, project.stack, argv[1])
+        rules = resolve_rules(generic_dir, settings, project.stack, argv[1])
     except (ProjectConfigError, RulesError) as error:
         err.write(f"{error}\n")
         return 1
