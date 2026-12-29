@@ -18,7 +18,7 @@ from vidhi.core.base_list import team_settings
 from vidhi.core.box_commands import BoxAnswer, BoxCall
 from vidhi.core.box_env import PROXY_NAMES, box_env
 from vidhi.core.claude_sign_in import Kind
-from vidhi.core.constants import GUARD_SIGN_VARIABLE
+from vidhi.core.constants import GUARD_SIGN_VARIABLE, SETTINGS_VARIABLE
 from vidhi.core.run_record import vidhi_version
 
 PORT = 8765
@@ -48,6 +48,8 @@ class BoxSetup:
     commands: Callable[[BoxCall], BoxAnswer] | None = None
     # The default branch's instructions for Claude, which reads none from the team's clone.
     instructions: str = ""
+    # A folder with the default branch's harness settings, read instead of the team's clone's.
+    settings: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -68,6 +70,8 @@ class TeamBox:
         sign = self.folder / "sign" / "guard-was-called"
         inside[GUARD_SIGN_VARIABLE] = str(sign)
         _remove(sign)
+        if self.setup.settings:
+            inside[SETTINGS_VARIABLE] = str(self.folder / "default")
         program = str(self.folder / "cli" / "claude")
         words = ["sh", "-c", ON_PATH, str(self.folder / "bin"), program, *self._args(command)]
         full = docker.exec_command(self.name, str(self.setup.work), inside, words)
@@ -132,6 +136,8 @@ def _prepare(setup: BoxSetup, folder: Path) -> None:
     copy_plugin(setup.plugin, folder / "plugin")
     shutil.copy2(setup.claude.resolve(), folder / "cli" / "claude")
     shutil.copyfile(team_settings(), folder / "settings.json")
+    if setup.settings:
+        shutil.copytree(setup.settings, folder / "default")
     install_harness(folder / "plugin", folder, _data(folder), vidhi_version())
 
 
@@ -144,6 +150,7 @@ def _box(setup: BoxSetup, folder: Path) -> docker.Box:
     written += [_data(folder).parents[2], _data(folder).parents[1], _data(folder).parent]
     names = ("python", "harness", "bin", "plugin", "cli", "settings.json")
     read = [folder / name for name in names] + [_data(folder)]
+    read += [folder / "default"] if setup.settings else []
     folders = tuple((path, str(path)) for path in written)
     folders += tuple((path, f"{path}:ro") for path in read)
     # Settings found here outrank all others, so the team must not be able to make any.

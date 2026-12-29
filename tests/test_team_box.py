@@ -118,6 +118,8 @@ print(json.dumps({
     "moved": [moves(path) for path in (data, *above(data))],
     "tools": [writes(os.path.join(os.path.dirname(plugin), name, "x")) for name in TOOLS],
     "env": dict(os.environ),
+    "defaults": open(os.environ["VIDHI_SETTINGS_ROOT"] + "/.harness/project.toml").read(),
+    "defaults_writable": writes(os.environ["VIDHI_SETTINGS_ROOT"] + "/.harness/x"),
     "network": reaches(),
     "outside": said("uvx", "--from", plugin, "harness-ledger", "show", "7"),
     "inside": said("uvx", "--from", plugin, "harness-rules", "--help"),
@@ -141,12 +143,21 @@ def work() -> Generator[Path]:
     shutil.rmtree(made, ignore_errors=True)
 
 
+@pytest.fixture
+def default(tmp_path: Path) -> Path:
+    """The default branch's settings, as the harness sets them aside."""
+    made = tmp_path / "default"
+    (made / ".harness").mkdir(parents=True)
+    (made / ".harness" / "project.toml").write_text("of main", encoding="utf-8")
+    return made
+
+
 @pytest.mark.skipif(
     sys.platform == "win32" or (not os.environ.get("CI") and not docker.available()),
     reason="needs Docker",
 )
 def test_the_container_has_the_tools_and_only_one_way_out(
-    work: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    work: Path, default: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A stand-in for Claude looks around from inside a real container."""
     probe = tmp_path / "claude" / "claude"
@@ -180,6 +191,7 @@ def test_the_container_has_the_tools_and_only_one_way_out(
             secret=MADE_UP,
             commands=run,
             instructions="Rules of the project.",
+            settings=default,
         )
         with open_box(setup, Reach(claude.address)) as team:
             sign = tmp_path / "guard-was-called"
@@ -211,6 +223,7 @@ def test_the_container_has_the_tools_and_only_one_way_out(
     assert (found["read_only"], found["tools"]) == ([False, False], [False, False, False])
     assert found["moved"] == [False, False, False, False]
     assert found["managed"] is False
+    assert (found["defaults"], found["defaults_writable"]) == ("of main", False)
     assert found["args"][found["args"].index("--append-system-prompt") + 1] == setup.instructions
 
 

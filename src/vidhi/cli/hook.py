@@ -14,7 +14,12 @@ from pathlib import Path
 from typing import Any, TextIO, cast
 
 from vidhi.adapters import launcher
-from vidhi.config.env import environment, generic_dir, issues_by_command_only
+from vidhi.config.env import (
+    environment,
+    generic_dir,
+    issues_by_command_only,
+    settings_folder,
+)
 from vidhi.core.constants import CONFLICTS_VARIABLE, GUARD_SIGN_VARIABLE
 from vidhi.core.guard import also_writes, decide
 from vidhi.core.project import ProjectConfigError, load_project
@@ -48,7 +53,7 @@ def run_hook(
         stderr.write(f"Harness guard could not read the tool call ({error}); blocked.\n")
         return BLOCK
     try:
-        project = load_project(project_dir)
+        project = load_project(project_dir, settings=settings_folder(project_dir))
     except ProjectConfigError as error:
         stderr.write(f"Harness guard blocked the call: {error}\n")
         return BLOCK
@@ -159,7 +164,7 @@ def _session_start(
         )
         return BLOCK
     try:
-        rule = resolve_rule(ALWAYS_ON, rules_dir, project_dir)
+        rule = resolve_rule(ALWAYS_ON, rules_dir, settings_folder(project_dir))
     except RulesError as error:
         stderr.write(f"Cannot load the always-on rules: {error}\n")
         return BLOCK
