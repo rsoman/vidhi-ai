@@ -14,7 +14,10 @@ def _record(cost: str) -> Marker:
 
 @pytest.mark.parametrize("cost", ["abc", "1,50", "$2", "inf", "-inf", "nan", "sNaN", "1e1000000"])
 def test_a_cost_that_is_not_a_number_is_named_as_not_known(cost: str) -> None:
-    line = totals_line(add_up([_record(cost), _record("1.25")]))
+    try:
+        line = totals_line(add_up([_record(cost), _record("1.25")]))
+    except ArithmeticError as error:
+        raise AssertionError(f"the totals crashed on the cost {cost!r}: {error!r}") from error
 
     assert line.startswith("2 runs, ")
     assert "$1.25" in line
