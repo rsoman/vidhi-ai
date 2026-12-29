@@ -1,11 +1,13 @@
 """Starts Claude Code for a step outside the team's container, with its commands sent inside."""
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, cast
 
 from vidhi.adapters.claude_cli import ClaudeOutput, run_claude_process
 from vidhi.core.constants import AGENT_TOKEN_VARIABLE, SETTINGS_VARIABLE
-from vidhi.services.box_guard import BOX_VARIABLE
+from vidhi.services.box_guard import BOX_VARIABLE, GUARD_STOPPED
 from vidhi.services.box_watch import Limits, trouble, watched
 from vidhi.services.team_box import BoxError, TeamBox
 
@@ -53,8 +55,23 @@ def run_claude(team: TeamBox, asked: Asked, limits: Limits, said: list[ClaudeOut
         )
     said.append(output)
     reason = watch.reason or ("" if output.timed_out else trouble(team, limits))
+    if not reason and _stopped_by_a_hook(output.stdout):
+        reason = GUARD_STOPPED
     if reason:
         raise BoxError(reason)
+
+
+def _stopped_by_a_hook(printed: str) -> bool:
+    """Whether Claude Code ended because a hook it must have could not run. It still calls such a
+    run a success."""
+    for line in reversed(printed.splitlines()):
+        try:
+            message = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(message, dict) and cast(dict[str, Any], message).get("type") == "result":
+            return cast(dict[str, Any], message).get("terminal_reason") == "hook_stopped"
+    return False
 
 
 def _claude_env(team: TeamBox, asked: Asked) -> dict[str, str]:
@@ -68,7 +85,8 @@ def _claude_env(team: TeamBox, asked: Asked) -> dict[str, str]:
     env["CLAUDE_CODE_TMPDIR"] = str(team.setup.claude_temp)
     # Not a repository, so that Git outside never reads the settings the team writes.
     env["GIT_DIR"] = str(asked.private / "no-repository")
-    env["UV_NO_CONFIG"] = "1"
+    # Nothing the harness starts takes its Python or its packages from the clone's files.
+    env["UV_NO_CONFIG"] = env["UV_NO_PROJECT"] = "1"
     env[SETTINGS_VARIABLE] = str(team.folder / "default")
     return env
 

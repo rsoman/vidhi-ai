@@ -1645,6 +1645,8 @@ older than any file tool takes. On one of them it leaves the mark, removes the c
 Claude Code. It looks once more when Claude ends. The step stops with `The guard stopped working, so
 the step stopped.` when the guard left the mark, else `The container could no longer be used, so the
 step stopped.` The harness releases any freeze before it installs and before it takes commits out.
+A run that Claude Code ended because a hook could not run (`hook_stopped`) counts as a stopped
+guard too, and so does a crash of the guard.
 
 Bringing work back, the branch, commit and bundle are not trusted. The checkout moves only to the
 commit the bundle ends at, only when it builds on what the branch held, never onto the default

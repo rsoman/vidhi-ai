@@ -27,7 +27,7 @@ from vidhi.core.project import ProjectConfigError, load_project
 from vidhi.core.rules import RulesError, resolve_rule
 from vidhi.core.run_record import vidhi_version
 from vidhi.services import plan_lock
-from vidhi.services.box_guard import BOX_VARIABLE, call_ended, check_call
+from vidhi.services.box_guard import BOX_VARIABLE, call_ended, check_call, guard_failed
 
 # Claude Code hook exit codes: 0 lets the call through, 2 blocks it (1 would not block).
 ALLOW = 0
@@ -169,6 +169,9 @@ def _guarded(
         )
     except Exception as error:  # fail closed on anything unexpected
         stderr.write(f"Harness guard failed ({error}); blocked.\n")
+        box = environment().get(BOX_VARIABLE)
+        if box:
+            guard_failed(Path(box))
         return BLOCK
 
 

@@ -382,7 +382,7 @@ def test_a_step_gets_what_it_needs_and_gives_its_commits_back(  # noqa: PLR0915
     assert claude["CLAUDE_CODE_OAUTH_TOKEN"] == SIGN_IN
     assert not set(GITHUB_NAMES) & set(claude)
     assert not [value for value in claude.values() if GITHUB in value]
-    assert claude["UV_NO_CONFIG"] == "1"
+    assert (claude["UV_NO_CONFIG"], claude["UV_NO_PROJECT"]) == ("1", "1")
     assert claude["HOME"] != str(tmp_path / "owners-home")
     assert claude.get("CLAUDE_CONFIG_DIR") != str(tmp_path / "owners-claude")
 
@@ -578,12 +578,17 @@ def failing_freeze(tmp_path: Path) -> str:
     return f'{told} | PATH="{shim.parent}:$PATH" {start}\necho $? > {tmp_path / "code"}\n'
 
 
+# What Claude Code prints last when a hook it must have could not run.
+HOOK_STOPPED = '{"type": "result", "subtype": "success", "terminal_reason": "hook_stopped"}'
+
+
 def troubles(trouble: str, tmp_path: Path) -> str:
     """The lines Claude runs outside to bring about one kind of trouble."""
     if trouble == "the guard failing":
         return failing_freeze(tmp_path)
     return {
         "the broken mark": 'touch "$VIDHI_BOX/broken"\n',
+        "a hook that cannot run": f"echo '{HOOK_STOPPED}'\n",
         "the container gone": f"docker rm -f {box_name()} >/dev/null\n",
         "the way in gone": 'rm "$CLAUDE_CODE_SHELL_PREFIX"\n',
         "the way out gone": inside(KILL_WAY),
@@ -652,6 +657,7 @@ def test_trouble_ends_claude_and_the_step(
         ("the container gone", CONTAINER_GONE),
         ("the way in gone", CONTAINER_GONE),
         ("the guard failing", GUARD_STOPPED),
+        ("a hook that cannot run", GUARD_STOPPED),
     ],
 )
 def test_trouble_just_before_claude_ends_still_stops_the_step(

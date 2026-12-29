@@ -310,6 +310,7 @@ def test_a_guard_that_fails_half_way_releases_it(
     assert (code, out) == (2, "")
     assert "boom" in why
     assert service.asked == ["pause box1", "unpause box1"]
+    assert (box / "broken").is_file()
 
 
 @pytest.mark.AC13

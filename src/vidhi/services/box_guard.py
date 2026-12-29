@@ -175,6 +175,11 @@ def refused_paths(folder: Path) -> tuple[str, ...]:
     return tuple(f"Refused file: {path}." for path in list(paths)[:PATHS_KEPT])
 
 
+def guard_failed(folder: Path) -> None:
+    """End the step after the guard itself failed, so that no later call passes."""
+    _break(folder)
+
+
 def _break(folder: Path) -> str:
     """Mark the container as unusable, because the guard could not do its work."""
     (folder / BROKEN_FILE).write_text(GUARD_STOPPED, encoding="utf-8")
