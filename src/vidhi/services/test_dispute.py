@@ -1,5 +1,6 @@
 """Puts the engineer's test dispute on the PR, and reads where the disputes stand."""
 
+from vidhi.core.commands import ALLOW_TEST_CHANGE
 from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, GitHub
 from vidhi.core.outcome import Outcome
@@ -31,3 +32,10 @@ def disputes_of(context: PrContext[GitHub], comments: list[Comment]) -> Standing
     return dispute_standing(
         comments, project=context.project.id, trusted=context.trusted, by=context.approvers
     )
+
+
+def nothing_disputed(context: PrContext[GitHub], pr: int, comment: Comment) -> bool:
+    """Whether a permission to change tests answers no dispute, so it starts no work."""
+    if comment.body.split(maxsplit=1)[:1] != [ALLOW_TEST_CHANGE.word]:
+        return False
+    return not disputes_of(context, context.github.comments(pr)).resume

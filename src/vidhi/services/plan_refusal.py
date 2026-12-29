@@ -1,6 +1,7 @@
 """Says on the PR what stops a plan, and which parts a plan is missing."""
 
 import re
+import subprocess
 from pathlib import Path
 
 from vidhi.adapters.git import run_git
@@ -12,6 +13,18 @@ from vidhi.core.outcome import Outcome
 from vidhi.core.plan_gate import INCOMPLETE_KIND, review_needed
 
 PLANS_FOLDER = "docs/plans/"
+
+
+def plan_files_differ(context: PrContext[GitHub], pr: int, repo: Path) -> bool:
+    """Whether the checkout's plan files differ from the PR's latest commit, or cannot be
+    compared with it."""
+    head = context.github.pull_request(pr).head_sha
+    try:
+        return bool(run_git(repo, "diff", "--name-only", head, "--", PLANS_FOLDER).strip())
+    except subprocess.CalledProcessError:
+        return True
+
+
 # A plan is named after the number of its spec.
 PLAN_FILE = re.compile(r"^docs/plans/(\d+)-[^/]*\.md$")
 

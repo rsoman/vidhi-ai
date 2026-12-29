@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 from vidhi.config.env import environment
-from vidhi.core.commands import ALLOW_TEST_CHANGE, RUN_NEXT
+from vidhi.core.commands import FIX, RUN_NEXT, is_command
 from vidhi.core.constants import (
     HALTED_LABEL,
     NEEDS_HUMAN_LABEL,
@@ -29,7 +29,7 @@ from vidhi.services.plan import refused_plan_comment
 from vidhi.services.sign_in import run_sign_in
 from vidhi.services.spec_standing import note_spec_approval
 from vidhi.services.status_comment import show
-from vidhi.services.test_dispute import disputes_of
+from vidhi.services.test_dispute import nothing_disputed
 
 # Marks the harness's "queued" comment; {project} is the project's id.
 QUEUED_MARKER = "<!-- harness-pipeline v1 project={project} state=queued -->"
@@ -64,7 +64,7 @@ def accept(
             return _reply(context, trigger.number, problem)
     if trigger.kind == "ready":
         return _accept_ready(context, trigger)
-    if trigger.kind == "next":
+    if trigger.kind == "next" or is_command(trigger.comment.body, FIX.word):
         return _accept_next(context, trigger, enabled=enabled)
     if parse_defer(trigger.comment.body):
         return _accept_defer(context, trigger, enabled=enabled)
@@ -133,7 +133,7 @@ def _accept_gate(context: PrContext[PipelineGitHub], trigger: Trigger) -> Accept
         approved = is_approver_comment(trigger.comment, context.approvers)
         why = moved_message(context, pr) if approved else ""
         return _reply(context, pr, why) if why else Accepted(outcome)
-    if _nothing_disputed(context, trigger):
+    if nothing_disputed(context, trigger.number, trigger.comment):
         return Accepted(outcome)
     if refused_plan_comment(context, pr, trigger.comment):
         return Accepted(outcome)
@@ -158,44 +158,42 @@ def _accept_gate(context: PrContext[PipelineGitHub], trigger: Trigger) -> Accept
     return Accepted(outcome, accepted.queued)
 
 
-def _nothing_disputed(context: PrContext[PipelineGitHub], trigger: Trigger) -> bool:
-    """Whether a permission to change tests answers no dispute, so it starts no work."""
-    if trigger.comment.body.split(maxsplit=1)[:1] != [ALLOW_TEST_CHANGE.word]:
-        return False
-    return not disputes_of(context, context.github.comments(trigger.number)).resume
-
-
 def _accept_next(
     context: PrContext[PipelineGitHub], trigger: Trigger, *, enabled: bool
 ) -> Accepted:
-    """Carry on a stopped feature if an approver asks and there is a step to run, else say why
-    not in one reply."""
+    """Carry on a stopped feature if an approver asks with /run-next or /fix and there is a step
+    to run, else say why not in one reply."""
     number, comment = trigger.number, trigger.comment
+    fixing = is_command(comment.body, FIX.word)
+    word = FIX.word if fixing else RUN_NEXT.word
+    lead = f"`{FIX.word}` started nothing. " if fixing else ""
+    by_hand = f" To run it on your computer, run `/vidhi:run {number}`." if fixing else ""
     if not is_approver_comment(comment, context.approvers):
         why = not_approver_reason(comment)
-        return _reply(
-            context, number, f"`{RUN_NEXT.word}` from {comment.author} was ignored: {why}."
-        )
+        return _reply(context, number, f"{lead}`{word}` from {comment.author} was ignored: {why}.")
     if not enabled:
-        return _reply(context, number, PIPELINE_OFF)
+        return _reply(context, number, f"{lead}{PIPELINE_OFF}{by_hand}")
     issue = _feature(context, trigger)
     if issue is None:
         why = moved_message(context, number) if trigger.on_pr else ""
-        return _reply(context, number, why or NOT_STARTED)
+        return _reply(context, number, why or f"{lead}{NOT_STARTED}{by_hand}")
+    counts = " It counts for the next run that starts." if fixing else ""
     if RUNNING_LABEL in issue.labels:
-        return _reply(context, number, f"Feature {issue.number} is already running.")
+        return _reply(context, number, f"{lead}Feature {issue.number} is already running.{counts}")
     if QUEUED_LABEL in issue.labels and _queued_at(context, issue):
-        waiting = _reply(context, number, f"Feature {issue.number} is already waiting its turn.")
+        message = f"{lead}Feature {issue.number} is already waiting its turn.{counts}"
+        waiting = _reply(context, number, message)
         # Say it waits, so that a queue nothing is working starts again.
         return Accepted(waiting.outcome, queued=True)
     refused = _apply_commands(context, issue)
     if refused.code:
         return _not_applied(context, number, refused)
     plan = plan_feature(context, issue, fresh=True)
+    message = f"{lead.strip()}\n\n{plan.move.message}" if fixing else plan.move.message
     if plan.dropped:
-        return _reply(context, number, plan.move.message)
+        return _reply(context, number, message)
     if not plan.move.step:
-        return _reply(context, plan.pr.number if plan.pr else number, plan.move.message)
+        return _reply(context, plan.pr.number if plan.pr else number, message)
     return _enqueue(context, issue)
 
 
