@@ -1707,8 +1707,8 @@ to Claude Code only when it lies in the clone or the team's folder. A command th
 leaves the `broken` mark, and nothing ever runs outside.
 
 A retry of an issue step on GitHub starts the team's clone on the branch an earlier run pushed: the
-one the harness's latest "Its work is on the branch" comment names, or `bug-<issue>`. The step may
-push that branch again.
+for a spec the latest `spec-` branch a trusted comment names after "Its work is on the branch", for
+a bug `bug-<issue>`. The step may push that branch again.
 
 ## Third-party libraries
 

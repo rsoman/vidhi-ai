@@ -150,9 +150,11 @@ NAMED_BRANCH = re.compile(WORK_ON.format(branch=r"([A-Za-z0-9][\w./-]*)").replac
 
 
 def earlier_branch(notes: list[str], step: str, issue: int) -> str:
-    """The branch an earlier run of this issue left, or "". notes are the harness's own comments,
-    oldest first. A bug's branch has a set name, so it needs no note."""
+    """The branch an earlier run of this issue left, or "". notes are comments of trusted
+    accounts, oldest first. The team can write such a note too, so only a name the step itself
+    makes is believed: a bug's set name, or a spec's."""
+    if step == "bug-repro":
+        return f"bug-{issue}"
     named = [branch for note in notes for branch in NAMED_BRANCH.findall(note)]
-    if named:
-        return named[-1]
-    return f"bug-{issue}" if step == "bug-repro" else ""
+    ours = [branch for branch in named if branch.startswith("spec-")]
+    return ours[-1] if ours else ""
