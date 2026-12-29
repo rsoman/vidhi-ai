@@ -11,6 +11,7 @@ from typing import Any, cast
 from urllib.parse import quote
 
 from vidhi.core.claude_sign_in import Kind
+from vidhi.core.door_rules import refusal_words
 from vidhi.core.github import Comment
 from vidhi.core.markers import Marker, read_markers
 from vidhi.core.project import Project
@@ -162,18 +163,7 @@ class RunDetails:
                 " Transcript not kept: the repository is public, and anyone signed in to GitHub "
                 "can download a public repository's run files."
             )
-        return text + self._refusals()
-
-    def _refusals(self) -> str:
-        """The first few refusals, and how many more there were."""
-        if not self.refused:
-            return ""
-        more = len(self.refused) - REFUSALS_SHOWN
-        rest = f" And {more} more." if more > 0 else ""
-        return " " + " ".join(self.refused[:REFUSALS_SHOWN]) + rest
-
-
-REFUSALS_SHOWN = 5
+        return text + refusal_words(self.refused)
 
 
 def _without_folders(command: tuple[str, ...]) -> list[str]:
