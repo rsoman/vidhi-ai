@@ -497,3 +497,62 @@ def test_the_team_can_commit_when_the_run_names_nobody(tmp_path: Path) -> None:
     checkout, boxed = ready(tmp_path, "echo x > a; git add a; git commit -qm a\n")
     boxed(["claude"], ENV, timeout_s=300)
     assert git(checkout, "show", "HEAD:a") == "x"
+
+
+@needs_docker
+def test_a_new_branch_the_team_left_behind_comes_back(tmp_path: Path) -> None:
+    """Also when the team went back to the default branch afterwards."""
+    body = "git checkout -qb new-spec\n" + committed("s") + "git checkout -q main\n"
+    checkout, boxed = ready(tmp_path, body)
+    git(checkout, "checkout", "-q", "-b", "main", "origin/main")
+    boxed(["claude"], ENV, timeout_s=300)
+    assert git(checkout, "symbolic-ref", "--short", "HEAD") == "new-spec"
+    assert git(checkout, "show", "HEAD:s") == "x"
+
+
+@needs_docker
+def test_new_commits_on_several_branches_are_not_dropped_quietly(tmp_path: Path) -> None:
+    """The harness cannot choose, so it says so."""
+    body = "git checkout -qb one\n" + committed("a") + "git checkout -qb two main\n"
+    body += committed("b") + "git checkout -q main\n"
+    checkout, boxed = ready(tmp_path, body)
+    git(checkout, "checkout", "-q", "-b", "main", "origin/main")
+    with pytest.raises(BoxError, match="one, two"):
+        boxed(["claude"], ENV, timeout_s=300)
+
+
+@needs_docker
+def test_a_short_shortage_does_not_end_a_good_step(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One or two tries that fail are not the way out being gone."""
+    checkout, boxed = ready(tmp_path, committed("a") + "sleep 5\n")
+    tries: list[bool] = []
+
+    def answers(box: team_box.TeamBox) -> bool:
+        """Fail the first two tries only."""
+        tries.append(len(tries) >= 2)
+        return tries[-1]
+
+    monkeypatch.setattr(team_box.TeamBox, "answers", answers)
+    monkeypatch.setattr(team_box, "WATCH_SECONDS", 0.5)
+    boxed(["claude"], ENV, timeout_s=300)
+    assert git(checkout, "show", "HEAD:a") == "x"
+
+
+@needs_docker
+def test_a_busy_proxy_is_not_a_stopped_one(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every place taken by the team's own connections does not cost it its work."""
+    hold = """exec python -c "
+import os, socket, time
+held = []
+for _ in range(110):
+    one = socket.socket(socket.AF_UNIX)
+    one.connect(os.environ['VIDHI_DOOR'])
+    held.append(one)
+time.sleep(10)"
+"""
+    checkout, boxed = ready(tmp_path, committed("a") + hold)
+    monkeypatch.setattr(team_box, "WATCH_SECONDS", 1)
+    boxed(["claude"], ENV, timeout_s=300)
+    assert git(checkout, "show", "HEAD:a") == "x"

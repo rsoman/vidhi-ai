@@ -24,8 +24,10 @@ from vidhi.core.constants import GUARD_SIGN_VARIABLE, SETTINGS_VARIABLE
 from vidhi.core.run_record import vidhi_version
 
 PORT = 8765
-# How often, while Claude runs, the way to the proxy is tried.
+# How often, while Claude runs, the way to the proxy is tried, and how many tries in a row have
+# to fail before it counts as gone. A short shortage of memory or processes passes by then.
 WATCH_SECONDS = 10
+FAILED_TRIES = 6
 # Asks the proxy, through the way inside, whether it still answers.
 ALIVE = (
     "import urllib.request as u; o = u.build_opener(u.ProxyHandler({{}})); "
@@ -78,6 +80,8 @@ class TeamBox:
     folder: Path
     setup: BoxSetup
     refusals: list[str] = field(default_factory=list[str])
+    # Whether the proxy has every place taken, so that it cannot answer anyone new.
+    busy: Callable[[], bool] = lambda: False
     # Set when the harness ended the container because its way out had stopped.
     broken: threading.Event = field(default_factory=threading.Event)
 
@@ -97,9 +101,11 @@ class TeamBox:
         over = threading.Event()
 
         def watch() -> None:
-            """Try the way out now and then, twice before giving it up."""
+            """Try the way out now and then, several times before giving it up."""
+            failed = 0
             while not over.wait(WATCH_SECONDS):
-                if not (self.answers() or over.is_set() or self.answers()):
+                failed = 0 if self.busy() or self.answers() else failed + 1
+                if failed >= FAILED_TRIES and not over.is_set():
                     self.broken.set()
                     docker.remove(self.name)
                     return
@@ -201,7 +207,7 @@ def open_box(setup: BoxSetup, reach: Reach | None = None) -> Generator[TeamBox]:
                     raise BoxError(f"The team's container could not be started: {setup.image}")
                 try:
                     _open_way(name, folder)
-                    yield TeamBox(name, folder, setup, door.refusals)
+                    yield TeamBox(name, folder, setup, door.refusals, door.busy)
                 finally:
                     docker.remove(name)
     finally:

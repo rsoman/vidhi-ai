@@ -7,6 +7,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
+from typing import IO
 
 from vidhi.adapters import docker
 from vidhi.adapters.claude_cli import ClaudeOutput
@@ -222,8 +223,13 @@ def _install(team: TeamBox, runners: tuple[Runner, ...], env: dict[str, str]) ->
         with tempfile.TemporaryFile() as log:
             words = list(runner.install)
             if not team.run(words, env, folder=runner.cwd, seconds=INSTALL_SECONDS, log=log):
-                log.seek(max(0, log.seek(0, os.SEEK_END) - SAID))
-                raise BoxError(NOT_INSTALLED.format(said=log.read().decode(errors="replace")))
+                raise BoxError(NOT_INSTALLED.format(said=_end_of(log)))
+
+
+def _end_of(log: IO[bytes]) -> str:
+    """The last of what a command inside printed."""
+    log.seek(max(0, log.seek(0, os.SEEK_END) - SAID))
+    return log.read().decode(errors="replace").strip()
 
 
 def _bring(team: TeamBox, branch: str, env: dict[str, str]) -> tuple[str, str, bytes]:
@@ -233,8 +239,9 @@ def _bring(team: TeamBox, branch: str, env: dict[str, str]) -> tuple[str, str, b
     out = team.folder / "sign" / "commits"
     python = str(team.folder / "harness" / "bin" / "python")
     command = [python, "-I", "-m", "vidhi.adapters.box_bundle", str(out), branch]
-    if not team.run(command, env, seconds=BUNDLE_SECONDS):
-        raise BoxError(NOT_TAKEN_OUT)
+    with tempfile.TemporaryFile() as log:
+        if not team.run(command, env, seconds=BUNDLE_SECONDS, log=log):
+            raise BoxError(f"{NOT_TAKEN_OUT} {_end_of(log)}")
     # Nothing of the team runs any more while the file is read.
     docker.remove(team.name)
     return read_bundle(out)
