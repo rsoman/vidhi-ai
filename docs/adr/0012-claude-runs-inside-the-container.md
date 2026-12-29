@@ -1,6 +1,6 @@
 # 0012: On GitHub, all of Claude runs inside the container
 
-- **Status:** proposed
+- **Status:** superseded by 0013
 - **Date:** 2026-12-25
 - **Supersedes:** none
 - **Amends:** 0011
