@@ -55,7 +55,15 @@ def issue_prs(github: GitHub, issue: int) -> IssuePrs:
     return IssuePrs(issue, tuple(own), tuple(shared))
 
 
-def others_work(context: PrContext[PipelineGitHub], pr: int, number: int) -> bool:
+def hand_back(context: PrContext[PipelineGitHub], number: int) -> None:
+    """Take the pipeline's label off the issue's PRs, so the automatic review covers them again.
+    A PR the pipeline is working on for another issue keeps it."""
+    for pr in context.github.pulls_closing(number):
+        if pr.head_repo == pr.base_repo and not _others_work(context, pr.number, number):
+            context.github.remove_label(pr.number, PIPELINE_LABEL)
+
+
+def _others_work(context: PrContext[PipelineGitHub], pr: int, number: int) -> bool:
     """Whether the PR belongs to another issue that the pipeline is working on."""
     owner = context.github.issue_closed_by(pr)
     if owner is None or owner == number:

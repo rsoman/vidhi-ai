@@ -129,6 +129,15 @@ Feature: One rule decides which issue a pull request belongs to
     When the owner labels ready issue 9
     Then PR 12 still carries the pipeline's label
 
+  @AC7
+  Scenario: A refused next run leaves the label on the other issue's PR
+    Given issue 7 is run by the pipeline
+    And issue 9 is running
+    And PR 12 has the description "Closes #9 then Closes #7"
+    And PR 12 carries the pipeline's label
+    When GitHub refuses to start the next run of issue 9
+    Then PR 12 still carries the pipeline's label
+
   @AC8
   Scenario: Every bug the PR fixes is marked built
     Given issues 15, 20 and 30 are bugs with page rows "15", "20" and "15 and 30"

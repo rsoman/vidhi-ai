@@ -12,7 +12,7 @@ from tests.closing_fake import DESCRIPTIONS, Described, metric_source
 from tests.conftest import write_settings
 from tests.test_pipeline import OWNER, Claude, ready, said, step
 from vidhi.core.context import PrContext
-from vidhi.core.github import Comment
+from vidhi.core.github import Comment, GitHubError
 from vidhi.core.outcome import Outcome
 from vidhi.core.pipeline import Trigger
 from vidhi.core.project import load_project
@@ -22,6 +22,7 @@ from vidhi.services.metrics import build_row
 from vidhi.services.page_status import run_page_status
 from vidhi.services.pipeline import accept
 from vidhi.services.pipeline_run import claim
+from vidhi.services.run_start import start_run
 from vidhi.services.run_step import ClaudeRun, run_step
 from vidhi.services.tell_owner import tell_owner
 from vidhi.services.ticket_totals import post_run_record
@@ -154,6 +155,12 @@ def questions(world: World, seven: int, nine: int) -> None:
         world.hub.create_comment(number, marker)
 
 
+@given(parsers.parse("issue {number:d} is running"))
+def one_running(world: World, number: int) -> None:
+    """A feature in the middle of its work."""
+    world.hub.add_labels(number, ["ai:pipeline", "ai:running"])
+
+
 @given(parsers.parse("PR {pr:d} carries the pipeline's label"))
 def labelled(world: World, pr: int) -> None:
     """A PR the team is working on."""
@@ -252,6 +259,16 @@ def metrics_read(world: World, pr: int) -> None:
         trusted=world.context.trusted,
         escaped={},
     )
+
+
+@when(parsers.parse("GitHub refuses to start the next run of issue {number:d}"))
+def refused(world: World, number: int) -> None:
+    """The start of the next run fails."""
+
+    def send(inputs: dict[str, str]) -> None:
+        raise GitHubError("GitHub answered 500", status=500)
+
+    start_run(world.context, number, 1, send)
 
 
 # Then
