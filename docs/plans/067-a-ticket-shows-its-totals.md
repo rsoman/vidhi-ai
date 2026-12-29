@@ -85,17 +85,19 @@ posted:
   token or key, and the App's login is added to the trusted accounts for the reading. With neither,
   nothing is written and the log says why.
 
-The automatic review is the one case where the posting client may not write on the issue. Its
-totals are written by a job of their own, on a fresh runner with only the default branch checked
-out, so the stronger token never meets the PR's files or anything Claude ran. This is the owner's
-answer 1a, as a separate job rather than a step inside the review job.
+The automatic review is the one case where the posting client may not write on the issue: its
+token may write on the PR and only read issues. Its record goes through `post_run_record` like any
+other. The PR's line is written at once, the write on the issue is refused and logged, and the
+issue's line counts the run at the ticket's next run. Until then the two lines differ. No workflow
+changes (owner's answer 1c).
 
 ## What could break it
 
 | Change or event | What happens | Likelihood, source | Handled or accepted |
 |---|---|---|---|
 | Two runs of one ticket end at the same moment | The line can miss one run until the next run ends. Where no status comment existed, two could be posted | Low: an automatic review beside a pipeline step (two concurrency groups, `review.yml` and `step.yml`) | Accepted. A lock across workflows costs more than the fault |
-| A GitHub token without the needed right | The line is not written there; the log says so | Until the owner applies the workflow files (inferred from GitHub's permission model, not run) | Handled by the workflow changes (owner's answer 1a) |
+| The automatic review's token may not write on issues | The issue's line leaves the review out until the ticket's next run; if there is none, it stays out | Every automatic review of a PR that closes an issue (inferred from `review.yml`'s token rights, not run) | Accepted (owner's answer 1c) |
+| In a private repository, a job's token may not read PRs | The old line stays, or none appears where there was none; the log says why. A ticket with no run by a job with that right gets no line | Interview, onboarding and architecture review jobs (inferred from GitHub's permission model, not run) | Accepted (owner's answer 1c) |
 | A PR description closes an issue only inside an example, or names a number that is no issue or was deleted | It does not count for the ticket. The pipeline still reads the first closing line its own way | Low (plan findings P3, P7) | Handled for the totals. The pipeline's own reading is left as it is: changing it is not this spec |
 | A closing line shown as an example in a way other than code or a comment, such as a `<pre>` tag | It counts | Very low (inferred) | Accepted |
 | A closing line shown as an example inside backticks that open and close on different lines | It counts | Very low (plan finding P8) | Accepted. Pairing across lines would let one stray backtick hide a real closing line |
@@ -144,14 +146,8 @@ answer 1a, as a separate job rather than a step inside the review job.
 10. A status comment is never taken as something the team said in an issue interview, neither when
     looking for the shown draft nor when checking that a run said something.
 11. A run that leaves no run record (cut off before Claude's final message) is not counted and
-    starts no update. The one exception is the job of promise 13, which writes the line again from
-    the records there are; on a ticket older than this feature that adds the line.
+    starts no update.
 12. The system pages name the two new modules and the flow.
-13. After an automatic review, also a failed or cancelled one, a separate job that runs no Claude
-    updates the totals. It uses only the default branch's files and always adds up again, without
-    looking for the review's own record, so a record with no link to the run is counted too.
-14. The interview, onboarding and architecture review jobs may read PRs, and a new ADR (0013)
-    amends ADR 0005 for the second token.
 
 ## Tests
 
@@ -178,7 +174,8 @@ rules also as plain tests.
   `1 run`.
 - AC6, Promise 1: an interview run, then a failed and a stopped one, locally and as on GitHub:
   one status comment, `1`, `2`, `3 runs`. One test per writer, and one that fails when a module
-  uses `format_record` without `post_run_record`.
+  uses `format_record` without `post_run_record`. An automatic review whose write on the issue is
+  refused: the PR's line counts it, and after the next run both lines count it.
 - AC7, Promise 7: the line survives "Waiting for you" and "Stopped", and a run after the merge
   raises it.
 - AC8: three runs of $0.004 show `estimated cost $0.01`.
@@ -198,13 +195,6 @@ rules also as plain tests.
   issue; an issue interview run that leaves only a status comment is seen as silent.
 - Promise 11: Claude gives no final message in a team step: no record and no status comment change.
 - Promise 12: no test, a documentation change; the reviewer checks it.
-- Promise 13: `harness-review totals` counts a failed review's record, also the one left when the
-  plugin did not load (it has no link to the run), and run twice writes the same line once. A test
-  reads `review.yml`: the job runs with `always()`, checks out only the default branch, gets no
-  Claude secret, and no job that runs Claude there has `issues: write`.
-- Promise 14: a test reads `step.yml` and `architecture.yml` for the read access; it and the
-  `review.yml` test stay red until the owner applies the files. The ADR: no test, the reviewer
-  checks it.
 
 ## Contract
 
@@ -233,12 +223,6 @@ Run records and their hidden fields do not change.
 - `core/interview.py`: `status` joins the bookkeeping kinds, and the check becomes public.
   `services/interview.py`: the silence check uses it.
 - `config/wiring.py`: `app_context(context)`, the context that writes as the agent App.
-- `cli/review.py`: `harness-review totals --pr N`.
-- Workflows (owner's answer 1a): `review.yml` gets a job `totals` (`needs` the review,
-  `if: always()` when a review was decided, its own token with `issues: write`); the interview,
-  onboarding and architecture review jobs get `permission-pull-requests: read`. The agents cannot
-  write workflow files, so the engineer posts the exact text and the owner applies it.
-- `docs/adr/0013-...` (new): the second token after the automatic review.
 - `docs/system/architecture.md` and `technical-design.md`; `docs/product/metrics.md` rows MET-34
   to MET-38 move to built.
 - New dependency `markdown-it-py` (in `pyproject.toml` and `uv.lock`, where it already is as a
