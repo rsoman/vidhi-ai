@@ -77,6 +77,8 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | BUILD-60 | An approver's `/run-next` or gate comment on such a PR, when the pipeline runs one of its other issues, gets the same message; anyone else gets today's reply. | [spec 069 AC7](../../specs/069-one-rule-for-a-prs-issue.md#acceptance-criteria) | built |
 | BUILD-61 | While writing tests, the engineer can run the check of the new tests itself and fix what it names before the step ends; the check after the step stays. | [spec 070 AC1 to AC10](../../specs/070-a-broken-new-test-is-caught-in-the-tests-step.md#acceptance-criteria) | built |
 | BUILD-62 | The test review, and the engineer before it, ask of each new test whether correct code would pass it; a test that could not pass blocks. | [spec 070 AC11, AC12](../../specs/070-a-broken-new-test-is-caught-in-the-tests-step.md#acceptance-criteria) | built |
+| BUILD-63 | The engineer can answer a plan finding as a proposed risk with a harm line. The plan lists it, the lead engineer says whether the harm is stated honestly, and `/approve-plan` accepts it while `/uphold <id>` has it handled. | [spec 071 AC1 to AC5](../../specs/071-a-harmless-problem-can-be-accepted-as-a-risk.md#acceptance-criteria) | planned |
+| BUILD-64 | Before pushing a revised plan, the engineer posts a self-check of each fix; without it the step is not finished. | [spec 071 AC10, AC11](../../specs/071-a-harmless-problem-can-be-accepted-as-a-risk.md#acceptance-criteria) | planned |
 
 ## History
 
