@@ -123,9 +123,18 @@ def keep(box: Box) -> str:
     return _detached(options, box.image, ["86400"])
 
 
-def exec_command(name: str, workdir: str, env: dict[str, str], command: list[str]) -> list[str]:
-    """The command line that runs a command inside a running container with these settings."""
+def exec_command(
+    name: str,
+    workdir: str,
+    env: dict[str, str],
+    command: list[str],
+    *,
+    keep_input: bool = False,
+) -> list[str]:
+    """The command line that runs a command inside a running container with these settings.
+    keep_input hands the caller's input on to the command."""
     words = ["docker", "exec", "--workdir", workdir]
+    words += ["--interactive"] if keep_input else []
     for key, value in env.items():
         words += ["--env", f"{key}={value}"]
     return [*words, name, *command]
@@ -161,15 +170,15 @@ def succeeds_in(name: str, command: tuple[str, ...], seconds: int) -> bool:
 
 def pause(name: str, seconds: int) -> bool:
     """Freeze everything in a running container. True when it is frozen afterwards."""
-    return _succeeds(["docker", "pause", name], seconds) or _paused(name) is True
+    return _succeeds(["docker", "pause", name], seconds) or is_paused(name) is True
 
 
 def unpause(name: str, seconds: int) -> bool:
     """Let a frozen container run on. True when it is running freely afterwards."""
-    return _succeeds(["docker", "unpause", name], seconds) or _paused(name) is False
+    return _succeeds(["docker", "unpause", name], seconds) or is_paused(name) is False
 
 
-def _paused(name: str) -> bool | None:
+def is_paused(name: str) -> bool | None:
     """Whether a container is frozen, or None when docker cannot tell."""
     command = ["docker", "inspect", "--format", "{{.State.Paused}}", name]
     try:

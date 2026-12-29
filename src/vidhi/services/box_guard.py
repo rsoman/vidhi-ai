@@ -41,6 +41,10 @@ class BoxSettings:
     claude_temp: Path
     read_only: tuple[Path, ...] = ()
     returned: tuple[Path, ...] = ()
+    # The settings the team's commands have, none of them secret.
+    env: tuple[tuple[str, str], ...] = ()
+    # The Python inside the container.
+    python: str = "python3"
 
 
 def save_box(folder: Path, box: BoxSettings) -> None:
@@ -54,7 +58,7 @@ def check_call(folder: Path, event: dict[str, Any], rules: Rules) -> str | None:
     if (folder / BROKEN_FILE).exists():
         return BROKEN
     try:
-        box = _load(folder)
+        box = load_box(folder)
     except Exception:  # without the description, nothing can be checked or released
         return _break(folder)
     tool, given = event["tool_name"], event.get("tool_input", {})
@@ -91,7 +95,7 @@ def call_ended(folder: Path, event: dict[str, Any]) -> None:
     batch = cast(list[dict[str, Any]], event.get("tool_calls") or [event])
     calls = [str(each.get("tool_use_id")) for each in batch]
     try:
-        name = _load(folder).name
+        name = load_box(folder).name
     except Exception:  # without the description, nothing can be released
         _break(folder)
         return
@@ -108,7 +112,7 @@ def _release(folder: Path, freeze: Freeze, calls: list[str]) -> None:
         _break(folder)
 
 
-def _load(folder: Path) -> BoxSettings:
+def load_box(folder: Path) -> BoxSettings:
     """Read the container's description. Anything missing or odd raises, which refuses the call."""
     found = json.loads((folder / BOX_FILE).read_text(encoding="utf-8"))
     return BoxSettings(
@@ -118,6 +122,8 @@ def _load(folder: Path) -> BoxSettings:
         claude_temp=Path(found["claude_temp"]),
         read_only=tuple(map(Path, found["read_only"])),
         returned=tuple(map(Path, found["returned"])),
+        env=tuple((name, value) for name, value in found["env"]),
+        python=found["python"],
     )
 
 
