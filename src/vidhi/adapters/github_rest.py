@@ -11,7 +11,6 @@ import httpx
 from vidhi.adapters import github_files
 from vidhi.core.github import Comment, GitHubError, LabelEvent, PullRequest
 from vidhi.core.secret_scan import mask
-from vidhi.core.ticket_totals import ClosingLines
 
 PAGE_SIZE = 100
 # The GraphQL mutation that turns a draft PR into one ready for review ($id is the PR's node id).
@@ -152,29 +151,21 @@ class GitHubClient:
         )
 
     def issue_closed_by(self, pr: int) -> int | None:
-        """The first issue the PR's description says it closes, or None."""
-        data = self._send("GET", f"/repos/{self._repo}/pulls/{pr}", None)
-        found = github_files.CLOSES.search(str(data.get("body") or ""))
-        return int(found.group(1)) if found else None
+        """The issue the PR belongs to: the lowest one it closes, or None."""
+        return next(iter(self.issues_closed(pr)), None)
+
+    def issues_closed(self, pr: int) -> tuple[int, ...]:
+        """Every issue the PR closes, lowest first."""
+        return github_files.issues_closed(self._send, self._repo, pr)
+
+    def issues_in(self, description: str) -> tuple[int, ...]:
+        """Every issue a PR description already read closes, lowest first."""
+        return github_files.closed_issues(self._send, self._repo, description)
 
     def pulls_closing(self, issue: int) -> list[PullRequest]:
-        """Every PR, open or closed, whose description says it closes the issue."""
+        """Every PR, open or closed, with a closing line for the issue."""
         items = self._pages(f"/repos/{self._repo}/pulls", {"state": "all"})
-        return [
-            self.pull_request(int(item["number"]))
-            for item in items
-            if str(issue) in github_files.CLOSES.findall(str(item.get("body") or ""))
-        ]
-
-    def closing_lines(self, number: int) -> ClosingLines | None:
-        """What one issue or PR closes, or None when GitHub has no such number."""
-        return github_files.closing_lines(self._send, self._repo, number)
-
-    def closers(self, issue: int) -> list[ClosingLines]:
-        """Every PR that says it closes the issue, with all the issues it closes."""
-        return github_files.closers(
-            self._pages(f"/repos/{self._repo}/pulls", {"state": "all"}), issue
-        )
+        return [self.pull_request(n) for n in github_files.pulls_naming(items, issue)]
 
     def label_events(self, pr: int) -> list[LabelEvent]:
         """Every label added to or removed from the PR, oldest first."""

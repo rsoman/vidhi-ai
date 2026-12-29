@@ -22,6 +22,7 @@ from vidhi.core.outcome import Outcome
 from vidhi.core.pipeline import Move, PrState, Trigger, explain_first, next_move
 from vidhi.core.project import load_project
 from vidhi.services import pipeline_plan
+from vidhi.services.issue_prs import IssuePrs
 from vidhi.services.owner_commands import add_findings, apply_owner_commands, load_ledger
 from vidhi.services.pipeline import accept
 from vidhi.services.pipeline_run import MAX_HOPS, abort, claim
@@ -35,6 +36,7 @@ STOP_MODULES = (
     "core/next_step.py",
     "core/pipeline.py",
     "core/pipeline_stops.py",
+    "services/issue_prs.py",
     "services/pipeline.py",
     "services/pipeline_plan.py",
     "services/pipeline_run.py",
@@ -422,6 +424,8 @@ def test_no_stop_in_the_code_is_left_out_here(
         cause(hub, PrContext(project, hub, *people))
     for state in STATES.values():
         next_move(state)
+    shared = PullRequest(3, head_sha="h", labels=())
+    IssuePrs(2, shared=((shared, 1),)).stop()
     explain_first(["No explanation: `f` in a.py, line 1."], sent_back=True)
     assert _stop_lines() - stops_made == set()
 

@@ -164,6 +164,8 @@ def _source(pr_body: str, issue_comments: list[dict[str, object]]) -> GitHubMetr
         if path == "/pulls":
             first = json.loads(base_handler(request).content)[0]
             return httpx.Response(200, json=[{**first, "body": pr_body}])
+        if path == "/issues/5":
+            return httpx.Response(200, json={})
         if path == "/issues/5/comments":
             return httpx.Response(200, json=issue_comments)
         return base_handler(request)

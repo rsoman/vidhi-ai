@@ -6,7 +6,6 @@ from typing import Any, cast
 
 from vidhi.adapters.github_rest import GitHubClient
 from vidhi.core.pr_record import PrRecord
-from vidhi.core.question_counts import issue_named
 
 SPEC_PATH = re.compile(r"specs/\d{3}-[\w-]+\.md")
 
@@ -43,7 +42,7 @@ class GitHubMetricsSource:
         detail = cast(dict[str, Any], self._client.get(f"{self._base}/pulls/{number}"))
         commits = self._client.pages(f"{self._base}/pulls/{number}/commits")
         merged_at = item.get("merged_at")
-        issue = issue_named(str(item.get("body") or ""))
+        issue = next(iter(self._client.issues_in(str(item.get("body") or ""))), None)
         labels = cast(list[dict[str, Any]], item.get("labels") or [])
         return PrRecord(
             number=number,

@@ -11,7 +11,6 @@ from vidhi.core.claude_sign_in import kind_given
 from vidhi.core.constants import (
     HALTED_LABEL,
     NEEDS_HUMAN_LABEL,
-    PIPELINE_LABEL,
     QUEUED_LABEL,
     RUNNING_LABEL,
 )
@@ -22,6 +21,7 @@ from vidhi.core.next_step import Stop, for_pipeline, team_asks, unreadable
 from vidhi.core.outcome import Outcome
 from vidhi.core.pipeline import Move
 from vidhi.core.status_comment import running_text, stopped_text, waiting_text
+from vidhi.services.issue_prs import hand_back
 from vidhi.services.pipeline import queue
 from vidhi.services.pipeline_plan import plan_feature
 from vidhi.services.pipeline_refusal import refused_work
@@ -169,12 +169,9 @@ def _interrupt(context: PrContext[PipelineGitHub], number: int, log: Outcome) ->
 
 
 def _hand_back(context: PrContext[PipelineGitHub], number: int) -> None:
-    """Take the pipeline's label off the feature's PRs, so the automatic review covers them
-    again."""
+    """Hand the feature's PRs back to the automatic review, as far as GitHub allows."""
     try:
-        for pr in context.github.pulls_closing(number):
-            if pr.head_repo == pr.base_repo:
-                context.github.remove_label(pr.number, PIPELINE_LABEL)
+        hand_back(context, number)
     except GitHubError:
         # The feature must still be freed, or the queue waits for it for ever.
         return

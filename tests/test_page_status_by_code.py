@@ -46,7 +46,7 @@ def test_only_the_status_words_of_the_specs_rows_change(ending: str) -> None:
     before += _row("X-3", _link("050", "AC2 to AC4"), "planned") + "\nplanned |"
     other = HEADING + _row("Y-1", _link("050", "AC5, AC6"), "planned")
     pages = {A: before.replace("\n", ending), B: other.replace("\n", ending)}
-    result = mark_built(pages, specs=["050"], bug=None)
+    result = mark_built(pages, specs=["050"], bugs=())
     assert result.changed == ("X-1", "X-3", "Y-1")
     assert result.notes == ()
     after = before.replace(
@@ -67,7 +67,7 @@ def test_a_bugs_row_is_marked_built() -> None:
         _row("X-3", _link("001"), "not yet working (bug #12, #13)"),
         _row("X-4", _link("001"), "built, see #12"),
     ]
-    result = mark_built({A: HEADING + "".join(rows)}, specs=[], bug=12)
+    result = mark_built({A: HEADING + "".join(rows)}, specs=[], bugs=(12,))
     assert result.changed == ("X-1",)
     assert result.pages[A] == HEADING + _row("X-1", _link("001"), "built") + "".join(rows[1:])
     assert len(result.notes) == 1
@@ -76,15 +76,15 @@ def test_a_bugs_row_is_marked_built() -> None:
 
 @pytest.mark.spec049_AC5
 def test_nothing_changes_when_every_row_is_built() -> None:
-    result = mark_built({A: HEADING + _row("X-1", _link("050"), "built")}, specs=["050"], bug=12)
+    result = mark_built(
+        {A: HEADING + _row("X-1", _link("050"), "built")}, specs=["050"], bugs=(12,)
+    )
     assert (result.pages, result.changed, result.notes) == ({}, (), ())
 
 
 @pytest.mark.spec049_AC7
 def test_a_spec_no_page_names_is_reported() -> None:
-    result = mark_built(
-        {A: HEADING + _row("X-1", _link("051"), "planned")}, specs=["050"], bug=None
-    )
+    result = mark_built({A: HEADING + _row("X-1", _link("051"), "planned")}, specs=["050"], bugs=())
     assert (result.pages, result.notes) == ({}, (NO_PAGE,))
 
 
@@ -101,7 +101,7 @@ def test_a_spec_no_page_names_is_reported() -> None:
 def test_a_row_of_two_specs_waits_for_both(others: str, changes: bool) -> None:
     both = f"{_link('050')}, {_link('051')}"
     text = HEADING + _row("X-1", both, "planned") + others
-    result = mark_built({A: text}, specs=["050"], bug=None)
+    result = mark_built({A: text}, specs=["050"], bugs=())
     assert result.changed == (("X-1",) if changes else ())
     if not changes:
         [note] = result.notes
@@ -114,7 +114,7 @@ def test_a_row_of_two_specs_waits_for_both(others: str, changes: bool) -> None:
 def test_a_row_of_two_specs_of_the_same_pr_changes() -> None:
     both = f"{_link('050')}, {_link('051')}"
     text = HEADING + _row("X-1", both, "planned")
-    assert mark_built({A: text}, specs=["050", "051"], bug=None).changed == ("X-1",)
+    assert mark_built({A: text}, specs=["050", "051"], bugs=()).changed == ("X-1",)
 
 
 # The step -----------------------------------------------------------------------------------------

@@ -26,10 +26,11 @@ from tests.totals_fake import (
     status_comments,
     totals_of,
 )
+from vidhi.adapters import github_files
 from vidhi.adapters.github_issues import IssueClient
 from vidhi.config import wiring
 from vidhi.core.context import PrContext
-from vidhi.core.github import ClosingLines, GitHubError
+from vidhi.core.github import GitHubError
 from vidhi.core.interview import DRAFT_KIND, shown_draft
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import Project, load_project
@@ -111,13 +112,15 @@ def test_a_run_without_claude_is_only_counted(project: Project) -> None:
 
 
 def _client(body: str, *, is_pr: bool = True, status: int = 200) -> IssueClient:
-    """A real client whose GitHub holds one issue or PR with this description."""
+    """A real client whose number 12 has this description; every other number is an issue."""
 
     def answer(request: httpx.Request) -> httpx.Response:
-        """The one issue, or the refusal."""
-        data: dict[str, Any] = {"number": 12, "body": body}
-        if is_pr:
-            data["pull_request"] = {}
+        """Number 12, another issue, or the refusal."""
+        data: dict[str, Any] = {}
+        if request.url.path.endswith("/12"):
+            data = {"number": 12, "body": body}
+            if is_pr:
+                data["pull_request"] = {}
         return httpx.Response(status, json=data)
 
     return IssueClient(token="t", repository="acme/example", transport=httpx.MockTransport(answer))
@@ -139,7 +142,7 @@ EXAMPLES_THEN_REAL = [
 @pytest.mark.parametrize("body", EXAMPLES_THEN_REAL)
 def test_a_closing_line_shown_as_an_example_does_not_count(body: str) -> None:
     """Only the real closing line is read, not the example above it."""
-    assert _client(body).closing_lines(12) == ClosingLines(12, True, (214,))
+    assert _client(body).issues_closed(12) == (214,)
 
 
 REAL_LINES = [
@@ -158,7 +161,7 @@ REAL_LINES = [
 @pytest.mark.parametrize("body", REAL_LINES)
 def test_a_real_closing_line_counts(body: str) -> None:
     """Nearby marks and layout do not hide a real closing line."""
-    assert _client(body).closing_lines(12) == ClosingLines(12, True, (214,))
+    assert _client(body).issues_closed(12) == (214,)
 
 
 @pytest.mark.spec067_AC4
@@ -166,48 +169,44 @@ def test_a_real_closing_line_counts(body: str) -> None:
 def test_nothing_below_an_unclosed_block_counts(opening: str) -> None:
     """A code block or comment that is never closed hides the rest of the text."""
     body = f"Closes #7\n\n{opening}\nCloses #3"
-    assert _client(body).closing_lines(12) == ClosingLines(12, True, (7,))
+    assert _client(body).issues_closed(12) == (7,)
 
 
 @pytest.mark.spec067_AC4
 def test_every_closing_line_of_a_pr_is_read() -> None:
     """A PR that closes two issues gives both numbers."""
-    found = _client("Closes #9\nFixes #7").closing_lines(12)
-    assert found is not None
-    assert sorted(found.closes) == [7, 9]
+    assert _client("Closes #9\nFixes #7").issues_closed(12) == (7, 9)
 
 
 @pytest.mark.spec067_AC4
 def test_an_issues_text_closes_nothing() -> None:
     """A closing line written in an issue is ignored."""
-    assert _client("Closes #3", is_pr=False).closing_lines(12) == ClosingLines(12, False, ())
+    assert _client("Closes #3", is_pr=False).issues_closed(12) == ()
 
 
 @pytest.mark.spec067_AC4
 @pytest.mark.parametrize("status", [404, 410])
 def test_a_number_github_does_not_have_is_nothing(status: int) -> None:
     """A missing or deleted number gives no answer and no error."""
-    assert _client("", status=status).closing_lines(12) is None
+    assert _client("", status=status).issues_closed(12) == ()
 
 
 @pytest.mark.spec067_AC12
 def test_any_other_failed_read_is_an_error() -> None:
     """A failure of GitHub itself is raised."""
     with pytest.raises(GitHubError):
-        _client("", status=500).closing_lines(12)
+        _client("", status=500).issues_closed(12)
 
 
 @pytest.mark.spec067_AC4
-def test_the_prs_that_name_an_issue_come_with_all_they_close() -> None:
-    """Each PR that really closes the issue is listed with every number it closes."""
+def test_the_prs_that_close_an_issue_are_listed() -> None:
+    """Only a PR that really closes the issue is listed."""
     pulls = [
         {"number": 12, "body": "Closes #7\nCloses #9"},
         {"number": 13, "body": "```\nCloses #7\n```"},
         {"number": 14, "body": None},
     ]
-    transport = httpx.MockTransport(lambda request: httpx.Response(200, json=pulls))
-    client = IssueClient(token="t", repository="acme/example", transport=transport)
-    assert client.closers(7) == [ClosingLines(12, True, (7, 9))]
+    assert github_files.pulls_naming(pulls, 7) == [12]
 
 
 @pytest.mark.spec067_AC2
@@ -217,6 +216,8 @@ def test_finished_and_older_prs_are_found() -> None:
 
     def answer(request: httpx.Request) -> httpx.Response:
         """A full first page of other PRs, then the one that names the issue."""
+        if request.url.path.endswith("/pulls/12"):
+            return httpx.Response(200, json={"head": {"sha": "a"}, "base": {"sha": "b"}})
         page = request.url.params.get("page", "1")
         asked.append((request.url.params.get("state", "open"), page))
         if page == "1":
@@ -226,7 +227,7 @@ def test_finished_and_older_prs_are_found() -> None:
     client = IssueClient(
         token="t", repository="acme/example", transport=httpx.MockTransport(answer)
     )
-    assert client.closers(7) == [ClosingLines(12, True, (7,))]
+    assert [pr.number for pr in client.pulls_closing(7)] == [12]
     assert asked == [("all", "1"), ("all", "2")]
 
 

@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 from vidhi.config.env import environment
-from vidhi.core.commands import ALLOW_TEST_CHANGE, FIX, RUN_NEXT, is_command
+from vidhi.core.commands import FIX, RUN_NEXT, is_command
 from vidhi.core.constants import (
     HALTED_LABEL,
     NEEDS_HUMAN_LABEL,
@@ -22,13 +22,14 @@ from vidhi.core.outcome import Outcome
 from vidhi.core.owner import is_approver_comment, not_approver_reason
 from vidhi.core.pipeline import READY, Trigger
 from vidhi.core.status_comment import behind_text
+from vidhi.services.issue_prs import moved_message
 from vidhi.services.owner_commands import apply_owner_commands, load_ledger
 from vidhi.services.pipeline_plan import plan_feature
 from vidhi.services.plan import refused_plan_comment
 from vidhi.services.sign_in import run_sign_in
 from vidhi.services.spec_standing import note_spec_approval
 from vidhi.services.status_comment import show
-from vidhi.services.test_dispute import disputes_of
+from vidhi.services.test_dispute import nothing_disputed
 
 # Marks the harness's "queued" comment; {project} is the project's id.
 QUEUED_MARKER = "<!-- harness-pipeline v1 project={project} state=queued -->"
@@ -129,8 +130,10 @@ def _accept_gate(context: PrContext[PipelineGitHub], trigger: Trigger) -> Accept
     issue = github.issue(number)
     if issue.state != "open" or PIPELINE_LABEL not in issue.labels:
         outcome.say(f"PR {pr} is not the pipeline's.")
-        return Accepted(outcome)
-    if _nothing_disputed(context, trigger):
+        approved = is_approver_comment(trigger.comment, context.approvers)
+        why = moved_message(context, pr) if approved else ""
+        return _reply(context, pr, why) if why else Accepted(outcome)
+    if nothing_disputed(context, trigger.number, trigger.comment):
         return Accepted(outcome)
     if refused_plan_comment(context, pr, trigger.comment):
         return Accepted(outcome)
@@ -155,13 +158,6 @@ def _accept_gate(context: PrContext[PipelineGitHub], trigger: Trigger) -> Accept
     return Accepted(outcome, accepted.queued)
 
 
-def _nothing_disputed(context: PrContext[PipelineGitHub], trigger: Trigger) -> bool:
-    """Whether a permission to change tests answers no dispute, so it starts no work."""
-    if trigger.comment.body.split(maxsplit=1)[:1] != [ALLOW_TEST_CHANGE.word]:
-        return False
-    return not disputes_of(context, context.github.comments(trigger.number)).resume
-
-
 def _accept_next(
     context: PrContext[PipelineGitHub], trigger: Trigger, *, enabled: bool
 ) -> Accepted:
@@ -179,7 +175,8 @@ def _accept_next(
         return _reply(context, number, f"{lead}{PIPELINE_OFF}{by_hand}")
     issue = _feature(context, trigger)
     if issue is None:
-        return _reply(context, number, f"{lead}{NOT_STARTED}{by_hand}")
+        why = moved_message(context, number) if trigger.on_pr else ""
+        return _reply(context, number, why or f"{lead}{NOT_STARTED}{by_hand}")
     counts = " It counts for the next run that starts." if fixing else ""
     if RUNNING_LABEL in issue.labels:
         return _reply(context, number, f"{lead}Feature {issue.number} is already running.{counts}")
