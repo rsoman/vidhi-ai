@@ -1635,7 +1635,15 @@ mounted in the container.
   network address and any unnamed tool are refused.
 - When the container cannot be frozen or released, or the list cannot be read, the folder gets a
   `broken` file and every later call is refused. Ending the step on it, and on a freeze that stays
-  too long, comes with the command wrapper.
+  too long, comes with the change that starts Claude outside.
+
+The command wrapper (`services.box_shell`, started by the script from `wrapper_script`) is what
+`CLAUDE_CODE_SHELL_PREFIX` will name. It waits while the list is not empty, runs the line with
+`docker exec` and only the container's own settings, and tries again when a freeze stopped the
+start. Inside, `adapters.box_supervise` says on its error output that the command started, and ends
+everything the command started when the wrapper goes away. The folder a command ended in goes back
+to Claude Code only when it lies in the clone or the team's folder. A command that cannot be run
+leaves the `broken` mark, and nothing ever runs outside.
 
 ## Third-party libraries
 

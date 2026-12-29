@@ -13,6 +13,7 @@ import sys
 import time
 import uuid
 from pathlib import Path
+from typing import IO
 
 from vidhi.adapters import box_supervise, docker
 from vidhi.adapters.freeze import Freeze
@@ -25,6 +26,8 @@ WRAPPER = "shell"
 NOT_RUN = 126
 WAIT_SECONDS = 10 * 60
 LOOK_SECONDS = 0.05
+# How often a try that did not start, with no freeze to explain it, is made before giving up.
+TRIES = 3
 # The longest folder name that is read back.
 LONGEST = 4096
 
@@ -72,29 +75,50 @@ def _run_inside(folder: Path, box: BoxSettings, line: str) -> int:
     freeze = Freeze(folder, box.name)
     env = {**dict(box.env), "TMPDIR": str(box.temp)}
     deadline = time.monotonic() + WAIT_SECONDS
-    while time.monotonic() < deadline and not (folder / BROKEN_FILE).exists():
+    failed = 0
+    source = Path(box_supervise.__file__).read_text(encoding="utf-8")
+    while failed < TRIES and time.monotonic() < deadline and not (folder / BROKEN_FILE).exists():
         if freeze.held():
             time.sleep(LOOK_SECONDS)
             continue
-        started = box.temp / f".started-{uuid.uuid4().hex}"
-        source = Path(box_supervise.__file__).read_text(encoding="utf-8")
-        words = [box.python, "-I", "-c", source, line, str(started)]
+        started = uuid.uuid4().hex
+        words = [box.python, "-I", "-c", source, line, started]
         command = docker.exec_command(box.name, _here(box), env, words, keep_input=True)
-        code = _exec(command)
-        if started.exists():
-            started.unlink()
+        code = _exec(command, f"{started}\n".encode())
+        if code is not None:
             return code
         if not freeze.held() and docker.is_paused(box.name) is not True:
-            break
+            failed += 1
         time.sleep(LOOK_SECONDS)
     (folder / BROKEN_FILE).touch()
     return _refuse()
 
 
-def _exec(command: list[str]) -> int:
-    """Run the command line, with its input held open so that its end is noticed inside."""
-    with subprocess.Popen(command, stdin=subprocess.PIPE) as process:  # noqa: S603
-        return process.wait()
+def _exec(command: list[str], started: bytes) -> int | None:
+    """Run the command line and give its exit code, or None when the command never started. Its
+    input is held open, so that its end is noticed inside. Errors are passed on from the line that
+    says the command started; before it they are the container service's own."""
+    with subprocess.Popen(  # noqa: S603
+        command, stdin=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0
+    ) as process:
+        assert process.stderr is not None  # noqa: S101 (asked for above)
+        running = _wait_for(process.stderr, started)
+        while running and (said := os.read(process.stderr.fileno(), 65536)):
+            os.write(2, said)
+        code = process.wait()
+    return code if running else None
+
+
+def _wait_for(errors: IO[bytes], started: bytes) -> bool:
+    """Read up to the line that says the command started. Lines before it are passed on only when
+    it comes: otherwise the try did not start and is made again."""
+    before: list[bytes] = []
+    for line in iter(errors.readline, b""):
+        if line == started:
+            os.write(2, b"".join(before))
+            return True
+        before.append(line)
+    return False
 
 
 def _here(box: BoxSettings) -> str:

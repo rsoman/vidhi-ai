@@ -8,6 +8,7 @@ import threading
 import time
 from collections.abc import Generator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -291,6 +292,70 @@ def test_only_the_last_part_of_the_line_is_rewritten(box: Path, container: Conta
     assert not target.exists()
 
 
+@pytest.mark.AC10
+def test_a_command_may_empty_the_temporary_folder(
+    box: Path, container: Container, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """Nothing the harness relies on is kept where the team can delete it."""
+    team = box.parent / "team"
+    (team / "left").write_text("x")
+    assert run_line(box, line(box, f"find {team} -mindepth 1 -delete; echo done >&2")) == 0
+    assert capfd.readouterr().err == "done\n"
+    assert not (box / "broken").exists()
+
+
+@pytest.mark.AC10
+def test_the_container_services_refusal_is_not_shown_for_a_try_made_again(
+    box: Path, container: Container, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """The team would read it as a failure of its command."""
+    container.paused = True
+    threading.Timer(0.3, lambda: setattr(container, "paused", False)).start()
+    assert run_line(box, line(box, "echo fine")) == 0
+    assert capfd.readouterr() == ("fine\n", "")
+
+
+@pytest.mark.AC10
+def test_a_single_refusal_does_not_end_the_step(
+    box: Path, container: Container, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A freeze can be over before the wrapper looks for it."""
+    real_command = container.command
+    refusals = [True]
+
+    def once(*given: Any, **more: Any) -> list[str]:
+        """Refuse the first try."""
+        if refusals:
+            refusals.pop()
+            return ["sh", "-c", "exit 1"]
+        return real_command(*given, **more)
+
+    monkeypatch.setattr(docker, "exec_command", once)
+    assert run_line(box, line(box, "true")) == 0
+    assert not (box / "broken").exists()
+
+
+@pytest.mark.AC10
+def test_a_warning_before_the_start_line_does_not_run_the_command_again(
+    box: Path,
+    container: Container,
+    capfd: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The container program may warn about its own settings first."""
+    real_command = container.command
+
+    def warns(*given: Any, **more: Any) -> list[str]:
+        """Warn, then run."""
+        return ["sh", "-c", 'echo warning >&2; exec "$@"', "sh", *real_command(*given, **more)]
+
+    monkeypatch.setattr(docker, "exec_command", warns)
+    note = box.parent / "team" / "n"
+    assert run_line(box, line(box, f"echo x >> {note}")) == 0
+    assert note.read_text() == "x\n"
+    assert capfd.readouterr().err == "warning\n"
+
+
 needs_docker = pytest.mark.skipif(
     not os.environ.get("CI") and not docker.available(), reason="needs Docker"
 )
@@ -334,12 +399,15 @@ def test_a_real_command_runs_and_reports(real: Path) -> None:
 @needs_docker
 @pytest.mark.AC10
 @pytest.mark.parametrize("how", [signal.SIGKILL, signal.SIGTERM])
-def test_ending_the_wrapper_ends_the_command_inside(real: Path, how: signal.Signals) -> None:
+@pytest.mark.parametrize("start", ["sh -c", "setsid sh -c", "timeout 100 sh -c"])
+def test_ending_the_wrapper_ends_the_command_inside(
+    real: Path, how: signal.Signals, start: str
+) -> None:
     """A time limit or a stopped task reaches only the wrapper."""
     alive = real.parent / "team" / "alive"
     script = wrapper_script(real)
     loop = f"while :; do date +%s%N > {alive}; sleep 0.1; done"
-    command = f"trap '' TERM HUP INT; sh -c '{loop}' & wait"
+    command = f"trap '' TERM HUP INT; {start} '{loop}' & wait"
     wrapper = subprocess.Popen([str(script), line(real, command)], start_new_session=True)
     deadline = time.monotonic() + 60
     while not alive.exists() and time.monotonic() < deadline:
@@ -350,3 +418,16 @@ def test_ending_the_wrapper_ends_the_command_inside(real: Path, how: signal.Sign
     first = alive.read_text()
     time.sleep(1)
     assert alive.read_text() == first
+
+
+@needs_docker
+@pytest.mark.AC1
+def test_finished_background_programs_do_not_fill_the_container(real: Path) -> None:
+    """The one that runs the command takes them over, so it clears them away."""
+    count = real.parent / "team" / "zombies"
+    command = (
+        "for i in $(seq 300); do (true &); done; sleep 1; "
+        f"grep -l '^State:.Z' /proc/[0-9]*/status | wc -l > {count}"
+    )
+    assert run_line(real, line(real, command)) == 0
+    assert int(count.read_text()) < 5
