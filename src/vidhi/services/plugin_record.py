@@ -3,8 +3,10 @@
 from vidhi.core.claude_sign_in import Kind
 from vidhi.core.context import PrContext
 from vidhi.core.github import GitHub
+from vidhi.core.outcome import Outcome
 from vidhi.core.run_record import Usage, format_record
 from vidhi.core.steps import STEP_ROLES
+from vidhi.services.ticket_totals import post_run_record
 
 
 def post_record_without_plugin(  # noqa: PLR0913, PLR0917 (the facts of one short record)
@@ -14,6 +16,7 @@ def post_record_without_plugin(  # noqa: PLR0913, PLR0917 (the facts of one shor
     round_number: int,
     ran_by: str,
     sign_in: Kind | None,
+    log: Outcome,
 ) -> None:
     """Leave a failed run record saying the step stopped because the plugin did not load."""
     record = format_record(
@@ -30,4 +33,4 @@ def post_record_without_plugin(  # noqa: PLR0913, PLR0917 (the facts of one shor
     )
     summary, marker = record.split("\n", 1)
     note = "The harness's plugin did not load, so the team did not run."
-    context.github.create_comment(pr, f"{summary} {note}\n{marker}")
+    post_run_record(context, pr, f"{summary} {note}\n{marker}", log)

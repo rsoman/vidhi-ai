@@ -117,10 +117,12 @@ def test_a_step_without_the_plugin_stops_before_claude_runs(
 def test_a_step_without_the_plugin_changes_no_findings_or_labels(
     git_repo: Path, no_plugin: list[list[str]]
 ) -> None:
+    """A step that cannot load the plugin changes no findings and no labels."""
     github = FakeGitHub()
     run_step("review", 7, _context(git_repo, github), ClaudeRun(lambda c, e: _result("x")))
-    # Only the run record is posted (AC3): no ledger, no label change.
-    assert all("harness-run v1" in comment.body for comment in github.stored)
+    # Only the run record and the status comment are posted: no ledger, no label change.
+    kinds = ("harness-run v1", "harness-status v1")
+    assert all(any(kind in comment.body for kind in kinds) for comment in github.stored)
     assert github.events == []
 
 

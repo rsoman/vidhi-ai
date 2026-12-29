@@ -11,6 +11,8 @@ from vidhi.adapters.github_issues import IssueClient
 from vidhi.adapters.github_pipeline import PipelineClient
 from vidhi.config.env import environment
 from vidhi.core.constants import AGENT_SLUG_VARIABLE, AGENT_TOKEN_VARIABLE, ISOLATE_VARIABLE
+from vidhi.core.context import PrContext
+from vidhi.core.github import GitHub
 from vidhi.core.project import Project
 
 
@@ -72,3 +74,18 @@ def with_agent_token(
     added[AGENT_TOKEN_VARIABLE] = minted[AGENT_TOKEN_VARIABLE]
     added.setdefault(AGENT_SLUG_VARIABLE, minted[AGENT_SLUG_VARIABLE])
     return added
+
+
+def app_context(context: PrContext[GitHub]) -> PrContext[GitHub]:
+    """The same context, writing to GitHub as the agent App, whose comments it then believes."""
+    source = with_agent_token(dict(environment()), context.project)
+    token = source.get(AGENT_TOKEN_VARIABLE)
+    # Without the App's name its own status comment is not recognised, and a second one is posted.
+    slug = source.get(AGENT_SLUG_VARIABLE)
+    if not token or not slug:
+        raise MissingTokenError(
+            "no access as the agent App: set VIDHI_AGENT_KEY_FILE and VIDHI_AGENT_APP_ID, or "
+            f"{AGENT_TOKEN_VARIABLE} and {AGENT_SLUG_VARIABLE}"
+        )
+    github = IssueClient(token=token, repository=context.project.repository)
+    return PrContext(context.project, github, context.approvers, context.trusted | {f"{slug}[bot]"})

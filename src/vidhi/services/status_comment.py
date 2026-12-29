@@ -1,10 +1,9 @@
 """The one comment on an issue and its PR that always shows the present state."""
 
 from vidhi.core.context import PrContext
-from vidhi.core.github import Comment, GitHubError, PipelineGitHub
-from vidhi.core.markers import read_markers
+from vidhi.core.github import GitHub, GitHubError, PipelineGitHub
 from vidhi.core.outcome import Outcome
-from vidhi.core.status_comment import marker
+from vidhi.core.status_comment import HEADING, is_status, status_body, status_parts
 
 FAILED = "The status comment could not be written: {why}"
 
@@ -34,26 +33,30 @@ def show(
         if place is None:
             continue
         try:
-            _write(context, place, f"{text}\n{marker(context.project.id)}")
+            _write(context, place, text=text)
         except GitHubError as error:
             log.say(FAILED.format(why=error))
 
 
-def _write(context: PrContext[PipelineGitHub], place: int, body: str) -> None:
-    """Change the harness's status comment there, or post the first one."""
+def set_totals(context: PrContext[GitHub], place: int, line: str, log: Outcome) -> None:
+    """Put the totals line on a place's status comment. A refusal is noted and never raised."""
+    try:
+        _write(context, place, totals=line)
+    except GitHubError as error:
+        log.say(FAILED.format(why=error))
+
+
+def _write(context: PrContext[GitHub], place: int, *, text: str = "", totals: str = "") -> None:
+    """Change the harness's status comment there, or post the first one. What is not given stays
+    as it was."""
+    project = context.project.id
     for comment in context.github.comments(place):
-        if _is_status(context, comment):
+        if is_status(
+            comment, project=project, trusted=context.trusted, approvers=context.approvers
+        ):
+            old_text, old_totals = status_parts(comment.body, project)
+            body = status_body(text or old_text, totals or old_totals, project)
             if comment.body != body:
                 context.github.update_comment(comment.id, body)
             return
-    context.github.create_comment(place, body)
-
-
-def _is_status(context: PrContext[PipelineGitHub], comment: Comment) -> bool:
-    """Whether the harness wrote this status comment. An approver's comment that quotes it is
-    not one."""
-    own = comment.author in context.trusted and comment.author not in context.approvers
-    ends = comment.body.rstrip().endswith(marker(context.project.id))
-    return (
-        own and ends and bool(read_markers(comment.body, kind="status", project=context.project.id))
-    )
+    context.github.create_comment(place, status_body(text or HEADING, totals, project))

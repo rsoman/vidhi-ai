@@ -8,9 +8,10 @@ from urllib.parse import quote
 
 import httpx
 
-from vidhi.adapters.github_files import CLOSES, commit_files, folder_files
+from vidhi.adapters import github_files
 from vidhi.core.github import Comment, GitHubError, LabelEvent, PullRequest
 from vidhi.core.secret_scan import mask
+from vidhi.core.ticket_totals import ClosingLines
 
 PAGE_SIZE = 100
 # The GraphQL mutation that turns a draft PR into one ready for review ($id is the PR's node id).
@@ -142,18 +143,18 @@ class GitHubClient:
 
     def folder_files(self, folder: str, ref: str) -> list[str]:
         """The paths of the files in a folder at one commit."""
-        return folder_files(self._send, self._repo, folder, ref)
+        return github_files.folder_files(self._send, self._repo, folder, ref)
 
     def commit_files(self, branch: str, parent: str, files: dict[str, str], message: str) -> str:
         """Add one commit with these files to a branch that is still at parent, and return it."""
-        return commit_files(
+        return github_files.commit_files(
             self._send, self._repo, branch=branch, parent=parent, files=files, message=message
         )
 
     def issue_closed_by(self, pr: int) -> int | None:
         """The first issue the PR's description says it closes, or None."""
         data = self._send("GET", f"/repos/{self._repo}/pulls/{pr}", None)
-        found = CLOSES.search(str(data.get("body") or ""))
+        found = github_files.CLOSES.search(str(data.get("body") or ""))
         return int(found.group(1)) if found else None
 
     def pulls_closing(self, issue: int) -> list[PullRequest]:
@@ -162,8 +163,18 @@ class GitHubClient:
         return [
             self.pull_request(int(item["number"]))
             for item in items
-            if str(issue) in CLOSES.findall(str(item.get("body") or ""))
+            if str(issue) in github_files.CLOSES.findall(str(item.get("body") or ""))
         ]
+
+    def closing_lines(self, number: int) -> ClosingLines | None:
+        """What one issue or PR closes, or None when GitHub has no such number."""
+        return github_files.closing_lines(self._send, self._repo, number)
+
+    def closers(self, issue: int) -> list[ClosingLines]:
+        """Every PR that says it closes the issue, with all the issues it closes."""
+        return github_files.closers(
+            self._pages(f"/repos/{self._repo}/pulls", {"state": "all"}), issue
+        )
 
     def label_events(self, pr: int) -> list[LabelEvent]:
         """Every label added to or removed from the PR, oldest first."""

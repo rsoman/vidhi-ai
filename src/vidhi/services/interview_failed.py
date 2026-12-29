@@ -12,6 +12,7 @@ from vidhi.core.run_record import Usage, format_record, read_run_records
 from vidhi.services.interview import READY
 from vidhi.services.interview_create import not_finished, note
 from vidhi.services.sign_in import run_sign_in
+from vidhi.services.ticket_totals import post_run_record
 
 
 # Exempt from the argument limit: each is one fact of the failed job.
@@ -41,7 +42,7 @@ def report_failed(  # noqa: PLR0913
         _say_once(context, issue, comments, comment.id)
     elif label != READY and ran != "skipped":
         # Without a create, only a run that reached Claude can have cost anything.
-        _record_once(context, issue, comments, run_url)
+        _record_once(context, issue, comments, run_url=run_url, log=outcome)
     return outcome
 
 
@@ -60,7 +61,12 @@ def _say_once(
 
 
 def _record_once(
-    context: PrContext[DraftGitHub], issue: int, comments: list[Comment], run_url: str
+    context: PrContext[DraftGitHub],
+    issue: int,
+    comments: list[Comment],
+    *,
+    run_url: str,
+    log: Outcome,
 ) -> None:
     """Leave a run record with unknown usage, unless this run already left a record."""
     link = quote(run_url, safe="") or "none"
@@ -79,6 +85,5 @@ def _record_once(
         sign_in=run_sign_in(environment()).kind,
     )
     # The record says it ran on GitHub, and where, as every run there does.
-    context.github.create_comment(
-        issue, record.replace(" outcome=error", f" outcome=error ran_on=github run={link}")
-    )
+    record = record.replace(" outcome=error", f" outcome=error ran_on=github run={link}")
+    post_run_record(context, issue, record, log)

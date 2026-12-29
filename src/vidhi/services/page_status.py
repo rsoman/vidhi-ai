@@ -8,6 +8,7 @@ from vidhi.core.page_status import mark_built
 from vidhi.core.run_record import Usage, format_record
 from vidhi.core.steps import HARNESS_ROLE, PAGE_STATUS
 from vidhi.services.page_criteria import PAGES_FOLDER
+from vidhi.services.ticket_totals import post_run_record
 
 
 def run_page_status(
@@ -50,5 +51,5 @@ def run_page_status(
         outcome="ok",
     )
     summary, marker = record.split("\n", 1)
-    github.create_comment(pr, f"{summary} No Claude run. {said}\n{marker}")
+    post_run_record(context, pr, f"{summary} No Claude run. {said}\n{marker}", outcome)
     return outcome

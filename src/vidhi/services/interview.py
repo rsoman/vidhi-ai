@@ -19,6 +19,7 @@ from vidhi.core.interview import (
     Move,
     draft_in_use,
     interview_is_on,
+    is_bookkeeping,
     is_short,
     next_interview_move,
     shown_draft,
@@ -31,7 +32,6 @@ from vidhi.core.interview_draft import (
     parse_draft,
     quoted,
 )
-from vidhi.core.markers import read_markers
 from vidhi.core.outcome import Outcome
 from vidhi.services.interview_create import create_from_draft, note
 from vidhi.services.run_step import ClaudeRun, run_step
@@ -202,12 +202,12 @@ def _show_result(
 
 
 def _said_something(context: PrContext[DraftGitHub], issue: int, before: dict[int, str]) -> bool:
-    """Whether the run left a comment on the issue that is more than its record."""
+    """Whether the run left a comment on the issue that is more than the harness's own notes."""
     project = context.project.id
     return any(
         comment.id not in before
         and comment.author in context.trusted
-        and not read_markers(comment.body, kind="run", project=project)
+        and not is_bookkeeping(comment.body, project)
         for comment in context.github.comments(issue)
     )
 

@@ -5,6 +5,8 @@ and the test fakes both follow it.
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from vidhi.core.ticket_totals import ClosingLines
+
 
 class GitHubError(Exception):
     """GitHub refused or failed a request. status is GitHub's error number, or None if it could not
@@ -145,6 +147,14 @@ class GitHub(Protocol):
 
     def pulls_closing(self, issue: int) -> list[PullRequest]:
         """Every PR, open or closed, whose description says it closes the issue."""
+        ...
+
+    def closing_lines(self, number: int) -> ClosingLines | None:
+        """What one issue or PR closes, or None when GitHub has no such number."""
+        ...
+
+    def closers(self, issue: int) -> list[ClosingLines]:
+        """Every PR that says it closes the issue, with all the issues it closes."""
         ...
 
     def create_issue(self, title: str, body: str, labels: list[str]) -> int:

@@ -150,6 +150,7 @@ def _step(project: Project, github: FakeGitHub) -> int:
 @pytest.mark.spec049_AC4
 @pytest.mark.spec049_AC6
 def test_the_step_makes_one_commit_without_claude(project: Project) -> None:
+    """The product pages are updated in one commit, and Claude is not used."""
     github = _github(_row("X-1", _link("050"), "planned"), _row("X-2", _link("050"), "planned"))
     github.contents[B] = HEADING + _row("Y-1", _link("050"), "planned")
     head = github.head_sha
@@ -159,7 +160,7 @@ def test_the_step_makes_one_commit_without_claude(project: Project) -> None:
     assert set(files) == {A, B}
     assert "X-1, X-2, Y-1" in message
     assert "planned |" not in github.contents[A]
-    record = github.comments(7)[-1].body
+    record = [c.body for c in github.comments(7) if "<!-- harness-run " in c.body][-1]
     assert "step=page-status" in record
     assert f"head={head}" in record
     assert "outcome=ok" in record

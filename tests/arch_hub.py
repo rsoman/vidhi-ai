@@ -3,7 +3,7 @@ network."""
 
 from dataclasses import dataclass, field, replace
 
-from vidhi.core.github import Comment, Issue, LabelEvent, PullRequest
+from vidhi.core.github import ClosingLines, Comment, Issue, LabelEvent, PullRequest
 
 from .fakes import BOT
 
@@ -91,6 +91,14 @@ class Hub:
 
     def pulls_closing(self, issue: int) -> list[PullRequest]:
         """Not used by the architecture review."""
+        return []
+
+    def closing_lines(self, number: int) -> ClosingLines | None:
+        """Every report is an issue that closes nothing."""
+        return ClosingLines(number, False)
+
+    def closers(self, issue: int) -> list[ClosingLines]:
+        """No PR closes a report."""
         return []
 
     def file_text(self, path: str, ref: str) -> str | None:
