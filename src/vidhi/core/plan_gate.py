@@ -65,15 +65,24 @@ def acs_without_test(spec_text: str, plan_text: str) -> list[int]:
     ]
 
 
-def pin_text(
-    project: Project, *, pr: int, plan: Comment, approval: Comment, files: list[str]
+# Exempt from the argument limit: each is one part of the saved comment.
+def pin_text(  # noqa: PLR0913
+    project: Project,
+    *,
+    pr: int,
+    plan: Comment,
+    approval: Comment,
+    head: str,
+    paths: list[str],
 ) -> str:
     """The comment that keeps a link to the approved plan and its approval."""
     base = f"https://github.com/{project.repository}/pull/{pr}#issuecomment-"
-    links = "".join(f" {link}" for link in files)
+    blob = f"https://github.com/{project.repository}/blob/{head}/"
+    links = "".join(f" {blob}{path}" for path in paths)
     return (
         f"Plan approved: {base}{plan.id}, approved in {base}{approval.id}.{links}\n"
-        f"<!-- harness-plan-pin v1 project={project.id} plan={plan.id} approval={approval.id} -->"
+        f"<!-- harness-plan-pin v1 project={project.id} plan={plan.id} approval={approval.id} "
+        f"head={head} files={','.join(paths)} -->"
     )
 
 

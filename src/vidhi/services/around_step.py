@@ -6,13 +6,14 @@ from dataclasses import replace
 from pathlib import Path
 
 from vidhi.adapters.git import commit_id
-from vidhi.core.constants import CONFLICTS_VARIABLE
-from vidhi.core.next_step import for_computer
+from vidhi.core.constants import APPROVED_PLAN_VARIABLE, CONFLICTS_VARIABLE
+from vidhi.core.next_step import Stop, for_computer
 from vidhi.core.outcome import Outcome
 from vidhi.core.plan_gate import PLAN_STEP
 from vidhi.core.run_record import read_run_records
 from vidhi.core.spec_approval import approve_again
 from vidhi.core.spec_pr import SPEC_REVIEW, SPEC_STEPS
+from vidhi.core.step_approval import first_finished
 from vidhi.core.step_result import RESULT_STEPS
 from vidhi.core.steps import (
     CODE_STEPS,
@@ -32,20 +33,29 @@ from vidhi.services.gates import GateInput, gate_refusal
 from vidhi.services.new_tests import check_new_tests, show_red_output
 from vidhi.services.owner_commands import load_ledger
 from vidhi.services.plan import (
+    announce_reopening,
     check_plan,
+    current_standing,
     mark_revisions_answered,
     pin_approved_plan,
+    plan_review_needed,
     reply_to_early_approvals,
     reply_to_empty_plan_approvals,
     reply_to_refused_revisions,
     waiting_revisions,
 )
 from vidhi.services.plan_challenge import Before, close_challenge
-from vidhi.services.plan_refusal import note_half_plan
+from vidhi.services.plan_problem import reported_problem
+from vidhi.services.plan_refusal import note_half_plan, plan_files_differ
 from vidhi.services.self_check import before_code, check_self_check
 from vidhi.services.spec_standing import note_late_approval, note_spec_approval, spec_standing
 from vidhi.services.step_result import Ended, before_result, check_result
 from vidhi.services.update_branch import Merge, check_merge, start_merge
+
+CHECKOUT_DIFFERS = (
+    "The plan challenge waits: the plan files in your checkout differ from the PR's latest "
+    "commit. Push or pull first."
+)
 
 
 def pass_gates(gate: GateInput) -> str | None:
@@ -57,8 +67,12 @@ def pass_gates(gate: GateInput) -> str | None:
         reply_to_empty_approvals(gate.context, pr=gate.pr, comments=gate.comments)
     if gate.step in PLAN_APPROVAL_STEPS:
         reply_to_empty_plan_approvals(gate.context, pr=gate.pr, comments=gate.comments)
-        reply_to_early_approvals(gate.context, pr=gate.pr, comments=gate.comments)
-        reply_to_refused_revisions(gate.context, pr=gate.pr, comments=gate.comments)
+        pin_approved_plan(gate.context, pr=gate.pr, comments=gate.comments)
+        comments = gate.context.github.comments(gate.pr)
+        reply_to_early_approvals(gate.context, pr=gate.pr, comments=comments)
+        reply_to_refused_revisions(gate.context, pr=gate.pr, comments=comments)
+    if gate.step == PLAN_STEP:
+        announce_reopening(gate.context, pr=gate.pr)
     if gate.step in ISSUE_STEPS:
         return gate_refusal(gate)
     note_spec_approval(gate.context, pr=gate.pr, comments=gate.comments)
@@ -66,7 +80,7 @@ def pass_gates(gate: GateInput) -> str | None:
         gate.context, pr=gate.pr, comments=gate.context.github.comments(gate.pr)
     ).changes
     if changes and gate.step not in SPEC_STEPS:
-        return for_computer(approve_again(changes), gate.pr)
+        return for_computer(_approve_again(gate, changes), gate.pr)
     refusal = gate_refusal(gate)
     if refusal is None and gate.step in EXPLAINED_FIRST:
         missing = missing_before_review(gate.context, gate.pr)
@@ -75,8 +89,29 @@ def pass_gates(gate: GateInput) -> str | None:
             return f"The {gate.step} step waits until the engineer has explained this:\n{lines}"
     if refusal is None and gate.step == "tests":
         pin_approved_design(gate.context, pr=gate.pr, comments=gate.comments)
-        pin_approved_plan(gate.context, pr=gate.pr, comments=gate.comments)
     return refusal
+
+
+def _approve_again(gate: GateInput, changes: str) -> Stop:
+    """The stop for changed criteria, which also says when the approved plan stays."""
+    context = gate.context
+    comments = context.github.comments(gate.pr)
+    approved = current_standing(context, pr=gate.pr, comments=comments).approved
+    tested = first_finished(
+        comments, step="tests", project=context.project.id, trusted=context.trusted
+    )
+    return approve_again(changes, plan_approved=approved, tested=tested is not None)
+
+
+def _lock_plan(gate: GateInput, env: dict[str, str]) -> None:
+    """Name the approved plan for the tests step, so it cannot push a change to it."""
+    context = gate.context
+    if not plan_review_needed(context.github, gate.pr):
+        return
+    comments = context.github.comments(gate.pr)
+    record = current_standing(context, pr=gate.pr, comments=comments).record
+    if record:
+        env[APPROVED_PLAN_VARIABLE] = " ".join((record.head, *record.files))
 
 
 def look_before(gate: GateInput, repo: Path | None, env: dict[str, str]) -> Before:
@@ -85,6 +120,12 @@ def look_before(gate: GateInput, repo: Path | None, env: dict[str, str]) -> Befo
     if gate.step == UPDATE:
         return _start_update(gate, repo, env)
     _show_first_test(gate, repo)
+    last_comment = max((c.id for c in gate.comments), default=0)
+    if gate.step == "tests":
+        _lock_plan(gate, env)
+        return Before(last_comment=last_comment)
+    if gate.step == PLAN_CHALLENGE and repo and plan_files_differ(gate.context, gate.pr, repo):
+        return Before(refusal=CHECKOUT_DIFFERS)
     if gate.step in RESULT_STEPS:
         before = before_result(gate, repo)
         if gate.step == PLAN_STEP and repo:
@@ -123,6 +164,10 @@ def check_after(gate: GateInput, repo: Path | None, before: Before, ended: Ended
     finished = ended.finished
     if gate.head:
         note_late_approval(gate.context, pr=gate.pr, before=gate.comments, head=gate.head)
+    if gate.step == "tests":
+        problem = reported_problem(gate.context, gate.pr, since=before.last_comment)
+        if problem:
+            return problem
     if finished and gate.step in RESULT_STEPS:
         missing = check_result(gate, repo, before, ended)
         if missing:

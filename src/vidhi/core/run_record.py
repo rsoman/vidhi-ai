@@ -193,6 +193,7 @@ def format_record(  # noqa: PLR0913
     details: RunDetails | None = None,
     ran_by: str = "unknown",
     sign_in: Kind | None = None,
+    fix: int | None = None,
 ) -> str:
     """The run record comment: a summary line for people and a hidden line for the harness."""
     parts = [
@@ -214,6 +215,8 @@ def format_record(  # noqa: PLR0913
         parts.append(f"sign_in={sign_in.name}")
     if freeze:
         parts.append(f"freeze={freeze}")
+    if fix is not None:
+        parts.append(f"fix={fix}")
     name = STEP_NAMES.get(step, step)
     summary = f"Run record: {name}, round {round_number} by {role}, {outcome}."
     figures = usage.figures()

@@ -6,10 +6,9 @@ from pathlib import Path
 import pytest
 
 from tests.conftest import git
-from tests.fakes import FakeGitHub
 from tests.plan_fakes import APPROVED, CHALLENGED, PLAN, PLANNED, bodies, context, plan_pr
 from tests.test_plan_approval_holds import _approved
-from tests.test_team_github import checkout  # noqa: F401 (a fixture)
+from tests.test_team_github import Pulls, checkout  # noqa: F401 (a fixture)
 from vidhi.core.box_commands import command_refusal, parse_call, takes_input
 from vidhi.core.project import Project, load_project
 from vidhi.services import plan_lock, team_github
@@ -49,11 +48,12 @@ def _locked(monkeypatch: pytest.MonkeyPatch, repo: Path) -> str:
 
 @pytest.mark.spec068_AC11
 def test_a_push_that_changes_the_approved_plan_is_refused(
-    checkout: Path, monkeypatch: pytest.MonkeyPatch  # noqa: F811
+    checkout: Path,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _locked(monkeypatch, checkout)
     _commit(checkout, PLAN, "another plan")
-    outcome = team_github.push(FakeGitHub(), checkout)  # pyright: ignore[reportArgumentType]
+    outcome = team_github.push(Pulls(), checkout)
     assert outcome.code == 1
     assert REFUSED in outcome.lines[0].text
 
@@ -85,7 +85,7 @@ def test_a_reported_plan_problem_leaves_the_tests_step_unfinished(project: Proje
     github = _approved(project)
 
     def run(command: list[str], env: dict[str, str]) -> str:
-        assert report(context(project, github), 7, "promise 3 cannot be tested").code == 0
+        assert report(github, "example", 7, "promise 3 cannot be tested").code == 0  # pyright: ignore[reportArgumentType]
         from tests.plan_fakes import claude
 
         return claude()(command, env)
@@ -111,3 +111,16 @@ def test_the_container_may_report_a_plan_problem() -> None:
     assert call is not None
     assert command_refusal(call) == ""
     assert takes_input(call.program, call.args)
+
+
+@pytest.mark.spec068_AC11
+def test_a_challenge_waits_when_the_checkout_holds_another_plan(git_repo: Path) -> None:
+    old = _commit(git_repo, PLAN, "the plan")
+    _commit(git_repo, PLAN, "another plan")
+    github = plan_pr(PLANNED)
+    github.head_sha = old
+    run = ClaudeRun(lambda command, env: "", repo=git_repo)
+    outcome = run_step("plan-challenge", 7, context(load_project(git_repo), github), run)
+    assert outcome.code == 1
+    assert "differ from the PR's latest commit" in outcome.lines[-1].text
+    assert bodies(github).count("harness-run") == 1

@@ -45,6 +45,10 @@ DESIGN_APPROVAL_STEPS = {"design", "tests"}
 
 # Steps around the plan gate: each answers an /approve-plan that counted for nothing.
 PLAN_APPROVAL_STEPS = {"plan", PLAN_CHALLENGE, "tests"}
+# The steps that change the work, so the owner's /fix lines count as delivered once one is done.
+WORK_STEPS = {"plan", "tests", "implement", "fix", "spec-answer"}
+# The steps that never get the owner's /fix lines.
+UNTOLD_STEPS = {"walkthrough", "update"}
 
 
 # Steps in which the team can run the project's tests.

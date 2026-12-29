@@ -10,7 +10,7 @@ from vidhi.core.commands import (
     RUN_NEXT,
     WALKTHROUGH,
 )
-from vidhi.core.next_step import Stop, named, one_line
+from vidhi.core.next_step import Stop, named, one_line, way_out
 from vidhi.core.pipeline_state import Move, PrState
 from vidhi.core.pipeline_stops import gate, rulings, still_open, stuck
 from vidhi.core.pipeline_trigger import READY, Trigger, is_gate_comment, read_trigger
@@ -87,7 +87,12 @@ def _approvals(state: PrState, fresh: bool) -> Move | None:
     if move:
         return move
     if not state.bug and state.spec_changes:
-        return gate(approve_again(state.spec_changes))
+        stop = approve_again(
+            state.spec_changes,
+            plan_approved=state.plan_approved,
+            tested=bool(state.ok_runs("tests")),
+        )
+        return gate(stop)
     if not state.bug and not state.spec_approved:
         action = f"Comment `{APPROVE_SPEC.word}` to approve the acceptance criteria."
         return gate(Stop((action,), "The spec is ready for you.", then="itself"))
@@ -167,20 +172,25 @@ def _plan_first(state: PrState, _fresh: bool) -> Move | None:
         return None
     if state.plan_to_answer:
         if state.rounds_spent(PLAN_CHALLENGE, extra=1):
-            found = state.named(state.plan_to_answer)
-            return stuck(f"The plan was challenged as often as it may. Still open:\n{found}")
+            left = [f for f in state.unclosed() if f.id in state.plan_to_answer]
+            revise = f"Comment `{REVISE_PLAN.word}` to have the engineer answer the findings."
+            return stuck("The plan was challenged as often as it may.", left, also=(revise,))
         return Move("plan")
     if not state.plan_challenged:
         return Move(PLAN_CHALLENGE)
     if state.plan_unclosed:
         action = f"Comment `{REVISE_PLAN.word}` to have the engineer answer the open findings."
         why = f"The plan still has open findings:\n{state.named(state.plan_unclosed)}"
-        return gate(Stop((action,), why, then="itself"))
+        found = [f for f in state.findings if f.id in state.plan_unclosed]
+        return gate(Stop((action, *map(way_out, found)), why, then="itself"))
     action = (
         "Read the plan and the lead engineer's challenge of it, then comment "
         f"`{APPROVE_PLAN.word}` to approve the plan."
     )
-    return gate(Stop((action,), "The plan is ready for you.", then="itself"))
+    why = "The plan is ready for you."
+    if state.plan_changed:
+        why = f"The plan changed since you approved it. {why}"
+    return gate(Stop((action,), why, then="itself"))
 
 
 def _freeze_tests(state: PrState, fresh: bool) -> Move | None:

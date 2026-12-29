@@ -2,19 +2,28 @@
 and whether an approval counts.
 """
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
+from vidhi.core.commands import APPROVE_PLAN, is_command
 from vidhi.core.github import Comment
 from vidhi.core.ledger import CLOSED, Finding, parse_ruling
 from vidhi.core.markers import read_markers
+from vidhi.core.next_step import dismiss
 from vidhi.core.owner import is_approver_comment
-from vidhi.core.plan_gate import INCOMPLETE_KIND, PLAN_STEP, plan_state
+from vidhi.core.plan_gate import INCOMPLETE_KIND, PLAN_STEP, plan_state, revision_requests
+from vidhi.core.plan_record import PlanRecord, answered_comments, plan_records
 from vidhi.core.run_record import read_run_records
 from vidhi.core.step_approval import step_runs
 from vidhi.core.steps import PLAN_CHALLENGE
 
 NOT_READ = "This approval does not count: the lead engineer has not read this plan yet."
+PLAN_CHANGED = (
+    "The plan changed since you approved it. The lead engineer reads it again, then comment "
+    f"`{APPROVE_PLAN.word}`."
+)
+# Whether the plan files at a commit, those named included, read the same as they do now.
+Same = Callable[[str, tuple[str, ...]], bool]
 
 
 @dataclass(frozen=True)
@@ -22,7 +31,7 @@ class PlanStanding:
     """What is known about the latest plan on a PR."""
 
     version: Comment | None = None
-    # The latest approval written after the plan, its challenge and any ruling on its findings.
+    # The approval that counts for the plan as it reads now, before any open finding.
     approval: Comment | None = None
     ignored: tuple[str, ...] = ()
     challenged: bool = False
@@ -33,6 +42,12 @@ class PlanStanding:
     rulings: dict[str, int] = field(default_factory=dict[str, int])
     # What the latest plan misses, or "" when it is complete. Nothing is approved while it is set.
     incomplete: str = ""
+    # The saved approval whose plan reads the same as now.
+    record: PlanRecord | None = None
+    # Whether the plan reads differently from the one that was approved or read.
+    changed: bool = False
+    # The ids of every approval the harness has ever accepted.
+    accepted: frozenset[int] = frozenset()
 
     @property
     def approved(self) -> bool:
@@ -49,12 +64,15 @@ def plan_standing(  # noqa: PLR0913
     project: str,
     trusted: frozenset[str],
     approvers: frozenset[str],
+    same: Same | None = None,
 ) -> PlanStanding:
     """Work out where the plan stands from the PR's comments, oldest first, and its findings."""
+    same = same or (lambda commit, _: commit == head)
     plans = step_runs(comments, step=PLAN_STEP, project=project, trusted=trusted)
     challenges = step_runs(comments, step=PLAN_CHALLENGE, project=project, trusted=trusted)
-    challenge = next((comment for comment, end in reversed(challenges) if end == "ok"), None)
-    last_challenge = challenge.id if challenge else 0
+    finished = [comment for comment, end in challenges if end == "ok"]
+    reads = _Reads(plans, finished, project, trusted, same)
+    last_challenge = finished[-1].id if finished else 0
     ours = [f for f in findings if f.step == PLAN_CHALLENGE]
     ruled = {f.id for f in ours if {"upheld", "dismissed"} & {f.status, *f.history}}
     rulings = _rulings(comments, ruled, approvers)
@@ -67,19 +85,25 @@ def plan_standing(  # noqa: PLR0913
     )
     unclosed = [f for f in ours if f.status not in CLOSED]
     last_plan = state.version.id if state.version else 0
-    incomplete = _missing_since(comments, last_plan, project=project, trusted=trusted)
+    records = plan_records(comments, project=project, trusted=trusted)
+    held = next((r for r in reversed(records) if same(r.head, r.files)), None)
+    read = held is not None or reads.read(finished[-1] if finished else None)
+    edited = bool(records) or (bool(finished) and reads.untouched(finished[-1]))
+    incomplete = (
+        "" if held else _missing_since(comments, last_plan, project=project, trusted=trusted)
+    )
+    if held:
+        approval = next((c for c in comments if c.id == held.approval), held.comment)
+    else:
+        approval = _new_approval(
+            comments, reads, after=max(rulings.values(), default=0), approvers=approvers
+        )
     return PlanStanding(
         version=state.version,
-        approval=None if incomplete else state.approval,
+        approval=None if incomplete else approval,
         incomplete=incomplete,
         ignored=state.ignored,
-        # A plan run that failed may still have changed the plan, so every run counts here. A run
-        # that left the commit the lead engineer read has changed nothing.
-        challenged=challenge is not None
-        and (
-            last_challenge > max((comment.id for comment, _ in plans), default=0)
-            or _read_commit(challenge, project, trusted) == head
-        ),
+        challenged=read,
         unclosed=tuple(f.id for f in unclosed),
         to_answer=tuple(
             f.id
@@ -88,7 +112,61 @@ def plan_standing(  # noqa: PLR0913
             and last_plan < max(last_challenge, rulings.get(f.id, 0) if f.status == "upheld" else 0)
         ),
         rulings=rulings,
+        record=held,
+        changed=not read and edited,
+        accepted=frozenset(r.approval for r in records),
     )
+
+
+@dataclass(frozen=True)
+class _Reads:
+    """The plan runs and finished challenges, to tell which text the lead engineer read."""
+
+    plans: list[tuple[Comment, object]]
+    challenges: list[Comment]
+    project: str
+    trusted: frozenset[str]
+    same: Same
+
+    def untouched(self, challenge: Comment) -> bool:
+        """Whether no plan run came after this challenge."""
+        return challenge.id > max((comment.id for comment, _ in self.plans), default=0)
+
+    def read(self, challenge: Comment | None) -> bool:
+        """Whether the plan reads now as it did in this challenge."""
+        if challenge is None:
+            return False
+        records = read_run_records([challenge], project=self.project, trusted=self.trusted)
+        commit = records[-1].fields.get("head")
+        # A record without its commit can only be trusted while no plan run came after it.
+        return self.same(str(commit), ()) if commit else self.untouched(challenge)
+
+
+def _new_approval(
+    comments: list[Comment], reads: _Reads, *, after: int, approvers: frozenset[str]
+) -> Comment | None:
+    """The latest approval not yet saved that was given for the plan as it reads now."""
+    answered = answered_comments(comments, project=reads.project, trusted=reads.trusted)
+    revisions = revision_requests(
+        comments, project=reads.project, trusted=reads.trusted, approvers=approvers
+    ).waiting
+    first_revision = min((c.id for c in revisions), default=None)
+    first_plan = next((c.id for c, end in reads.plans if end == "ok"), None)
+    for comment in reversed(comments):
+        if comment.id <= after or comment.id in answered:
+            continue
+        if not is_command(comment.body, APPROVE_PLAN.word):
+            continue
+        if not is_approver_comment(comment, approvers):
+            continue
+        if first_plan is None or comment.id < first_plan:
+            continue
+        if first_revision is not None and first_revision < comment.id:
+            continue
+        before = [c for c in reads.challenges if c.id < comment.id]
+        if reads.read(before[-1] if before else None):
+            return comment
+    return None
 
 
 def _missing_since(
@@ -115,12 +193,6 @@ def _rulings(comments: list[Comment], ids: set[str], approvers: frozenset[str]) 
     return latest
 
 
-def _read_commit(challenge: Comment, project: str, trusted: frozenset[str]) -> object:
-    """The commit the lead engineer read in this challenge."""
-    records = read_run_records([challenge], project=project, trusted=trusted)
-    return records[-1].fields.get("head")
-
-
 def early_approval(comment: Comment, at_the_time: PlanStanding, now: PlanStanding) -> str | None:
     """Why this approval did not count when it was written, or None. at_the_time is the standing
     from the comments up to this one."""
@@ -129,7 +201,10 @@ def early_approval(comment: Comment, at_the_time: PlanStanding, now: PlanStandin
     if at_the_time.version is None:
         return None
     if not at_the_time.challenged:
-        return NOT_READ
+        if not at_the_time.changed:
+            return NOT_READ
+        # An approval of a plan that was revised since needs no answer.
+        return PLAN_CHANGED if now.version == at_the_time.version else None
     if now.version != at_the_time.version:
         # The plan was revised since, so the findings of today say nothing about this approval.
         return None
@@ -137,4 +212,6 @@ def early_approval(comment: Comment, at_the_time: PlanStanding, now: PlanStandin
     ids = sorted(ruled_later | set(now.unclosed))
     if not ids:
         return None
-    return f"This approval does not count while plan findings are open ({', '.join(ids)})."
+    named = ", ".join(ids)
+    ways = "".join(f"\n{dismiss(i)}" for i in now.unclosed)
+    return f"This approval does not count while plan findings are open ({named}).{ways}"

@@ -113,11 +113,12 @@ the team still writes the scenarios and tests. A project with none has no hand-w
   missing; the evidence goes under "Technical notes". `/raise` does the same from the matching
   `- Name: value` lines of a report finding. A list over 65,536 characters drops the words of closed
   findings, then of all, and a wrong entry in `plain` is ignored; and a report too long for an issue drops those lines. `/fix` counts when
-  it is the first line, and the text below it goes into the next fix round's prompt, once (a hidden
-  `harness-fix-said` line). The pipeline's accept job applies `/defer` on any open PR of the
+  it is the first line, and the text below it goes into the prompt of every step that runs Claude
+  (not the walkthrough or the update) until one that changes the work has had it: plan, tests,
+  implement, fix or spec answer (a hidden `harness-fix-said` line). The pipeline's accept job applies `/defer` on any open PR of the
   repository, also with the pipeline off; the review on GitHub leaves it, because its token may not
-  open issues. A bug fixed by hand is proven with the fix commit and a test added later. A plan
-  finding still open after the tests can be dismissed by the owner. `mark_ready` and the pipeline's
+  open issues. A bug fixed by hand is proven with the fix commit and a test added later. An approver's
+  `/dismiss` closes any plan finding that is not closed (spec 068). `mark_ready` and the pipeline's
   finish refuse while a finding is open.
 - The first letter of an id says which step found it: `P` plan challenge, `T` test review and bug check,
   `R` code review, `S` spec review, `D` QA on the code (`FINDING_LETTERS`). `add` refuses another
@@ -169,9 +170,15 @@ The harness checks that the parts are there, not what they say.
 `- **Plan review:** not needed`, a plan the lead engineer challenged and an approver's
 `/approve-plan` after that (see the next section; `vidhi.core.step_approval` is shared with the
 design gate). The specs are read at the PR's head through GitHub. For the `plan`, `plan-challenge`
-and `tests` steps, an approval written before any plan gets one reply. When the tests gate passes it posts
-`Plan approved: ...` with a `harness-plan-pin` marker, once for each approval. The review compares
-the code with that plan.
+and `tests` steps, an approval written before any plan gets one reply. An accepted approval is
+saved at once (by `harness-pipeline accept`, or at the next step's checks) as `Plan approved: ...`
+with a `harness-plan-pin` marker that names the commit and the plan files. The review compares the
+code with that plan.
+
+In a tests step on a plan that needs approval, `VIDHI_APPROVED_PLAN` names that commit and those
+files. `harness-github push` and the guard on a plain `git push` refuse commits that change them
+(`services.plan_lock`). The engineer reports a wrong plan with `harness-github plan-problem`, which
+posts a `harness-plan-problem` line; the run record then says error, so `/revise-plan` still works.
 
 The pipeline runs `plan` and `plan-challenge` before `tests` and stops for the approval. An approver's `/revise-plan`
 comment (spec 043) starts another plan run. It is waiting until a trusted `harness-command` marker
@@ -187,18 +194,26 @@ yet.
 PR's comments and findings. The tests gate, the gate of `plan-challenge`, the pipeline, the replies
 and the pin all use it (through `services.plan.current_standing`):
 
-- **challenged**: the last `ok` `plan-challenge` run came after every plan run, or its record's `head`
-  is the PR's head. So a plan run that only rejected findings needs no new challenge.
+- **saved approval**: the newest `harness-plan-pin` with a commit at which the plan files read as
+  they do at the PR's head (`services.plan_files.same_as_now`). The files are the plans the PR
+  changes, those of its specs and those the pin names; the whole `docs/plans/` folder when there are
+  none. A pin with no commit (written before spec 068) is ignored.
+- **challenged**: there is a saved approval, or the plan files read now as at the `head` of the last
+  `ok` `plan-challenge` run. A challenge does not start when the checkout's plan files differ from
+  the PR's head.
 - **unclosed**: findings with `step` plan-challenge that are not resolved or dismissed.
 - **to answer**: the unclosed ones, except disputed, that the last finished plan run came before: it
   is older than the last challenge or, for an upheld one, than the owner's ruling.
-- **approved**: challenged, nothing unclosed, and an `/approve-plan` with a higher comment id than the
-  last plan run, the last challenge and the last ruling on a plan finding.
+- **approved**: nothing unclosed, and a saved approval, or an `/approve-plan` newer than every ruling
+  on a plan finding, given when the plan read as the last challenge before it saw it, after a
+  finished plan and with no `/revise-plan` waiting. A saved approval is never answered with "does not
+  count". A `/revise-plan` about an approved plan gets one reply saying what is done again
+  (`harness-reopen`).
 
 `_plan_first` in `vidhi.core.pipeline` is a stage of its own, before findings are answered: `plan`
 when there is none, a revision waits or something is to answer; `plan-challenge` when the plan is not
-challenged; else the approval gate. The cap is `MAX_FIX_ROUNDS` + 1 finished challenges plus one per
-`/fix`, and stops only the answering, so a clean plan that is revised is always challenged. `triage`
+challenged; else the approval gate. The cap is `MAX_FIX_ROUNDS` + 1 finished challenges, and `/fix` allows one more
+(see "Round limits and /fix"). It stops only the answering, so a clean plan that is revised is always challenged. `triage`
 and `fix` never see a plan finding (`PrState.build_findings`).
 
 `early_approval` gives the reason an approval did not count when it was written. `harness-pipeline
@@ -206,11 +221,22 @@ accept` posts it at once; the steps by hand post it at the next plan, challenge 
 
 After `plan-challenge`, `services.plan_challenge.close_challenge` checks that a team comment newer
 than the start has both headings with text under them (`services.answer_check`, `vidhi.core.written_answers`). A run that did
-not finish, or lacks an answer, puts the ledger back as it was before the run and says so on the PR.
+not finish, or lacks an answer, puts the ledger back as it was before the run, except findings the
+owner ruled on meanwhile, and says so on the PR.
 A plan finding names a promise or criterion in `rule`, is never a bug, cannot be deferred, and is
 closed by the lead engineer in a later challenge, not by the engineer. Code can check that the answers are
 there, not that they are good. If GitHub kills the job itself, nothing puts the ledger back; the next
 challenge reads what was recorded. Not run on a real project yet.
+
+### Round limits and /fix (spec 068, plan 068)
+
+Each run record carries `fix=`, the id of the latest approver `/fix` when the run started (0 when
+there was none). `vidhi.core.round_limit.fix_unused` says whether no run of a step has used the
+latest `/fix`: a finished run that names it, or a run record with no `fix=` written after it. Fix
+rounds count whether they finish or not. At a limit (spec review, plan challenge, test review, code
+review, fix), one more run is allowed while the `/fix` is unused. Fix rounds given back after a test
+dispute are not counted and do not use it. A `/fix` comment takes the `/run-next` path in
+`harness-pipeline accept`, so one that starts nothing gets a reply, also with the pipeline off.
 
 ### Triage answers two questions (spec 046, plan 046)
 

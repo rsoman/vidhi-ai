@@ -28,6 +28,8 @@ HARNESS_KINDS = {
     "pipeline",
     "design-pin",
     "plan-pin",
+    "plan-problem",
+    "reopen",
     "plan-incomplete",
     "spec-pin",
     "test-dispute",

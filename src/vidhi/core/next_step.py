@@ -4,9 +4,10 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from typing import Literal
 
-from vidhi.core.commands import FIX, RUN_NEXT
+from vidhi.core.commands import DEFER, DISMISS, FIX, RUN_NEXT
 from vidhi.core.constants import NEEDS_HUMAN_LABEL, STUCK_LABEL
 from vidhi.core.ledger import Finding
+from vidhi.core.steps import PLAN_CHALLENGE
 
 HEADING = "What you do now"
 # A finding is shown on one line that is no longer than this.
@@ -82,6 +83,18 @@ def for_computer(stop: Stop, number: int) -> str:
 def named(findings: Iterable[Finding]) -> str:
     """Each finding on a line of its own, with its id and what is wrong."""
     return "\n".join(f"- {one_line(finding)}" for finding in findings)
+
+
+def dismiss(finding_id: str) -> str:
+    """The comment that closes a plan finding."""
+    return f"Comment `{DISMISS.word} {finding_id}` to close it."
+
+
+def way_out(finding: Finding) -> str:
+    """The comment that moves one finding out of the way."""
+    if finding.step == PLAN_CHALLENGE:
+        return dismiss(finding.id)
+    return f"Comment `{DEFER.word} {finding.id}` to put it off."
 
 
 def one_line(finding: Finding) -> str:

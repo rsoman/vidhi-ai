@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 from vidhi.core.ac_coverage import SPEC_FILE, criterion_blocks
-from vidhi.core.commands import APPROVE_SPEC, is_command
+from vidhi.core.commands import APPROVE_SPEC, REVISE_PLAN, is_command
 from vidhi.core.github import Comment
 from vidhi.core.markers import read_markers
 from vidhi.core.next_step import Stop
@@ -110,7 +110,12 @@ def _change(name: str, before: str | None, now: str | None) -> str:
     return f"{name} changed after your approval.\n- Before: {before}\n- Now: {now}"
 
 
-def approve_again(changes: str) -> Stop:
-    """The stop when criteria changed after the approval."""
+def approve_again(changes: str, *, plan_approved: bool = False, tested: bool = False) -> Stop:
+    """The stop when criteria changed after the approval; says when an approved plan stays."""
     action = f"Comment `{APPROVE_SPEC.word}` to approve the criteria as they are now."
-    return Stop((action,), changes, then="itself")
+    why = changes
+    if plan_approved:
+        why += "\n\nThe approved plan stays."
+        if not tested:
+            why += f" Comment `{REVISE_PLAN.word}` if it has to change."
+    return Stop((action,), why, then="itself")

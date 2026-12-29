@@ -24,7 +24,8 @@ class PrState:
     bug: bool = False
     records: list[Marker] = field(default_factory=list[Marker])
     findings: tuple[Finding, ...] = ()
-    fixes: int = 0
+    # The steps whose limit the owner's latest /fix has not been used on yet.
+    unused_fix: frozenset[str] = frozenset()
     spec_pr: bool = False
     # A dispute about frozen tests: the tests still to be allowed, the step to run again once
     # they are, and the fix rounds given back.
@@ -33,6 +34,8 @@ class PrState:
     returned_rounds: int = 0
     plan_posted: bool = False
     plan_approved: bool = False
+    # Whether the plan reads differently from the one that was approved.
+    plan_changed: bool = False
     # False when the spec says the owner need not approve the plan.
     plan_review: bool = True
     revision_waiting: bool = False
@@ -85,16 +88,17 @@ class PrState:
         )
 
     def rounds_spent(self, step: str, extra: int = 0) -> bool:
-        """Whether a step already ran as often as the round cap allows (plus the owner's /fix)."""
+        """Whether a step ran as often as the round cap allows and no /fix allows one more."""
         runs = len(self.ok_runs(step))
         if step == SPEC_REVIEW:
             runs = counted_reviews(self.findings, self.records)
-        return runs >= MAX_FIX_ROUNDS + extra + self.fixes
+        return runs >= MAX_FIX_ROUNDS + extra and step not in self.unused_fix
 
     def fix_rounds_spent(self) -> bool:
-        """Whether the engineer had every fix round, those the owner added included."""
+        """Whether the engineer had every fix round, those given back not counted."""
         rounds = [r for r in self.records if r.fields["step"] == "fix"]
-        return len(rounds) >= MAX_FIX_ROUNDS + self.fixes + self.returned_rounds
+        spent = len(rounds) - self.returned_rounds >= MAX_FIX_ROUNDS
+        return spent and "fix" not in self.unused_fix
 
 
 @dataclass(frozen=True)

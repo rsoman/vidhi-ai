@@ -6,8 +6,9 @@ from dataclasses import dataclass, field
 
 from vidhi.core.context import PrContext
 from vidhi.core.github import GitHub
-from vidhi.core.ledger import Ledger, save_ledger
+from vidhi.core.ledger import Ledger, parse_ruling, save_ledger
 from vidhi.core.outcome import Outcome
+from vidhi.core.owner import is_approver_comment
 from vidhi.services.answer_check import CHALLENGE_QUESTIONS, check_answers
 from vidhi.services.owner_commands import load_ledger
 from vidhi.services.update_branch import Merge
@@ -24,6 +25,8 @@ class Before:
     branch: str = ""
     # The merge the update step started.
     merge: Merge | None = None
+    # Why the step cannot start after all.
+    refusal: str = ""
 
 
 def close_challenge(
@@ -36,9 +39,25 @@ def close_challenge(
         checked = check_answers(context, pr, CHALLENGE_QUESTIONS, last_comment=before.last_comment)
     if checked and not checked.code:
         return checked
-    if load_ledger(context.github, context.project, pr) != before.findings:
-        save_ledger(context.github, pr=pr, ledger=before.findings, project=context.project.id)
+    now = load_ledger(context.github, context.project, pr)
+    restored = _with_rulings(context, pr, before, now)
+    if now != restored:
+        save_ledger(context.github, pr=pr, ledger=restored, project=context.project.id)
     note = "The plan challenge did not finish, so it recorded no findings."
     reasons = [line.text for line in checked.lines] if checked else []
     context.github.create_comment(pr, " ".join([note, *reasons]))
     return checked
+
+
+def _with_rulings(context: PrContext[GitHub], pr: int, before: Before, now: Ledger) -> Ledger:
+    """The findings as they were before the challenge, keeping what the owner ruled meanwhile."""
+    ruled: set[str] = set()
+    for comment in context.github.comments(pr):
+        ruling = parse_ruling(comment.body)
+        later = comment.id > before.last_comment
+        if ruling and later and is_approver_comment(comment, context.approvers):
+            ruled.update(ruling.ids)
+    current = {finding.id: finding for finding in now.findings}
+    return Ledger(
+        tuple(current.get(f.id, f) if f.id in ruled else f for f in before.findings.findings)
+    )

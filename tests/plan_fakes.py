@@ -87,7 +87,11 @@ def claude(
 
 
 def step(
-    name: str, project: Project, github: FakeGitHub, *, ok: bool = True,
+    name: str,
+    project: Project,
+    github: FakeGitHub,
+    *,
+    ok: bool = True,
     during: Callable[[], object] | None = None,
 ) -> int:
     """Run one step on PR 7 and give its exit code."""

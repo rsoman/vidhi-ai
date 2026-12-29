@@ -55,9 +55,7 @@ def test_a_failed_tests_run_that_pushed_keeps_the_approval(project: Project) -> 
 
 @pytest.mark.spec068_AC1
 @pytest.mark.parametrize("outcome", ["ok", "error"])
-def test_a_plan_run_that_changes_nothing_keeps_the_approval(
-    project: Project, outcome: str
-) -> None:
+def test_a_plan_run_that_changes_nothing_keeps_the_approval(project: Project, outcome: str) -> None:
     github = _approved(project)
     push(github, "c2")
     github.post_as(BOT, record("plan", "c2", outcome))
@@ -76,7 +74,9 @@ def test_an_open_finding_holds_the_tests_until_it_is_closed(project: Project) ->
 
 @pytest.mark.spec068_AC1
 def test_a_waiting_revision_holds_the_tests(project: Project) -> None:
-    github = _approved(project, )
+    github = _approved(
+        project,
+    )
     github.post_as(OWNER, "/revise-plan\nwhy one function?")
     assert "/revise-plan" in refusal("tests", github, project)
 

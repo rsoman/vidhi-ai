@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.fakes import BOT, FakeGitHub
+from tests.fakes import BOT, FakeGitHub, with_result
 from tests.plan_fakes import (
     APPROVE,
     CHALLENGED,
@@ -173,16 +173,17 @@ def test_fix_lines_reach_each_step_until_one_that_changes_the_work(project: Proj
     github = plan_pr(PLANNED, (OWNER, "/fix\nkeep the old name"))
     prompts: list[str] = []
 
-    def heard(name: str) -> str:
+    def heard(name: str, *, done: bool = False) -> str:
         def run(command: list[str], env: dict[str, str]) -> str:
             prompts.append(" ".join(command))
             return claude()(command, env)
 
-        run_step(name, 7, context(project, github), ClaudeRun(run))
+        act = with_result(github, name, run) if done else run
+        run_step(name, 7, context(project, github), ClaudeRun(act))
         return prompts[-1]
 
     assert "keep the old name" in heard("plan-challenge")
-    assert "keep the old name" in heard("plan")
+    assert "keep the old name" in heard("plan", done=True)
     assert "keep the old name" not in heard("plan-challenge")
 
 

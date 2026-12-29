@@ -10,27 +10,28 @@ from vidhi.core.commands import (
     APPROVE_DESIGN,
     APPROVE_PLAN,
     APPROVE_SPEC,
-    FIX,
     REVISE_PLAN,
     is_command,
 )
-from vidhi.core.constants import SCREENS_LABEL, STUCK_LABEL
+from vidhi.core.constants import SCREENS_LABEL
 from vidhi.core.context import PrContext
 from vidhi.core.design_gate import design_state
 from vidhi.core.github import Comment, GitHub
 from vidhi.core.ledger import Ledger
+from vidhi.core.next_step import dismiss
 from vidhi.core.owner import is_approver_comment, not_approver_reason
+from vidhi.core.plan_standing import PLAN_CHANGED
 from vidhi.core.project import Project
 from vidhi.core.run_record import read_run_records
 from vidhi.core.screens import ScreensCheck, screens_check
 from vidhi.core.spec_approval import counting_approvals
 from vidhi.core.spec_pr import SPEC_REVIEW, SPEC_STEPS, is_spec_pr, open_blocking_findings
-from vidhi.core.steps import ISSUE_STEPS, MAX_FIX_ROUNDS, PAGE_STATUS, PLAN_CHALLENGE
+from vidhi.core.steps import ISSUE_STEPS, PAGE_STATUS, PLAN_CHALLENGE
+from vidhi.services.fix_loop import fix_round_refusal
 from vidhi.services.owner_commands import load_ledger
 from vidhi.services.plan import current_standing, plan_review_needed, waiting_revisions
 from vidhi.services.qa_gate import not_clean
 from vidhi.services.ruling_gate import open_dispute, open_question
-from vidhi.services.test_dispute import disputes_of
 
 
 @dataclass(frozen=True)
@@ -157,6 +158,8 @@ def _plan_approved(gate: GateInput) -> str | None:
     if state.approved or not plan_review_needed(context.github, gate.pr):
         return None
     if not state.challenged:
+        if state.changed:
+            return PLAN_CHANGED
         return (
             f"The lead engineer has not read the latest plan on PR {gate.pr}, so no approval "
             f"counts. Run the {PLAN_CHALLENGE} step."
@@ -165,10 +168,13 @@ def _plan_approved(gate: GateInput) -> str | None:
         return (
             f"Plan findings are still open on PR {gate.pr}: {', '.join(state.unclosed)}. No "
             f"{APPROVE_PLAN.word} counts until each is closed."
+            + "".join(f" {dismiss(finding)}" for finding in state.unclosed)
         )
     ignored = "".join(f" ({reason})" for reason in state.ignored)
+    changed = "The plan changed since you approved it. " if state.changed else ""
     return (
-        f"Waiting for an approver's {APPROVE_PLAN.word} on the latest plan on PR {gate.pr}."
+        f"{changed}Waiting for an approver's {APPROVE_PLAN.word} on the latest plan on PR "
+        f"{gate.pr}."
         f"{ignored}"
     )
 
@@ -241,19 +247,8 @@ def _no_open_disputes(gate: GateInput) -> str | None:
 
 
 def _within_fix_round_cap(gate: GateInput) -> str | None:
-    """A fix round past the limit waits for an approver's /fix, and the PR is marked stuck."""
-    if gate.round_number <= MAX_FIX_ROUNDS:
-        return None
-    owner_fixes = sum(
-        1
-        for c in gate.comments
-        if is_approver_comment(c, gate.context.approvers) and is_command(c.body, FIX.word)
-    )
-    returned = disputes_of(gate.context, gate.comments).returned
-    if gate.round_number - MAX_FIX_ROUNDS <= owner_fixes + returned:
-        return None
-    gate.context.github.add_labels(gate.pr, [STUCK_LABEL])
-    return f"Fix round cap reached; waiting for the owner's {FIX.word}."
+    """A fix round past the limit waits for an approver's /fix."""
+    return fix_round_refusal(gate.context, gate.pr, gate.comments, gate.round_number)
 
 
 # The gates of each step, in the order they are checked. A step not listed has no gate.

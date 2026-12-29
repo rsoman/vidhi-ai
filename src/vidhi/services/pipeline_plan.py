@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 from vidhi.core.bug_triage import RISK_QUESTION, risk_waiting
-from vidhi.core.commands import FIX, RUN_NEXT, is_command
+from vidhi.core.commands import RUN_NEXT
 from vidhi.core.constants import (
     NEEDS_HUMAN_LABEL,
     NEEDS_SPEC_LABEL,
@@ -15,8 +15,8 @@ from vidhi.core.design_gate import design_state
 from vidhi.core.github import Comment, Issue, PipelineGitHub, PullRequest
 from vidhi.core.markers import Marker
 from vidhi.core.next_step import Stop
-from vidhi.core.owner import is_approver_comment
 from vidhi.core.pipeline import Move, PrState, explain_first, next_move
+from vidhi.core.round_limit import LIMITED_STEPS, fix_unused
 from vidhi.core.run_record import read_run_records
 from vidhi.core.screens import screens_check
 from vidhi.core.spec_pr import is_spec_pr
@@ -187,7 +187,6 @@ def _state(context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest) ->
     plan = current_standing(context, pr=pr.number, comments=comments)
     # The specs are read only when the answer matters: a plan is waiting for an approval.
     waiting = plan.version is not None and not plan.approved
-    own = [c for c in comments if is_approver_comment(c, approvers)]
     screens = screens_check(pr.labels, github.label_events(pr.number), approvers)
     disputes = disputes_of(context, comments)
     return PrState(
@@ -203,6 +202,7 @@ def _state(context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest) ->
         design_approved=design.approval is not None,
         plan_posted=plan.version is not None,
         plan_approved=plan.approved,
+        plan_changed=plan.changed,
         plan_challenged=plan.challenged,
         plan_to_answer=plan.to_answer,
         plan_unclosed=plan.unclosed,
@@ -212,6 +212,17 @@ def _state(context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest) ->
         bug=bug,
         records=_team_runs(context, comments),
         findings=load_ledger(github, project, pr.number).findings,
-        fixes=sum(1 for c in own if is_command(c.body, FIX.word)),
+        unused_fix=frozenset(
+            step
+            for step in LIMITED_STEPS
+            if fix_unused(
+                comments,
+                step=step,
+                project=project.id,
+                trusted=context.trusted,
+                approvers=approvers,
+                returned=disputes.returned_runs,
+            )
+        ),
         spec_pr=not bug and is_spec_pr(github.changed_files(pr.number)),
     )
