@@ -168,7 +168,14 @@ class Request(BaseHTTPRequestHandler):
         self.refuse(403, reason)
 
     def do_GET(self) -> None:
-        """Nothing is fetched for the container."""
+        """Nothing is fetched for the container. It may only ask whether the proxy is there."""
+        if self.command == "GET" and self.path == "/alive":
+            self.send_response(200)
+            self.send_header("content-length", "0")
+            self.send_header("connection", "close")
+            self.end_headers()
+            self.close_connection = True
+            return
         self.forbid(plain_refusal(self.path, self.server.allowed.sites))
 
     do_HEAD = do_PUT = do_DELETE = do_PATCH = do_OPTIONS = do_GET

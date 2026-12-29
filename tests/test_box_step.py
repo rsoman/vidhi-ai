@@ -81,19 +81,28 @@ def test_two_values_under_one_name_stop_the_step(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the container runs on Linux")
-@pytest.mark.parametrize("what", ["link", "too large", "missing", "not the shape"])
+@pytest.mark.parametrize("what", ["link", "pipe", "too large", "missing", "not the shape"])
 def test_only_an_ordinary_file_is_read_from_the_container(tmp_path: Path, what: str) -> None:
     """The container could put anything where the harness looks."""
     path = tmp_path / "bundle"
     if what == "link":
-        (tmp_path / "other").write_text(json.dumps({"head": "a", "bundle": ""}))
+        (tmp_path / "other").write_text("step " + "a" * 40 + "\n")
         path.symlink_to(tmp_path / "other")
+    if what == "pipe":
+        os.mkfifo(path)
     if what == "too large":
         path.write_bytes(b"x" * 200)
     if what == "not the shape":
-        path.write_text('{"head": 1}')
+        path.write_text("[" * 90)
     with pytest.raises(ValueError):
         read_bundle(path, limit=100)
+
+
+def test_the_branch_commit_and_commits_are_read(tmp_path: Path) -> None:
+    """One line names them, and the bundle follows as it is."""
+    path = tmp_path / "bundle"
+    path.write_bytes(b"step " + b"a" * 40 + b"\n\x00bytes")
+    assert read_bundle(path) == ("step", "a" * 40, b"\x00bytes")
 
 
 def project(tmp_path: Path, text: str) -> Path:
@@ -393,3 +402,98 @@ def test_a_run_past_its_time_leaves_nothing_behind(
     assert names and not any(docker.state(name).running for name in names)
     assert not list(short.iterdir())
     assert git(checkout, "rev-parse", "HEAD") == before
+
+
+@needs_docker
+def test_a_new_branch_that_was_never_pushed_still_comes_back(tmp_path: Path) -> None:
+    """A step that started on the default branch loses no commit."""
+    checkout, boxed = ready(tmp_path, "git checkout -qb new-spec\n" + committed("s"))
+    git(checkout, "checkout", "-q", "-b", "main", "origin/main")
+    boxed(["claude"], ENV, timeout_s=300)
+    assert git(checkout, "symbolic-ref", "--short", "HEAD") == "new-spec"
+    assert git(checkout, "show", "HEAD:s") == "x"
+
+
+@needs_docker
+def test_work_that_cannot_be_taken_keeps_what_claude_said(tmp_path: Path) -> None:
+    """The run's record needs it, whatever became of the commits."""
+    undo = f"git reset -q --hard origin/main\n{committed('a')}echo said\n"
+    _checkout, boxed = ready(tmp_path, undo)
+    with pytest.raises(BoxError, match="does not build on") as stopped:
+        boxed(["claude"], ENV, timeout_s=300)
+    assert stopped.value.output and "said" in stopped.value.output.stdout
+
+
+@needs_docker
+def test_files_named_like_the_standard_library_do_not_matter(tmp_path: Path) -> None:
+    """The harness's own programs inside take nothing from the project."""
+    checkout, boxed = ready(tmp_path, committed("a"))
+    for name in ("socket.py", "base64.py", "json.py"):
+        commit(checkout, name, "raise SystemExit('the project's module')\n")
+    boxed(["claude"], ENV, timeout_s=300)
+    assert git(checkout, "show", "HEAD:a") == "x"
+
+
+@needs_docker
+def test_settings_of_the_branch_do_not_change_what_is_installed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The harness installs itself outside the container, away from the project's files."""
+    checkout, boxed = ready(tmp_path, committed("a"))
+    (checkout / "uv.toml").write_text('index-url = "http://127.0.0.1:9/simple"\n')
+    monkeypatch.chdir(checkout)
+    boxed(["claude"], ENV, timeout_s=300)
+
+
+@needs_docker
+def test_a_way_out_that_stops_ends_the_step(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nothing goes on working once the proxy is gone, and nothing is taken."""
+    kill = """exec python -c "
+import os, signal, time
+for number in filter(str.isdigit, os.listdir('/proc')):
+    try:
+        said = open('/proc/' + number + '/cmdline', 'rb').read()
+        if b'box_forward' in said and int(number) != os.getpid():
+            os.kill(int(number), signal.SIGKILL)
+    except OSError:
+        pass
+time.sleep(600)"
+"""
+    checkout, boxed = ready(tmp_path, committed("a") + kill)
+    before = git(checkout, "rev-parse", "HEAD")
+    monkeypatch.setattr(team_box, "WATCH_SECONDS", 1)
+    with pytest.raises(BoxError, match="could no longer be used"):
+        boxed(["claude"], ENV, timeout_s=300)
+    assert git(checkout, "rev-parse", "HEAD") == before
+
+
+@needs_docker
+def test_a_deep_folder_left_by_the_team_does_not_lose_the_work(tmp_path: Path) -> None:
+    """Clearing up never fails the step."""
+    deep = 'cd "$(dirname "$VIDHI_GUARD_SIGN")"\n'
+    deep += "i=0; while [ $i -lt 600 ]; do mkdir dddddddddd; cd dddddddddd; i=$((i+1)); done\n"
+    checkout, boxed = ready(tmp_path, committed("a") + deep)
+    boxed(["claude"], ENV, timeout_s=300)
+    assert git(checkout, "show", "HEAD:a") == "x"
+
+
+@needs_docker
+def test_a_failed_install_says_what_it_printed_and_what_was_refused(tmp_path: Path) -> None:
+    """The owner can tell why."""
+    fetch = "curl -s https://example.com"
+    install = f"{fetch}; echo could-not-build; exit 3"
+    checkout = project(tmp_path, settings(pinned(), runner("tests/", "one", install=install)))
+    boxed = step(checkout, probe(tmp_path))
+    with pytest.raises(BoxError, match="could-not-build"):
+        boxed(["claude"], ENV)
+    assert any("example.com" in reason for reason in boxed.refused)
+
+
+@needs_docker
+def test_the_team_can_commit_when_the_run_names_nobody(tmp_path: Path) -> None:
+    """Git needs a name, and the harness gives one."""
+    checkout, boxed = ready(tmp_path, "echo x > a; git add a; git commit -qm a\n")
+    boxed(["claude"], ENV, timeout_s=300)
+    assert git(checkout, "show", "HEAD:a") == "x"

@@ -500,3 +500,16 @@ def test_every_branch_name_git_allows_is_read(branch: str) -> None:
 def test_a_branch_that_git_would_read_otherwise_is_refused(branch: str) -> None:
     """A name that means something else to git is not read."""
     assert parse_call(json.dumps(GOOD | {"branch": branch}).encode()) is None
+
+
+def test_commits_too_large_to_send_are_named_as_such(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The team is told why, not that a pipe broke."""
+    monkeypatch.setenv("VIDHI_DOOR", "/nowhere")
+    big = ("step", "a" * 40, b"x" * (25 * 1024 * 1024))
+    monkeypatch.setattr(box_client, "make_bundle", lambda _: big)
+    monkeypatch.setattr(sys, "argv", ["box_client", "harness-github", "push"])
+    with pytest.raises(SystemExit):
+        box_client.main()
+    assert "too large to push" in capsys.readouterr().err

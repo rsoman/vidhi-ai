@@ -8,6 +8,7 @@ import threading
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager, suppress
 from pathlib import Path
+from typing import IO
 
 
 def run_command(command: list[str], *, cwd: Path, env: Mapping[str, str] | None = None) -> int:
@@ -29,8 +30,16 @@ class TimedOut(Exception):
     """A command did not finish in time and was stopped."""
 
 
-def run_limited(command: list[str], *, cwd: Path, env: Mapping[str, str], seconds: int) -> int:
-    """Run a command with a time limit, throw away its output and return its exit code. However it
+def run_limited(
+    command: list[str],
+    *,
+    cwd: Path,
+    env: Mapping[str, str],
+    seconds: int,
+    log: IO[bytes] | None = None,
+) -> int:
+    """Run a command with a time limit and return its exit code. Its output is thrown away,
+    unless a log is given. However it
     ends, what it started and left running is stopped too. On Windows that is only so for a command
     that had to be stopped."""
     with endings_raise():
@@ -39,8 +48,8 @@ def run_limited(command: list[str], *, cwd: Path, env: Mapping[str, str], second
             cwd=cwd,
             env=dict(env),
             stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            stdout=log or subprocess.DEVNULL,
+            stderr=log or subprocess.DEVNULL,
             start_new_session=True,
         )
         try:

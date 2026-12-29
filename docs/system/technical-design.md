@@ -1584,7 +1584,8 @@ whole step this way. It fetches the default branch first and takes the image, th
 default image is named or two kinds of test give one name different values. Services run as in the
 tests' containers, and the step's container joins their network. Each kind's `install` runs inside,
 through the proxy. A container or way out that stopped working ends the step and nothing is taken
-from it. The run record can list what was refused; the switch-on passes it in.
+from it. The harness asks the proxy through the container while Claude runs, ends the container
+before it reads the team's commits, and keeps what Claude said when the commits cannot be taken. The run record can list what was refused; the switch-on passes it in.
 
 ## Third-party libraries
 

@@ -3,11 +3,13 @@
 import os
 import shutil
 import tempfile
+import threading
 import time
 from collections.abc import Callable, Generator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import IO
 
 from vidhi.adapters import docker
 from vidhi.adapters.box_install import copy_plugin, install_harness
@@ -22,6 +24,13 @@ from vidhi.core.constants import GUARD_SIGN_VARIABLE, SETTINGS_VARIABLE
 from vidhi.core.run_record import vidhi_version
 
 PORT = 8765
+# How often, while Claude runs, the way to the proxy is tried.
+WATCH_SECONDS = 10
+# Asks the proxy, through the way inside, whether it still answers.
+ALIVE = (
+    "import urllib.request as u; o = u.build_opener(u.ProxyHandler({{}})); "
+    "o.open('http://127.0.0.1:{port}/alive', timeout=10).read()"
+)
 # How long the way to the proxy may take to open inside the container.
 READY_SECONDS = 30
 # Puts the stand-in commands and Claude Code first on the image's own path.
@@ -29,7 +38,12 @@ ON_PATH = 'PATH="$0:$PATH"; export PATH; exec "$@"'
 
 
 class BoxError(ValueError):
-    """The container could not be started, so the step must not run."""
+    """The step could not run in the container, or its work could not be taken back."""
+
+    def __init__(self, message: str, output: ClaudeOutput | None = None) -> None:
+        """Keep what Claude said, when it did run."""
+        super().__init__(message)
+        self.output = output
 
 
 @dataclass(frozen=True)
@@ -64,28 +78,59 @@ class TeamBox:
     folder: Path
     setup: BoxSetup
     refusals: list[str] = field(default_factory=list[str])
+    # Set when the harness ended the container because its way out had stopped.
+    broken: threading.Event = field(default_factory=threading.Event)
 
     def refused(self) -> tuple[str, ...]:
         """What the proxy has refused so far."""
         return tuple(self.refusals)
 
     def answers(self) -> bool:
-        """Whether the way to the proxy still opens inside the container."""
-        look = f"import socket; socket.create_connection(('127.0.0.1', {PORT}), 1).close()"
+        """Whether the proxy still answers from inside the container."""
         python = str(self.folder / "harness" / "bin" / "python")
-        return docker.succeeds_in(self.name, (python, "-c", look), READY_SECONDS)
+        command = (python, "-I", "-c", ALIVE.format(port=PORT))
+        return docker.succeeds_in(self.name, command, READY_SECONDS)
+
+    @contextmanager
+    def _watched(self) -> Generator[None]:
+        """End the container when, during the block, the proxy stops answering."""
+        over = threading.Event()
+
+        def watch() -> None:
+            """Try the way out now and then, twice before giving it up."""
+            while not over.wait(WATCH_SECONDS):
+                if not (self.answers() or over.is_set() or self.answers()):
+                    self.broken.set()
+                    docker.remove(self.name)
+                    return
+
+        watcher = threading.Thread(target=watch)
+        watcher.start()
+        try:
+            yield
+        finally:
+            over.set()
+            watcher.join()
 
     def run(
-        self, words: list[str], env: dict[str, str], *, folder: str = ".", seconds: int
+        self,
+        words: list[str],
+        env: dict[str, str],
+        *,
+        folder: str = ".",
+        seconds: int,
+        log: IO[bytes] | None = None,
     ) -> bool:
         """Run a command in the container, from a folder of the clone, with the settings Claude
-        would have, and say whether it ended well."""
+        would have, and say whether it ended well. What it prints goes to the log."""
         where = str(self.setup.work / folder)
         full = docker.exec_command(self.name, where, self._inside(env), self._shell(words))
         try:
-            return run_limited(full, cwd=Path.cwd(), env=dict(os.environ), seconds=seconds) == 0
+            here = Path.cwd()
+            code = run_limited(full, cwd=here, env=dict(os.environ), seconds=seconds, log=log)
         except (OSError, TimedOut):
             return False
+        return code == 0
 
     def _inside(self, env: dict[str, str]) -> dict[str, str]:
         """The settings in the container: the project's fixed values, then the harness's own,
@@ -111,7 +156,8 @@ class TeamBox:
         program = str(self.folder / "cli" / "claude")
         words = self._shell([program, *self._args(command)])
         full = docker.exec_command(self.name, str(self.setup.work), self._inside(env), words)
-        output = run_claude_process(full, dict(os.environ), timeout_s=timeout_s)
+        with self._watched():
+            output = run_claude_process(full, dict(os.environ), timeout_s=timeout_s)
         if output.timed_out:
             docker.remove(self.name)
         # Only the fact that the guard ran is taken out, never a file the team made.
@@ -213,24 +259,28 @@ def _remove(path: Path) -> None:
 
 
 def _clear(folder: Path) -> None:
-    """Remove the step's folder, also what the team made unreadable."""
+    """Remove the step's folder, also what the team made unreadable. Never raises: a leftover
+    must not cost the step its work."""
     for root, folders, _ in os.walk(folder):
         for name in folders:
             path = Path(root) / name
-            if not path.is_symlink():
-                path.chmod(0o700)
-    shutil.rmtree(folder, ignore_errors=True)
+            # A folder tree the team made too deep cannot be named in one path.
+            with suppress(OSError):
+                if not path.is_symlink():
+                    path.chmod(0o700)
+    with suppress(OSError, RecursionError):
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 def _open_way(name: str, folder: Path) -> None:
     """Start the local address for the proxy inside the container and wait until it answers."""
     python = str(folder / "harness" / "bin" / "python")
-    forward = [python, "-m", "vidhi.adapters.box_forward", str(PORT), str(_socket(folder))]
+    forward = [python, "-I", "-m", "vidhi.adapters.box_forward", str(PORT), str(_socket(folder))]
     look = f"import socket; socket.create_connection(('127.0.0.1', {PORT}), 1).close()"
     if not docker.start_in(name, forward):
         raise BoxError("The way to the proxy could not be started in the container.")
     deadline = time.monotonic() + READY_SECONDS
-    while not docker.succeeds_in(name, (python, "-c", look), READY_SECONDS):
+    while not docker.succeeds_in(name, (python, "-I", "-c", look), READY_SECONDS):
         if time.monotonic() >= deadline:
             raise BoxError("The way to the proxy did not open: the image must use glibc, not musl.")
         time.sleep(0.2)
