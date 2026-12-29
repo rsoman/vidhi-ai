@@ -35,6 +35,7 @@ class Server:
             "/issues": ISSUES,
             "/issues/1": ISSUES[0],
             "/pulls": [{"number": 3, "body": "Closes #1"}, {"number": 4, "body": "see #1"}],
+            "/issues/3": {"body": "Fixes: #1", "pull_request": {}},
             "/pulls/3": {
                 "body": "Fixes: #1",
                 "head": {"sha": "a", "ref": "b"},

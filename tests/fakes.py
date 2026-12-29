@@ -5,7 +5,6 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
 from vidhi.core.github import (
-    ClosingLines,
     Comment,
     GitHubError,
     Issue,
@@ -172,13 +171,9 @@ class FakeGitHub:
         """The PR, when it closes this issue."""
         return [self.pull_request(1)] if self.closes == issue else []
 
-    def closing_lines(self, number: int) -> ClosingLines | None:
-        """The one PR's closed issue."""
-        return ClosingLines(number, True, (self.closes,) if self.closes else ())
-
-    def closers(self, issue: int) -> list[ClosingLines]:
-        """The PR, when it closes this issue."""
-        return [ClosingLines(1, True, (issue,))] if self.closes == issue else []
+    def issues_closed(self, pr: int) -> tuple[int, ...]:
+        """The one issue the PR closes."""
+        return (self.closes,) if self.closes else ()
 
     def create_issue(self, title: str, body: str, labels: list[str]) -> int:
         """Open an issue and return its number."""

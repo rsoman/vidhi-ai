@@ -31,10 +31,11 @@ class _Row:
     status: str
 
 
-def mark_built(pages: dict[str, str], *, specs: list[str], bug: int | None) -> PageStatus:
-    """The pages with the rows of these specs, and of the bug issue, marked as built."""
+def mark_built(pages: dict[str, str], *, specs: list[str], bugs: tuple[int, ...]) -> PageStatus:
+    """The pages with the rows of these specs, and of these bug issues, marked as built."""
     rows = [row for page in sorted(pages) for row in _rows(page, pages[page])]
     ours = frozenset(specs)
+    fixed = frozenset(str(bug) for bug in bugs)
     built = _built_specs(rows)
     changed: list[_Row] = []
     notes = [
@@ -50,12 +51,12 @@ def mark_built(pages: dict[str, str], *, specs: list[str], bug: int | None) -> P
                 notes.append(_waits_for_specs(row, unfinished))
             else:
                 changed.append(row)
-        elif row.status.startswith("not yet working") and bug is not None:
+        elif row.status.startswith("not yet working"):
             issues = set(ISSUE.findall(row.status))
-            if issues == {str(bug)}:
+            if issues and issues <= fixed:
                 changed.append(row)
-            elif str(bug) in issues:
-                notes.append(_waits_for_bugs(row, issues - {str(bug)}))
+            elif issues & fixed:
+                notes.append(_waits_for_bugs(row, issues - fixed))
     return PageStatus(_with_built(pages, changed), tuple(row.id for row in changed), tuple(notes))
 
 

@@ -641,7 +641,8 @@ API key.
 - The workflow does not install your project's dependencies; your test runner command must.
 - If an issue keeps the label `ai:running` while no `vidhi pipeline` run is active, remove that
   label by hand, then re-add `ready`.
-- A PR belongs to its issue only when its description has a line starting `Closes #<issue>`.
+- A PR belongs to its issue only when its description has a line starting `Closes #<issue>`,
+  outside code blocks and comments. A PR that closes several issues belongs to the lowest one.
 - The automatic review leaves the pipeline's PRs alone, since the pipeline reviews them itself.
 
 ## The architecture review

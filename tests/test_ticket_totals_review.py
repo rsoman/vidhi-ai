@@ -37,6 +37,5 @@ def test_only_descriptions_that_name_the_issue_are_read(monkeypatch: pytest.Monk
     monkeypatch.setattr(github_files, "closing_numbers", noted)
     bodies = ["Closes #7", "Closes #70", "Closes #8", "", "Closes #007"]
     pulls = [{"number": number, "body": body} for number, body in enumerate(bodies, start=10)]
-    found = github_files.closers(pulls, 7)
-    assert [closer.number for closer in found] == [10, 14]
+    assert github_files.pulls_naming(pulls, 7) == [10, 14]
     assert read == ["Closes #7", "Closes #007"]

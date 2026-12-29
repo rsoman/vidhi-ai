@@ -92,6 +92,8 @@ GITHUB_LABELS = {"issue": "interview", "onboard": "onboarding"}
 
 
 # Steps that run on an issue, not a PR.
+# The steps that start an issue's work, before it has a PR.
+STARTING_STEPS = frozenset({"spec", "bug", "bug-repro"})
 ISSUE_STEPS = {"issue", "spec", "bug", "bug-repro", "architecture-review", "onboard"}
 
 

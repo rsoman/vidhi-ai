@@ -6,7 +6,7 @@ from vidhi.core.context import PrContext
 from vidhi.core.github import GitHub, GitHubError
 from vidhi.core.outcome import Outcome
 from vidhi.core.run_record import read_run_records
-from vidhi.core.ticket_totals import ClosingLines, add_up, totals_line
+from vidhi.core.ticket_totals import add_up, totals_line
 from vidhi.services.status_comment import set_totals
 
 NOT_UPDATED = (
@@ -59,25 +59,15 @@ def _writer(context: PrContext[GitHub], number: int, posted: int) -> PrContext[G
 
 
 def _places(github: GitHub, number: int) -> list[int]:
-    """The ticket of this issue or PR: its lowest closed issue, or itself, then every PR whose
-    lowest closed issue that is."""
-    found = github.closing_lines(number)
-    root = (_lowest_issue(github, found) if found else None) or number
+    """The ticket of this issue or PR: the issue it belongs to, or itself, then every PR that
+    belongs to that issue."""
+    root = github.issue_closed_by(number) or number
     pulls = [
-        closer.number
-        for closer in github.closers(root)
-        if closer.number != root and _lowest_issue(github, closer) == root
+        pr.number
+        for pr in github.pulls_closing(root)
+        if pr.number != root and github.issue_closed_by(pr.number) == root
     ]
     return [root, *pulls]
-
-
-def _lowest_issue(github: GitHub, place: ClosingLines) -> int | None:
-    """The lowest number the place closes that is an issue GitHub has, or None."""
-    for number in sorted(place.closes):
-        closed = github.closing_lines(number)
-        if closed and not closed.is_pr:
-            return number
-    return None
 
 
 def _not_updated(log: Outcome, error: Exception) -> None:

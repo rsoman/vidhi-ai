@@ -23,6 +23,7 @@ from vidhi.core.steps import (
     PLAN_APPROVAL_STEPS,
     PLAN_CHALLENGE,
     PUSH_STEPS,
+    STARTING_STEPS,
     UPDATE,
 )
 from vidhi.services.answer_check import TRIAGE_QUESTIONS, check_answers
@@ -30,6 +31,7 @@ from vidhi.services.design_comments import pin_approved_design, reply_to_empty_a
 from vidhi.services.early_spec_approval import answer_early_approvals
 from vidhi.services.explanations import missing_before_review, report_pushed
 from vidhi.services.gates import GateInput, gate_refusal
+from vidhi.services.issue_prs import issue_prs
 from vidhi.services.new_tests import check_new_tests, show_red_output
 from vidhi.services.owner_commands import load_ledger
 from vidhi.services.plan import (
@@ -74,7 +76,7 @@ def pass_gates(gate: GateInput) -> str | None:
     if gate.step == PLAN_STEP:
         announce_reopening(gate.context, pr=gate.pr)
     if gate.step in ISSUE_STEPS:
-        return gate_refusal(gate)
+        return _shared_refusal(gate) or gate_refusal(gate)
     note_spec_approval(gate.context, pr=gate.pr, comments=gate.comments)
     changes = spec_standing(
         gate.context, pr=gate.pr, comments=gate.context.github.comments(gate.pr)
@@ -90,6 +92,14 @@ def pass_gates(gate: GateInput) -> str | None:
     if refusal is None and gate.step == "tests":
         pin_approved_design(gate.context, pr=gate.pr, comments=gate.comments)
     return refusal
+
+
+def _shared_refusal(gate: GateInput) -> str | None:
+    """Why no work may start on an issue whose open PR belongs to a lower one, or None."""
+    if gate.step not in STARTING_STEPS:
+        return None
+    stop = issue_prs(gate.context.github, gate.pr).stop()
+    return f"{stop.why} {' '.join(stop.actions)}" if stop else None
 
 
 def _approve_again(gate: GateInput, changes: str) -> Stop:

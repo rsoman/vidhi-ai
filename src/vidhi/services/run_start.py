@@ -6,7 +6,6 @@ from vidhi.core.commands import RUN_NEXT
 from vidhi.core.constants import (
     HALTED_LABEL,
     NEEDS_HUMAN_LABEL,
-    PIPELINE_LABEL,
     RUNNING_LABEL,
 )
 from vidhi.core.context import PrContext
@@ -15,6 +14,7 @@ from vidhi.core.ledger import LedgerError
 from vidhi.core.outcome import Outcome
 from vidhi.core.run_record import read_run_records
 from vidhi.core.status_comment import run_title_text, stopped_text
+from vidhi.services.issue_prs import hand_back
 from vidhi.services.pipeline import queue
 from vidhi.services.pipeline_plan import look_ahead
 from vidhi.services.status_comment import comment_url, open_pr, show
@@ -118,6 +118,4 @@ def _free(context: PrContext[PipelineGitHub], number: int) -> None:
     """Take a running feature out of the pipeline's hands until the owner asks again."""
     context.github.add_labels(number, [NEEDS_HUMAN_LABEL])
     context.github.remove_label(number, RUNNING_LABEL)
-    for pr in context.github.pulls_closing(number):
-        if pr.head_repo == pr.base_repo:
-            context.github.remove_label(pr.number, PIPELINE_LABEL)
+    hand_back(context, number)

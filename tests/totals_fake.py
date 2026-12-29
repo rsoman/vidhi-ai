@@ -4,7 +4,7 @@ from dataclasses import dataclass, field, replace
 
 from tests.fakes import BOT, FakeGitHub
 from vidhi.core.context import PrContext
-from vidhi.core.github import ClosingLines, Comment, GitHubError, Issue, LabelEvent, PullRequest
+from vidhi.core.github import Comment, GitHubError, Issue, LabelEvent, PullRequest
 from vidhi.core.project import Project
 from vidhi.core.run_record import Usage, format_record
 
@@ -72,36 +72,25 @@ class Hub(FakeGitHub):
                     return comment
         raise GitHubError(f"GitHub answered 404 for comment {comment_id}", status=404)
 
-    def closing_lines(self, number: int) -> ClosingLines | None:
-        """What a number closes, or None when GitHub does not have it."""
-        if number in self.unlisted:
-            raise GitHubError(refusal(number), status=403)
-        if number in self.missing:
-            return None
-        return ClosingLines(number, number in self.pulls, self.pulls.get(number, ()))
-
-    def closers(self, issue: int) -> list[ClosingLines]:
-        """The PRs that name the issue, unless the list is refused."""
-        if self.no_pull_list:
-            raise GitHubError(refusal(issue), status=403)
-        return self._naming(issue)
-
-    def _naming(self, issue: int) -> list[ClosingLines]:
-        """The PRs that name the issue."""
-        return [
-            ClosingLines(number, True, closes)
-            for number, closes in self.pulls.items()
-            if issue in closes
-        ]
+    def issues_closed(self, pr: int) -> tuple[int, ...]:
+        """The issues a PR closes, lowest first, leaving out PRs and missing numbers."""
+        if pr in self.unlisted:
+            raise GitHubError(refusal(pr), status=403)
+        return tuple(
+            number
+            for number in sorted(self.pulls.get(pr, ()))
+            if number not in self.pulls and number not in self.missing
+        )
 
     def issue_closed_by(self, pr: int) -> int | None:
-        """The first issue the PR closes."""
-        closes = self.pulls.get(pr, ())
-        return closes[0] if closes else None
+        """The lowest issue the PR closes."""
+        return next(iter(self.issues_closed(pr)), None)
 
     def pulls_closing(self, issue: int) -> list[PullRequest]:
-        """The PRs that close the issue."""
-        return [self.pull_request(closer.number) for closer in self._naming(issue)]
+        """The PRs that close the issue, unless the list is refused."""
+        if self.no_pull_list:
+            raise GitHubError(refusal(issue), status=403)
+        return [self.pull_request(n) for n, closes in self.pulls.items() if issue in closes]
 
     def pull_request(self, pr: int) -> PullRequest:
         """One PR with its state."""
