@@ -22,6 +22,7 @@ from vidhi.core.outcome import Outcome
 from vidhi.core.owner import is_approver_comment, not_approver_reason
 from vidhi.core.pipeline import READY, Trigger
 from vidhi.core.status_comment import behind_text
+from vidhi.services.issue_prs import moved_message
 from vidhi.services.owner_commands import apply_owner_commands, load_ledger
 from vidhi.services.pipeline_plan import plan_feature
 from vidhi.services.plan import refused_plan_comment
@@ -129,7 +130,9 @@ def _accept_gate(context: PrContext[PipelineGitHub], trigger: Trigger) -> Accept
     issue = github.issue(number)
     if issue.state != "open" or PIPELINE_LABEL not in issue.labels:
         outcome.say(f"PR {pr} is not the pipeline's.")
-        return Accepted(outcome)
+        approved = is_approver_comment(trigger.comment, context.approvers)
+        why = moved_message(context, pr) if approved else ""
+        return _reply(context, pr, why) if why else Accepted(outcome)
     if _nothing_disputed(context, trigger):
         return Accepted(outcome)
     if refused_plan_comment(context, pr, trigger.comment):
@@ -177,7 +180,8 @@ def _accept_next(
         return _reply(context, number, PIPELINE_OFF)
     issue = _feature(context, trigger)
     if issue is None:
-        return _reply(context, number, NOT_STARTED)
+        why = moved_message(context, number) if trigger.on_pr else ""
+        return _reply(context, number, why or NOT_STARTED)
     if RUNNING_LABEL in issue.labels:
         return _reply(context, number, f"Feature {issue.number} is already running.")
     if QUEUED_LABEL in issue.labels and _queued_at(context, issue):

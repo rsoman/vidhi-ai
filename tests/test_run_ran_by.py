@@ -16,7 +16,7 @@ from vidhi.adapters.github_issues import IssueClient
 from vidhi.cli.issue import run_issue
 from vidhi.core.constants import ACTIONS_BOT
 from vidhi.core.context import PrContext
-from vidhi.core.github import ClosingLines, Comment, GitHubError, Issue
+from vidhi.core.github import Comment, GitHubError, Issue, PullRequest
 from vidhi.core.outcome import Outcome
 from vidhi.core.pr_record import PrRecord
 from vidhi.core.project import Project, load_project
@@ -209,11 +209,15 @@ class FakeInterviewGitHub:
         """Change a status comment."""
         self.status[comment_id - 1000] = body
 
-    def closing_lines(self, number: int) -> ClosingLines | None:
-        """Every number is an issue."""
-        return ClosingLines(number, False)
+    def issues_closed(self, pr: int) -> tuple[int, ...]:
+        """No number here closes an issue."""
+        return ()
 
-    def closers(self, issue: int) -> list[ClosingLines]:
+    def issue_closed_by(self, pr: int) -> int | None:
+        """No number here closes an issue."""
+        return None
+
+    def pulls_closing(self, issue: int) -> list[PullRequest]:
         """No PR closes these issues."""
         return []
 

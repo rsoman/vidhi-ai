@@ -62,7 +62,7 @@ passes a gate.
 | `/vidhi:fix` | engineer | accepted and upheld findings | fixes, system pages if they change |
 | `/vidhi:bug` | lead-engineer | bug issue, specs, product pages of the default branch, code | triage comment naming the spec AC or page criterion (`harness-page-criteria find`), with the simplest fix and how it can fail; a question when the risk was accepted earlier |
 | `/vidhi:bug-repro` | engineer | bug issue, triage comment, spec | failing test on branch `bug-<issue>`, draft PR that closes the issue (refused before a finished triage) |
-| `page-status` | the harness, no Claude run | product pages on the PR's branch, the PR's specs and bug issue | after a clean review and QA, one commit that changes only status words: `planned` to `built` for the rows of the PR's specs, `not yet working` to `built` for the bug (spec 049) |
+| `page-status` | the harness, no Claude run | product pages on the PR's branch, the PR's specs and bug issue | after a clean review and QA, one commit that changes only status words: `planned` to `built` for the rows of the PR's specs, `not yet working` to `built` for a row whose every bug the PR closes (specs 049, 069) |
 | `/vidhi:walkthrough` | engineer | final diff, spec, plan | walkthrough PR comment, a copy in the owner's local learning folder |
 
 **Requirement interview and cross-spec check (spec 005, plan 005).** Both live only in the
@@ -728,8 +728,8 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   writes both fields as part of the finding.
 - Question counts (spec 039, plan 039): the issue step and the spec step (through `harness-questions`) comment a hidden
   `<!-- harness-questions v1 project=<id> step=issue|spec count=<n> -->` on the issue
-  (`vidhi.core.question_counts`). The metrics source reads the comments of the issue a PR closes
-  (`Closes #n` in its description); the weekly file sums each step's lines into `questions_issue`
+  (`vidhi.core.question_counts`). The metrics source reads the comments of the issue a PR belongs
+  to (see "Closing lines" below); the weekly file sums each step's lines into `questions_issue`
   and `questions_spec` (`vidhi.services.metrics_questions`), only from trusted accounts and only
   for a count of zero or more. No line is an empty column, never 0. The export has a `questions`
   line per PR, issue and step.
@@ -1175,9 +1175,9 @@ only while the variable `VIDHI_PIPELINE` is `on`.
   number (a record typed by hand) is left out and named as not known.
   - **Ticket.** The lowest issue a PR closes (else the issue or PR itself), and every PR whose
     lowest closed issue that is. A number that GitHub does not have, or that is a PR, is skipped.
-  - **Closing lines** for the totals are read with a CommonMark parser (`markdown-it-py`), so
-    examples in code blocks, inline code and comments do not count. The pipeline still reads the
-    first closing line its own way.
+  - **Closing lines** are read in one place (`vidhi.adapters.github_files`) with a CommonMark
+    parser (`markdown-it-py`), so examples in code blocks, inline code and comments do not count.
+    The pipeline, the totals, the metrics and the export all use it.
   - **Who writes.** The posting client when the record's author is trusted and not an approver,
     else a client made from the agent token or key. With neither, nothing is written and the run's
     log says why, as it does when a read fails. The step's result never changes.
@@ -1283,7 +1283,12 @@ only while the variable `VIDHI_PIPELINE` is `on`.
   Every stop but a finished PR takes the label off.
 - A queued feature needs the harness's queued comment and an approver's `ready` label event, so a
   label alone starts nothing; the guard blocks a role from adding the pipeline's labels.
-- A PR is linked to its issue only by a line that starts `Closes #<issue>` (or fixes, resolves).
+- A PR belongs to the lowest issue it closes by a closing line (`Closes`, `Fixes` or `Resolves`
+  at the start of a line, outside code and comments). A number that is a PR, or that GitHub does not
+  have, is skipped. A PR that closes several issues is *shared*: the higher ones have no work started
+  while it is open and they have no PR of their own (`vidhi.services.issue_prs`).
+- A bug's product row is marked built only when its PR has a closing line for every bug the row
+  names.
 - A tests run whose mechanical checks fail is recorded with `outcome=error`.
 - Not yet run on GitHub; plan 011 lists what is unverified.
 

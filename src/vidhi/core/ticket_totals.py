@@ -9,15 +9,6 @@ from vidhi.core.run_figures import run_figures
 
 
 @dataclass(frozen=True)
-class ClosingLines:
-    """An issue or PR by number, and the issues its description says it closes."""
-
-    number: int
-    is_pr: bool
-    closes: tuple[int, ...] = ()
-
-
-@dataclass(frozen=True)
 class Totals:
     """A ticket's runs, time, turns and cost, and how many runs do not know each figure."""
 

@@ -42,8 +42,8 @@ class Described(Hub):
             return {}
         raise GitHubError(f"GitHub answered 404 for {number}", status=404)
 
-    def issues_closed(self, number: int) -> tuple[int, ...]:
-        return github_files.issues_closed(self.send, REPOSITORY, number)
+    def issues_closed(self, pr: int) -> tuple[int, ...]:
+        return github_files.issues_closed(self.send, REPOSITORY, pr)
 
     def issue_closed_by(self, pr: int) -> int | None:
         return next(iter(self.issues_closed(pr)), None)

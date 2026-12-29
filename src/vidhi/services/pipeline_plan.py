@@ -22,6 +22,7 @@ from vidhi.core.screens import screens_check
 from vidhi.core.spec_pr import is_spec_pr
 from vidhi.core.steps import EXPLAINED_FIRST, UPDATE
 from vidhi.services.explanations import missing_at, missing_before_review
+from vidhi.services.issue_prs import issue_prs
 from vidhi.services.owner_commands import load_ledger, mark_ready
 from vidhi.services.plan import current_standing, plan_review_needed, waiting_revisions
 from vidhi.services.spec_standing import note_spec_approval, spec_standing
@@ -44,10 +45,13 @@ class Plan:
 def plan_feature(context: PrContext[PipelineGitHub], issue: Issue, *, fresh: bool) -> Plan:
     """The next move for a feature. A PR that changes the harness's settings is not run."""
     github = context.github
-    linked = _linked(context, issue.number)
-    pr = next((p for p in linked if p.state == "open"), None)
+    linked = issue_prs(github, issue.number)
+    stop = linked.stop()
+    if stop:
+        return Plan(Move(None, stop))
+    pr = linked.open_own
     if pr is None:
-        if linked:
+        if linked.own:
             action = "Reopen the PR, or close the issue when you do not want this any more."
             why = "Its PR is closed, so the pipeline has dropped this."
             return Plan(Move(None, Stop((action,), why)), dropped=True)
@@ -71,19 +75,16 @@ def plan_feature(context: PrContext[PipelineGitHub], issue: Issue, *, fresh: boo
 
 def look_ahead(context: PrContext[PipelineGitHub], issue: Issue, *, fresh: bool) -> Plan:
     """What plan_feature would choose, changing and saying nothing on GitHub."""
-    linked = _linked(context, issue.number)
-    pr = next((p for p in linked if p.state == "open"), None)
+    linked = issue_prs(context.github, issue.number)
+    stop = linked.stop()
+    if stop:
+        return Plan(Move(None, stop))
+    pr = linked.open_own
     if pr:
         return Plan(pr_move(context, issue, pr, fresh=fresh, tell=False), pr)
-    if linked:
+    if linked.own:
         return Plan(Move(None), dropped=True)
     return Plan(first_move(context, issue, fresh=fresh))
-
-
-def _linked(context: PrContext[PipelineGitHub], number: int) -> list[PullRequest]:
-    """The issue's PRs in this repository; a fork's PR is never the feature's."""
-    linked = context.github.pulls_closing(number)
-    return [p for p in linked if p.head_repo == p.base_repo]
 
 
 def pr_move(
