@@ -21,8 +21,17 @@ from vidhi.core.box_commands import (
 )
 from vidhi.core.claude_sign_in import SUBSCRIPTION
 from vidhi.core.context import PrContext
+from vidhi.core.github import GitHubError
 from vidhi.core.project import load_project
-from vidhi.core.test_runs import INSTALL_FAILED, NO_CONTAINERS, OUT_OF_MEMORY, FileRun
+from vidhi.core.test_runs import (
+    INSTALL_FAILED,
+    INSTALL_SECONDS,
+    NO_CONTAINERS,
+    OUT_OF_MEMORY,
+    FileRun,
+    stopped_file,
+)
+from vidhi.services.box_commands import HostCommands
 from vidhi.services.new_tests import check_new_tests
 from vidhi.services.test_settings import SettingsForTestsError
 
@@ -34,7 +43,7 @@ RUNNER = f"""
 [[runners]]
 prefix = "tests/"
 cwd = "."
-command = [{json.dumps(sys.executable)}, "-m", "pytest", "-q", "-p", "no:cacheprovider", "{{path}}"]
+command = [{json.dumps(sys.executable)}, "-Bm", "pytest", "-q", "-p", "no:cacheprovider", "{{path}}"]
 junit = ["--junitxml", "{{junit}}"]
 """
 BODIES = {
@@ -62,7 +71,7 @@ class World:
     github: FakeGitHub = field(default_factory=FakeGitHub)
     code: object = None
     said: str = ""
-    before: tuple[str, int] = ("", 0)
+    before: tuple[str, str, int] = ("", "", 0)
     asked: list[BoxCall] = field(default_factory=list[BoxCall])
     ran: list[str] = field(default_factory=list[str])
 
@@ -127,6 +136,17 @@ def uncommitted(world: World) -> None:
     world.write("tests/stub.py", "x = 1\n")
 
 
+@given("any test run is noted")
+def note_runs(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep each test run instead of making it."""
+
+    def run(*_: object, **__: object) -> FileRun:
+        world.ran.append("test")
+        return FileRun(False)
+
+    monkeypatch.setattr("vidhi.services.test_runner.run_file", run)
+
+
 @given("a file git ignores and a changed file in the settings folder")
 def ignored(world: World) -> None:
     """Neither counts as work to commit."""
@@ -165,6 +185,45 @@ def no_report(monkeypatch: pytest.MonkeyPatch) -> None:
     _runs(monkeypatch, FileRun(False))
 
 
+def _install(monkeypatch: pytest.MonkeyPatch, result: FileRun) -> None:
+    """Tests run in containers, and installing what they need ends like this."""
+
+    class Containers:
+        def __init__(self, image: str) -> None:
+            pass
+
+        def prepare(self, *_: object, **__: object) -> FileRun:
+            return result
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr("vidhi.services.test_runner.uses_containers", lambda: True)
+    monkeypatch.setattr("vidhi.services.test_runner.ContainerRuns", Containers)
+
+
+@given("the install runs out of time")
+def install_too_long(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Installing is stopped at its own limit."""
+    _install(monkeypatch, stopped_file(INSTALL_SECONDS))
+
+
+@given("the install runs out of memory")
+def install_too_big(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Installing is stopped for its memory."""
+    _install(monkeypatch, FileRun(False, problem=OUT_OF_MEMORY))
+
+
+@given("GitHub cannot be read")
+def github_down(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Reading the PR fails."""
+
+    def fail(_: int) -> None:
+        raise GitHubError("GitHub is down")
+
+    monkeypatch.setattr(world.github, "pull_request", fail)
+
+
 @given("the settings for tests cannot be read")
 def unreadable(monkeypatch: pytest.MonkeyPatch) -> None:
     """The default branch's settings cannot be had."""
@@ -193,6 +252,12 @@ def missing_base(world: World) -> None:
     world.github.base_sha = "0" * 40
 
 
+def state_of(world: World) -> tuple[str, str, int]:
+    """The commit, the changed files and the number of comments."""
+    head = git(world.repo, "rev-parse", "HEAD")
+    return head, git(world.repo, "status", "--porcelain"), len(world.github.stored)
+
+
 @when("the engineer runs the early check")
 def early_check(
     world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
@@ -201,7 +266,7 @@ def early_check(
     command = importlib.import_module("vidhi.cli.new_tests")
     monkeypatch.setattr(command, "client_for", lambda _: world.github)
     monkeypatch.setattr(sys, "argv", ["harness-new-tests", "check", "7"])
-    world.before = (git(world.repo, "status", "--porcelain"), len(world.github.stored))
+    world.before = state_of(world)
     with pytest.raises(SystemExit) as ended:
         command.main()
     out = capsys.readouterr()
@@ -221,6 +286,15 @@ def own_check(world: World) -> None:
 def container_asks(world: World) -> None:
     """The request the stand-in sends."""
     world.asked = [BoxCall("harness-new-tests", ("check", "7"), "", "work", "", b"")]
+
+
+@when("the harness is asked outside the container to run the early check")
+def run_outside(world: World) -> None:
+    """The harness runs its own command in a copy of the step's commit, with no token."""
+    env = {"PATH": "/usr/bin:/bin"}
+    host = HostCommands(world.repo, "engineer", world.base, env)
+    answer = host(BoxCall("harness-new-tests", ("check", "7"), "", "", "", b""))
+    world.code, world.said = answer.code, answer.out + answer.err
 
 
 @when("the engineer asks for the early check from inside the container")
@@ -291,8 +365,7 @@ def clean(world: World) -> None:
 @then("the PR has no new comment and no file differs from before")
 def untouched(world: World) -> None:
     """Nothing was posted or changed."""
-    after = (git(world.repo, "status", "--porcelain"), len(world.github.stored))
-    assert (world.code, after) == (1, world.before), world.said
+    assert (world.code, state_of(world)) == (1, world.before), world.said
 
 
 @then(parsers.parse('it ends with 1, says "{words}" and names both'))
@@ -306,7 +379,7 @@ def names_both(world: World, words: str) -> None:
 @then("no test was run")
 def nothing_ran(world: World) -> None:
     """Nothing about a test is said."""
-    assert "test_new.py" not in world.said, world.said
+    assert (world.ran, "test_new.py" in world.said) == ([], False), world.said
 
 
 @then(parsers.parse('it ends with 2 and says "{words}" under "Not judged:" with "{advice}"'))
@@ -315,6 +388,20 @@ def not_judged(world: World, words: str, advice: str) -> None:
     assert world.code == 2, world.said
     lines = _under(world.said, "Not judged:").splitlines()
     assert any(words in line and line.endswith(advice) for line in lines), world.said
+
+
+@then(parsers.parse('it ends with 1 and lists under "To fix:" a test of each of:'))
+def each_file(world: World, datatable: list[list[str]]) -> None:
+    """Each broken file has its line."""
+    assert world.code == 1, world.said
+    fix = _under(world.said, "To fix:")
+    assert all(f"- {row[0]}::test_it:" in fix for row in datatable[1:]), world.said
+
+
+@then(parsers.parse('"{test}" is still listed under "To fix:"'))
+def broken_still_listed(world: World, test: str) -> None:
+    """A broken test is listed although something else was not judged."""
+    assert f"- {test}:" in _under(world.said, "To fix:"), world.said
 
 
 @then('AC2 is still listed under "To fix:"')
@@ -330,6 +417,22 @@ def accepted(world: World) -> None:
     assert command_refusal(call) == ""
     assert ("harness-new-tests", "check") in NEEDS_COMMITS
     assert not takes_input(call.program, call.args)
+
+
+@then("the command starts and asks for the sign-in it needs")
+def needs_sign_in(world: World) -> None:
+    """The harness found and started the command."""
+    assert (world.code, "GITHUB_TOKEN" in world.said) == (2, True), world.said
+
+
+@then("the harness is asked once, with the container's commits")
+def sent_once(world: World) -> None:
+    """One request, naming the branch and the commit."""
+    head = git(world.repo, "rev-parse", "HEAD")
+    assert [(call.program, call.args) for call in world.asked] == [
+        ("harness-new-tests", ("check", "7"))
+    ]
+    assert (world.asked[0].head, world.asked[0].branch) == (head, "main")
 
 
 @then("nothing was sent to the harness")

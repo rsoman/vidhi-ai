@@ -35,4 +35,4 @@ def test_the_test_review_asks_whether_each_test_could_pass() -> None:
     text = words("review-tests")
     assert QUESTION in text
     assert "against the code that reads it" in text
-    assert "blocking" in text.split(QUESTION, 1)[1]
+    assert "A test that no correct code could pass is a blocking finding" in text

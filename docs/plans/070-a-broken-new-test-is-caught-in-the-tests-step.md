@@ -90,9 +90,10 @@ Each part has one job.
 
 - **The verdict** (`services/new_tests.py`): `judge_new_tests` gives the coverage result and the red
   result for a PR's checkout. `check_new_tests` (end of step, posts comments, fails the step) and
-  the new command (prints, posts nothing) both use it, so they cannot drift (AC3).
+  the new command (prints, posts nothing) both use it, so they cannot drift (AC3). Today the end
+  check stops at a coverage gap and never posts the red lines. It now posts both.
 - **Judged bad or not judged** (`services/red_check.py`): `RedResult.problems` stays every line, so
-  the end check is unchanged. A new `not_judged` holds the lines of that list that could not be
+  the red check's own verdict is unchanged. A new `not_judged` holds the lines of that list that could not be
   judged, each with whether one test file's limit caused it. `services/test_runner.py` records that
   on the run, because only it knows which limit ended the run.
 - **The command** (`cli/new_tests.py`): 0 clean; 1 only things to fix; 2 something was not judged,
@@ -165,6 +166,7 @@ repository with a pytest runner and a fake GitHub.
     Checked <commit>.
 
     Not judged:
+    - the base commit <commit> is not in this clone. Do not change a test for this.
     - <reason> Do not change a test for this.
     - <file>: <limit> See whether this test causes it.
 

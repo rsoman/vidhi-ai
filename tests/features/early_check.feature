@@ -18,6 +18,18 @@ Feature: A broken new test is caught in the tests step
       | already passes           | already passes; a new test must fail before the code exists |
       | is skipped               | skipped; a new test must run and fail               |
 
+  @AC1
+  Scenario: Every broken test is named in one run
+    Given a new test file "tests/test_new.py" whose test stops on a missing part
+    And a new test file "tests/test_passes.py" whose test already passes
+    And a new test file "tests/test_skipped.py" whose test is skipped
+    When the engineer runs the early check
+    Then it ends with 1 and lists under "To fix:" a test of each of:
+      | file                  |
+      | tests/test_new.py     |
+      | tests/test_passes.py  |
+      | tests/test_skipped.py |
+
   @AC2
   Scenario: A criterion with no scenario and an unknown tag are named
     Given the spec also has a criterion with no scenario and one not testable by a scenario
@@ -50,6 +62,7 @@ Feature: A broken new test is caught in the tests step
   Scenario: Work that is not committed is named and no test is run
     Given a new test file "tests/test_new.py" whose test fails an assertion
     And one file is changed and another added without committing them
+    And any test run is noted
     When the engineer runs the early check
     Then it ends with 1, says "Commit or remove these first, then check again:" and names both
     And no test was run
@@ -78,13 +91,17 @@ Feature: A broken new test is caught in the tests step
       | the whole check is out of time         | stopped after 0 seconds in all            | Do not change a test for this.       |
       | the test run uses too much memory      | used more than 4 GB of memory             | See whether this test causes it.     |
       | the report is never written            | No report for tests/test_new.py           | Do not change a test for this.       |
+      | the install runs out of time           | stopped after                             | Do not change a test for this.       |
+      | the install runs out of memory         | used more than 4 GB of memory             | Do not change a test for this.       |
 
   @AC7
   Scenario: A test that never ends names its file
     Given a new test file "tests/test_new.py" whose test never ends
+    And a new test file "tests/test_passes.py" whose test already passes
     And the time limit for one test file is 2 seconds
     When the engineer runs the early check
     Then it ends with 2 and says "tests/test_new.py: The test run was stopped after 2 seconds." under "Not judged:" with "See whether this test causes it."
+    And "tests/test_passes.py::test_it" is still listed under "To fix:"
 
   @AC7
   Scenario: A base commit that is not here is not judged
@@ -92,6 +109,23 @@ Feature: A broken new test is caught in the tests step
     And the PR's base commit is not in the clone
     When the engineer runs the early check
     Then it ends with 2 and says "is not in this clone" under "Not judged:" with "Do not change a test for this."
+
+  @AC7
+  Scenario: A PR that cannot be read is not judged
+    Given GitHub cannot be read
+    When the engineer runs the early check
+    Then it ends with 2 and says "GitHub is down" under "Not judged:" with "Do not change a test for this."
+
+  @AC8
+  Scenario: The harness runs its own early check for the container
+    When the harness is asked outside the container to run the early check
+    Then the command starts and asks for the sign-in it needs
+
+  @AC8
+  Scenario: Inside the container, committed work is sent to the harness
+    Given a new test file "tests/test_new.py" whose test fails an assertion
+    When the engineer asks for the early check from inside the container
+    Then the harness is asked once, with the container's commits
 
   @AC8
   Scenario: The team's commands run closed off, and the harness runs the early check outside
