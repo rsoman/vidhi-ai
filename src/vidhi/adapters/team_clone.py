@@ -39,8 +39,9 @@ def team_clone(checkout: Path, folder: Path) -> None:
     branch = current_branch(checkout)
     where = ("-B", branch) if branch else ("--detach",)
     run_git(folder, *NO_HOOKS, "checkout", "-q", *where, head, added_env=env)
-    if branch and _succeeds(folder, "rev-parse", "-q", "--verify", f"origin/{branch}"):
-        run_git(folder, "branch", "-q", "-u", f"origin/{branch}")
+    server = f"refs/remotes/origin/{branch}"
+    if branch and _succeeds(folder, "rev-parse", "-q", "--verify", server):
+        run_git(folder, "branch", "-q", "-u", server)
     merging = checkout / run_git(checkout, "rev-parse", "--git-path", "MERGE_HEAD").strip()
     if merging.is_file():
         other = merging.read_text(encoding="ascii").split()[0]
@@ -180,6 +181,8 @@ def _move(checkout: Path, branch: str, head: str, env: dict[str, str]) -> None:
         words = ("checkout", "-q", "--no-overwrite-ignore", *where, head)
         run_git(checkout, *NO_HOOKS, *words, added_env=env)
     except subprocess.CalledProcessError as error:
+        # Git may have written the files before it found that it could not move the branch.
+        run_git(checkout, *NO_HOOKS, "reset", "-q", "--hard", added_env=env)
         raise ValueError(f"The team's work was not taken: {error.stderr.strip()}") from None
 
 

@@ -483,3 +483,27 @@ def test_tags_and_the_branch_followed_are_in_the_clone(checkout: Path, tmp_path:
     team_clone(checkout, tmp_path / "clone")
     assert git(tmp_path / "clone", "describe", "--tags").startswith("v1")
     assert git(tmp_path / "clone", "rev-parse", "--abbrev-ref", "@{u}") == "origin/step"
+
+
+@pytest.mark.parametrize("branch", ["step/x", "main/x", "n" * 300])
+def test_a_branch_git_cannot_make_leaves_no_file_of_the_team(
+    checkout: Path, clone: Path, branch: str
+) -> None:
+    """The files are put back too, not only the branches."""
+    before = refs(checkout)
+    commit(clone, ".harness/project.toml", "of the team")
+    _, head, bundle = make_bundle(clone)
+    with pytest.raises(ValueError):
+        take_work(checkout, branch, head, bundle)
+    assert refs(checkout) == before
+    assert not git(checkout, "status", "--porcelain")
+
+
+def test_a_tag_named_like_a_server_branch_does_not_stop_the_clone(
+    checkout: Path, tmp_path: Path
+) -> None:
+    """The branch followed is named in full."""
+    git(checkout, "tag", "origin/step", "main")
+    team_clone(checkout, tmp_path / "clone")
+    name = git(tmp_path / "clone", "config", "branch.step.merge")
+    assert name == "refs/heads/step"
