@@ -39,6 +39,44 @@
           }
         ]
       }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Read|Write|Edit|MultiEdit|NotebookRead|NotebookEdit|Glob|Grep",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_DATA}/venv-0.2.0/Scripts/harness-hook.exe",
+            "args": [],
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Read|Write|Edit|MultiEdit|NotebookRead|NotebookEdit|Glob|Grep",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_DATA}/venv-0.2.0/Scripts/harness-hook.exe",
+            "args": [],
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "PostToolBatch": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_DATA}/venv-0.2.0/Scripts/harness-hook.exe",
+            "args": [],
+            "onFailure": "block"
+          }
+        ]
+      }
     ]
   }
 }

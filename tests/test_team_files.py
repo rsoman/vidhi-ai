@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from vidhi.cli.rules import run_cli
+from vidhi.core.file_reach import FILE_TOOLS
 from vidhi.core.project import load_project
 from vidhi.core.rules import resolve_rules
 from vidhi.core.steps import STEP_ROLES
@@ -62,10 +63,14 @@ def test_every_hook_runs_without_a_shell_and_the_guard_blocks_when_it_fails() ->
     """Exec form everywhere (ADR 0001 section 2); the launcher path names this version."""
     hooks = _json(ROOT / "hooks" / "hooks.json")["hooks"]
     assert isinstance(hooks, dict)
-    assert set(hooks) == {"PreToolUse", "UserPromptExpansion", "SessionStart"}
-    for event in ("PreToolUse", "UserPromptExpansion"):
+    after = ("PostToolUse", "PostToolUseFailure", "PostToolBatch")
+    assert set(hooks) == {"PreToolUse", "UserPromptExpansion", "SessionStart", *after}
+    for event in ("PreToolUse", "UserPromptExpansion", *after):
         (entry,) = hooks[event]
-        assert "matcher" not in entry, "the guard sees every tool call and every command"
+        if event in ("PostToolUse", "PostToolUseFailure"):
+            assert set(entry["matcher"].split("|")) == FILE_TOOLS, "only file tools hold a freeze"
+        else:
+            assert "matcher" not in entry, "the guard sees every tool call and every command"
         assert entry["hooks"] == [
             {"type": "command", "command": LAUNCHER, "args": [], "onFailure": "block"}
         ]

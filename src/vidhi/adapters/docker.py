@@ -159,6 +159,26 @@ def succeeds_in(name: str, command: tuple[str, ...], seconds: int) -> bool:
     return _succeeds(["docker", "exec", name, *command], seconds)
 
 
+def pause(name: str, seconds: int) -> bool:
+    """Freeze everything in a running container. True when it is frozen afterwards."""
+    return _succeeds(["docker", "pause", name], seconds) or _paused(name) is True
+
+
+def unpause(name: str, seconds: int) -> bool:
+    """Let a frozen container run on. True when it is running freely afterwards."""
+    return _succeeds(["docker", "unpause", name], seconds) or _paused(name) is False
+
+
+def _paused(name: str) -> bool | None:
+    """Whether a container is frozen, or None when docker cannot tell."""
+    command = ["docker", "inspect", "--format", "{{.State.Paused}}", name]
+    try:
+        result = subprocess.run(command, capture_output=True, check=False, timeout=ASK_SECONDS)  # noqa: S603
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return {b"true": True, b"false": False}.get(result.stdout.strip())
+
+
 def state(name: str) -> State:
     """Whether a container still runs, and whether it was ended for using too much memory."""
     command = ["docker", "inspect", "--format", "{{.State.Running}} {{.State.OOMKilled}}", name]
