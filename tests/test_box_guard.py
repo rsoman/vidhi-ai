@@ -14,6 +14,7 @@ import pytest
 from vidhi.adapters import docker
 from vidhi.adapters.freeze import Freeze
 from vidhi.cli.hook import run_event
+from vidhi.services import plan_lock
 from vidhi.services.box_guard import BOX_VARIABLE, BoxSettings, save_box
 
 from .conftest import write_settings
@@ -309,6 +310,7 @@ def test_a_guard_that_fails_half_way_releases_it(
     assert (code, out) == (2, "")
     assert "boom" in why
     assert service.asked == ["pause box1", "unpause box1"]
+    assert (box / "broken").is_file()
 
 
 @pytest.mark.AC13
@@ -502,3 +504,14 @@ def test_a_record_that_cannot_be_written_still_releases(box: Path, service: Dock
     (box / "refused").mkdir()
     assert before(box, "c1", file_path=str(box.parent / "key"))[0] == 2
     assert service.asked == ["pause box1", "unpause box1"]
+
+
+def test_the_guard_runs_no_git_on_the_clone(
+    box: Path, service: Docker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The team writes the clone's Git settings. A plain push goes nowhere from the container."""
+    ran: list[tuple[object, ...]] = []
+    monkeypatch.setattr(plan_lock, "run_git", lambda *words, **more: ran.append(words) or "")
+    monkeypatch.setenv("VIDHI_APPROVED_PLAN", "a" * 40)
+    code, _, why = before(box, "c1", "Bash", command="git push origin HEAD")
+    assert (code, ran) == (0, []), why

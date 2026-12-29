@@ -1,6 +1,5 @@
 """Gets the harness ready, before the team's container starts, for use inside it."""
 
-import os
 import shutil
 import subprocess
 from collections.abc import Sequence
@@ -23,10 +22,9 @@ class InstallError(Exception):
     """The harness could not be made ready; the message says which step failed and why."""
 
 
-def install_harness(plugin: Path, folder: Path, data: Path, version: str) -> Path:
-    """Install the harness under folder, with its own Python, and build the guard's program in the
-    plugin's data folder. Returns the folder of the stand-in commands. Both folders must be seen
-    in the container at these same paths.
+def install_harness(plugin: Path, folder: Path) -> Path:
+    """Install the harness under folder, with its own Python. Returns the folder of the stand-in
+    commands. The folder must be seen in the container at this same path.
     """
     env = {"UV_PYTHON_INSTALL_DIR": str(folder / "python")}
     env["UV_PYTHON_PREFERENCE"] = "only-managed"
@@ -48,10 +46,6 @@ def install_harness(plugin: Path, folder: Path, data: Path, version: str) -> Pat
     _must(run, ["uv", "venv", "--quiet", "--python", PYTHON, str(venv)])
     python = venv / "bin" / "python"
     _must(run, ["uv", "pip", "install", "--quiet", "--python", str(python), str(plugin)])
-    try:
-        launcher.ensure_launcher(plugin, data, version, run=run, windows=os.name == "nt")
-    except launcher.LauncherError as error:
-        raise InstallError(str(error)) from None
     commands = folder / "bin"
     commands.mkdir()
     stand_in = commands / "uvx"

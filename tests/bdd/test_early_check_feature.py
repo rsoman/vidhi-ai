@@ -19,7 +19,6 @@ from vidhi.core.box_commands import (
     command_refusal,
     takes_input,
 )
-from vidhi.core.claude_sign_in import SUBSCRIPTION
 from vidhi.core.context import PrContext
 from vidhi.core.github import GitHubError
 from vidhi.core.project import load_project
@@ -34,8 +33,6 @@ from vidhi.core.test_runs import (
 from vidhi.services.box_commands import HostCommands
 from vidhi.services.new_tests import check_new_tests
 from vidhi.services.test_settings import SettingsForTestsError
-
-from ..test_door import MADE_UP
 
 scenarios("early_check.feature")
 
@@ -324,7 +321,7 @@ def from_inside(
         world.asked.append(call)
         return BoxAnswer(0, "", "")
 
-    with open_door(door, Allowed((), SUBSCRIPTION, MADE_UP, run)), pytest.raises(SystemExit) as end:
+    with open_door(door, Allowed((), run)), pytest.raises(SystemExit) as end:
         client.main()
     out = capsys.readouterr()
     world.code, world.said = end.value.code, out.out + out.err

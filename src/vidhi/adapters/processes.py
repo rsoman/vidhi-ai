@@ -8,7 +8,7 @@ import threading
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager, suppress
 from pathlib import Path
-from typing import IO
+from typing import IO, Any
 
 
 def run_command(command: list[str], *, cwd: Path, env: Mapping[str, str] | None = None) -> int:
@@ -57,7 +57,7 @@ def run_limited(
         except subprocess.TimeoutExpired as stopped:
             raise TimedOut from stopped
         finally:
-            _stop(process)
+            stop_group(process)
 
 
 @contextmanager
@@ -87,7 +87,7 @@ def endings_raise() -> Generator[None]:
             signal.signal(number, handler)
 
 
-def _stop(process: "subprocess.Popen[bytes]") -> None:
+def stop_group(process: "subprocess.Popen[Any]") -> None:
     """Stop a command together with the programs it started."""
     if sys.platform != "win32":
         # There is nothing left to stop when the group is already gone.

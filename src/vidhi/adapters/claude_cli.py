@@ -4,17 +4,24 @@ import json
 import logging
 import re
 import subprocess
+import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
+from vidhi.adapters.processes import stop_group
 from vidhi.core.base_list import team_settings
 from vidhi.core.claude_sign_in import ON_SUBSCRIPTION, SIGN_IN_VARIABLES, SignIn
 from vidhi.core.constants import AGENT_SLUG_VARIABLE, AGENT_TOKEN_VARIABLE
 from vidhi.core.secret_scan import mask
 
 Claude = Callable[[list[str], dict[str, str]], str]
+# How often a running Claude that may have to be stopped is looked at.
+LOOK_SECONDS = 0.1
+# How long its last output is waited for once it has been ended.
+LAST_SECONDS = 10
 
 
 # Problems this adapter can only report, not fix, are logged as warnings. With no logging set
@@ -210,18 +217,27 @@ def saved_sign_in(env: dict[str, str]) -> str:
 
 
 def run_claude_process(
-    command: list[str], env: dict[str, str], *, timeout_s: float | None = None
+    command: list[str],
+    env: dict[str, str],
+    *,
+    timeout_s: float | None = None,
+    cwd: Path | None = None,
+    stop: threading.Event | None = None,
 ) -> ClaudeOutput:
     """Run Claude Code with exactly env and return what it printed. Secrets are masked in its error
-    text, and a missing program gives a message.
+    text, and a missing program gives a message. With stop, Claude is ended when it is set, and
+    whatever Claude left running is ended with it.
     """
     timed_out = False
     try:
-        completed = subprocess.run(  # noqa: S603 (fixed command, no shell)
-            command, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
-            check=False, timeout=timeout_s,
-        )  # fmt: skip
-        stdout, stderr = completed.stdout, completed.stderr
+        if stop is None:
+            completed = subprocess.run(  # noqa: S603 (fixed command, no shell)
+                command, env=env, capture_output=True, text=True, encoding="utf-8",
+                errors="replace", check=False, timeout=timeout_s, cwd=cwd,
+            )  # fmt: skip
+            stdout, stderr = completed.stdout, completed.stderr
+        else:
+            stdout, stderr, timed_out = _run_stoppable(command, env, cwd, timeout_s, stop)
     except FileNotFoundError:
         log.warning("Claude Code (`claude`) is not on PATH.")
         return ClaudeOutput(stdout="", stderr="")
@@ -233,6 +249,36 @@ def run_claude_process(
         stderr = mask(stderr, known=secret_values(env))
         log.warning("%s", stderr)
     return ClaudeOutput(stdout=stdout, stderr=stderr, timed_out=timed_out)
+
+
+def _run_stoppable(
+    command: list[str],
+    env: dict[str, str],
+    cwd: Path | None,
+    timeout_s: float | None,
+    stop: threading.Event,
+) -> tuple[str, str, bool]:
+    """Run a command in a process group of its own. Give its output, its error text and whether
+    it ran past its time. The whole group is ended at the end, however it ends."""
+    deadline = None if timeout_s is None else time.monotonic() + timeout_s
+    timed_out = False
+    with subprocess.Popen(  # noqa: S603 (fixed command, no shell)
+        command, env=env, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        encoding="utf-8", errors="replace", start_new_session=True,
+    ) as process:  # fmt: skip
+        try:
+            while True:
+                try:
+                    return (*process.communicate(timeout=LOOK_SECONDS), timed_out)
+                except subprocess.TimeoutExpired:
+                    timed_out = deadline is not None and time.monotonic() >= deadline
+                    # A program left behind holds the output open after Claude has ended.
+                    if timed_out or stop.is_set() or process.poll() is not None:
+                        stop_group(process)
+                        # A program that left the group may still hold the output open.
+                        return (*process.communicate(timeout=LAST_SECONDS), timed_out)
+        finally:
+            stop_group(process)
 
 
 def _text(value: str | bytes | None) -> str:
