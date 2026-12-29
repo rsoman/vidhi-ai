@@ -82,4 +82,4 @@ def _lowest_issue(github: GitHub, place: ClosingLines) -> int | None:
 
 def _not_updated(log: Outcome, error: Exception) -> None:
     """Say in the run's log why the totals stay as they were."""
-    log.warn(NOT_UPDATED.format(why=str(error).rstrip(".")))
+    log.say(NOT_UPDATED.format(why=str(error).rstrip(".")))

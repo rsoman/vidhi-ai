@@ -61,9 +61,12 @@ def closing_lines(send: Send, repository: str, number: int) -> ClosingLines | No
 
 def closers(pulls: list[dict[str, Any]], issue: int) -> list[ClosingLines]:
     """The PRs of a PR list that say they close the issue."""
+    # Reading a description is slow work, so only those that name the issue are read.
+    named = re.compile(rf"#0*{issue}\b")
     found = (
-        ClosingLines(int(pull["number"]), True, closing_numbers(str(pull.get("body") or "")))
+        ClosingLines(int(pull["number"]), True, closing_numbers(str(pull["body"])))
         for pull in pulls
+        if named.search(str(pull.get("body") or ""))
     )
     return [closer for closer in found if issue in closer.closes]
 
