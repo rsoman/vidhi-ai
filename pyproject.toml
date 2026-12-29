@@ -32,6 +32,7 @@ harness-architecture-review = "vidhi.cli.architecture_review:main"
 harness-page-criteria = "vidhi.cli.page_criteria:main"
 harness-questions = "vidhi.cli.questions:main"
 harness-test-dispute = "vidhi.cli.test_dispute:main"
+harness-new-tests = "vidhi.cli.new_tests:main"
 
 [dependency-groups]
 dev = [
