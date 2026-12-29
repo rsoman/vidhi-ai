@@ -1,18 +1,14 @@
 """The connections of the team container's proxy: keeping track of them and moving bytes."""
 
-import http.client
 import selectors
 import socket
-import ssl
 import threading
 import time
 from contextlib import suppress
-from urllib.parse import SplitResult
 
 WAIT_TO_CONNECT = 30
 # How long to go on taking in what a refused connection is still sending.
 LINGER = 1.0
-WAIT_FOR_CLAUDE = 600
 
 
 class Connections:
@@ -60,33 +56,6 @@ def end(connection: socket.socket) -> None:
 def connect_to(host: str, port: int) -> socket.socket:
     """Open a connection to a website."""
     return socket.create_connection((host, port), timeout=WAIT_TO_CONNECT)
-
-
-def call_claude(
-    address: SplitResult, trusted: str, connections: Connections
-) -> http.client.HTTPConnection:
-    """A connection to Claude, tracked before the secure greeting so that it can be ended."""
-    secure = address.scheme == "https"
-    host = address.hostname or ""
-    port = address.port or (443 if secure else 80)
-    plain = socket.create_connection((host, port), timeout=WAIT_TO_CONNECT)
-    plain.settimeout(WAIT_FOR_CLAUDE)
-    out = http.client.HTTPConnection(address.netloc)
-    if not secure:
-        connections.track(plain)
-        out.sock = plain
-        return out
-    context = ssl.create_default_context(cafile=trusted or None)
-    wrapped = context.wrap_socket(plain, server_hostname=host, do_handshake_on_connect=False)
-    connections.track(wrapped)
-    out.sock = wrapped
-    try:
-        wrapped.do_handshake()
-    except OSError:
-        connections.forget(wrapped)
-        wrapped.close()
-        raise
-    return out
 
 
 def copy_both_ways(box: socket.socket, site: socket.socket) -> None:

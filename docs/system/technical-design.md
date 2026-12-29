@@ -1607,29 +1607,55 @@ The harness sets Claude Code's command limit to 30 minutes, and the jobs in `ste
 
 ## The team's container (spec 066, plan 066, being built; no step uses it yet)
 
-`services.team_box` starts it. `adapters.team_clone` gives it a clone of its own, which shares no
-file, setting, hook or credential with the harness's checkout. The default branch's harness
-settings are written to a folder the container can only read, and `VIDHI_SETTINGS_ROOT` names it,
-so `harness-hook` and `harness-rules` follow them and not the clone's. The default branch's
-`CLAUDE.md` goes to Claude as added instructions.
-
-Bringing work back, the branch, commit and bundle are not trusted. The checkout moves only to the
-commit the bundle ends at, only when it builds on what the branch held, never onto the default
-branch and never over a file git does not keep. What was not committed is dropped.
+Claude Code and its file tools run outside the container. Only the team's commands run inside.
 
 `services.box_step.BoxedStep` is called like `adapters.claude_cli.run_claude_process` and does a
 whole step this way. It fetches the default branch first and takes the image, the websites
 (`[network] allowed`), the services and the kinds of test from it. It stops before any work when no
 default image is named or two kinds of test give one name different values. Services run as in the
 tests' containers, and the step's container joins their network. Each kind's `install` runs inside,
-through the proxy. A container or way out that stopped working ends the step and nothing is taken
-from it. The harness asks the proxy through the container while Claude runs, ends the container
-before it reads the team's commits, and keeps what Claude said when the commits cannot be taken. The run record can list what was refused; the switch-on passes it in.
+through the proxy.
+
+`services.team_box` starts the container and the proxy. The container has no Claude Code, no sign-in
+and no key. It sees the team's clone, the team's temporary folder, and read-only copies of the
+plugin, the harness and the default branch's settings, each at the same path as outside.
+`adapters.team_clone` makes the clone, which shares no file, setting, hook or credential with the
+harness's checkout. The proxy (`adapters.door`) opens listed websites and runs the harness's own
+commands outside; it passes on nothing else.
+
+`services.box_claude` starts Claude Code outside, in the clone:
+
+| Setting | Value |
+|---|---|
+| `CLAUDE_CODE_SHELL_PREFIX` | the command wrapper, so every shell command runs inside |
+| `VIDHI_BOX` | the folder that describes the container, which the container cannot see |
+| `HOME`, `TMPDIR`, `CLAUDE_CODE_TMPDIR` | private folders, not mounted in the container |
+| `GIT_DIR` | a path that is no repository, so Git outside never reads the clone's settings |
+| `UV_NO_CONFIG` | `1` |
+| `VIDHI_SETTINGS_ROOT` | the default branch's settings |
+
+It gets the Claude sign-in and no GitHub token or App key. It is run with `--setting-sources ""`
+and `--strict-mcp-config`, loads the plugin copy, and is told where the settings and the team's
+temporary folder are. The default branch's `CLAUDE.md` goes to it as added instructions. It has a
+process group of its own, which is ended with it.
+
+While Claude runs, `services.box_watch` looks for the `broken` mark, a stopped container, a missing
+wrapper, a proxy that does not answer several times in a row (not counted while frozen) and a freeze
+older than any file tool takes. On one of them it leaves the mark, removes the container and ends
+Claude Code. It looks once more when Claude ends. The step stops with `The guard stopped working, so
+the step stopped.` when the guard left the mark, else `The container could no longer be used, so the
+step stopped.` The harness releases any freeze before it installs and before it takes commits out.
+
+Bringing work back, the branch, commit and bundle are not trusted. The checkout moves only to the
+commit the bundle ends at, only when it builds on what the branch held, never onto the default
+branch and never over a file git does not keep. What was not committed is dropped. The harness ends
+the container before it reads the team's commits, and keeps what Claude said when they cannot be
+taken. The websites, requests and files that were refused are kept for the run record, which the
+switch-on passes on.
 
 ## File tools beside a container (plan 066, being built; no step uses it yet)
 
-Plan 066 moves to running only the team's commands in the container. Claude Code and its file tools
-stay outside, so the guard decides where a file tool may go. This is off unless `VIDHI_BOX` names a
+Claude Code and its file tools stay outside the container, so the guard decides where a file tool may go. This is off unless `VIDHI_BOX` names a
 folder that describes the step's container (`services.box_guard.save_box`). The folder is not
 mounted in the container.
 
@@ -1647,11 +1673,12 @@ mounted in the container.
 - Tools are named one by one. `WebFetch`, `WebSearch`, a helper in its own worktree, a watch of a
   network address and any unnamed tool are refused.
 - When the container cannot be frozen or released, or the list cannot be read, the folder gets a
-  `broken` file and every later call is refused. Ending the step on it, and on a freeze that stays
-  too long, comes with the change that starts Claude outside.
+  `broken` file and every later call is refused, and the step ends.
+- With a container, the hook runs no Git on the clone. The check that the approved plan is unchanged
+  happens at the push outside.
 
 The command wrapper (`services.box_shell`, started by the script from `wrapper_script`) is what
-`CLAUDE_CODE_SHELL_PREFIX` will name. It waits while the list is not empty, runs the line with
+`CLAUDE_CODE_SHELL_PREFIX` names. It waits while the list is not empty, runs the line with
 `docker exec` and only the container's own settings, and tries again when a freeze stopped the
 start. Inside, `adapters.box_supervise` says on its error output that the command started, and ends
 everything the command started when the wrapper goes away. The folder a command ended in goes back

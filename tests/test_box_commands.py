@@ -18,11 +18,10 @@ from vidhi.adapters.door import Allowed, open_door
 from vidhi.adapters.git_bundle import make_bundle, take_bundle, work_copy
 from vidhi.cli import box_client
 from vidhi.core.box_commands import BoxAnswer, BoxCall, command_refusal, parse_call
-from vidhi.core.claude_sign_in import SUBSCRIPTION
 from vidhi.services import team_github
 from vidhi.services.box_commands import HostCommands
 
-from .test_door import MADE_UP, ask, folder
+from .test_door import ask, folder
 from .test_team_github import Pulls
 
 __all__ = ["folder"]
@@ -114,7 +113,7 @@ def test_the_door_runs_an_allowed_command(folder: Path) -> None:
 
     body = {"program": "harness-ledger", "args": ["show", "7"], "input": ""}
     body |= {"branch": "work", "head": "", "bundle": ""}
-    with open_door(folder / "door", Allowed((), SUBSCRIPTION, MADE_UP, run)):
+    with open_door(folder / "door", Allowed((), run)):
         status, _, reply = ask(folder, path="/harness", body=json.dumps(body).encode())
     assert (status, json.loads(reply)) == (200, {"code": 3, "out": "out", "err": "err"})
     assert asked == [call(branch="work")]
@@ -126,7 +125,7 @@ def test_the_door_records_a_refused_command(folder: Path, program: str) -> None:
     body = {"program": program, "args": ["x"], "input": "", "branch": "", "head": ""}
     body["bundle"] = ""
     ran: list[BoxCall] = []
-    allowed = Allowed((), SUBSCRIPTION, MADE_UP, lambda c: ran.append(c) or BoxAnswer(0, "", ""))
+    allowed = Allowed((), lambda c: ran.append(c) or BoxAnswer(0, "", ""))
     with open_door(folder / "door", allowed) as door:
         status, _, _ = ask(folder, path="/harness", body=json.dumps(body).encode())
     assert (status, ran) == (403, [])
@@ -253,7 +252,7 @@ def test_the_client_prints_what_the_command_said(
     monkeypatch.setenv("VIDHI_DOOR", str(folder / "door"))
     monkeypatch.setattr(sys, "argv", ["box", "harness-ledger", "show", "7"])
     run = lambda c: BoxAnswer(3, f"{c.program} {c.branch}\n", "careful\n")  # noqa: E731
-    allowed = Allowed((), SUBSCRIPTION, MADE_UP, run)
+    allowed = Allowed((), run)
     with open_door(folder / "door", allowed), pytest.raises(SystemExit) as ended:
         box_client.main()
     said = capsys.readouterr()
@@ -438,7 +437,7 @@ def test_the_client_sends_the_text_and_the_new_commits(
     monkeypatch.setattr(sys, "argv", ["box", "harness-ledger", "add", "7"])
     monkeypatch.setattr(sys, "stdin", io.StringIO("text"))
     run = lambda c: asked.append(c) or BoxAnswer(0, "", "")  # noqa: E731
-    allowed = Allowed((), SUBSCRIPTION, MADE_UP, run)
+    allowed = Allowed((), run)
     with open_door(folder / "door", allowed), pytest.raises(SystemExit):
         box_client.main()
     assert (asked[0].input, asked[0].head, bool(asked[0].bundle)) == ("text", head, True)
@@ -466,7 +465,7 @@ def test_the_door_takes_only_a_few_commands_at_once_and_none_after_it_closes(
         with suppress(OSError, http.client.HTTPException):
             statuses.append(ask(folder, path="/harness", body=body)[0])
 
-    with open_door(folder / "door", Allowed((), SUBSCRIPTION, MADE_UP, run)):
+    with open_door(folder / "door", Allowed((), run)):
         senders = [threading.Thread(target=send) for _ in range(12)]
         for sender in senders:
             sender.start()
@@ -513,3 +512,28 @@ def test_commits_too_large_to_send_are_named_as_such(
     with pytest.raises(SystemExit):
         box_client.main()
     assert "too large to push" in capsys.readouterr().err
+
+
+def test_a_changed_approved_plan_is_not_pushed_for_the_container(
+    places: tuple[Path, Path, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The push outside is where the approved plan is kept, as the guard runs no git here."""
+    ours, box, base = places
+    commit(box, "docs/plans/001-a.md", "changed")
+    _, head, bundle = make_bundle(box)
+
+    def push(self: HostCommands, asked: BoxCall, copy: Path) -> BoxAnswer:
+        """Push from the copy with the command's own settings."""
+        for name, value in self._environment(asked).items():
+            monkeypatch.setenv(name, value)
+        done = team_github.push(Pulls(), copy)
+        return BoxAnswer(done.code, done.stdout, done.stderr)
+
+    monkeypatch.setattr(HostCommands, "_command", push)
+    env = {**os.environ, "VIDHI_APPROVED_PLAN": base}
+    run = HostCommands(ours, "engineer", base, env, branch="work")
+    asked = call("harness-github", "push", branch="work", head=head, bundle=bundle)
+    answer = run(asked)
+    assert answer.code == 1
+    assert "approved plan" in answer.err
+    assert not git(ours, "ls-remote", "origin", "refs/heads/work")

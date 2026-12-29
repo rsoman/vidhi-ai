@@ -168,6 +168,16 @@ def succeeds_in(name: str, command: tuple[str, ...], seconds: int) -> bool:
     return _succeeds(["docker", "exec", name, *command], seconds)
 
 
+def path_in(name: str) -> str:
+    """The folders a running container looks in for programs, or "" when it cannot tell."""
+    command = ["docker", "exec", name, "sh", "-c", 'printf %s "$PATH"']
+    try:
+        result = subprocess.run(command, capture_output=True, check=False, timeout=ASK_SECONDS)  # noqa: S603
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return result.stdout.decode(errors="replace") if result.returncode == 0 else ""
+
+
 def pause(name: str, seconds: int) -> bool:
     """Freeze everything in a running container. True when it is frozen afterwards."""
     return _succeeds(["docker", "pause", name], seconds) or is_paused(name) is True

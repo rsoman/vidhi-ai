@@ -1,67 +1,53 @@
 """The proxy outside the team's container, its only way out. It listens on a socket file.
 
-It signs calls to Claude, so the container never holds the sign-in, and it opens a path to the
-listed websites. Everything else is refused.
+It opens a path to the listed websites and hands the harness's own commands on to be run outside.
+Everything else is refused.
 """
 
-import http.client
 import re
 import socket
 import socketserver
 import threading
 from collections.abc import Callable, Generator
 from contextlib import contextmanager, suppress
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
 
 from vidhi.adapters.door_commands import Commands
 from vidhi.adapters.door_connections import (
-    WAIT_FOR_CLAUDE,
     Connections,
-    call_claude,
     connect_to,
     copy_both_ways,
     drop_rest,
 )
 from vidhi.core.box_commands import BoxAnswer, BoxCall
-from vidhi.core.claude_sign_in import SUBSCRIPTION, Kind
-from vidhi.core.door_rules import is_claude, model_refusal, plain_refusal, site_refusal
+from vidhi.core.door_rules import plain_refusal, site_refusal
 
-CLAUDE = "https://api.anthropic.com"
-SUBSCRIPTION_FEATURE = "oauth-2025-04-20"
 BODY_LIMIT = 32 * 1024 * 1024
 # Limits that stop the container from using up the machine.
 AT_ONCE = 100
 CHECKED_AT_ONCE = 4
 REFUSALS_KEPT = 50
 LIST_FULL = "More requests were refused than are listed here."
-# The only headers passed on, from the container to Claude and back.
-FROM_BOX = ("anthropic-", "content-type", "user-agent", "x-app", "x-claude-code-", "x-stainless-")
-TO_BOX = ("anthropic-", "content-type", "request-id", "retry-after", "x-should-retry")
+# How long a connection from the container may say nothing.
+WAIT_FOR_REQUEST = 600
 
 
 @dataclass(frozen=True)
 class Allowed:
-    """What a step may reach: the listed websites, Claude with this sign-in, and the harness's
-    own commands."""
+    """What a step may reach: the listed websites and the harness's own commands."""
 
     sites: tuple[str, ...]
-    kind: Kind
-    secret: str = field(repr=False)
     commands: Callable[[BoxCall], BoxAnswer] | None = None
 
 
 @dataclass(frozen=True)
 class Reach:
-    """How the proxy gets to Claude and to websites. Only tests change these."""
+    """How the proxy gets to websites. Only tests change this."""
 
-    claude: str = CLAUDE
     connect: Callable[[str, int], socket.socket] = connect_to
-    # A file with a certificate to trust instead of the machine's usual ones.
-    trusted: str = ""
 
 
 class Door(socketserver.ThreadingMixIn, socketserver.TCPServer):
@@ -126,24 +112,13 @@ class Door(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.lines.end_all()
         self.server_close()
 
-    def sign(self, headers: dict[str, str]) -> None:
-        """Add the real sign-in to the headers of a call to Claude."""
-        secret = self.allowed.secret.strip()
-        if self.allowed.kind != SUBSCRIPTION:
-            headers["x-api-key"] = secret
-            return
-        headers["authorization"] = f"Bearer {secret}"
-        features = [name for name in headers.get("anthropic-beta", "").split(",") if name]
-        if SUBSCRIPTION_FEATURE not in features:
-            headers["anthropic-beta"] = ",".join([*features, SUBSCRIPTION_FEATURE])
-
 
 class Request(BaseHTTPRequestHandler):
     """One request from the container."""
 
     server: Door  # pyright: ignore[reportIncompatibleVariableOverride]
     protocol_version = "HTTP/1.1"
-    timeout = WAIT_FOR_CLAUDE
+    timeout = WAIT_FOR_REQUEST
 
     def log_message(self, format: str, *args: Any) -> None:
         """Print nothing."""
@@ -183,9 +158,9 @@ class Request(BaseHTTPRequestHandler):
     do_HEAD = do_PUT = do_DELETE = do_PATCH = do_OPTIONS = do_GET
 
     def do_POST(self) -> None:
-        """Pass a call to Claude on, when the rules allow it."""
-        if self.path.lower().startswith("http://"):
-            return self.do_GET()
+        """Run one of the harness's commands. Nothing else is sent anywhere."""
+        if self.path != "/harness":
+            return self.forbid(plain_refusal(self.path, self.server.allowed.sites))
         size = self.headers.get("content-length", "")
         known = re.fullmatch(r"[0-9]{1,9}", size) and "transfer-encoding" not in self.headers
         if not known or int(size) > BODY_LIMIT:
@@ -194,14 +169,7 @@ class Request(BaseHTTPRequestHandler):
         if len(body) < int(size):
             self.close_connection = True
             return
-        if self.path == "/harness":
-            return self.run_command(body)
-        # Checking a large request takes much memory, so only a few are checked at a time.
-        with self.server.checking:
-            reason = model_refusal("POST", self.path, body)
-        if reason:
-            return self.forbid(reason)
-        self.ask_claude(body)
+        self.run_command(body)
 
     def run_command(self, body: bytes) -> None:
         """Run one of the harness's commands for the container and send back what it said."""
@@ -216,57 +184,9 @@ class Request(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def ask_claude(self, body: bytes) -> None:
-        """Send the call with the sign-in, and pass the answer back as it arrives."""
-        door = self.server
-        headers = {
-            name.lower(): value
-            for name, value in self.headers.items()
-            if name.lower().startswith(FROM_BOX)
-        }
-        door.sign(headers)
-        path, _, query = self.path.partition("?")
-        path += "?beta=true" if query == "beta=true" else ""
-        connection = None
-        try:
-            out = call_claude(urlsplit(door.reach.claude), door.reach.trusted, door.lines)
-            connection = out.sock
-            out.request("POST", path, body, headers)
-            reply = out.getresponse()
-        except (OSError, http.client.HTTPException, ValueError):
-            return self.refuse(502, "Claude could not be reached.")
-        else:
-            self.pass_back(reply)
-        finally:
-            if connection:
-                door.lines.forget(connection)
-                connection.close()
-
-    def pass_back(self, reply: http.client.HTTPResponse) -> None:
-        """Copy the answer to the container, so that a broken one does not look complete."""
-        self.close_connection = True
-        self.send_response(reply.status)
-        for name, value in reply.getheaders():
-            if name.lower().startswith(TO_BOX):
-                self.send_header(name, value)
-        size = reply.getheader("content-length")
-        if size:
-            self.send_header("content-length", size)
-        else:
-            self.send_header("transfer-encoding", "chunked")
-        self.send_header("connection", "close")
-        self.end_headers()
-        while part := reply.read1(65536):
-            self.wfile.write(part if size else b"%x\r\n%s\r\n" % (len(part), part))
-        if not size:
-            self.wfile.write(b"0\r\n\r\n")
-
     def do_CONNECT(self) -> None:
         """Open a path to a listed website and copy bytes both ways."""
         reason = site_refusal(self.path, self.server.allowed.sites)
-        if reason and is_claude(self.path):
-            # Claude Code tries this by itself, and no setting would change the answer.
-            return self.refuse(403, reason)
         if reason:
             return self.forbid(reason)
         host, _, port = self.path.lower().rpartition(":")

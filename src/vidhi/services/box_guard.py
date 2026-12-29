@@ -14,15 +14,21 @@ from pathlib import Path
 from typing import Any, cast
 
 from vidhi.adapters.freeze import Freeze
+from vidhi.core.door_rules import plain
 from vidhi.core.file_reach import FILE_TOOLS, Places, places_of, reach_refusal
 
 # Names the folder with the container's description. Not set: the step has no container.
 BOX_VARIABLE = "VIDHI_BOX"
 BOX_FILE = "box.json"
-# Left when the container could not be frozen or released.
+# Left when the step's container can no longer be used. It may hold the reason for the record.
 BROKEN_FILE = "broken"
+GONE = "The container could no longer be used, so the step stopped."
+GUARD_STOPPED = "The guard stopped working, so the step stopped."
 # Each refused path, for the step's record.
 REFUSED_FILE = "refused"
+# How many refused paths the record gets, and how much of the end of each.
+PATHS_KEPT = 50
+PATH_END = 100
 BROKEN = "The team's container cannot be frozen or released, so the step is over."
 PLAIN_NAME = re.compile(r"[\w-]+")
 PATH_KEYS = ("file_path", "notebook_path", "path")
@@ -159,7 +165,17 @@ def _note(folder: Path, given: dict[str, Any]) -> None:
             file.write(json.dumps(path) + "\n")
 
 
+def refused_paths(folder: Path) -> tuple[str, ...]:
+    """The paths the guard refused, each once, made safe to show."""
+    try:
+        lines = (folder / REFUSED_FILE).read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return ()
+    paths = dict.fromkeys(plain(str(json.loads(line))[-PATH_END:]) for line in lines)
+    return tuple(f"Refused file: {path}." for path in list(paths)[:PATHS_KEPT])
+
+
 def _break(folder: Path) -> str:
-    """Mark the container as unusable and give the reason."""
-    (folder / BROKEN_FILE).touch()
+    """Mark the container as unusable, because the guard could not do its work."""
+    (folder / BROKEN_FILE).write_text(GUARD_STOPPED, encoding="utf-8")
     return BROKEN

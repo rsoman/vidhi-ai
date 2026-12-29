@@ -70,14 +70,19 @@ def run_hook(
         project, role, frozenset(environment().get(CONFLICTS_VARIABLE, "").splitlines())
     )
 
+    box = environment().get(BOX_VARIABLE)
+
     def rules(given: dict[str, Any]) -> str | None:
         """Why the role's rules refuse the call with these inputs, or None."""
         decision = decide(role, tool_name, given, project, interview=interview)
         if not decision.allowed:
             return decision.reason
+        # With a container, the push happens outside, where the plan is checked. Git is not run
+        # here, because the team writes the clone's Git settings.
+        if box:
+            return None
         return _plan_push_refusal(tool_name, given, project_dir) or None
 
-    box = environment().get(BOX_VARIABLE)
     # The inputs were checked to be a dictionary above.
     given = cast(dict[str, Any], tool_input)
     refusal = check_call(Path(box), payload, rules) if box else rules(given)

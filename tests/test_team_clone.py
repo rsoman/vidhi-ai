@@ -11,9 +11,9 @@ from vidhi.adapters import team_clone as clones
 from vidhi.adapters.git_bundle import make_bundle
 from vidhi.adapters.team_clone import default_instructions, default_settings, team_clone
 
-from .test_door import MADE_UP
-
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the container runs on Linux")
+
+MADE_UP = "sk-made-up-secret-value"
 
 
 def git(folder: Path, *args: str) -> str:
