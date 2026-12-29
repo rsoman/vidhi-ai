@@ -14,6 +14,7 @@ def _record(cost: str) -> Marker:
 
 @pytest.mark.parametrize("cost", ["abc", "1,50", "$2", "inf", "-inf", "nan", "sNaN", "1e1000000"])
 def test_a_cost_that_is_not_a_number_is_named_as_not_known(cost: str) -> None:
+    """A cost that cannot be read is left out of the sum, and the line says it is not known."""
     try:
         line = totals_line(add_up([_record(cost), _record("1.25")]))
     except ArithmeticError as error:
