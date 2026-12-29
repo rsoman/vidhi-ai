@@ -374,3 +374,112 @@ def test_a_bundle_that_is_not_the_work_named_changes_nothing(
     with pytest.raises(ValueError):
         take_work(checkout, "step", head, bundle)
     assert refs(checkout) == before
+
+
+@pytest.mark.parametrize("branch", ["origin/main", "remotes/origin/main", "tags/v1"])
+def test_a_branch_named_like_the_servers_is_refused(
+    checkout: Path, clone: Path, branch: str
+) -> None:
+    """Such a branch would be read in place of what the server holds."""
+    head, bundle = worked(checkout, clone, "step")
+    before = refs(checkout)
+    with pytest.raises(ValueError):
+        take_work(checkout, branch, head, bundle)
+    assert refs(checkout) == before
+
+
+def test_a_step_on_the_default_branch_that_commits_nothing_is_fine(checkout: Path) -> None:
+    """A step that only reads or comments changes nothing."""
+    git(checkout, "checkout", "-q", "main")
+    before = refs(checkout)
+    take_work(checkout, "main", git(checkout, "rev-parse", "HEAD"), b"")
+    assert refs(checkout) == before
+
+
+def test_work_on_a_branch_an_earlier_run_left_is_taken(checkout: Path, clone: Path) -> None:
+    """It builds on what the server holds, though the checkout is on a newer default branch."""
+    git(checkout, "checkout", "-q", "main")
+    commit(checkout, "g.txt", "newer\n")
+    git(clone, "checkout", "-q", "step")
+    head, bundle = worked(checkout, clone, "step")
+    git(checkout, "branch", "-q", "-D", "step")
+    take_work(checkout, "step", head, bundle)
+    assert git(checkout, "rev-parse", "HEAD") == head
+
+
+def test_a_new_branch_may_start_anywhere(checkout: Path, clone: Path) -> None:
+    """A branch nobody had yet can undo nothing."""
+    git(clone, "checkout", "-q", "-b", "fresh", "origin/main")
+    head, bundle = worked(checkout, clone, "fresh")
+    take_work(checkout, "fresh", head, bundle)
+    assert git(checkout, "rev-parse", "fresh") == head
+
+
+@pytest.mark.parametrize("how", ["ignored file", "used elsewhere"])
+def test_a_refused_move_leaves_the_checkout_on_its_branch(
+    checkout: Path, clone: Path, tmp_path: Path, how: str
+) -> None:
+    """Also when the work goes to another branch than the one checked out."""
+    git(checkout, "branch", "-q", "side")
+    if how == "ignored file":
+        (checkout / ".git" / "info" / "exclude").write_text("k\n", encoding="utf-8")
+        (checkout / "k").write_text("the harness's", encoding="utf-8")
+    else:
+        git(checkout, "worktree", "add", "-q", str(tmp_path / "tree"), "side")
+    before = refs(checkout)
+    git(clone, "checkout", "-q", "-b", "side")
+    commit(clone, "k", "the team's")
+    _, head, bundle = make_bundle(clone)
+    with pytest.raises(ValueError):
+        take_work(checkout, "side", head, bundle)
+    assert refs(checkout) == before
+
+
+def test_a_damaged_bundle_is_refused_like_any_other(checkout: Path, clone: Path) -> None:
+    """The caller hears the same kind of no."""
+    head, bundle = worked(checkout, clone, "step")
+    with pytest.raises(ValueError):
+        take_work(checkout, "step", head, bundle[:-40])
+
+
+def linked(checkout: Path, name: str, target: str) -> None:
+    """Commit a link in place of a file."""
+    path = checkout / name
+    path.unlink(missing_ok=True)
+    path.symlink_to(target)
+    git(checkout, "add", "-A")
+    git(checkout, "commit", "-q", "-m", "link")
+
+
+def test_instructions_that_are_a_link_are_followed(checkout: Path) -> None:
+    """Projects often point one instructions file at another."""
+    commit(checkout, "AGENTS.md", "Rules for all.")
+    linked(checkout, "CLAUDE.md", "AGENTS.md")
+    assert default_instructions(checkout, "HEAD") == "Rules for all."
+
+
+@pytest.mark.parametrize("name", ["CLAUDE.md", ".harness/project.toml"])
+def test_a_setting_that_cannot_be_read_stops_the_step(
+    checkout: Path, tmp_path: Path, name: str
+) -> None:
+    """Going on without it would silently drop what the owner set."""
+    linked(checkout, name, "/etc/hostname")
+    with pytest.raises(ValueError, match=name):
+        default_instructions(checkout, "HEAD")
+        default_settings(checkout, "HEAD", tmp_path / "settings")
+
+
+def test_a_tag_with_the_branchs_name_changes_nothing(checkout: Path, tmp_path: Path) -> None:
+    """The clone is on the branch of that name."""
+    git(checkout, "tag", "step", "main")
+    team_clone(checkout, tmp_path / "clone")
+    words = ("branch", "--show-current")
+    assert git(tmp_path / "clone", *words) == "step"
+
+
+def test_tags_and_the_branch_followed_are_in_the_clone(checkout: Path, tmp_path: Path) -> None:
+    """Project tools ask git for both."""
+    git(checkout, "tag", "v1", "main")
+    team_clone(checkout, tmp_path / "clone")
+    assert git(tmp_path / "clone", "describe", "--tags").startswith("v1")
+    assert git(tmp_path / "clone", "rev-parse", "--abbrev-ref", "@{u}") == "origin/step"
