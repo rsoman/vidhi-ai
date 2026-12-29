@@ -9,7 +9,7 @@ from urllib.parse import quote
 import httpx
 
 from vidhi.adapters.github_files import CLOSES, commit_files, folder_files
-from vidhi.core.github import Comment, GitHubError, LabelEvent, PullRequest
+from vidhi.core.github import ClosingLines, Comment, GitHubError, LabelEvent, PullRequest
 from vidhi.core.secret_scan import mask
 
 PAGE_SIZE = 100
@@ -164,6 +164,14 @@ class GitHubClient:
             for item in items
             if str(issue) in CLOSES.findall(str(item.get("body") or ""))
         ]
+
+    def closing_lines(self, number: int) -> ClosingLines | None:
+        """What one issue or PR closes, or None when GitHub has no such number."""
+        raise NotImplementedError
+
+    def closers(self, issue: int) -> list[ClosingLines]:
+        """Every PR that says it closes the issue, with all the issues it closes."""
+        raise NotImplementedError
 
     def label_events(self, pr: int) -> list[LabelEvent]:
         """Every label added to or removed from the PR, oldest first."""

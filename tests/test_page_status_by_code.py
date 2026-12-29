@@ -159,7 +159,7 @@ def test_the_step_makes_one_commit_without_claude(project: Project) -> None:
     assert set(files) == {A, B}
     assert "X-1, X-2, Y-1" in message
     assert "planned |" not in github.contents[A]
-    record = github.comments(7)[-1].body
+    record = [c.body for c in github.comments(7) if "<!-- harness-run " in c.body][-1]
     assert "step=page-status" in record
     assert f"head={head}" in record
     assert "outcome=ok" in record

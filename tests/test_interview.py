@@ -274,7 +274,7 @@ def test_a_question_run_is_a_product_owner_step_with_a_run_record(example_repo: 
     assert outcome.code == 0
     ((step, number, arguments),) = steps.runs
     assert (step, number, arguments[:2]) == ("issue", 7, ("--comments", "--draft"))
-    assert "harness-run" in hub.stored[-1].body
+    assert any("harness-run" in comment.body for comment in hub.stored)
 
 
 @pytest.mark.spec026_AC6

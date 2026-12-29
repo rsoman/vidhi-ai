@@ -14,8 +14,9 @@ from tests.conftest import write_settings
 from tests.fakes import BOT, FakeGitHub
 from vidhi.adapters.github_issues import IssueClient
 from vidhi.cli.issue import run_issue
+from vidhi.core.constants import ACTIONS_BOT
 from vidhi.core.context import PrContext
-from vidhi.core.github import Comment, GitHubError, Issue
+from vidhi.core.github import ClosingLines, Comment, GitHubError, Issue
 from vidhi.core.outcome import Outcome
 from vidhi.core.pr_record import PrRecord
 from vidhi.core.project import Project, load_project
@@ -169,6 +170,7 @@ class FakeInterviewGitHub:
         self.viewer, self.numbers, self.fail = viewer, list(numbers), fail
         self.created: list[tuple[str, str, list[str], int | None]] = []
         self.posted: list[tuple[int, str]] = []
+        self.status: dict[int, str] = {}
         self.tokens: list[str] = []
 
     def viewer_login(self) -> str:
@@ -183,11 +185,37 @@ class FakeInterviewGitHub:
         return self.numbers.pop(0)
 
     def create_comment(self, pr: int, body: str) -> int:
-        """Post a comment, or fail the way GitHub does."""
+        """Post a comment, or fail the way GitHub does. A status comment is kept apart, so
+        posted holds the run records."""
         if self.fail:
             raise GitHubError("GitHub said no")
+        if "<!-- harness-status " in body:
+            self.status[pr] = body
+            return 1000 + pr
         self.posted.append((pr, body))
         return len(self.posted)
+
+    def comments(self, pr: int) -> list[Comment]:
+        """The comments of one issue, posted by the account every run trusts."""
+        records = [
+            Comment(id=index, body=body, author=ACTIONS_BOT)
+            for index, (number, body) in enumerate(self.posted, start=1)
+            if number == pr
+        ]
+        status = self.status.get(pr)
+        return records + ([Comment(1000 + pr, status, ACTIONS_BOT)] if status else [])
+
+    def update_comment(self, comment_id: int, body: str) -> None:
+        """Change a status comment."""
+        self.status[comment_id - 1000] = body
+
+    def closing_lines(self, number: int) -> ClosingLines | None:
+        """Every number is an issue."""
+        return ClosingLines(number, False)
+
+    def closers(self, issue: int) -> list[ClosingLines]:
+        """No PR closes these issues."""
+        return []
 
 
 def _issue(number: int, author: str = BOT) -> Issue:

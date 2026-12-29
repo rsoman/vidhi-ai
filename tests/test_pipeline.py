@@ -9,7 +9,7 @@ import pytest
 
 from vidhi.adapters.claude_cli import ClaudeOutput
 from vidhi.core.context import PrContext
-from vidhi.core.github import Comment, Issue, LabelEvent, PullRequest
+from vidhi.core.github import ClosingLines, Comment, Issue, LabelEvent, PullRequest
 from vidhi.core.ledger import LedgerError
 from vidhi.core.pipeline import Trigger
 from vidhi.core.project import load_project
@@ -116,6 +116,15 @@ class Hub:
 
     def issue_closed_by(self, pr: int) -> int | None:
         return int(self.bodies[pr].split("#")[1]) if pr in self.bodies else None
+
+    def closing_lines(self, number: int) -> ClosingLines | None:
+        """What a PR closes; an issue closes nothing."""
+        closed = self.issue_closed_by(number)
+        return ClosingLines(number, number in self.prs, (closed,) if closed else ())
+
+    def closers(self, issue: int) -> list[ClosingLines]:
+        """The PRs that close the issue."""
+        return [ClosingLines(p.number, True, (issue,)) for p in self.pulls_closing(issue)]
 
     def changed_files(self, pr: int) -> list[str]:
         return self.files

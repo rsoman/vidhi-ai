@@ -11,6 +11,8 @@ from vidhi.adapters.github_issues import IssueClient
 from vidhi.adapters.github_pipeline import PipelineClient
 from vidhi.config.env import environment
 from vidhi.core.constants import AGENT_SLUG_VARIABLE, AGENT_TOKEN_VARIABLE, ISOLATE_VARIABLE
+from vidhi.core.context import PrContext
+from vidhi.core.github import GitHub
 from vidhi.core.project import Project
 
 
@@ -72,3 +74,8 @@ def with_agent_token(
     added[AGENT_TOKEN_VARIABLE] = minted[AGENT_TOKEN_VARIABLE]
     added.setdefault(AGENT_SLUG_VARIABLE, minted[AGENT_SLUG_VARIABLE])
     return added
+
+
+def app_context(context: PrContext[GitHub]) -> PrContext[GitHub]:
+    """The same context, writing to GitHub as the agent App."""
+    raise NotImplementedError

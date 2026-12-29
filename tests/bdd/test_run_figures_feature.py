@@ -66,6 +66,11 @@ def _first_line(body: str) -> str:
     return body.split("\n", 1)[0]
 
 
+def _last_record(github: FakeGitHub) -> str:
+    """The newest run record comment on the PR."""
+    return [c.body for c in github.stored if "<!-- harness-run " in c.body][-1]
+
+
 def _result(subtype: str, turns: int, cost: float) -> dict[str, Any]:
     """Claude's final message for a run."""
     return {
@@ -229,7 +234,7 @@ def records_without_figures(world: World) -> None:
 def runs_on_github(world: World, step: str, monkeypatch: pytest.MonkeyPatch) -> None:
     """One step run by the pipeline."""
     _, github = _run(world, step, ON_GITHUB, monkeypatch)
-    world.records = [github.stored[-1].body]
+    world.records = [_last_record(github)]
 
 
 @when(parsers.parse('"{step}" runs on GitHub in a public repository'))
@@ -237,14 +242,14 @@ def runs_in_public(world: World, step: str, monkeypatch: pytest.MonkeyPatch) -> 
     """One step run by the pipeline, which keeps no transcript there."""
     place = RunPlace(ran_on="github", run_url=RUN_URL, keep_transcript=False)
     _, github = _run(world, step, place, monkeypatch)
-    world.records = [github.stored[-1].body]
+    world.records = [_last_record(github)]
 
 
 @when(parsers.parse('"{step}" runs on the owner\'s computer'))
 def runs_locally(world: World, step: str, monkeypatch: pytest.MonkeyPatch) -> None:
     """One step run by hand."""
     _, github = _run(world, step, RunPlace(), monkeypatch)
-    world.records = [github.stored[-1].body]
+    world.records = [_last_record(github)]
 
 
 @when(parsers.parse('"{step}" runs on GitHub and on the owner\'s computer'))
@@ -252,7 +257,7 @@ def runs_in_both_places(world: World, step: str, monkeypatch: pytest.MonkeyPatch
     """The same run in each place."""
     for place in (ON_GITHUB, RunPlace()):
         _, github = _run(world, step, place, monkeypatch)
-        world.records.append(github.stored[-1].body)
+        world.records.append(_last_record(github))
 
 
 @when(
@@ -307,14 +312,14 @@ def marks_rows(world: World) -> None:
     run_page_status(
         PrContext(world.project, github, APPROVERS, TRUSTED), 7, Outcome(), round_number=1
     )
-    world.records = [github.stored[-1].body]
+    world.records = [_last_record(github)]
 
 
 @when("the review step is started")
 def review_started(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     """Start a step that stops before the team runs."""
     _, github = _run(world, "review", RunPlace(), monkeypatch)
-    world.records = [github.stored[-1].body]
+    world.records = [_last_record(github)]
 
 
 def _metrics_and_export(

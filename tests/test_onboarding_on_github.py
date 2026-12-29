@@ -165,7 +165,7 @@ def test_the_label_runs_the_onboard_step_and_leaves_a_run_record(example_repo: P
     steps, outcome = _serve(example_repo, hub)
     assert outcome.code == 0
     assert steps.runs == [("onboard", 7, ("--comments",))]
-    assert "harness-run" in hub.stored[-1].body
+    assert any("harness-run" in comment.body for comment in hub.stored)
 
 
 @pytest.mark.spec040_AC6
