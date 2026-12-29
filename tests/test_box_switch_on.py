@@ -19,6 +19,7 @@ from vidhi.core.context import PrContext
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import load_project
 from vidhi.core.run_record import read_run_records
+from vidhi.core.step_result import earlier_branch
 from vidhi.services import plugin_check
 from vidhi.services.box_commands import HostCommands
 from vidhi.services.box_step import BoxedStep
@@ -405,6 +406,30 @@ def test_a_retry_is_told_the_branch_only_the_harness_named(
     box = Box()
     bug_run(tmp_path, box, *notes)
     assert box.continued == [branch]
+
+
+@pytest.mark.parametrize(
+    ("step", "named", "expected"),
+    [
+        ("spec", "spec-007-a-thing", "spec-007-a-thing"),
+        ("spec", "someones-feature", ""),
+        ("spec", "bug-9", ""),
+        ("bug-repro", "bug-9", "bug-9"),
+        ("bug-repro", "bug-8", "bug-9"),
+        ("bug-repro", "spec-007-a-thing", "bug-9"),
+    ],
+)
+def test_a_retry_may_only_go_on_from_a_branch_its_step_makes(
+    step: str, named: str, expected: str
+) -> None:
+    """The team can write such a note itself, so the name has to be one of the step's own."""
+    assert earlier_branch([left(named)], step, 9) == expected
+
+
+def test_a_later_note_with_a_strange_name_does_not_hide_the_real_one() -> None:
+    """The team's quoted last words come after the harness's note."""
+    notes = [left("spec-007-a") + " " + left("someones-feature")]
+    assert earlier_branch(notes, "spec", 9) == "spec-007-a"
 
 
 def test_the_interview_asks_for_its_draft_to_be_writable(example_repo: Path) -> None:
