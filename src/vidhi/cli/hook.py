@@ -25,6 +25,7 @@ from vidhi.core.guard import also_writes, decide
 from vidhi.core.project import ProjectConfigError, load_project
 from vidhi.core.rules import RulesError, resolve_rule
 from vidhi.core.run_record import vidhi_version
+from vidhi.services.box_guard import BOX_VARIABLE, call_ended, check_call
 
 # Claude Code hook exit codes: 0 lets the call through, 2 blocks it (1 would not block).
 ALLOW = 0
@@ -33,6 +34,10 @@ BLOCK = 2
 APPROVE = json.dumps(
     {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow"}}
 )
+
+
+# The events after a tool call, which let the team's container run on.
+AFTER_EVENTS = ("PostToolUse", "PostToolUseFailure", "PostToolBatch")
 
 
 def run_hook(
@@ -57,18 +62,22 @@ def run_hook(
     except ProjectConfigError as error:
         stderr.write(f"Harness guard blocked the call: {error}\n")
         return BLOCK
-    decision = decide(
-        role,
-        tool_name,
-        tool_input,  # pyright: ignore[reportUnknownArgumentType]
-        also_writes(
-            project, role, frozenset(environment().get(CONFLICTS_VARIABLE, "").splitlines())
-        ),
-        interview=interview,
+    project = also_writes(
+        project, role, frozenset(environment().get(CONFLICTS_VARIABLE, "").splitlines())
     )
-    if decision.allowed:
+
+    def rules(given: dict[str, Any]) -> str | None:
+        """Why the role's rules refuse the call with these inputs, or None."""
+        decision = decide(role, tool_name, given, project, interview=interview)
+        return None if decision.allowed else decision.reason
+
+    box = environment().get(BOX_VARIABLE)
+    # The inputs were checked to be a dictionary above.
+    given = cast(dict[str, Any], tool_input)
+    refusal = check_call(Path(box), payload, rules) if box else rules(given)
+    if refusal is None:
         return ALLOW
-    stderr.write(f"Harness guard ({role}): {decision.reason}\n")
+    stderr.write(f"Harness guard ({role}): {refusal}\n")
     return BLOCK
 
 
@@ -122,13 +131,34 @@ def run_event(  # noqa: PLR0913
         return _session_start(
             stdout, stderr, role=role, project_dir=project_dir, rules_dir=rules_dir
         )
-    code = run_hook(
-        io.StringIO(raw), stderr, role=role, project_dir=project_dir, interview=interview
-    )
+    if name in AFTER_EVENTS:
+        return _after_call(event, role=role)
+    code = _guarded(raw, stderr, role=role, project_dir=project_dir, interview=interview)
     if code == ALLOW and role is not None:
         # A team run has nobody to approve calls, so the guard approves what it allows.
         stdout.write(APPROVE + "\n")
     return code
+
+
+def _guarded(
+    raw: str, stderr: TextIO, *, role: str | None, project_dir: Path, interview: bool
+) -> int:
+    """Check one tool call, and block it if the check itself fails."""
+    try:
+        return run_hook(
+            io.StringIO(raw), stderr, role=role, project_dir=project_dir, interview=interview
+        )
+    except Exception as error:  # fail closed on anything unexpected
+        stderr.write(f"Harness guard failed ({error}); blocked.\n")
+        return BLOCK
+
+
+def _after_call(event: dict[str, Any], *, role: str | None) -> int:
+    """Let the team's container run on after a tool call, if the step has one."""
+    box = environment().get(BOX_VARIABLE)
+    if role is not None and box:
+        call_ended(Path(box), event)
+    return ALLOW
 
 
 def _expansion(event: dict[str, Any], stderr: TextIO, *, role: str | None) -> int:
