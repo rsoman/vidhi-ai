@@ -78,6 +78,8 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | REV-60 | Each later review closes the findings it sees fixed, also those fixed by hand; when the rounds are used up the owner is told what is left and can answer below `/fix`. | [spec 055 AC7 to AC9](../../specs/055-every-finding-is-fixed-before-the-merge.md#acceptance-criteria) | built |
 | REV-61 | A ruling on a finding that is not disputed, or on an unknown id, changes nothing; the reply gives the status and points to a new issue, or lists the open disputed ids. An approver's `/dismiss` also closes any plan finding that is not closed. | [spec 006 AC8, AC9](../../specs/006-rule-on-disputes-by-comment.md#acceptance-criteria), [spec 068 AC4](../../specs/068-an-approval-holds-and-every-stop-has-a-way-out.md#acceptance-criteria) | built |
 | REV-62 | At a round limit, each `/fix` allows one more run that starts after the comment. Changes REV-8. | [spec 068 AC7](../../specs/068-an-approval-holds-and-every-stop-has-a-way-out.md#acceptance-criteria) | built |
+| REV-63 | A plan finding ends as an accepted risk only by an approver's comment, never for a security finding, and stays so while its harm line is unchanged. | [spec 071 AC6 to AC8](../../specs/071-a-harmless-problem-can-be-accepted-as-a-risk.md#acceptance-criteria) | planned |
+| REV-64 | The test review, code review and QA do not raise an accepted case again, and still raise a wider case or a security problem. | [spec 071 AC9](../../specs/071-a-harmless-problem-can-be-accepted-as-a-risk.md#acceptance-criteria) | planned |
 
 In a public repository, GitHub runs the automatic review (REV-11, REV-12) only after the owner
 allows the review's workflow in the repository's Actions settings; the setup guide says how. A
