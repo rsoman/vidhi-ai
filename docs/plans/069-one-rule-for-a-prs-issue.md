@@ -141,10 +141,11 @@ rule is one `sorted` call beside the reader, where the totals reader already liv
 9. The message after a step and the status comment are never put on a shared PR for issue 9.
 10. A page row "not yet working (#n)" is marked built when the PR closes every issue it names.
 11. Taking the pipeline label off, applying waiting owner commands and the step result check still
-    reach every PR that closes the issue, shared ones included.
+    reach every PR that closes the issue, shared ones included. The one exception: the label stays
+    on a shared PR whose own issue the pipeline is working on.
 12. `docs/system/technical-design.md`, `docs/system/architecture.md` (new module),
-    `docs/setup-guide.md`, the glossary row "ticket" and rows MET-27 and MET-35 in
-    `docs/product/`, and `CHANGELOG.md` say the new rule.
+    `docs/setup-guide.md`, the glossary row "ticket" and rows MET-35 and MET-39 in
+    `docs/product/` (MET-39 narrows MET-27), and `CHANGELOG.md` say the new rule.
 
 ## Tests
 

@@ -121,6 +121,14 @@ Feature: One rule decides which issue a pull request belongs to
     When the pipeline is switched off
     Then PR 12 no longer carries the pipeline's label
 
+  @AC7
+  Scenario: Stopping one issue leaves the label on the other issue's PR
+    Given issues 7 and 9 are run by the pipeline
+    And PR 12 has the description "Closes #9 then Closes #7"
+    And PR 12 carries the pipeline's label
+    When the owner labels ready issue 9
+    Then PR 12 still carries the pipeline's label
+
   @AC8
   Scenario: Every bug the PR fixes is marked built
     Given issues 15, 20 and 30 are bugs with page rows "15", "20" and "15 and 30"
@@ -133,5 +141,7 @@ Feature: One rule decides which issue a pull request belongs to
   Scenario: The weekly file shows only the counts of the PR's own issue
     Given PR 12 has the description "Closes #9 then Closes #7"
     And issue 7 has 2 questions and issue 9 has 5
+    And the interview of issue 7 cost 1 and that of issue 9 cost 4
     When the weekly metrics read PR 12
     Then its row shows 2 issue questions
+    And its row and its export lines hold only the figures of issue 7

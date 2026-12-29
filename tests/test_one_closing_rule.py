@@ -33,6 +33,7 @@ def _client(body: str, *, status: int = 200) -> GitHubClient:
 
 
 def test_the_issues_a_pr_closes_come_lowest_first() -> None:
+    """Order does not follow the description."""
     github = _client("Closes #9\nCloses #7")
     assert github.issues_closed(12) == (7, 9)
     assert github.issue_closed_by(12) == 7
@@ -40,23 +41,28 @@ def test_the_issues_a_pr_closes_come_lowest_first() -> None:
 
 @pytest.mark.parametrize("status", [404, 410])
 def test_a_pr_and_a_number_github_does_not_have_are_skipped(status: int) -> None:
+    """Only real issues count."""
     assert _client("Closes #5\nCloses #6\nCloses #9", status=status).issues_closed(12) == (9,)
 
 
 def test_any_other_failed_read_is_an_error() -> None:
+    """A failure of GitHub is raised."""
     with pytest.raises(GitHubError):
         _client("Closes #6", status=500).issues_closed(12)
 
 
 def test_an_issue_closes_nothing() -> None:
+    """Only a PR closes issues."""
     assert _client("Closes #9").issues_closed(7) == ()
 
 
 def test_a_description_already_read_is_not_read_again() -> None:
+    """A description in hand is used as it is."""
     assert _client("").issues_in("Closes #9\nCloses #7") == (7, 9)
 
 
 def test_there_is_one_reader_of_closing_lines() -> None:
+    """No other module reads closing words."""
     found = [
         path.relative_to(SOURCE).as_posix()
         for path in SOURCE.rglob("*.py")

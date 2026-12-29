@@ -22,6 +22,7 @@ from vidhi.core.next_step import Stop, for_pipeline, team_asks, unreadable
 from vidhi.core.outcome import Outcome
 from vidhi.core.pipeline import Move
 from vidhi.core.status_comment import running_text, stopped_text, waiting_text
+from vidhi.services.issue_prs import others_work
 from vidhi.services.pipeline import queue
 from vidhi.services.pipeline_plan import plan_feature
 from vidhi.services.pipeline_refusal import refused_work
@@ -173,7 +174,7 @@ def _hand_back(context: PrContext[PipelineGitHub], number: int) -> None:
     again."""
     try:
         for pr in context.github.pulls_closing(number):
-            if pr.head_repo == pr.base_repo:
+            if pr.head_repo == pr.base_repo and not others_work(context, pr.number, number):
                 context.github.remove_label(pr.number, PIPELINE_LABEL)
     except GitHubError:
         # The feature must still be freed, or the queue waits for it for ever.

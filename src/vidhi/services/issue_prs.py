@@ -55,6 +55,14 @@ def issue_prs(github: GitHub, issue: int) -> IssuePrs:
     return IssuePrs(issue, tuple(own), tuple(shared))
 
 
+def others_work(context: PrContext[PipelineGitHub], pr: int, number: int) -> bool:
+    """Whether the PR belongs to another issue that the pipeline is working on."""
+    owner = context.github.issue_closed_by(pr)
+    if owner is None or owner == number:
+        return False
+    return PIPELINE_LABEL in context.github.issue(owner).labels
+
+
 def moved_message(context: PrContext[PipelineGitHub], pr: int) -> str:
     """For a PR that belongs to an issue the pipeline does not run: why the pipeline's own issue,
     which the PR also closes, cannot go on. "" when there is no such issue."""

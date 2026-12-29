@@ -43,12 +43,15 @@ class Described(Hub):
         raise GitHubError(f"GitHub answered 404 for {number}", status=404)
 
     def issues_closed(self, pr: int) -> tuple[int, ...]:
+        """The issues the PR's description closes."""
         return github_files.issues_closed(self.send, REPOSITORY, pr)
 
     def issue_closed_by(self, pr: int) -> int | None:
+        """The lowest of them."""
         return next(iter(self.issues_closed(pr)), None)
 
     def pulls_closing(self, issue: int) -> list[PullRequest]:
+        """The PRs with a closing line for the issue."""
         listed = [{"number": n, "body": self.bodies[n]} for n in self.prs]
         return [self.prs[n] for n in github_files.pulls_naming(listed, issue)]
 

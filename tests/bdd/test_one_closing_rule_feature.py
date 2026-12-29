@@ -17,6 +17,7 @@ from vidhi.core.outcome import Outcome
 from vidhi.core.pipeline import Trigger
 from vidhi.core.project import load_project
 from vidhi.core.run_record import Usage, format_record
+from vidhi.services.export import pr_export
 from vidhi.services.metrics import build_row
 from vidhi.services.page_status import run_page_status
 from vidhi.services.pipeline import accept
@@ -151,6 +152,29 @@ def questions(world: World, seven: int, nine: int) -> None:
     for number, count in ((7, seven), (9, nine)):
         marker = f"<!-- harness-questions v1 project=example step=issue count={count} -->"
         world.hub.create_comment(number, marker)
+
+
+@given(parsers.parse("PR {pr:d} carries the pipeline's label"))
+def labelled(world: World, pr: int) -> None:
+    """A PR the team is working on."""
+    world.hub.add_labels(pr, ["ai:pipeline"])
+
+
+@given(parsers.parse("the interview of issue 7 cost {seven:d} and that of issue 9 cost {nine:d}"))
+def interviews(world: World, seven: int, nine: int) -> None:
+    """A run record of each issue's interview."""
+    for number, cost in ((7, seven), (9, nine)):
+        record = format_record(
+            world.context.project,
+            role="po",
+            step="issue",
+            round_number=1,
+            harness="h",
+            head="none",
+            usage=Usage(1, 1, 1, 1, 0, 0, cost),
+            outcome="ok",
+        )
+        world.hub.create_comment(number, record)
 
 
 # When
@@ -350,3 +374,25 @@ def row_waits(world: World, row: str, pr: int, issue: int) -> None:
 def row_counts(world: World, count: int) -> None:
     """The other issue's questions are not added."""
     assert world.records["questions_issue"] == str(count)
+
+
+@then(parsers.parse("PR {pr:d} still carries the pipeline's label"))
+def label_kept(world: World, pr: int) -> None:
+    """The other issue's work is left alone."""
+    assert "ai:pipeline" in world.hub.labels(pr)
+
+
+@then("its row and its export lines hold only the figures of issue 7")
+def only_seven(world: World) -> None:
+    """Interview cost in the row, and the question lines of the export."""
+    assert float(world.records["est_usd_total"]) == 1
+    pr = metric_source(world.hub, 12).metric_prs()[0]
+    lines, _ = pr_export(
+        pr,
+        project="example",
+        approvers=world.context.approvers,
+        trusted=world.context.trusted,
+        outcome=Outcome(),
+    )
+    asked = [(line["issue"], line["count"]) for line in lines if line["kind"] == "questions"]
+    assert asked == [(7, 2)]
