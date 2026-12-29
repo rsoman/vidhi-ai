@@ -48,7 +48,6 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | REV-29 | Text after the id is kept as the owner's reason; one comment can rule on several ids, each applied or refused on its own. | [spec 006 AC3, AC4](../../specs/006-rule-on-disputes-by-comment.md#acceptance-criteria) | built |
 | REV-30 | A ruling from anyone who is not an approver, from the agent App, or written by Claude in an approver's session changes nothing and gets a reply. | [spec 006 AC5](../../specs/006-rule-on-disputes-by-comment.md#acceptance-criteria) | built |
 | REV-31 | A ruling takes effect before the next step on the PR runs, or when the owner asks the harness to apply waiting commands, and gets one reply saying what changed. | [spec 006 AC6, AC7](../../specs/006-rule-on-disputes-by-comment.md#acceptance-criteria) | built |
-| REV-32 | A ruling on a finding that is not disputed, or on an unknown id, changes nothing; the reply gives the status and points to a new issue, or lists the open disputed ids. | [spec 006 AC8, AC9](../../specs/006-rule-on-disputes-by-comment.md#acceptance-criteria) | built |
 | REV-33 | Each ruling is applied once; editing it later changes nothing; of several waiting rulings on one finding, the latest wins and the others get a reply. | [spec 006 AC10, AC11](../../specs/006-rule-on-disputes-by-comment.md#acceptance-criteria) | built |
 | REV-34 | When the last dispute is ruled on, the PR stops showing as disputed; while one is open, the harness itself refuses to mark the PR ready. | [spec 006 AC12](../../specs/006-rule-on-disputes-by-comment.md#acceptance-criteria) | built |
 | REV-35 | When the findings record cannot be read or saved, no ruling is applied or answered, and the step stops so they apply next time. | [spec 006 AC13](../../specs/006-rule-on-disputes-by-comment.md#acceptance-criteria) | built |
@@ -77,6 +76,8 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | REV-58 | A PR is marked ready only when every finding is fixed, dismissed by the owner or put off by the owner, small ones included. | [spec 055 AC1 to AC3](../../specs/055-every-finding-is-fixed-before-the-merge.md#acceptance-criteria) | built |
 | REV-59 | Only an approver's `/defer <id>` puts a finding off, and the harness creates its issue. | [spec 055 AC4 to AC6](../../specs/055-every-finding-is-fixed-before-the-merge.md#acceptance-criteria) | built |
 | REV-60 | Each later review closes the findings it sees fixed, also those fixed by hand; when the rounds are used up the owner is told what is left and can answer below `/fix`. | [spec 055 AC7 to AC9](../../specs/055-every-finding-is-fixed-before-the-merge.md#acceptance-criteria) | built |
+| REV-61 | A ruling on a finding that is not disputed, or on an unknown id, changes nothing; the reply gives the status and points to a new issue, or lists the open disputed ids. An approver's `/dismiss` also closes any plan finding that is not closed. | [spec 006 AC8, AC9](../../specs/006-rule-on-disputes-by-comment.md#acceptance-criteria), [spec 068 AC4](../../specs/068-an-approval-holds-and-every-stop-has-a-way-out.md#acceptance-criteria) | planned |
+| REV-62 | At a round limit, each `/fix` allows one more run that starts after the comment. Changes REV-8. | [spec 068 AC7](../../specs/068-an-approval-holds-and-every-stop-has-a-way-out.md#acceptance-criteria) | planned |
 
 In a public repository, GitHub runs the automatic review (REV-11, REV-12) only after the owner
 allows the review's workflow in the repository's Actions settings; the setup guide says how. A
@@ -87,3 +88,4 @@ private repository needs nothing more.
 | Id | Former wording | Source | Replaced by | When |
 |---|---|---|---|---|
 | REV-4 | The engineer answers every finding: accept, defer (non-blocking only, with a follow-up issue), or reject with evidence. | [spec 002 AC17](../../specs/002-harness-v1.md#acceptance-criteria) | REV-58 and REV-59 (every finding is fixed; only the owner puts one off) | spec 055, approved 2026-12-23 |
+| REV-32 | A ruling on a finding that is not disputed, or on an unknown id, changes nothing; the reply gives the status and points to a new issue, or lists the open disputed ids. | [spec 006 AC8, AC9](../../specs/006-rule-on-disputes-by-comment.md#acceptance-criteria) | REV-61 | spec 068 |

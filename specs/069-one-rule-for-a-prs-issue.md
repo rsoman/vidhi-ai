@@ -74,7 +74,7 @@ The owner sees the same pull request worked on, counted and reported under the s
 - Owner, 29 Dec 2026: (1) a spec before the code; (2) a closing word in the middle of a sentence
   never links; (3) work on an issue with a shared PR stops and says why; (4) the weekly metrics use
   the same rule.
-- The number of this spec skips 068, which is taken by issue #287.
+- The number follows spec 068, issue #287.
 - The spec stays whole: it has one goal, one rule for which issue a PR belongs to, and the three
   product pages only show its effects.
 
