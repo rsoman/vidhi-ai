@@ -171,7 +171,7 @@ def _plan_approved(gate: GateInput) -> str | None:
             + "".join(f" {dismiss(finding)}" for finding in state.unclosed)
         )
     ignored = "".join(f" ({reason})" for reason in state.ignored)
-    changed = "The plan changed since you approved it. " if state.changed else ""
+    changed = "The plan changed since you approved it. " if state.lapsed else ""
     return (
         f"{changed}Waiting for an approver's {APPROVE_PLAN.word} on the latest plan on PR "
         f"{gate.pr}."

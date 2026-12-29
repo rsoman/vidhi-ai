@@ -96,11 +96,13 @@ def _approve_again(gate: GateInput, changes: str) -> Stop:
     """The stop for changed criteria, which also says when the approved plan stays."""
     context = gate.context
     comments = context.github.comments(gate.pr)
-    approved = current_standing(context, pr=gate.pr, comments=comments).approved
-    tested = first_finished(
+    plan = current_standing(context, pr=gate.pr, comments=comments)
+    finished = first_finished(
         comments, step="tests", project=context.project.id, trusted=context.trusted
     )
-    return approve_again(changes, plan_approved=approved, tested=tested is not None)
+    tested = finished is not None
+    approved = plan.approved or (tested and bool(plan.accepted))
+    return approve_again(changes, plan_approved=approved, tested=tested)
 
 
 def _lock_plan(gate: GateInput, env: dict[str, str]) -> None:
@@ -111,7 +113,7 @@ def _lock_plan(gate: GateInput, env: dict[str, str]) -> None:
     comments = context.github.comments(gate.pr)
     record = current_standing(context, pr=gate.pr, comments=comments).record
     if record:
-        env[APPROVED_PLAN_VARIABLE] = " ".join((record.head, *record.files))
+        env[APPROVED_PLAN_VARIABLE] = gate.head
 
 
 def look_before(gate: GateInput, repo: Path | None, env: dict[str, str]) -> Before:

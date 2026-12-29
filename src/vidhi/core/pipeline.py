@@ -87,11 +87,10 @@ def _approvals(state: PrState, fresh: bool) -> Move | None:
     if move:
         return move
     if not state.bug and state.spec_changes:
-        stop = approve_again(
-            state.spec_changes,
-            plan_approved=state.plan_approved,
-            tested=bool(state.ok_runs("tests")),
-        )
+        tested = bool(state.ok_runs("tests"))
+        # Once the tests are written the build may edit the plan, and the approval stays given.
+        approved = state.plan_approved or (tested and state.plan_accepted)
+        stop = approve_again(state.spec_changes, plan_approved=approved, tested=tested)
         return gate(stop)
     if not state.bug and not state.spec_approved:
         action = f"Comment `{APPROVE_SPEC.word}` to approve the acceptance criteria."

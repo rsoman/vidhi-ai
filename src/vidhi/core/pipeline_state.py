@@ -36,6 +36,8 @@ class PrState:
     plan_approved: bool = False
     # Whether the plan reads differently from the one that was approved.
     plan_changed: bool = False
+    # Whether any plan of this PR was ever approved.
+    plan_accepted: bool = False
     # False when the spec says the owner need not approve the plan.
     plan_review: bool = True
     revision_waiting: bool = False

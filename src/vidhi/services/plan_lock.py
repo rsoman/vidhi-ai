@@ -16,12 +16,11 @@ REFUSED = (
 
 def refusal(root: Path, env: Mapping[str, str]) -> str:
     """Why the commits here may not be pushed, or "" when they leave the approved plan alone."""
-    locked = env.get(APPROVED_PLAN_VARIABLE, "").split()
-    if not locked:
+    commit = env.get(APPROVED_PLAN_VARIABLE, "")
+    if not commit:
         return ""
-    commit, paths = locked[0], locked[1:] or [PLANS_FOLDER]
     try:
-        changed = run_git(root, "diff", "--name-only", commit, "HEAD", "--", *paths)
+        changed = run_git(root, "diff", "--name-only", commit, "HEAD", "--", PLANS_FOLDER)
     except subprocess.CalledProcessError:
         # What cannot be compared is not pushed.
         return REFUSED

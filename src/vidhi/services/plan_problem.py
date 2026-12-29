@@ -7,6 +7,7 @@ from vidhi.core.context import PrContext
 from vidhi.core.github import GitHub, TeamGitHub
 from vidhi.core.markers import read_markers
 from vidhi.core.outcome import Outcome
+from vidhi.core.team_github import text_refusal
 
 
 def report(github: TeamGitHub, project: str, pr: int, reason: str) -> Outcome:
@@ -16,6 +17,12 @@ def report(github: TeamGitHub, project: str, pr: int, reason: str) -> Outcome:
     if not words:
         outcome.code = 1
         outcome.warn("Say on standard input what is wrong with the plan.")
+        return outcome
+    # The reason is the team's own text, so it may not hold a record or an approver's command.
+    refusal = text_refusal(words)
+    if refusal:
+        outcome.code = 1
+        outcome.warn(refusal)
         return outcome
     marker = f"<!-- harness-plan-problem v1 project={project} reason={quote(words, safe='')} -->"
     github.create_comment(pr, f"The approved plan is wrong: {words}\n{marker}")

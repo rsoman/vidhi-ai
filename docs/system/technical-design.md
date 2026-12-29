@@ -175,9 +175,9 @@ saved at once (by `harness-pipeline accept`, or at the next step's checks) as `P
 with a `harness-plan-pin` marker that names the commit and the plan files. The review compares the
 code with that plan.
 
-In a tests step on a plan that needs approval, `VIDHI_APPROVED_PLAN` names that commit and those
-files. `harness-github push` and the guard on a plain `git push` refuse commits that change them
-(`services.plan_lock`). The engineer reports a wrong plan with `harness-github plan-problem`, which
+In a tests step on a plan that needs approval, `VIDHI_APPROVED_PLAN` names the commit the step
+started on. `harness-github push` and the guard on a plain `git push` refuse commits that change
+`docs/plans/` since then (`services.plan_lock`). The engineer reports a wrong plan with `harness-github plan-problem`, which
 posts a `harness-plan-problem` line; the run record then says error, so `/revise-plan` still works.
 
 The pipeline runs `plan` and `plan-challenge` before `tests` and stops for the approval. An approver's `/revise-plan`
@@ -206,7 +206,7 @@ and the pin all use it (through `services.plan.current_standing`):
   is older than the last challenge or, for an upheld one, than the owner's ruling.
 - **approved**: nothing unclosed, and a saved approval, or an `/approve-plan` newer than every ruling
   on a plan finding, given when the plan read as the last challenge before it saw it, after a
-  finished plan and with no `/revise-plan` waiting. A saved approval is never answered with "does not
+  finished plan and with no `/revise-plan` waiting when it was posted. A saved approval is never answered with "does not
   count". A `/revise-plan` about an approved plan gets one reply saying what is done again
   (`harness-reopen`).
 

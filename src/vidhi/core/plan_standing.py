@@ -5,7 +5,7 @@ and whether an approval counts.
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
-from vidhi.core.commands import APPROVE_PLAN, is_command
+from vidhi.core.commands import APPROVE_PLAN, REVISE_PLAN, is_command
 from vidhi.core.github import Comment
 from vidhi.core.ledger import CLOSED, Finding, parse_ruling
 from vidhi.core.markers import read_markers
@@ -48,6 +48,13 @@ class PlanStanding:
     changed: bool = False
     # The ids of every approval the harness has ever accepted.
     accepted: frozenset[int] = frozenset()
+    # Whether a request to revise the plan is waiting for its answer.
+    revising: bool = False
+
+    @property
+    def lapsed(self) -> bool:
+        """Whether a plan was approved and the plan reads differently from every approved one."""
+        return bool(self.accepted) and self.record is None
 
     @property
     def approved(self) -> bool:
@@ -115,7 +122,17 @@ def plan_standing(  # noqa: PLR0913
         record=held,
         changed=not read and edited,
         accepted=frozenset(r.approval for r in records),
+        revising=bool(_waiting(comments, project, trusted, approvers)),
     )
+
+
+def _waiting(
+    comments: list[Comment], project: str, trusted: frozenset[str], approvers: frozenset[str]
+) -> tuple[Comment, ...]:
+    """The requests to revise the plan that these comments leave unanswered."""
+    return revision_requests(
+        comments, project=project, trusted=trusted, approvers=approvers
+    ).waiting
 
 
 @dataclass(frozen=True)
@@ -147,10 +164,6 @@ def _new_approval(
 ) -> Comment | None:
     """The latest approval not yet saved that was given for the plan as it reads now."""
     answered = answered_comments(comments, project=reads.project, trusted=reads.trusted)
-    revisions = revision_requests(
-        comments, project=reads.project, trusted=reads.trusted, approvers=approvers
-    ).waiting
-    first_revision = min((c.id for c in revisions), default=None)
     first_plan = next((c.id for c, end in reads.plans if end == "ok"), None)
     for comment in reversed(comments):
         if comment.id <= after or comment.id in answered:
@@ -161,7 +174,9 @@ def _new_approval(
             continue
         if first_plan is None or comment.id < first_plan:
             continue
-        if first_revision is not None and first_revision < comment.id:
+        # An approval posted while a request to revise was waiting does not count, then or later.
+        up_to_it = [c for c in comments if c.id <= comment.id]
+        if _waiting(up_to_it, reads.project, reads.trusted, approvers):
             continue
         before = [c for c in reads.challenges if c.id < comment.id]
         if reads.read(before[-1] if before else None):
@@ -205,6 +220,11 @@ def early_approval(comment: Comment, at_the_time: PlanStanding, now: PlanStandin
             return NOT_READ
         # An approval of a plan that was revised since needs no answer.
         return PLAN_CHANGED if now.version == at_the_time.version else None
+    if at_the_time.revising:
+        return (
+            f"This approval does not count: a `{REVISE_PLAN.word}` request was waiting. Comment "
+            f"`{APPROVE_PLAN.word}` once it is answered."
+        )
     if now.version != at_the_time.version:
         # The plan was revised since, so the findings of today say nothing about this approval.
         return None

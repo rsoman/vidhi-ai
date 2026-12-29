@@ -1,5 +1,6 @@
 """The tests step cannot change the approved plan, and says when it is wrong (spec 068)."""
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -42,7 +43,7 @@ def _commit(repo: Path, path: str, text: str) -> str:
 def _locked(monkeypatch: pytest.MonkeyPatch, repo: Path) -> str:
     """Approve the plan at a commit and lock it, as harness-step does for the tests step."""
     approved = _commit(repo, PLAN, "the plan")
-    monkeypatch.setenv("VIDHI_APPROVED_PLAN", f"{approved} {PLAN}")
+    monkeypatch.setenv("VIDHI_APPROVED_PLAN", approved)
     return approved
 
 
@@ -64,7 +65,7 @@ def test_tests_may_be_pushed_beside_an_unchanged_plan(
 ) -> None:
     _locked(monkeypatch, git_repo)
     _commit(git_repo, "tests/test_a.py", "x = 1\n")
-    assert plan_lock.refusal(git_repo, dict(__import__("os").environ)) == ""
+    assert plan_lock.refusal(git_repo, dict(os.environ)) == ""
 
 
 @pytest.mark.spec068_AC11
@@ -77,7 +78,7 @@ def test_the_tests_step_is_given_the_approved_commit(project: Project) -> None:
         return ""
 
     run_step("tests", 7, context(project, github), ClaudeRun(run))
-    assert seen["VIDHI_APPROVED_PLAN"] == f"c1 {PLAN}"
+    assert seen["VIDHI_APPROVED_PLAN"] == "c1"
 
 
 @pytest.mark.spec068_AC12
@@ -124,3 +125,10 @@ def test_a_challenge_waits_when_the_checkout_holds_another_plan(git_repo: Path) 
     assert outcome.code == 1
     assert "differ from the PR's latest commit" in outcome.lines[-1].text
     assert bodies(github).count("harness-run") == 1
+
+
+@pytest.mark.spec068_AC11
+def test_a_new_plan_file_is_refused_too(git_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _locked(monkeypatch, git_repo)
+    _commit(git_repo, "docs/plans/001-extra.md", "more\n")
+    assert plan_lock.refusal(git_repo, dict(os.environ)) == REFUSED
