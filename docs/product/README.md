@@ -53,6 +53,8 @@ These words mean one thing each, in every spec, page and decision record of the 
 | **digest** | The exact fingerprint of one build of an image. | The version tag, which can move to a newer build. |
 | **kind of test** | One of the test commands in a project's settings, such as its Python tests or its browser tests. | One test file. |
 | **service** | A program that tests talk to while they run, such as a database. | A service outside the machine. |
+| **early check** | The engineer's own run of the check of the new tests while the tests step is still working. | The check after the step, which decides the step's result. |
+| **stand-in** | A made-up reply or part that a test puts in place of a real one. | A person who acts for the owner. |
 | **ticket** | An issue together with the PRs that close it. An issue with no PR, or a PR that closes no issue, is a ticket on its own. | One issue's runs without those of its PRs. |
 | **totals line** | The line on a status comment that gives a ticket's runs, time, turns and estimated cost. | The figures of one run, which its run record holds. |
 
