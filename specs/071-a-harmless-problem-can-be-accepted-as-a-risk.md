@@ -72,14 +72,15 @@ brings an avoidable new problem with it.
   them all and `/uphold <id>` to have one handled. (issue #291; owner, 2026-12-29)
 - **AC6** An approver's `/approve-plan` accepts every proposed risk in the latest risk list posted
   before it, one reply names them, and while a proposed risk is not in that list the approval does
-  not count and the reply says so. (owner, 2026-12-29; amends spec 046 AC7)
+  not count and the reply says so, in place of any other reason why it does not count. (owner,
+  2026-12-29; amends spec 046 AC7)
 - **AC7** On a proposed risk, an approver's `/dismiss <id>` accepts it, and `/uphold <id>` has the
   plan revised to handle it, after which it cannot be proposed again and the changed plan needs a
   new approval. (issue #291; amends spec 068 AC4)
 - **AC8** A proposed risk ends as an accepted risk only by an approver's comment: the team cannot
   close it, except that the lead engineer marks it fixed when the revised plan can no longer meet
-  the case, and the same comments from anyone else change nothing. (issue #291, done when 1;
-  failure case)
+  the case, and `/approve-plan`, `/dismiss` or `/uphold` from anyone else changes nothing and gets
+  one reply that says why. (issue #291, done when 1; failure case)
 - **AC9** An accepted risk counts as a closed finding, so the PR can be marked ready, and it stays
   accepted through later plan changes and approvals. (amends spec 055 AC1; edge case)
 - **AC10** The plan challenge, test review, code review and QA are given the accepted risks and
@@ -113,7 +114,7 @@ brings an avoidable new problem with it.
 | AC3 | Challenge a plan with one honest and one understated harm line | The comment agrees with the first and gives the worse harm for the second |
 | AC4 | Challenge a plan whose proposed risk P1 lets another user's data be read | P1 is marked as security and is open again; proposing it is refused |
 | AC5 | Propose P1; the next challenge raises nothing new | A risk list with "P1: <harm line>", the lead engineer's view, `/approve-plan` and `/uphold P1`, then the request to approve the plan |
-| AC6 | `/approve-plan` after the list; then propose P2 after the list was posted and comment `/approve-plan` | "Accepted as risks: P1." In the second case "This approval does not count: the risk P2 was not in the list you were shown. Read the new list and comment `/approve-plan`." and a new list with both |
+| AC6 | `/approve-plan` after the list; then propose P2 after the list was posted and comment `/approve-plan` before any new list | "Accepted as risks: P1." In the second case "This approval does not count: the risk P2 was not in the list you were shown. Read the new list and comment `/approve-plan`." and a new list with both |
 | AC7 | `/dismiss P1` on one proposed risk; `/uphold P2` on another, then propose P2 again | "P1: proposed risk, now dismissed." and P1 is accepted; "P2: proposed risk, now upheld.", the plan step runs, the new proposal is refused and a new `/approve-plan` is asked for |
 | AC8 | The team tries to close P1; someone who is not an approver comments `/uphold P1`; a revision removes the case of P2 | "Only an approver accepts a risk, with `/approve-plan` or `/dismiss P1`."; one reply saying the command is ignored and why; P2 is marked fixed |
 | AC9 | Accept P1, finish a clean review and QA, then change another part of the plan and approve it | The PR is marked ready, and P1 is still accepted |
