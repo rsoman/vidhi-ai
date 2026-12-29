@@ -32,6 +32,9 @@ def _commit(repo: Path, path: str, text: str) -> str:
     """Commit a file and give the commit's id."""
     (repo / path).parent.mkdir(parents=True, exist_ok=True)
     (repo / path).write_text(text, encoding="utf-8")
+    # A fresh machine, such as CI, has no name to commit under.
+    git(repo, "config", "user.email", "test@example.invalid")
+    git(repo, "config", "user.name", "Test")
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", path)
     done = subprocess.run(
