@@ -8,6 +8,7 @@ through on exit code 1.
 import io
 import json
 import os
+import re
 import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -25,10 +26,13 @@ from vidhi.core.guard import also_writes, decide
 from vidhi.core.project import ProjectConfigError, load_project
 from vidhi.core.rules import RulesError, resolve_rule
 from vidhi.core.run_record import vidhi_version
+from vidhi.services import plan_lock
 from vidhi.services.box_guard import BOX_VARIABLE, call_ended, check_call
 
 # Claude Code hook exit codes: 0 lets the call through, 2 blocks it (1 would not block).
 ALLOW = 0
+# A push typed to git itself, which the harness's own push command does not check.
+GIT_PUSH = re.compile(r"\bgit\b[^;&|\n]*\bpush\b")
 BLOCK = 2
 # Tells Claude Code to let the call go ahead without asking. Its own deny rules still apply.
 APPROVE = json.dumps(
@@ -69,7 +73,9 @@ def run_hook(
     def rules(given: dict[str, Any]) -> str | None:
         """Why the role's rules refuse the call with these inputs, or None."""
         decision = decide(role, tool_name, given, project, interview=interview)
-        return None if decision.allowed else decision.reason
+        if not decision.allowed:
+            return decision.reason
+        return _plan_push_refusal(tool_name, given, project_dir) or None
 
     box = environment().get(BOX_VARIABLE)
     # The inputs were checked to be a dictionary above.
@@ -79,6 +85,14 @@ def run_hook(
         return ALLOW
     stderr.write(f"Harness guard ({role}): {refusal}\n")
     return BLOCK
+
+
+def _plan_push_refusal(tool_name: str, tool_input: dict[str, Any], project_dir: Path) -> str:
+    """Why a plain git push may not run in a tests step, or ""."""
+    command = tool_input.get("command")
+    if tool_name != "Bash" or not isinstance(command, str) or not GIT_PUSH.search(command):
+        return ""
+    return plan_lock.refusal(project_dir, environment())
 
 
 # The plugin's commands are namespaced "vidhi:<step>".

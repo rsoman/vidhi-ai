@@ -118,8 +118,13 @@ def test_tests_wait_while_a_request_is_unanswered(project: Project) -> None:
 
 @pytest.mark.spec043_AC4
 def test_a_revision_needs_a_new_approval(project: Project) -> None:
+    plan = "docs/plans/001-greeting.md"
     github = _github(*PLANNED, (OWNER, ASK))
+    github.files, github.contents[plan] = [plan], "the plan"
     assert _run("plan", github, project) == 0
+    # The run changed the plan's text.
+    github.contents[f"{github.head_sha}:{plan}"] = "the plan"
+    github.head_sha, github.contents[plan] = "revised", "the revised plan"
     github.post_as(BOT, _record("plan-challenge"))
     assert "/approve-plan" in str(_refusal("tests", github, project))
     github.post_as(OWNER, "/approve-plan")
