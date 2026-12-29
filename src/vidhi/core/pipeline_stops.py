@@ -1,10 +1,9 @@
 """The stops the pipeline makes that name findings, with the comments the owner can choose."""
 
-from vidhi.core.commands import DEFER, DISMISS, FIX, UPHOLD
+from vidhi.core.commands import DISMISS, FIX, UPHOLD
 from vidhi.core.ledger import Finding
-from vidhi.core.next_step import Stop, named, one_line
+from vidhi.core.next_step import Stop, named, one_line, way_out
 from vidhi.core.pipeline_state import Move
-from vidhi.core.steps import PLAN_CHALLENGE
 
 
 def gate(stop: Stop) -> Move:
@@ -12,22 +11,24 @@ def gate(stop: Stop) -> Move:
     return Move(None, stop)
 
 
-def stuck(why: str, left: list[Finding] | None = None, *, review: bool = False) -> Move:
+def stuck(
+    why: str,
+    left: list[Finding] | None = None,
+    *,
+    review: bool = False,
+    also: tuple[str, ...] = (),
+) -> Move:
     """A stop at a round cap, naming the command that allows one more round. Each finding left is
-    named with the command that puts it off. review marks a limit on reviews, where putting the
-    findings off is not enough, because the latest commit still needs a review."""
+    named with the command that moves it out of the way; also holds further actions. review marks a
+    limit on reviews, where closing the findings is not enough, because the latest commit still
+    needs a review."""
     action = f"Comment `{FIX.word}` to allow one more round, or close the PR to end the work."
-    left = [f for f in left or [] if f.step != PLAN_CHALLENGE]
+    left = left or []
     if left:
         why = f"{why} Still open:\n{named(left)}"
         if review:
             why += f"\nThe latest commit still needs `{FIX.word}` for a new review."
-    return gate(Stop((action, *map(put_off, left)), why, then="itself"))
-
-
-def put_off(finding: Finding) -> str:
-    """The comment that puts one finding off."""
-    return f"Comment `{DEFER.word} {finding.id}` to put it off."
+    return gate(Stop((action, *also, *map(way_out, left)), why, then="itself"))
 
 
 def rulings(waiting: list[Finding]) -> Move:
@@ -55,9 +56,5 @@ def ruling(finding: Finding) -> str:
 
 def still_open(left: list[Finding]) -> Move:
     """A stop for a PR that has nothing left to run but a finding that is not closed."""
-    actions = [
-        f"Comment `{DISMISS.word} {f.id}` to close it." if f.step == PLAN_CHALLENGE else put_off(f)
-        for f in left
-    ]
     why = f"These findings are still open:\n{named(left)}"
-    return gate(Stop(tuple(actions), why, then="itself"))
+    return gate(Stop(tuple(map(way_out, left)), why, then="itself"))

@@ -19,9 +19,10 @@ from vidhi.config.env import environment, transcripts_folder
 from vidhi.config.wiring import with_agent_token
 from vidhi.core.claude_sign_in import SignIn
 from vidhi.core.context import PrContext
-from vidhi.core.github import Comment, GitHub
+from vidhi.core.github import GitHub
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import SETTINGS_FILE, Project, StepModel
+from vidhi.core.round_limit import latest_fix
 from vidhi.core.run_output import last_words, shown_last_words
 from vidhi.core.run_record import (
     TIME_FORMAT,
@@ -34,7 +35,13 @@ from vidhi.core.run_record import (
     seconds_between,
     step_rules_hash,
 )
-from vidhi.core.steps import FREEZE_STEPS, ISSUE_STEPS, PAGE_STATUS, STEP_ROLES
+from vidhi.core.steps import (
+    FREEZE_STEPS,
+    ISSUE_STEPS,
+    PAGE_STATUS,
+    STEP_ROLES,
+    WORK_STEPS,
+)
 from vidhi.services import guard_sign
 from vidhi.services.around_step import (
     answer_after,
@@ -42,7 +49,7 @@ from vidhi.services.around_step import (
     look_before,
     pass_gates,
 )
-from vidhi.services.fix_loop import fix_instructions, note_fix_used
+from vidhi.services.fix_loop import note_fix_used, step_prompt
 from vidhi.services.gates import GateInput, open_blocking_tests
 from vidhi.services.owner_commands import apply_owner_commands
 from vidhi.services.page_status import run_page_status
@@ -85,18 +92,6 @@ class ClaudeRun[C: Claude]:
     sign_in: SignIn | None = None
 
 
-def _prompt(
-    step: str,
-    pr: int,
-    context: PrContext[GitHub],
-    arguments: tuple[str, ...],
-    comments: list[Comment],
-) -> str:
-    """The step's skill with its arguments. A fix round also gets what the owner wrote with /fix."""
-    said = fix_instructions(context, comments) if step == "fix" else ()
-    return " ".join((f"/vidhi:{step} {pr}", *arguments, *said))
-
-
 def run_step(
     step: str, pr: int, context: PrContext[GitHub], run: ClaudeRun[Claude], *, commands: bool = True
 ) -> Outcome:
@@ -126,7 +121,7 @@ def run_step(
         return run_page_status(context, pr, outcome, round_number=round_number)
 
     # Plugin skills are namespaced by the plugin's name, so the step's skill is /vidhi:<step>.
-    prompt = _prompt(step, pr, context, run.arguments, comments)
+    prompt = step_prompt(step, pr, context, run.arguments, comments)
     model = project.model_for(step)
     command = claude_command(
         prompt, model=model.name, max_turns=project.caps.get(step), plugin_dir=plugin_dir
@@ -142,8 +137,9 @@ def run_step(
             return _stop(outcome, 1, ready.problem)
         env = ready.env
         before = look_before(gate, run.repo, env)
-        if before.merge and before.merge.refusal:
-            return _stop(outcome, 1, before.merge.refusal)
+        stopped = before.refusal or (before.merge and before.merge.refusal)
+        if stopped:
+            return _stop(outcome, 1, stopped)
         started = utc_now()
         undo = partial(check_after, gate, run.repo, before, Ended(finished=False))
         output = _ask(partial(claude, command, env), undo if before.merge else None)
@@ -196,6 +192,7 @@ def run_step(
         details=details,
         ran_by=place.ran_by,
         sign_in=signed.kind,
+        fix=latest_fix(comments, context.approvers),
     )
     post_run_record(context, pr, record, outcome)
     if claude_ended == "ok":
@@ -259,7 +256,7 @@ def _finished(outcome: Outcome, gate: GateInput, checked: Outcome | None) -> Out
     if checked:
         outcome.include(checked)
         outcome.code = checked.code
-    if gate.step == "fix" and not outcome.code:
+    if gate.step in WORK_STEPS and not outcome.code:
         note_fix_used(gate.context, gate.pr, gate.comments)
     return outcome
 

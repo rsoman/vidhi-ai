@@ -21,7 +21,9 @@ def _run(step: str, head: str = "h1", outcome: str = "ok") -> str:
 
 
 PLAN = _run("plan", "h0")
-CHALLENGE = _run("plan-challenge")
+# The plan reads now as it did when this challenge read it, or has changed since.
+CHALLENGE = _run("plan-challenge", HEAD)
+EARLIER_TEXT = _run("plan-challenge")
 
 
 # How a finding got to a status, as the findings record keeps it.
@@ -78,12 +80,12 @@ def _standing(bodies: list[str], *findings: Finding) -> PlanStanding:
         ([PLAN], False),
         ([PLAN, CHALLENGE], True),
         ([PLAN, _run("plan-challenge", outcome="stuck")], False),
-        ([PLAN, CHALLENGE, PLAN], False),
+        ([PLAN, EARLIER_TEXT, PLAN], False),
         ([PLAN, CHALLENGE, PLAN, CHALLENGE], True),
         # The engineer only rejected findings, so the plan is still the one that was read.
         ([PLAN, _run("plan-challenge", HEAD), _run("plan", HEAD)], True),
         # A plan run that failed may still have changed the plan.
-        ([PLAN, CHALLENGE, _run("plan", outcome="error")], False),
+        ([PLAN, EARLIER_TEXT, _run("plan", outcome="error")], False),
     ],
 )
 def test_a_plan_is_challenged_when_the_lead_engineer_read_it(
@@ -107,8 +109,8 @@ def test_a_plan_is_challenged_when_the_lead_engineer_read_it(
         ([PLAN, CHALLENGE, "/dismiss P1", APPROVE], "dismissed", True),
         # A ruling that changed nothing takes nothing back.
         ([PLAN, CHALLENGE, APPROVE, "/dismiss P1"], "resolved", True),
-        ([PLAN, CHALLENGE, APPROVE, PLAN], None, False),
-        ([PLAN, CHALLENGE, APPROVE, PLAN, CHALLENGE], None, False),
+        ([PLAN, EARLIER_TEXT, APPROVE, PLAN], None, False),
+        ([PLAN, EARLIER_TEXT, APPROVE, PLAN, CHALLENGE], None, False),
     ],
 )
 def test_an_approval_counts_only_when_it_comes_last(
