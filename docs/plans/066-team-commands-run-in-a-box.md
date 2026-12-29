@@ -1,158 +1,246 @@
 # Plan 066: The team's commands run in a container, technical design
 
-Plan for `specs/066-team-commands-run-in-a-box.md`.
-
-All of Claude runs inside the container, not only its commands (owner, 2026-12-25). The spec said Claude stays outside, so a spec change goes first.
+Technical plan for `specs/066-team-commands-run-in-a-box.md`, under ADR 0013.
 
 ## The problem
 
-The team's shell holds the GitHub token and the Claude sign-in and has the whole internet. One
-harmful script or library can send both away.
+A step's shell holds the GitHub token and the Claude sign-in, and has the whole internet. One harmful
+package that the team installs and runs can read both and send them anywhere.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-  subgraph box[Box: no network, no key]
-    claude[Claude Code, guard, team commands]
-    work[(Work folder: a fresh clone)]
-    claude --- work
-  end
-  subgraph harness[Harness, outside]
+  subgraph host[Runner, outside]
+    claude[Claude Code, sign-in, file tools]
+    guard[Guard hook]
+    wrap[Command wrapper]
     door[Door]
   end
-  claude -->|one socket| door
-  door -->|adds the Claude sign-in| model[Claude]
+  subgraph box[Container: no network, no key]
+    cmd[Team commands]
+  end
+  work[(Step's clone and temporary folder)]
+  claude -->|each file tool| guard
+  claude -->|each shell command| wrap
+  wrap -->|docker exec| cmd
+  claude --- work
+  cmd --- work
+  cmd -->|one socket| door
   door -->|listed sites only| web[Package sites]
-  door -->|allowed requests, adds the token| gh[GitHub]
+  door -->|allowed commands, adds the token| gh[GitHub]
 ```
 
-1. The harness reads its settings from the default branch, then makes a fresh clone of the step's
-   branch. Its own checkout is never shared. For the `update` step the harness starts the merge of the default branch now, while nothing has touched the clone, and notes the conflicted files as it does today.
-2. It starts a box from the default image with that folder, one temporary folder, and, read-only and outside that folder: Claude Code, the plugin, a copy of the harness with its own Python (built and mounted at the same path, so its links hold), the plugin's data folder with its hook program already built, and the default branch's settings. A variable tells the guard to read settings from there. Claude is told to read no settings of the clone, which also leaves out its `CLAUDE.md`, so the harness passes the default branch's `CLAUDE.md` as added instructions. Nothing is mounted over files of the clone, so git in the box sees an ordinary clone. The box has no network and no key.
-   Services join as in plan 065.
-3. Claude runs inside, so its file tools, commands, hooks and git run there. A small stand-in for `uvx` runs the prepared harness, so skills need no download. The hooks use a program that is normally built at the start of a session with a download; the harness builds it beforehand, at the same path it has in the box. There is no `gh`.
-4. The only way out is one socket to the **door**, a program of the harness outside the box. A small forwarder in the box gives a local address for it: `ANTHROPIC_BASE_URL`, `HTTPS_PROXY` and `HTTP_PROXY` point there, and `NO_PROXY` holds `localhost` for the services. The door does three things and
-   refuses the rest:
-   - **Model calls.** Only the message and token-count calls, only the request fields and kinds of content Claude Code uses (a list, from the trial), and only tools that run on Claude's side of the box. So server tools such as web fetch and web search, MCP servers and pictures or files given by address are all refused. It adds the sign-in.
-   - **Listed sites.**
-   - **Harness commands** that need the token. The command's name, arguments and the contents of its input go to the door, and the harness runs it outside, with the step's role set. No raw GitHub or git traffic is forwarded. Commands that only read files (rules, spec check, page criteria, file list) run inside the box, so they see the team's uncommitted files.
+1. The harness reads its settings and `CLAUDE.md` from the default branch and makes a fresh clone of
+   the step's branch, with one temporary folder. Its own checkout is never shared.
+2. It starts a container from the default image. The container sees the clone, the temporary folder,
+   and read-only copies of the plugin and the harness, each at the same path as outside, so that a
+   path the team is told means the same on both sides. It has no network and no key.
+3. It starts Claude Code **outside**, in the clone, with no GitHub token, no settings from the clone,
+   no sight of the clone's Git folder (see below), and a wrapper as `CLAUDE_CODE_SHELL_PREFIX`. Every shell command goes through the wrapper into the
+   container. The harness's hooks are written in the form the wrapper does not touch, so the guard
+   runs outside.
+4. A command that needs GitHub uses the harness's stand-in inside the container. It asks the **door**,
+   which runs it outside with the token and the step's limits. This exists already.
+5. **File tools** run outside, so the guard does two things before each one. It freezes the container
+   (`docker pause`), then allows the call only when the real path, with links followed, is in a
+   permitted place. The container is released when the tools have finished. While it is frozen, no
+   command can swap a file for a link.
+6. At the end the container is removed, commits come back through a bundle, and today's checks run.
 
-   **The door never opens a file by a name from the box.** The box sends contents. A file the harness reads after the run, such as the interview draft, is read only when it is an ordinary file, not a link anywhere on its path, within a size limit.
-5. What the team needs from GitHub becomes harness commands: read (GET paths of this repository
-   only), comment, edit its own comment, push, open a pull request, edit its text, labels, mark
-   ready, findings, questions, issues. A push sends a git bundle made in the box; the harness
-   pushes it without force, never to the default branch, to the step's branch: the pull request's
-   branch, or, in a step with no pull request yet (spec, bug reproduction), one branch that did not
-   exist when the step started, or the one an earlier run of the same issue left. The harness notes
-   that branch, because it no longer sees it in its own checkout. The skills that call `gh api` change to these.
-6. A command that reads the code, such as adding findings or a fix proof, sends a bundle with it. The harness fetches the commits into its own checkout and runs the command there. It never uses the box's folder as a working folder, because a git setting in that folder could run a program.
-7. At the end the box is removed. The harness takes the last commits from a bundle into its own
-   checkout, then runs today's after-step checks. Changes that were never committed are dropped.
+### The permitted places for file tools
+
+| Place | Read | Write |
+|---|---|---|
+| The step's clone | yes | by today's role rules |
+| The step's temporary folder | yes | yes |
+| The harness's plugin and rules | yes | no |
+| The default branch's settings for the step, also mounted read-only in the container | yes | no |
+| Claude Code's saved output: exactly its task output and tool result folders | yes | no |
+| A file the harness waits for, such as the interview draft | no | that file only |
+| Anything else, including `/proc` | no | no |
+
+Secret file rules stay on top of this table. A search pattern that leaves its folder (`..` or an
+absolute path) is refused. So is a path whose chain of links passes through `/proc`, whatever it ends
+at, because `/proc/self` means another process to the guard than to the tool.
+
+The tools a team run may use are named one by one: the file and search tools above (frozen and
+checked), the shell and the tool that watches a command (through the wrapper), and those that neither
+touch files nor run programs, such as the ones for skills, helpers and stopping a task. Web fetch, web
+search and any tool not named are refused.
+
+### Git outside
+
+The team can write the clone's `.git/config`, and Claude Code runs Git in the folder it works in.
+Turning off hooks and the file monitor is not enough, because Git can also be told to run a filter or a
+diff program. So Claude Code is given a `GIT_DIR` that the team cannot write, which the container does
+not get: Git outside never reads the clone's settings. Not yet tried; a planted filter is the test.
+
+### Paths that must mean the same
+
+The team's `TMPDIR` is set to the step's temporary folder and Claude is told that path, because the
+container's own `/tmp` is not seen outside. The wrapper receives the command line in Claude Code's own
+form, which loads a snapshot of the shell and writes the current folder under Claude Code's temporary
+folder. Neither is in the container, so the wrapper rewrites those two parts. A real command line is
+recorded as a test case.
+
+### Two temporary folders, not one
+
+Claude Code writes files of its own on the runner: the output of background commands, and a small file
+that carries the current folder from one command to the next. If the container could write where those
+live, a command could plant a link there and make Claude Code write outside. So:
+
+- **The team's temporary folder** is shared with the container.
+- **Claude Code's temporary folder** (`CLAUDE_CODE_TMPDIR`) and its home are not mounted at all. The
+  wrapper brings the current folder back itself, and accepts it only when it is inside the clone or
+  the team's folder.
 
 ## Approaches
 
+For the swap of a file for a link:
+
 | Way | For | Against |
 |---|---|---|
-| **A. Commands only in the box** (the spec today) | Claude and the sign-in are untouched | The file tools, host git, settings files and hooks all read a folder the box can write. Each needs its own guard, and one miss runs the team's code outside |
-| **B. All of Claude in the box** | Nothing the team writes is ever run or read as settings outside. Broken box means no Claude, so it fails closed with no extra code | Needs the door to add the Claude sign-in: not yet tried with a real one. The guard runs beside the code it guards |
-| A second GitHub job | Strong split | Cuts a step in two; the team tests while it writes |
+| **A. Freeze the container while a file tool runs** | Closes the gap; tried, 0 of 75 reads got out, against 6 without it | Adds about 56 ms per call; background commands stop for that time |
+| B. Kill all commands before a file tool | Simple | Breaks background commands, such as a test server |
+| C. Check the path only | No cost | The gap stays; the spec does not allow it |
+| D. Claude Code deny rules alone | Built in | They check before the tool runs, like C |
 
-What was tried on a GitHub runner, with a stand-in model:
+How the freeze is held is the delicate part.
 
-- A: commands work through `CLAUDE_CODE_SHELL_PREFIX`. Two traps: `cd` is lost unless Claude's
-  temporary folder is shared, and hooks written as a shell line go through the wrapper while the
-  harness's hooks (program plus arguments) run outside.
-- A, earlier cloud trial: git on the host ran a hook the container had written.
-- B: Claude ran in a box with no network and reached the stand-in through a proxy that added the
-  key. Not tried: a real sign-in, the plugin, `gh` or `git push` through the door.
+- **One list, one lock**, in a folder the container cannot see, shared by the guard, the wrapper and
+  the harness's watcher. Reads run side by side, so the container is released only when the list is
+  empty.
+- **Leaving the list:** a call that succeeds or fails leaves at its after-hook, and the end of a batch
+  clears what is left of that batch. A call the guard refuses leaves **at once**: otherwise a command in
+  the same batch would wait for a release that waits for the batch. The guard applies the deny rules
+  itself, so that nothing refuses a call after it was listed.
+- **The wrapper** waits while the list is not empty, and tries again when `docker exec` is refused
+  because the container froze in between.
+- **The watcher** does not count a try made while frozen, and ends the step when an entry is older than
+  any file tool can take. The harness releases the container before it installs or takes commits out.
+- **The guard** has its own time limit, shorter than the hook's, and refuses when it cannot freeze in
+  time, so that no tool runs unfrozen.
+
+That helpers' batches report their end in the same way is not yet tried.
+
+### When something breaks
+
+The guard and the wrapper write a mark, outside the container's reach, when they cannot do their work.
+The watcher looks for the mark, and checks the container, the door and the way in. On any of them it
+ends Claude Code, and the step stops and says why. From the first mark on, the guard refuses every call.
+
+A time limit or a stopped task ends only the `docker exec` outside. The wrapper therefore runs each
+command in its own process group inside, and ends that group when it is ended itself.
+
+### What the record names
+
+The door's refused websites and the guard's refused paths go to one file outside the container's reach.
+The run record reads it.
 
 ## The choice
 
-B, if one trial with the owner's real sign-in works. It removes the whole kind of problem instead
-of each case. Given up: the guard is no longer protected from the code it sits beside. It becomes
-a help to an honest team; the box and the door are the protection. A harmful script could also use
-the model through the door until the step ends, spending the owner's quota.
+A. It costs little and needs no judgement about which command is dangerous.
 
-If the real sign-in does not work through the door, fall back to A.
-
-The guard cannot be removed by writing files in the box: its program and settings are read-only, Claude is told to read no other settings, and a hook that fails blocks the call. The harness ends the step on
-the first such failure in the transcript. Code in the box runs as the same user as Claude, so this
-is not a protection against that code.
+Given up, and accepted by the owner: a guard, not the container, keeps the file tools from the
+sign-in. A mistake in the guard, or a tool it does not know, is a way out. So the guard refuses any
+tool it does not know in a team run on GitHub.
 
 ## Design
 
 | Part | One job |
 |---|---|
-| `core/door_rules.py` | Pure: is this model request, site or command allowed |
-| `adapters/door.py` | Listens on the socket, asks the rules, forwards or runs, records refusals |
-| `adapters/docker.py` | Starts and removes the box (shared with plans 063 and 065) |
-| `adapters/boxed_claude.py` | Starts Claude in the box; same shape as today's `Claude` call |
-| `services/team_box.py` | One step: clone, box, run, bundle, checks |
-| `core/project.py` | `[network] allowed = [...]` |
+| `core/file_reach.py` (new) | Pure: may this file tool call touch this real path |
+| `adapters/freeze.py` (new) | Freeze and release the container, with the list of running calls |
+| `cli/box_shell.py` (new) | The wrapper: wait while frozen, run the command inside, bring the folder back |
+| `services/team_box.py` | Start and remove the container and the door (no Claude in it any more) |
+| `services/box_step.py` | One step: clone, container, Claude outside, commits back, the watcher |
+| `hooks/hooks.json` and `cli/hook.py` | Add the after-tool events that release the freeze, and tell them apart |
 
-The harness starts Claude in several places (team steps, walkthrough, interview, onboarding, review, architecture review and the plugin check). Each is given the boxed `Claude` call, chosen in `config/wiring.py`, and a test fails when a place on GitHub reaches the plain one. One place decides what may leave: the door.
+The door, the clone, taking the commits back and the harness's stand-ins are reused.
 
-Before a step starts, the harness stops when two kinds of test give one name different values, or
-when the project names no default image.
+**Removed**, as the owner agreed (Git history keeps it): model calls through the door and their rules,
+the Claude sign-in inside the container and its stand-in value, the copy of Claude Code and its
+managed settings in the container.
 
-A computer run does not use the box (spec).
+**Extending it.** A new file tool is one row in the reach rules. A new GitHub action is one command,
+as today.
 
 ## What could break it
 
-| Change | Effect | Answer |
+Claude Code is a moving part that this design leans on. All of these were seen on version 2.1.358 only.
+
+| Change in Claude Code | Effect | Answer |
 |---|---|---|
-| Claude Code needs another host to start or sign in | The step fails | The door names the refused host; add it to the harness's own list |
-| Anthropic refuses a sign-in added by a proxy, or forbids it | B stops working | **Unverified.** Prove it first; A is the fallback |
-| A new step needs something new from GitHub | It is not possible | Named in the run record; one command added |
-| A second Git host | The commands that reach GitHub do not fit | Only they change, not the door |
-| An image with no glibc | Claude Code cannot run in it | Stop before work and say so |
+| Hooks in program form start to go through the wrapper | The guard runs in the container | The automated check fails |
+| A new tool runs a program without the wrapper | Code runs outside with the sign-in | The guard refuses unknown tools |
+| It changes the form of the command line it gives the wrapper | Commands fail | The recorded command line and the check |
+| It starts to send changed files to the model by itself | A link swap could get out with no file tool | The automated check fails; not seen today |
+| It reads settings, skills or agents from the clone despite being told not to | Team-written text acts outside | The automated check fails; not seen today |
+| It writes new files of its own into a shared folder | A planted link could move the write | The check watches the shared folders |
+
+So the workflows install **one named version of Claude Code**, and it is raised only when the
+automated check passes on the new one. Today they install the latest.
+
+Other risks: an `Edit` whose old text is missing fails before any hook runs, so a talked-into Claude
+could test guesses against an outside file (out of scope in the spec, and deny rules for `/proc` are
+added as a second layer). An image without glibc cannot run the harness; the step stops and says so.
 
 ## Promises
 
-1. No key is inside the box.
-2. Nothing leaves the box except through the door, and the door refuses what is not listed.
-3. Nothing the team writes runs or is read as settings outside the box.
-4. No box, no team run.
+1. No key or token is in the container, and Claude Code holds no GitHub token.
+2. Nothing leaves the container except through the door.
+3. Nothing the team writes runs or is read as settings outside.
+4. No file tool reaches outside the permitted places, also while commands run.
+5. No container or no guard, no team work.
 
 ## Tests
 
-- AC1, AC10, Promise 4: no Docker, a killed box, a stopped door, a guard made to fail.
-- AC2, Promise 1: a made-up key searched for from a command (also AC12).
-- AC3, Promise 2: listed site, other site, bare address, name lookup.
-- AC4: the branch and the local default branch are changed; the list stays.
+- AC1, Promise 5: no Docker, no image, a killed container, a missing wrapper, a failing guard.
+- AC2, Promise 1: a made-up key searched for from a command; Claude Code's own settings listed.
+- AC3, Promise 2: a listed site, another site, a bare address, a name lookup; web fetch refused.
+- AC4: the branch changes the list and the local default branch; the server's list stays.
 - AC5, AC6: setup asks; a refused site is named.
-- AC7: each command; a path instead of contents; a linked draft file; merge, other branch, force, pipeline label and a file outside the folders refused.
-- AC3: a model request with a web fetch tool, an MCP server and a picture by address is refused.
-- AC1: a Node image and an empty site list still run the guard.
-- AC8, Promise 3: a git hook, git setting and harness setting written in the box.
+- AC7: each command; merge, another branch, force, a pipeline label and a file outside refused.
+- AC8, Promise 3: git settings, hooks, Claude settings, a skill and instructions planted in the clone.
 - AC9: a tests step with a database and a throwaway script; two kinds with clashing values.
+- AC10: the container, the way in, the door and the guard each broken during a step.
 - AC11: release notes.
+- AC12, AC13, Promise 4: in CI, the real Claude Code with a stand-in model against the real guard: each
+  row of the permitted places, links, searches, and a command that keeps swapping a file for a link.
 
 ## Contract
 
-The door speaks HTTP on a unix socket: the model calls as Claude Code sends them, `CONNECT` for
-listed sites, and one call that takes a command's name, arguments, input and, for a push or a fix
-proof, a bundle, and returns its output and exit code. A refusal is 403 with the reason.
+The wrapper takes one argument, the command line, and ends with the command's exit code. The door
+speaks HTTP on a unix socket: `CONNECT` for listed sites, and one call that takes a command's name,
+arguments, input and, when needed, a bundle of commits. A refusal is 403 with the reason.
 
 ## Changes
 
-The files in Design, new commands in `cli/`, the skills and agent files, `services/run_step.py`,
-the other places that start Claude (`services/review.py`, `architecture_review.py`, `ask_walkthrough.py`, `interview.py`, `onboarding.py`, `plugin_check.py`, `prepared_run.py`, and `cli/claude_run.py`, `cli/step.py`, `cli/review.py`), the workflows that run Claude, doctor,
-setup, guide, `CHANGELOG.md`. A new ADR amends 0011 (parts 2 and 3, the shared install
-folder, and the new repository in the copy). No new dependency expected.
+The parts in Design; `cli/hook.py`, `core/box_env.py`, `core/door_rules.py`, `adapters/door.py`,
+`adapters/processes.py` (run Claude in a given folder), `services/team_env.py`, `services/run_step.py`
+and the other places that start Claude, the workflows, doctor, setup, the guide, `CHANGELOG.md`,
+`docs/system/`. No new dependency.
 
 ## Build order
 
-The box is not used by any step until the last pull request, because this repository's pipeline
-runs the harness of `main`.
+No step uses the container until pull request 3, because this repository's pipeline runs the harness
+of `main`.
 
-1. A throwaway trial: real sign-in, the plugin and hooks in the box, a harness command and a push
-   through the door. Stop and report if it fails.
-2. The door with its rules, not yet used.
-3. The harness commands, and the skills changed to use them (they work without a box).
-4. The box, with services; not yet switched on.
-5. Switch it on, with setup, health check, guide and release notes.
+1. The reach rules, the freeze and the new hook events, in the guard and `cli/hook.py` together,
+   because today's hook would fail on an event it does not know. Off unless a step has a container.
+2. The wrapper, the container without Claude, Claude started outside, and the removal of the unused
+   parts.
+3. Switch it on for every place that starts Claude on GitHub, with the named Claude Code version and
+   the run record. A first real run on a GitHub runner is part of this pull request.
+4. Setup, health check, guide, release notes and the automated check.
+
+## Checks
+
+- C1 (AC13): a helper in its own worktree is refused.
+- C2 (AC8): a Git filter, a diff program, a hook and a file monitor planted in the clone run nowhere
+  outside.
+- C3 (AC8): tools started on the runner read no settings file of the clone (`UV_NO_CONFIG=1`).
 
 ## Non-behavioural criteria
 
