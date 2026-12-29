@@ -278,6 +278,11 @@ class Box(Claude):
     fails: str = ""
     returned: list[Path] = field(default_factory=list[Path])
     said: ClaudeOutput | None = None
+    continued: list[str] = field(default_factory=list[str])
+
+    def continues(self, branch: str) -> None:
+        """Remember the branch an earlier run left."""
+        self.continued.append(branch)
 
     def check(self, command: list[str], env: dict[str, str]) -> str:
         """The plugin check."""
@@ -298,11 +303,14 @@ class Box(Claude):
         return super().__call__(command, env)
 
 
-def bug_run(tmp_path: Path, box: Box) -> tuple[Hub, Outcome]:
-    """One spec step run with the stand-in."""
+def bug_run(tmp_path: Path, box: Box, *notes: tuple[str, str]) -> tuple[Hub, Outcome]:
+    """One spec step run with the stand-in. notes are comments already on the issue, each as its
+    author and text."""
     write_settings(tmp_path)
     hub = Hub()
     hub.add_issue(1, "ready")
+    for author, text in notes:
+        hub.create_comment(1, text, author=author)
     context = PrContext(load_project(tmp_path), hub, frozenset({OWNER}), frozenset({OWNER, BOT}))
     return hub, run_step(
         "spec", 1, context, ClaudeRun(box, box=box, place=RunPlace(ran_on="github"))
@@ -373,6 +381,30 @@ def test_what_was_refused_is_named_in_the_steps_run_record(tmp_path: Path) -> No
     hub, _ = bug_run(tmp_path, Box(refused=refused))
     for reason in refused:
         assert reason in said(hub, 1)
+
+
+def left(branch: str) -> str:
+    """What the harness writes when a run pushed its work and did not finish."""
+    return f"The step left no pull request. Its work is on the branch `{branch}`."
+
+
+@pytest.mark.usefixtures("no_outside_check")
+@pytest.mark.parametrize(
+    ("notes", "branch"),
+    [
+        ((), ""),
+        (((BOT, left("spec-001-a")), (BOT, left("spec-001-b"))), "spec-001-b"),
+        ((("someone", left("main-fix")),), ""),
+        (((BOT, left("--upload-pack=x")),), ""),
+    ],
+)
+def test_a_retry_is_told_the_branch_only_the_harness_named(
+    tmp_path: Path, notes: tuple[tuple[str, str], ...], branch: str
+) -> None:
+    """The latest note of a trusted account counts, and only an ordinary branch name."""
+    box = Box()
+    bug_run(tmp_path, box, *notes)
+    assert box.continued == [branch]
 
 
 def test_the_interview_asks_for_its_draft_to_be_writable(example_repo: Path) -> None:

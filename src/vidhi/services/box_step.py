@@ -22,6 +22,7 @@ from vidhi.adapters.team_clone import (
     MERGE_NAME,
     default_instructions,
     default_settings,
+    start_on,
     take_work,
     team_clone,
 )
@@ -91,6 +92,11 @@ class BoxedStep:
         self.refused: tuple[str, ...] = ()
         # Files outside that the harness waits for in the next run.
         self._returned: tuple[Path, ...] = ()
+        self._continues = ""
+
+    def continues(self, branch: str) -> None:
+        """Start the next run on this branch, when the server has it and it is not the default."""
+        self._continues = "" if branch == self.default else branch
 
     def returns(self, file: Path) -> None:
         """Let the next run write this file, which the harness waits for."""
@@ -185,6 +191,8 @@ class BoxedStep:
                 env,
                 branch="" if branch == self.default else branch,
             )
+            if not host.branch and start_on(self.checkout, work, self._continues):
+                host.branch = self._continues
             setup = BoxSetup(
                 image=project.test_image,
                 work=work,

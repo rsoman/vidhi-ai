@@ -49,6 +49,17 @@ def team_clone(checkout: Path, folder: Path) -> None:
         _merge(folder, other, {**env, **MERGE_NAME})
 
 
+def start_on(checkout: Path, folder: Path, branch: str) -> bool:
+    """Put the team's clone on a branch the server has. False when there is no such branch."""
+    server = f"refs/remotes/origin/{branch}"
+    if not branch or not _succeeds(folder, "rev-parse", "-q", "--verify", server):
+        return False
+    env = quiet_git(checkout, {})
+    run_git(folder, *NO_HOOKS, "checkout", "-q", "-B", branch, server, added_env=env)
+    run_git(folder, "branch", "-q", "-u", server)
+    return True
+
+
 def default_settings(checkout: Path, commit: str, folder: Path) -> None:
     """Write the harness settings of one commit into a folder, leaving the checkout as it is.
     A setting that is not an ordinary file raises ValueError."""

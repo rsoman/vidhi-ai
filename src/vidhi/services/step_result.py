@@ -10,10 +10,13 @@ from vidhi.core.step_result import (
     ISSUE_RESULT_STEPS,
     REVIEW_KINDS,
     WALKTHROUGH_REFUSED,
+    WORK_ON,
     Left,
+    earlier_branch,
     what_is_missing,
     without_added,
 )
+from vidhi.services.claude_run import Box
 from vidhi.services.gates import GateInput
 from vidhi.services.owner_commands import load_ledger
 from vidhi.services.plan_challenge import Before
@@ -25,6 +28,13 @@ class Ended:
 
     finished: bool
     last_message: str = ""
+
+
+def continue_earlier_work(gate: GateInput, box: Box | None) -> None:
+    """Have a retry in the container start on the branch an earlier run of the issue left."""
+    if box and gate.step in ISSUE_RESULT_STEPS:
+        notes = [c.body for c in gate.comments if c.author in gate.context.trusted]
+        box.continues(earlier_branch(notes, gate.step, gate.pr))
 
 
 def before_result(gate: GateInput, repo: Path | None) -> Before:
@@ -52,7 +62,7 @@ def check_result(
         save_ledger(github, pr=gate.pr, ledger=kept, project=project.id)
     branch = _pushed_branch(repo, before) if repo and gate.step in ISSUE_RESULT_STEPS else ""
     if branch:
-        missing += f" Its work is on the branch `{branch}`."
+        missing += " " + WORK_ON.format(branch=branch)
     # The owner asked for the walkthrough on the PR, so the reason it does not count goes there.
     if missing.startswith(WALKTHROUGH_REFUSED):
         github.create_comment(gate.pr, missing)
