@@ -36,7 +36,7 @@ Feature: The status comment shows a ticket's total runs, time, turns and estimat
 
   @AC4
   Scenario: A PR that closes two issues counts only for the lowest
-    Given PR 12 closes issues 7 and 9
+    Given PR 12 closes issues 9 and 7
     And issue 7 has 1 earlier run of 60 seconds, 10 turns and a cost of 0.10
     And PR 12 has 1 earlier run of 60 seconds, 10 turns and a cost of 0.10
     When a run of 60 seconds, 10 turns and a cost of 0.10 ends on 9
@@ -49,7 +49,7 @@ Feature: The status comment shows a ticket's total runs, time, turns and estimat
   Scenario: A closing line that names a PR or a missing number is skipped
     Given PR 5 closes no issue
     And there is no number 6
-    And PR 12 closes issues 5, 6 and 7
+    And PR 12 closes issues 7, 6 and 5
     And issue 7 has 1 earlier run of 60 seconds, 10 turns and a cost of 0.10
     When a run of 60 seconds, 10 turns and a cost of 0.10 ends on 12
     Then 7 shows "2 runs, 2 min 0 s, 20 turns, estimated cost $0.20"
@@ -58,14 +58,14 @@ Feature: The status comment shows a ticket's total runs, time, turns and estimat
   @AC5
   Scenario Outline: A place outside any feature or bug shows its own runs
     Given PR 22 closes no issue
-    When a run of 42 seconds, 16 turns and a cost of 0.26 ends on <place>
-    Then <place> shows "1 run, 42 s, 16 turns, estimated cost $0.26"
+    When the "<step>" step's run ends on <place>
+    Then <place> shows "1 run, 1 min 0 s, 10 turns, estimated cost $0.10"
 
     Examples:
-      | place |
-      | 20    |
-      | 21    |
-      | 22    |
+      | step                | place |
+      | architecture-review | 20    |
+      | onboard             | 21    |
+      | review              | 22    |
 
   @AC6
   Scenario: Each run that ends is added, whether it succeeded, failed or was stopped
@@ -104,6 +104,8 @@ Feature: The status comment shows a ticket's total runs, time, turns and estimat
     And a run of 60 seconds, 10 turns and a cost of 0.10 ends on 12
     Then 3 shows "2 runs, 2 min 0 s, 20 turns, estimated cost $0.20"
     And 12 shows "2 runs, 2 min 0 s, 20 turns, estimated cost $0.20"
+    And the status comment on 3 says "Stopped"
+    And the status comment on 12 says "Stopped"
 
   @AC8
   Scenario: Costs are added exactly and rounded once
@@ -153,6 +155,7 @@ Feature: The status comment shows a ticket's total runs, time, turns and estimat
     Then 3 shows "1 run, 1 min 0 s, 10 turns, estimated cost $0.10"
     And 12 shows "1 run, 1 min 0 s, 10 turns, estimated cost $0.10"
     And the log says the totals were not updated because GitHub refused 11
+    And the run's result is unchanged
 
   @AC12
   Scenario: No line appears when the records cannot be read the first time
@@ -163,6 +166,7 @@ Feature: The status comment shows a ticket's total runs, time, turns and estimat
     Then 3 has no totals line
     And 12 has no totals line
     And the log says the totals were not updated because GitHub refused 11
+    And the run's result is unchanged
 
   @AC13
   Scenario: An interview's issue without the cost names no missing cost

@@ -199,6 +199,12 @@ def ended_as(world: World, outcome: str, number: int) -> None:
     world.end(number, run_record(world.project, outcome=outcome))
 
 
+@when(parsers.parse('the "{step}" step\'s run ends on {number:d}'))
+def step_ends(world: World, step: str, number: int) -> None:
+    """A run of this step ends."""
+    world.end(number, run_record(world.project, step=step))
+
+
 @when(parsers.parse("a run whose turns and cost are not known ends on {number:d}"))
 def unknown_usage(world: World, number: int) -> None:
     """A record with unknown usage."""
@@ -279,6 +285,12 @@ def says(world: World, number: int, words: str) -> None:
 def not_written(world: World) -> None:
     """A refused write is noted."""
     assert "The status comment could not be written" in world.said()
+
+
+@then("the run's result is unchanged")
+def same_result(world: World) -> None:
+    """The failed update did not mark the run as failed."""
+    assert world.log.code == 0
 
 
 @then(parsers.parse("the log says the totals were not updated because GitHub refused {number:d}"))

@@ -27,6 +27,9 @@ class Hub(FakeGitHub):
     missing: set[int] = field(default_factory=set[int])
     unreadable: set[int] = field(default_factory=set[int])
     unwritable: set[int] = field(default_factory=set[int])
+    # Numbers whose closing lines cannot be read, and whether the list of PRs is refused.
+    unlisted: set[int] = field(default_factory=set[int])
+    no_pull_list: bool = False
     last_id: int = 0
 
     def comments(self, pr: int) -> list[Comment]:
@@ -71,11 +74,19 @@ class Hub(FakeGitHub):
 
     def closing_lines(self, number: int) -> ClosingLines | None:
         """What a number closes, or None when GitHub does not have it."""
+        if number in self.unlisted:
+            raise GitHubError(refusal(number), status=403)
         if number in self.missing:
             return None
         return ClosingLines(number, number in self.pulls, self.pulls.get(number, ()))
 
     def closers(self, issue: int) -> list[ClosingLines]:
+        """The PRs that name the issue, unless the list is refused."""
+        if self.no_pull_list:
+            raise GitHubError(refusal(issue), status=403)
+        return self._naming(issue)
+
+    def _naming(self, issue: int) -> list[ClosingLines]:
         """The PRs that name the issue."""
         return [
             ClosingLines(number, True, closes)
@@ -90,7 +101,7 @@ class Hub(FakeGitHub):
 
     def pulls_closing(self, issue: int) -> list[PullRequest]:
         """The PRs that close the issue."""
-        return [self.pull_request(closer.number) for closer in self.closers(issue)]
+        return [self.pull_request(closer.number) for closer in self._naming(issue)]
 
     def pull_request(self, pr: int) -> PullRequest:
         """One PR with its state."""

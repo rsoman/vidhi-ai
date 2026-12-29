@@ -210,6 +210,26 @@ def test_the_prs_that_name_an_issue_come_with_all_they_close() -> None:
     assert client.closers(7) == [ClosingLines(12, True, (7, 9))]
 
 
+@pytest.mark.spec067_AC2
+def test_finished_and_older_prs_are_found() -> None:
+    """Open and finished PRs are asked for, past the first page of the list."""
+    asked: list[tuple[str, str]] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        """A full first page of other PRs, then the one that names the issue."""
+        page = request.url.params.get("page", "1")
+        asked.append((request.url.params.get("state", "open"), page))
+        if page == "1":
+            return httpx.Response(200, json=[{"number": n, "body": ""} for n in range(100, 200)])
+        return httpx.Response(200, json=[{"number": 12, "body": "Closes #7"}])
+
+    client = IssueClient(
+        token="t", repository="acme/example", transport=httpx.MockTransport(answer)
+    )
+    assert client.closers(7) == [ClosingLines(12, True, (7,))]
+    assert asked == [("all", "1"), ("all", "2")]
+
+
 # Who writes the line
 
 
@@ -279,6 +299,54 @@ def test_the_app_context_trusts_the_apps_records(
     assert BOT in wiring.app_context(context).trusted
 
 
+def _record_sign_ins(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Stand in for GitHub on the network and note who signed each request."""
+    signed: list[str] = []
+
+    def answer(transport: httpx.HTTPTransport, request: httpx.Request) -> httpx.Response:
+        """An empty list of comments."""
+        signed.append(request.headers["Authorization"])
+        return httpx.Response(200, json=[])
+
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", answer)
+    monkeypatch.setenv("GH_TOKEN", "owner-token")
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    return signed
+
+
+def _owners_context(project: Project) -> PrContext[Hub]:
+    """The context of a step on the owner's computer, where only the owner is trusted."""
+    return PrContext(project, Hub(author=OWNER), APPROVERS, frozenset({OWNER}))
+
+
+@pytest.mark.spec067_AC6
+def test_the_app_context_writes_with_the_apps_token(
+    project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The second client signs in as the App, not as the owner."""
+    signed = _record_sign_ins(monkeypatch)
+    monkeypatch.setenv("VIDHI_AGENT_TOKEN", "app-token")
+    monkeypatch.setenv("VIDHI_AGENT_SLUG", "acme-team")
+    wiring.app_context(_owners_context(project)).github.comments(3)
+    assert signed == ["Bearer app-token"]
+
+
+@pytest.mark.spec067_AC2
+def test_the_apps_records_count_when_its_name_is_not_set(
+    project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The App's login is learnt when its token is made, and then trusted."""
+    signed = _record_sign_ins(monkeypatch)
+    monkeypatch.delenv("VIDHI_AGENT_TOKEN", raising=False)
+    monkeypatch.delenv("VIDHI_AGENT_SLUG", raising=False)
+    made = {"VIDHI_AGENT_TOKEN": "made-token", "VIDHI_AGENT_SLUG": "acme-team"}
+    monkeypatch.setattr(wiring, "mint_agent_token", lambda *args, **options: made)
+    context = wiring.app_context(_owners_context(project))
+    context.github.comments(3)
+    assert BOT in context.trusted
+    assert signed == ["Bearer made-token"]
+
+
 @pytest.mark.spec067_AC6
 def test_a_refused_write_in_one_place_leaves_the_others_written(project: Project) -> None:
     """One place that takes no writes does not stop the others."""
@@ -308,6 +376,40 @@ def test_a_team_step_updates_the_totals(project: Project) -> None:
     assert len(lines) == 1
     assert lines[0].startswith("1 run")
     assert "16 turns, estimated cost $0.26" in lines[0]
+
+
+@pytest.mark.spec067_AC12
+@pytest.mark.parametrize("refused", ["closing lines", "list of PRs"])
+def test_a_step_ends_the_same_when_the_tickets_places_cannot_be_read(
+    project: Project, refused: str
+) -> None:
+    """The step still succeeds, writes no totals and says why."""
+    hub = Hub(pulls={7: (3,)})
+    if refused == "closing lines":
+        hub.unlisted.add(7)
+    else:
+        hub.no_pull_list = True
+
+    def claude(command: list[str], env: dict[str, str]) -> str:
+        """Leave the review's result and end well."""
+        hub.create_comment(7, "Done.\n<!-- harness-review v1 project=example blocking=0 -->")
+        return json.dumps(RESULT)
+
+    outcome = run_step("review", 7, context_for(project, hub), ClaudeRun(claude))
+    assert outcome.code == 0
+    assert totals_of(hub, 7) == []
+    assert "The totals were not updated: " in _said(outcome)
+
+
+@pytest.mark.spec067_AC6
+def test_a_run_cut_off_before_its_final_message_changes_nothing(project: Project) -> None:
+    """With no final message there is no record, and the status comment stays as it was."""
+    hub = Hub(pulls={7: ()})
+    hub.put(7, "**Team status**\n\n1 run\n<!-- harness-status v1 project=example -->")
+    before = hub.comments(7)
+    outcome = run_step("review", 7, context_for(project, hub), ClaudeRun(lambda c, e: ""))
+    assert outcome.code == 1
+    assert hub.comments(7) == before
 
 
 @pytest.mark.spec067_AC10
