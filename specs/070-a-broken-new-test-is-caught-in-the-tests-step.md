@@ -68,9 +68,9 @@ pay for and start another run for a mistake the team could have fixed at once.
   every problem it could judge. For a time or memory limit reached on one test file it says to see
   whether that test causes it; for every other such reason it says not to change a test. (failure
   case)
-- **AC8** The engineer gets the early check on the owner's computer, on GitHub and where the team
-  runs closed off from the machine, where the harness runs it outside at the team's request.
-  (amends spec 066 AC7)
+- **AC8** The engineer gets the early check on the owner's computer, on GitHub and where the team's
+  commands run closed off from the machine, where the harness runs it outside at the team's
+  request. (amends spec 066 AC7)
 - **AC9** A new test that fails for a wrong reason fails the step after it ends, also when the early
   check was never run. (spec 002 AC10; negative case)
 - **AC10** The engineer fixes what the early check names, runs it at most 3 times in one run, and

@@ -55,7 +55,9 @@ These words mean one thing each, in every spec, page and decision record of the 
 | **service** | A program that tests talk to while they run, such as a database. | A service outside the machine. |
 | **early check** | The engineer's own run of the check of the new tests while the tests step is still working. | The check after the step, which decides the step's result. |
 | **stand-in** | A made-up reply or part that a test puts in place of a real one. | A person who acts for the owner. |
-| **ticket** | An issue together with the PRs that close it. An issue with no PR, or a PR that closes no issue, is a ticket on its own. | One issue's runs without those of its PRs. |
+| **ticket** | An issue together with the PRs that belong to it. An issue with no PR, or a PR that closes no issue, is a ticket on its own. | One issue's runs without those of its PRs. |
+| **closing line** | A line of a PR description that starts with close, fix or resolve and an issue number, alone or after a `-` or `*` list mark. A PR belongs to the lowest-numbered issue its closing lines name. | A closing word in the middle of a sentence, in an example, or on a quoted or numbered line. |
+| **shared PR** | For an issue, an open PR with a closing line for it that belongs to a lower-numbered issue. | A PR that belongs to the issue. |
 | **totals line** | The line on a status comment that gives a ticket's runs, time, turns and estimated cost. | The figures of one run, which its run record holds. |
 
 ## Capabilities
