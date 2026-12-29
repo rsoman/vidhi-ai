@@ -81,7 +81,7 @@ jobs:
     runs-on: ubuntu-latest
     # Above the step's own time limit, so harness-architecture-review stops Claude before GitHub
     # stops the job.
-    timeout-minutes: 90
+    timeout-minutes: 120
     # One review at a time; a second one waits its turn.
     concurrency:
       group: vidhi-architecture-${{ github.repository }}
@@ -128,7 +128,7 @@ jobs:
         with:
           node-version: lts/*
       - name: Install Claude Code
-        run: npm install --global @anthropic-ai/claude-code
+        run: npm install --global @anthropic-ai/claude-code@2.1.358
       - name: Review
         id: start
         env:

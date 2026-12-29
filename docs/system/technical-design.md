@@ -1603,9 +1603,25 @@ with the harness's workflows and a kind of test with no pinned image. `harness-d
 for an image over 60 days old, marked `::warning::` on GitHub so it shows on the checks.
 
 The harness sets Claude Code's command limit to 30 minutes, and the jobs in `step.yml` and
-`review.yml` that run a step may take 90.
+`review.yml` that run a step may take 120 minutes (walkthrough, interview and onboarding: 90, 60 and
+60), which leaves room for the image, services and installs before Claude's own time limit starts.
+`architecture.yml` gives its review 120.
 
-## The team's container (spec 066, plan 066, being built; no step uses it yet)
+## The team's container (spec 066, plan 066)
+
+Every start of Claude on GitHub goes this way: pipeline steps, the interview, onboarding, the
+walkthrough, the review and the architecture review. `cli.claude_run.boxed_claude_run` builds the
+run (`services.claude_run.ClaudeRun`, with its `box`), and `harness-step` refuses to run a step on
+GitHub. On the owner's computer nothing changes. The workflows set `VIDHI_DEFAULT_BRANCH` and
+`VIDHI_PLUGIN_DIR` and install Claude Code 2.1.358, the version this was tried on.
+
+`review.yml` still takes the harness from the tag `v0.2.0`, so reviews through it get no container
+until a release moves that tag.
+
+The plugin check (`BoxedStep.check`) stops the step before any work when the default branch, the
+plugin folder, the default image or Docker is missing, or the image cannot be fetched. It then
+starts Claude Code in an empty folder, with a copy of the plugin and the same locked settings as a
+step, and no container.
 
 Claude Code and its file tools run outside the container. Only the team's commands run inside.
 
@@ -1614,7 +1630,7 @@ whole step this way. It fetches the default branch first and takes the image, th
 (`[network] allowed`), the services and the kinds of test from it. It stops before any work when no
 default image is named or two kinds of test give one name different values. Services run as in the
 tests' containers, and the step's container joins their network. Each kind's `install` runs inside,
-through the proxy.
+through the proxy (`services.box_work`).
 
 `services.team_box` starts the container and the proxy. The container has no Claude Code, no sign-in
 and no key. It sees the team's clone, the team's temporary folder, and read-only copies of the
@@ -1650,12 +1666,15 @@ guard too, and so does a crash of the guard.
 
 Bringing work back, the branch, commit and bundle are not trusted. The checkout moves only to the
 commit the bundle ends at, only when it builds on what the branch held, never onto the default
-branch and never over a file git does not keep. What was not committed is dropped. The harness ends
-the container before it reads the team's commits, and keeps what Claude said when they cannot be
-taken. The websites, requests and files that were refused are kept for the run record, which the
-switch-on passes on.
+branch and never over a file git does not keep. What was not committed is dropped, except that a
+step with no new commit leaves the checkout untouched, so the default branch's settings laid over a
+pull request stay. The harness ends the container before it reads the team's commits, and keeps
+what Claude said when they cannot be taken. A container failure makes the run an error with its
+reason; a review then puts the findings list back. The websites, requests and files that were
+refused are named in the run record. The one file the harness waits for, the interview's draft, is
+passed as `BoxSettings.returned`, so the guard lets it be written, for that run only.
 
-## File tools beside a container (plan 066, being built; no step uses it yet)
+## File tools beside a container (plan 066)
 
 Claude Code and its file tools stay outside the container, so the guard decides where a file tool may go. This is off unless `VIDHI_BOX` names a
 folder that describes the step's container (`services.box_guard.save_box`). The folder is not

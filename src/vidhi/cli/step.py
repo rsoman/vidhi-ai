@@ -35,6 +35,9 @@ def main() -> None:
             "or harness-step onboard [area]",
             2,
         )
+    if environment().get("GITHUB_ACTIONS") == "true":
+        # This command starts Claude with no container.
+        fail("harness-step is for your own computer. On GitHub the pipeline runs the steps.", 2)
     rules_dir = generic_dir()
     if rules_dir is None:
         # Without them the agent would run without its rules and the record could not name them.

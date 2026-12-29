@@ -10,6 +10,10 @@ model = "sonnet"
 # The job of ci.yml that runs vidhi-ai's own test suite.
 required_checks = ["python"]
 
+# The only websites the team's commands reach on GitHub: where the install command gets packages.
+[network]
+allowed = ["pypi.org", "files.pythonhosted.org"]
+
 [paths]
 # Never written by an agent: decisions the owner makes.
 forbidden = ["docs/adr/"]
