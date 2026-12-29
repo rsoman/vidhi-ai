@@ -1,5 +1,6 @@
 """What a ticket has taken so far, added up from its run records, as one line for people."""
 
+import math
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -41,13 +42,24 @@ def add_up(records: list[Marker]) -> Totals:
             continue
         seconds += int(fields.get("duration_s", 0))
         turns += int(fields.get("turns", 0))
-        cost += Decimal(str(fields.get("est_usd", 0)))
+        run_cost = _cost(record)
+        cost += run_cost or Decimal(0)
         time_is_zero = fields.get("duration_s", 0) == 0
         no_time += "duration_s" not in fields or (unknown_usage and time_is_zero)
         no_turns += "turns" not in fields
         # "usage_on" says that another issue's record holds the cost, so it is not missing.
-        no_cost += "est_usd" not in fields and "usage_on" not in fields
+        no_cost += run_cost is None and "usage_on" not in fields
     return Totals(len(records), seconds, turns, cost, no_time, no_turns, no_cost)
+
+
+def _cost(record: Marker) -> Decimal | None:
+    """The run's cost, or None when the record has none or it is not a usable number."""
+    text = str(record.fields.get("est_usd", ""))
+    try:
+        usable = math.isfinite(float(text))
+    except ValueError:
+        return None
+    return Decimal(text) if usable else None
 
 
 def totals_line(totals: Totals) -> str:

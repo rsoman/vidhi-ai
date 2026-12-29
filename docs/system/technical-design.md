@@ -1171,7 +1171,8 @@ only while the variable `VIDHI_PIPELINE` is `on`.
   terminal interview, failed interview job; a test fails on a writer that posts without it). Nothing
   is stored: it then reads all records of the ticket again, adds them up
   (`vidhi.core.ticket_totals`) and puts one line under the status text of each place, followed by a
-  hidden `harness-totals` line. A later status change keeps the line.
+  hidden `harness-totals` line. A later status change keeps the line. A cost that is not a finite
+  number (a record typed by hand) is left out and named as not known.
   - **Ticket.** The lowest issue a PR closes (else the issue or PR itself), and every PR whose
     lowest closed issue that is. A number that GitHub does not have, or that is a PR, is skipped.
   - **Closing lines** for the totals are read with a CommonMark parser (`markdown-it-py`), so
