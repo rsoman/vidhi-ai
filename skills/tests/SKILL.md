@@ -29,6 +29,14 @@ On GitHub, do every read, search, comment, push, pull request and label with
    or `NotImplementedError`. Commit `Red: <spec>` and push. The harness puts the failing output
    on the PR itself. Every Python function in a file you change has a one-line docstring, tests
    included.
-6. After you finish, `harness-step` checks that every AC has a tagged scenario and posts the list on
+6. Ask of each new test: would code that meets the criterion pass it? For each stand-in (fake
+   reply, stub, fixture), check every field it needs against the code that reads it. When no correct
+   code could pass a test, put it right.
+7. Run the early check: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-new-tests check <pr>`. Commit
+   and push before the first check, so nothing is lost if the run stops. Fix everything under
+   `To fix:` (only in this PR's tests and scenarios), commit, push and check again, at most 3 times.
+   Otherwise never change a test for a line under `Not judged:`, unless that line says to see whether
+   the test causes it. When the last check is not clean, say why in a comment on the PR.
+8. After you finish, `harness-step` checks that every AC has a tagged scenario and posts the list on
    the PR; add the scenarios it names with a new `Scenarios:` commit. Then it runs the mechanical
    red check; fix any test it names with a new `Red:` commit.

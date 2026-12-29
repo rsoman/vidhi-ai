@@ -778,6 +778,14 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   report's place is `{junit}` in `junit` or in an `env` value. The proof of a fix
   (`core.fix_proof`) uses the same reading: an expected failure before, a pass after. Tests that a changed file had at base (listed
   from a `git worktree` of base) are not judged. The tests run as "Test runs" says, with no keys. Problems are posted on the PR and fail the step.
+- Early check (spec 070): in the `tests` step the engineer runs `harness-new-tests check <pr>`, which
+  calls the same `services.new_tests.judge_new_tests` as the check after the step and posts nothing.
+  It runs no test while work is not committed (`adapters.git.uncommitted_files`, `.harness/` left
+  out). `RedResult.not_judged` names the lines that are no fault of a test (containers, install,
+  settings, a missing report, a time or memory limit; a limit one test file reached is marked). It
+  exits 0 when clean, 1 with things to fix, 2 when something was not judged. In the team's container
+  it runs outside through the proxy, with the commits; `cli.box_client` looks for uncommitted work
+  first. After the step, red lines are posted also when coverage fails, under their own heading.
 - Red output (spec 049): `services.new_tests.show_red_output` keeps one comment per PR
   (`harness-red-output`, written again by `services.one_comment`) with the failing output of the new
   tests. It is written after `tests`, after a `triage` that pushed before the code was built, and

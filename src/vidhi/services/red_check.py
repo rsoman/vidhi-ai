@@ -7,8 +7,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from vidhi.adapters.git import add_worktree, run_git
+from vidhi.core.new_tests_report import NotJudged
 from vidhi.core.project import Project, Runner
 from vidhi.core.test_files import is_test_name, kind_for, looked_for
+from vidhi.core.test_runs import FileRun
 from vidhi.core.test_verdict import NO_REPORT, RAN_NONE, Case, read_cases, unexpected
 from vidhi.services.test_runner import CheckRun
 from vidhi.services.test_settings import SettingsForTestsError, settings_for_tests
@@ -20,12 +22,23 @@ NO_NEW_TESTS = "No new tests were found. Looked for {names} in {folders}."
 @dataclass(frozen=True)
 class RedResult:
     """The red check's verdict: passed only when every new test failed for the right reason;
-    otherwise problems lists each bad test as "<file>::<test>: <reason>"."""
+    otherwise problems lists each bad test as "<file>::<test>: <reason>". not_judged names the
+    lines of problems that say something could not be judged, not that a test is bad."""
 
     passed: bool
     problems: tuple[str, ...]
     # Each new test that failed, with what the runner printed about it.
     failures: tuple[tuple[str, str], ...] = ()
+    not_judged: tuple[NotJudged, ...] = ()
+
+
+@dataclass(frozen=True)
+class _Trouble:
+    """Why a file gave no tests to judge, and whether that is the test's own fault."""
+
+    text: str
+    judged: bool = False
+    one_file: bool = False
 
 
 def red_check(repo: Path, project: Project, *, base: str) -> RedResult:
@@ -35,7 +48,7 @@ def red_check(repo: Path, project: Project, *, base: str) -> RedResult:
     try:
         project = settings_for_tests(project)
     except SettingsForTestsError as error:
-        return RedResult(False, (str(error),))
+        return RedResult(False, (str(error),), not_judged=(NotJudged(str(error)),))
     files = changed_test_files(repo, base, project.runners)
     if not files:
         return RedResult(False, (_nothing_found(project),))
@@ -58,6 +71,7 @@ def _judge(
     """Run each changed test file and collect what is wrong with its new tests."""
     problems: list[str] = []
     failures: list[tuple[str, str]] = []
+    not_judged: list[NotJudged] = []
     judged = 0
     for path, status in files:
         runner = kind_for(path, project.runners)
@@ -66,10 +80,13 @@ def _judge(
             continue
         if runner is None or not runner.writes_report:
             problems.append(f"{path}: no runner with a JUnit report in the project settings")
+            not_judged.append(NotJudged(problems[-1]))
             continue
-        found, problem = _new_cases(check, repo, runner, path, base if status == "M" else "")
-        if problem:
-            problems.append(problem)
+        found, trouble = _new_cases(check, repo, runner, path, base if status == "M" else "")
+        if trouble:
+            problems.append(trouble.text)
+            if not trouble.judged:
+                not_judged.append(NotJudged(trouble.text, trouble.one_file))
             continue
         judged += len(found)
         for case in found:
@@ -81,7 +98,7 @@ def _judge(
                 failures.append((f"{path}::{shown}", case.text or case.message))
     if not problems and not judged:
         problems.append(_nothing_found(project))
-    return RedResult(not problems, tuple(problems), tuple(failures))
+    return RedResult(not problems, tuple(problems), tuple(failures), tuple(not_judged))
 
 
 def _shown(path: str, name: str) -> str:
@@ -91,23 +108,23 @@ def _shown(path: str, name: str) -> str:
 
 def _new_cases(
     check: CheckRun, repo: Path, runner: Runner, path: str, base: str
-) -> tuple[list[Case], str]:
-    """The tests the PR adds to a file, or why they cannot be judged. base is given for a file the
+) -> tuple[list[Case], _Trouble | None]:
+    """The tests the PR adds to a file, or why there are none to judge. base is given for a file the
     PR only extends, whose old tests are left out."""
     existing = set[str]()
     if base:
-        existing, problem = _tests_at(check, repo, runner, path, base)
-        if problem:
-            return [], f"{path}: {problem}"
+        existing, before = _tests_at(check, repo, runner, path, base)
+        if before.problem:
+            return [], _Trouble(f"{path}: {before.problem}", one_file=before.one_file)
     run = check.run(repo, runner, path)
     if run.problem:
-        return [], f"{path}: {run.problem}"
+        return [], _Trouble(f"{path}: {run.problem}", one_file=run.one_file)
     cases = None if run.report is None else read_cases(run.report)
     if cases is None:
-        return [], NO_REPORT.format(path=path, label=runner.name or runner.prefix)
+        return [], _Trouble(NO_REPORT.format(path=path, label=runner.name or runner.prefix))
     if not cases:
-        return [], f"{path}: {RAN_NONE}"
-    return [case for case in cases if case.name not in existing], ""
+        return [], _Trouble(f"{path}: {RAN_NONE}", judged=True)
+    return [case for case in cases if case.name not in existing], None
 
 
 def changed_test_files(
@@ -122,9 +139,9 @@ def changed_test_files(
 
 def _tests_at(
     check: CheckRun, repo: Path, runner: Runner, path: str, base: str
-) -> tuple[set[str], str]:
-    """The tests the file already had at base, found by running it in a temporary copy, and what
-    stopped that run, if anything did."""
+) -> tuple[set[str], FileRun]:
+    """The tests the file already had at base, found by running it in a temporary copy, and how
+    that run ended."""
     with tempfile.TemporaryDirectory() as folder:
         checkout = Path(folder) / "base"
         add_worktree(repo, checkout, base)
@@ -133,4 +150,4 @@ def _tests_at(
         finally:
             run_git(repo, "worktree", "remove", "--force", str(checkout))
     cases = None if run.report is None else read_cases(run.report)
-    return {case.name for case in cases or []}, run.problem
+    return {case.name for case in cases or []}, run

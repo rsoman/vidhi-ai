@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from vidhi.adapters.door_client import run_outside
+from vidhi.adapters.git import uncommitted_files
 from vidhi.adapters.git_branch import current_branch
 from vidhi.adapters.git_bundle import make_bundle
 from vidhi.cli.output import fail
@@ -19,6 +20,7 @@ from vidhi.core.box_commands import (
     command_key,
     takes_input,
 )
+from vidhi.core.new_tests_report import not_committed
 
 TOO_LARGE = "The new commits are too large to push from the container (the limit is {} MB)."
 
@@ -31,6 +33,11 @@ def main() -> None:
         fail("VIDHI_DOOR is not set: this command only works inside the container.", 2)
     try:
         branch, head, bundle = "", "", b""
+        # The harness's copy holds only commits, so work not committed is looked for here.
+        if command_key(program, args) == ("harness-new-tests", "check"):
+            left = uncommitted_files(Path.cwd())
+            if left:
+                fail(not_committed(left), 1)
         if command_key(program, args) in NEEDS_COMMITS:
             branch, head, bundle = make_bundle(Path.cwd())
             if len(bundle) > BUNDLE_SENT_LIMIT:

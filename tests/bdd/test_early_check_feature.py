@@ -39,11 +39,12 @@ from ..test_door import MADE_UP
 
 scenarios("early_check.feature")
 
+TEST_COMMAND = [sys.executable, "-Bm", "pytest", "-q", "-p", "no:cacheprovider", "{path}"]
 RUNNER = f"""
 [[runners]]
 prefix = "tests/"
 cwd = "."
-command = [{json.dumps(sys.executable)}, "-Bm", "pytest", "-q", "-p", "no:cacheprovider", "{{path}}"]
+command = {json.dumps(TEST_COMMAND)}
 junit = ["--junitxml", "{{junit}}"]
 """
 BODIES = {

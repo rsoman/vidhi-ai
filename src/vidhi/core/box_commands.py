@@ -21,10 +21,11 @@ PROGRAMS: dict[str, tuple[str, tuple[str, ...]]] = {
     "harness-issue": ("vidhi.cli.issue", ("create",)),
     "harness-questions": ("vidhi.cli.questions", ("ask", "answered")),
     "harness-test-dispute": ("vidhi.cli.test_dispute", ()),
+    "harness-new-tests": ("vidhi.cli.new_tests", ("check",)),
     "harness-architecture-review": ("vidhi.cli.architecture_review", ("draft",)),
 }
 # Commands that read the team's commits, and commands that read a text from standard input.
-NEEDS_COMMITS = {("harness-github", "push")} | {
+NEEDS_COMMITS = {("harness-github", "push"), ("harness-new-tests", "check")} | {
     ("harness-ledger", name) for name in ("add", "move", "check")
 }
 TAKES_INPUT = {

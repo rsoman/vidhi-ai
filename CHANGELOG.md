@@ -8,6 +8,12 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **A broken new test is caught in the tests step** (spec 070, issue #295). The engineer runs the
+  check of the new tests itself, with `harness-new-tests check`, and fixes what it names before the
+  step ends. The test review also asks whether correct code would pass each new test.
+
+  Upgrade: nothing to do.
+
 - **The team does its GitHub work through one command** (spec 066, issue #221). Steps read,
   comment, push, open pull requests and label with `harness-github`. It never pushes the default
   branch or by force, and writes no label, record or command that belongs to people or the harness.

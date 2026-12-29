@@ -1,6 +1,7 @@
 """The one way the harness runs a project's tests, for the red check and the fix proof."""
 
 import time
+from dataclasses import replace
 from pathlib import Path
 from types import TracebackType
 from typing import Self
@@ -13,6 +14,7 @@ from vidhi.core.test_runs import (
     CHECK_SECONDS,
     FILE_SECONDS,
     INSTALL_SECONDS,
+    OUT_OF_MEMORY,
     FileRun,
     stopped_check,
 )
@@ -67,7 +69,10 @@ class CheckRun:
             result = self._containers.run_file(checkout, runner, path, seconds=seconds)
         else:
             result = run_file(checkout, runner, path, source=environment(), seconds=seconds)
-        return self._as_stopped(result, seconds, self._file_seconds)
+        ended = self._as_stopped(result, seconds, self._file_seconds)
+        if ended is result and (result.stopped or result.problem == OUT_OF_MEMORY):
+            return replace(ended, one_file=True)
+        return ended
 
     def _allowed(self, limit: int) -> int:
         """The seconds the next run may take: its own limit, or what is left of the check's."""
