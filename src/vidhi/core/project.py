@@ -82,6 +82,8 @@ class Project:
     required_checks: tuple[str, ...] = ()
     # The container image the tests run in, unless a runner names its own ([tests] image).
     test_image: str = ""
+    # The websites a team run on GitHub may reach ([network] allowed). Empty means none.
+    allowed_sites: tuple[str, ...] = ()
 
     def model_for(self, step: str) -> StepModel:
         """The model a step runs on: its own if set, else the project's."""
@@ -144,6 +146,7 @@ def parse_project(text: str, root: Path) -> Project:
         required_checks=text_list(project, "required_checks"),
         models=_models(data.get("models", {})),
         test_image=image_name(tests),  # pyright: ignore[reportUnknownArgumentType]
+        allowed_sites=text_list(_optional(data, "network"), "allowed"),
         design_system=design_system,
         **architecture,
     )
@@ -159,6 +162,11 @@ def _role_writes(
             path for path in design_system if path not in writes.get("designer", ())
         )
     return writes
+
+
+def _optional(data: dict[str, Any], key: str) -> dict[str, Any]:
+    """A [table] that may be left out."""
+    return _table(data, key) if key in data else {}
 
 
 def _table(data: dict[str, Any], key: str) -> dict[str, Any]:

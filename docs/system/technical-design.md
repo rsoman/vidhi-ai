@@ -1578,6 +1578,14 @@ Bringing work back, the branch, commit and bundle are not trusted. The checkout 
 commit the bundle ends at, only when it builds on what the branch held, never onto the default
 branch and never over a file git does not keep. What was not committed is dropped.
 
+`services.box_step.BoxedStep` is called like `adapters.claude_cli.run_claude_process` and does a
+whole step this way. It fetches the default branch first and takes the image, the websites
+(`[network] allowed`), the services and the kinds of test from it. It stops before any work when no
+default image is named or two kinds of test give one name different values. Services run as in the
+tests' containers, and the step's container joins their network. Each kind's `install` runs inside,
+through the proxy. A container or way out that stopped working ends the step and nothing is taken
+from it. The run record can list what was refused; the switch-on passes it in.
+
 ## Third-party libraries
 
 Each library outside the standard library is approved by the owner and recorded in an ADR

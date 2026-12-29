@@ -224,7 +224,9 @@ def test_the_container_has_the_tools_and_only_one_way_out(
     assert found["moved"] == [False, False, False, False]
     assert found["managed"] is False
     assert (found["defaults"], found["defaults_writable"]) == ("of main", False)
-    assert found["args"][found["args"].index("--append-system-prompt") + 1] == setup.instructions
+    assert found["args"][found["args"].index("--append-system-prompt") + 1].startswith(
+        setup.instructions
+    )
 
 
 def test_the_containers_copy_of_the_plugin_holds_no_private_files(tmp_path: Path) -> None:

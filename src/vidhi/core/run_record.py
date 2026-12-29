@@ -116,6 +116,8 @@ class RunDetails:
     # "project". Empty only in records built without it.
     model: str = ""
     model_from: str = ""
+    # The websites and requests the team's container was refused.
+    refused: tuple[str, ...] = ()
 
     def fields(self) -> list[str]:
         """The marker fields, in a fixed order. No models (a run that never reached one) is
@@ -160,7 +162,18 @@ class RunDetails:
                 " Transcript not kept: the repository is public, and anyone signed in to GitHub "
                 "can download a public repository's run files."
             )
-        return text
+        return text + self._refusals()
+
+    def _refusals(self) -> str:
+        """The first few refusals, and how many more there were."""
+        if not self.refused:
+            return ""
+        more = len(self.refused) - REFUSALS_SHOWN
+        rest = f" And {more} more." if more > 0 else ""
+        return " " + " ".join(self.refused[:REFUSALS_SHOWN]) + rest
+
+
+REFUSALS_SHOWN = 5
 
 
 def _without_folders(command: tuple[str, ...]) -> list[str]:
