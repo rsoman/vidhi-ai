@@ -70,6 +70,8 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | BUILD-52 | A plan walks the owner through the problem, the flow, the approaches, the choice and its cost, the design and what could break it, before any file list; a plan missing a part cannot be approved. Changes BUILD-15. | [spec 062 AC1 to AC5, AC8 to AC10](../../specs/062-plans-and-walkthroughs-explain-the-design.md#acceptance-criteria) | built |
 | BUILD-53 | Each kind of test names which files are its tests, what marks an expected failure and the fixed values its tests get, so a new test tool needs only a settings change. Unchanged projects behave as before. | [spec 064 AC1 to AC6, AC9](../../specs/064-any-test-tool-by-settings.md#acceptance-criteria) | built |
 | BUILD-54 | A change with no recognised new test, a report with no test in it or no report at all fails the step and says what to check. | [spec 064 AC3, AC7, AC8, AC10](../../specs/064-any-test-tool-by-settings.md#acceptance-criteria) | built |
+| BUILD-55 | An issue with no open PR of its own, while an open PR closes it under a lower number, starts no run and the owner is told which PR and what to change; a closed, merged or fork PR does not stop it. | [spec 069 AC5, AC6](../../specs/069-one-rule-for-a-prs-issue.md#acceptance-criteria) | planned |
+| BUILD-56 | An approver's `/run-next` or gate comment on such a PR, when the pipeline runs one of its other issues, gets the same message; anyone else gets today's reply. | [spec 069 AC7](../../specs/069-one-rule-for-a-prs-issue.md#acceptance-criteria) | planned |
 
 ## History
 
