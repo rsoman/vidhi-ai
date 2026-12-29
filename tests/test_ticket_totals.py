@@ -392,7 +392,8 @@ def test_a_step_ends_the_same_when_the_tickets_places_cannot_be_read(
 
     def claude(command: list[str], env: dict[str, str]) -> str:
         """Leave the review's result and end well."""
-        hub.create_comment(7, "Done.\n<!-- harness-review v1 project=example blocking=0 -->")
+        marker = "<!-- harness-review v1 project=example blocking=0 nonblocking=0 -->"
+        hub.create_comment(7, f"Done.\n{marker}")
         return json.dumps(RESULT)
 
     outcome = run_step("review", 7, context_for(project, hub), ClaudeRun(claude))
