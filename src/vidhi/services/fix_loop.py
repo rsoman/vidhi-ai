@@ -8,6 +8,7 @@ from pathlib import Path
 
 from vidhi.adapters.git import add_worktree, commit_id, diff_text, lines, run_git
 from vidhi.core.commands import FIX, is_command
+from vidhi.core.constants import STUCK_LABEL
 from vidhi.core.context import PrContext
 from vidhi.core.fix_proof import after_problem, failed_before
 from vidhi.core.github import Comment, GitHub
@@ -15,7 +16,10 @@ from vidhi.core.ledger import Finding, Ledger
 from vidhi.core.markers import read_markers
 from vidhi.core.owner import is_approver_comment
 from vidhi.core.project import Project, Runner
+from vidhi.core.round_limit import fix_unused
+from vidhi.core.steps import MAX_FIX_ROUNDS, UNTOLD_STEPS
 from vidhi.core.test_files import kind_for
+from vidhi.services.test_dispute import disputes_of
 from vidhi.services.test_runner import CheckRun
 from vidhi.services.test_settings import SettingsForTestsError, settings_for_tests
 
@@ -203,6 +207,18 @@ def fix_instructions(context: PrContext[GitHub], comments: list[Comment]) -> tup
     return (f"\nThe owner wrote with {FIX.word}:\n{text}",) if text else ()
 
 
+def step_prompt(
+    step: str,
+    pr: int,
+    context: PrContext[GitHub],
+    arguments: tuple[str, ...],
+    comments: list[Comment],
+) -> str:
+    """The step's skill with its arguments, and what the owner wrote with /fix."""
+    said = () if step in UNTOLD_STEPS else fix_instructions(context, comments)
+    return " ".join((f"/vidhi:{step} {pr}", *arguments, *said))
+
+
 def note_fix_used(context: PrContext[GitHub], pr: int, comments: list[Comment]) -> None:
     """Say on the PR that a fix round got what the owner wrote, so no later round gets it again.
     comments are the ones the round started with."""
@@ -212,7 +228,7 @@ def note_fix_used(context: PrContext[GitHub], pr: int, comments: list[Comment]) 
     project = context.project.id
     context.github.create_comment(
         pr,
-        f"The engineer got what you wrote with `{FIX.word}`.\n"
+        f"The team got what you wrote with `{FIX.word}`.\n"
         f"<!-- harness-fix-said v1 project={project} comment={comment.id} -->",
     )
 
@@ -232,3 +248,23 @@ def _unused_fix(context: PrContext[GitHub], comments: list[Comment]) -> Comment 
     ]
     latest = asked[-1] if asked else None
     return latest if latest and str(latest.id) not in used else None
+
+
+def fix_round_refusal(
+    context: PrContext[GitHub], pr: int, comments: list[Comment], round_number: int
+) -> str | None:
+    """A fix round past the limit waits for an approver's /fix, and the PR is marked stuck."""
+    disputes = disputes_of(context, comments)
+    if round_number - 1 - disputes.returned < MAX_FIX_ROUNDS:
+        return None
+    if fix_unused(
+        comments,
+        step="fix",
+        project=context.project.id,
+        trusted=context.trusted,
+        approvers=context.approvers,
+        returned=disputes.returned_runs,
+    ):
+        return None
+    context.github.add_labels(pr, [STUCK_LABEL])
+    return f"Fix round cap reached; waiting for the owner's {FIX.word}."

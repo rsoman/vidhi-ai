@@ -8,7 +8,7 @@ from vidhi.core.github import Comment, GitHub
 from vidhi.core.issue_shape import write_body
 from vidhi.core.ledger import CLOSED, Deferral, Finding, Ledger
 from vidhi.core.markers import read_markers
-from vidhi.core.next_step import one_line
+from vidhi.core.next_step import dismiss, one_line
 from vidhi.core.owner import is_approver_comment, not_approver_reason
 from vidhi.core.plain_words import PlainWords
 from vidhi.core.steps import PLAN_CHALLENGE
@@ -57,7 +57,7 @@ def _refusal(ledger: Ledger, finding_id: str) -> str:
     if finding.step == PLAN_CHALLENGE:
         return (
             f"{finding_id} is a plan finding, so it cannot be put off. Comment "
-            f"`{REVISE_PLAN.word}` to have the plan changed."
+            f"`{REVISE_PLAN.word}` to have the plan changed. {dismiss(finding_id)}"
         )
     return ""
 

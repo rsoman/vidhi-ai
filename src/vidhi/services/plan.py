@@ -28,7 +28,14 @@ from vidhi.core.step_approval import first_finished
 from vidhi.core.steps import PLAN_CHALLENGE
 from vidhi.services.design_comments import unanswered_approvals
 from vidhi.services.owner_commands import load_ledger
+from vidhi.services.plan_files import plan_paths, same_as_now
 from vidhi.services.plan_refusal import PLANS_FOLDER, missing_parts, refuse_plan
+
+REOPENS = (
+    f"Your `{REVISE_PLAN.word}` reopens the approved plan. The engineer revises it. If the text "
+    "changes, the lead engineer reads it again, you approve again, and any tests already pushed "
+    "are brought in line with it. If the text stays the same, your approval stands."
+)
 
 
 def plan_review_needed(github: GitHub, pr: int) -> bool:
@@ -49,6 +56,7 @@ def current_standing(
         project=context.project.id,
         trusted=context.trusted,
         approvers=context.approvers,
+        same=same_as_now(context, pr),
     )
 
 
@@ -64,6 +72,9 @@ def reply_to_early_approvals(
     now = current_standing(context, pr=pr, comments=comments)
     answered: set[int] = set()
     for comment in waiting:
+        # An approval the harness accepted is never taken back.
+        if comment.id in now.accepted:
+            continue
         up_to_it = [c for c in comments if c.id <= comment.id]
         then = current_standing(context, pr=pr, comments=up_to_it)
         # A plan with parts missing is refused also when nobody has to approve it.
@@ -124,9 +135,14 @@ def refused_plan_comment(context: PrContext[GitHub], pr: int, comment: Comment) 
     comments = context.github.comments(pr)
     if is_command(comment.body, REVISE_PLAN.word):
         revisions = reply_to_refused_revisions(context, pr=pr, comments=comments)
-        return comment.id not in {waiting.id for waiting in revisions.waiting}
+        if comment.id not in {waiting.id for waiting in revisions.waiting}:
+            return True
+        announce_reopening(context, pr=pr)
+        return False
     if is_command(comment.body, APPROVE_PLAN.word):
         try:
+            pin_approved_plan(context, pr=pr, comments=comments)
+            comments = context.github.comments(pr)
             early = reply_to_early_approvals(context, pr=pr, comments=comments)
         except LedgerError:
             # The next run says on the PR what is wrong with the findings record.
@@ -159,30 +175,43 @@ def _answered_marker(project: str, comment: Comment) -> str:
 
 
 def pin_approved_plan(context: PrContext[GitHub], *, pr: int, comments: list[Comment]) -> None:
-    """Record on the PR which plan was approved, once for each approval."""
-    project = context.project.id
+    """Save on the PR which plan was approved and at which commit, once."""
+    if not any(is_command(c.body, APPROVE_PLAN.word) for c in comments):
+        return
     state = current_standing(context, pr=pr, comments=comments)
-    if state.version is None or state.approval is None:
+    if state.record or not state.approved or state.version is None or state.approval is None:
         return
-    pinned = {
-        (marker.fields["plan"], marker.fields["approval"])
-        for comment in comments
-        if comment.author in context.trusted
-        for marker in read_markers(comment.body, kind="plan-pin", project=project)
-    }
-    if (state.version.id, state.approval.id) in pinned:
-        return
-    blob = f"https://github.com/{context.project.repository}/blob/"
     head = context.github.pull_request(pr).head_sha
-    files = [
-        f"{blob}{head}/{path}"
-        for path in context.github.changed_files(pr)
-        if path.startswith(PLANS_FOLDER)
-    ]
+    paths = sorted(plan_paths(context.github, pr, head))
     text = pin_text(
-        context.project, pr=pr, plan=state.version, approval=state.approval, files=files
+        context.project,
+        pr=pr,
+        plan=state.version,
+        approval=state.approval,
+        head=head,
+        paths=paths,
     )
     context.github.create_comment(pr, text)
+
+
+def announce_reopening(context: PrContext[GitHub], *, pr: int) -> None:
+    """Say once, for each request to revise an approved plan, what will be done again."""
+    comments = context.github.comments(pr)
+    waiting = waiting_revisions(context, comments).waiting
+    if not waiting or not current_standing(context, pr=pr, comments=comments).accepted:
+        return
+    project = context.project.id
+    said = {
+        int(marker.fields["comment"])
+        for comment in comments
+        if comment.author in context.trusted
+        for marker in read_markers(comment.body, kind="reopen", project=project)
+    }
+    for request in waiting:
+        if request.id not in said:
+            context.github.create_comment(
+                pr, f"{REOPENS}\n<!-- harness-reopen v1 project={project} comment={request.id} -->"
+            )
 
 
 def check_plan(context: PrContext[GitHub], pr: int, repo: Path, *, before: str) -> Outcome:

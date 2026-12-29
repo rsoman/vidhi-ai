@@ -61,3 +61,5 @@ ISOLATE_VARIABLE = "VIDHI_ISOLATE"
 SETTINGS_VARIABLE = "VIDHI_SETTINGS_ROOT"
 # Names the branch a command run for the container works on, as its copy has none checked out.
 STEP_BRANCH_VARIABLE = "VIDHI_STEP_BRANCH"
+# The commit a tests step on an approved plan started on, so its pushes leave the plan as it was.
+APPROVED_PLAN_VARIABLE = "VIDHI_APPROVED_PLAN"

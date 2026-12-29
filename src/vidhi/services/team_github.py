@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 
 from vidhi.adapters.git_branch import current_branch, push_addresses, push_branch
-from vidhi.config.env import step_branch
+from vidhi.config.env import environment, step_branch
 from vidhi.core.github import GitHubError, TeamGitHub
 from vidhi.core.outcome import Outcome
 from vidhi.core.team_github import (
@@ -15,6 +15,7 @@ from vidhi.core.team_github import (
     short_path,
     text_refusal,
 )
+from vidhi.services import plan_lock
 
 # Labels that mean the work waits for the owner, who alone takes them off.
 HOLDS = ("ai:needs-human", "ai:needs-spec")
@@ -114,6 +115,9 @@ def push(github: TeamGitHub, root: Path) -> Outcome:
                 .endswith(ours)
             ):
                 return _refused("Not pushed: origin does not push to the project's repository.")
+        refusal = plan_lock.refusal(root, environment())
+        if refusal:
+            return _refused(refusal)
         push_branch(root, branch, source)
     except subprocess.CalledProcessError as error:
         return _refused(f"Not pushed: {str(error.stderr).strip()}")

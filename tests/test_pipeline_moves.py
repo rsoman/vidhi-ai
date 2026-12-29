@@ -118,7 +118,7 @@ def test_the_round_cap_stops_until_the_owner_grants_one_more() -> None:
     stopped = next_move(state)
     assert stopped.step is None
     assert "/fix" in stopped.message
-    assert next_move(replace(state, fixes=1)).step == "fix"
+    assert next_move(replace(state, unused_fix=frozenset({"fix"}))).step == "fix"
 
 
 @pytest.mark.spec011_AC9
