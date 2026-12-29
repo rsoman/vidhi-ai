@@ -27,6 +27,9 @@ from vidhi.services.tell_owner import tell_owner
 
 def main() -> None:
     """Console entry point `harness-step <step> <pr>`. Exit 0 ok, 1 failed or stopped, 2 usage."""
+    if environment().get("GITHUB_ACTIONS") == "true":
+        # Claude is started plainly here, which only your own computer may do.
+        fail("harness-step is for your own computer. On GitHub the pipeline runs the steps.", 2)
     if len(sys.argv) >= 2 and sys.argv[1] in LINE_STEPS:
         _line_step(sys.argv[1], sys.argv[2:])
     if len(sys.argv) != 3 or not sys.argv[2].isdigit():

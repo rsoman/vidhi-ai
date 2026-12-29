@@ -17,8 +17,10 @@ def post_record_without_plugin(  # noqa: PLR0913, PLR0917 (the facts of one shor
     ran_by: str,
     sign_in: Kind | None,
     log: Outcome,
+    *,
+    note: str = "The harness's plugin did not load, so the team did not run.",
 ) -> None:
-    """Leave a failed run record saying the step stopped because the plugin did not load."""
+    """Leave a failed run record for a step that has no usage to count, with why."""
     record = format_record(
         context.project,
         role=STEP_ROLES[step],
@@ -32,5 +34,4 @@ def post_record_without_plugin(  # noqa: PLR0913, PLR0917 (the facts of one shor
         sign_in=sign_in,
     )
     summary, marker = record.split("\n", 1)
-    note = "The harness's plugin did not load, so the team did not run."
     post_run_record(context, pr, f"{summary} {note}\n{marker}", log)

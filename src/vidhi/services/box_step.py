@@ -1,7 +1,7 @@
 """Runs one team step wholly in the container and brings its work back."""
 
 import os
-import stat
+import subprocess
 import tempfile
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import IO
 
 from vidhi.adapters import docker
+from vidhi.adapters.box_files import hand_back, read_bundle
+from vidhi.adapters.box_install import InstallError
 from vidhi.adapters.claude_cli import ClaudeOutput
 from vidhi.adapters.door import Reach
 from vidhi.adapters.git import commit_id, run_git
@@ -22,6 +24,7 @@ from vidhi.adapters.team_clone import (
     team_clone,
 )
 from vidhi.core.claude_sign_in import API_KEY, SUBSCRIPTION, Kind
+from vidhi.core.door_rules import refusal_words
 from vidhi.core.project import Project, load_project
 from vidhi.core.runners import Runner
 from vidhi.core.service_settings import Service
@@ -41,11 +44,18 @@ NOT_TAKEN_OUT = "The team's commits could not be taken out of the container."
 NO_BRANCH = "The team ended on no branch with new commits, so they could not be taken."
 # How much of a failed install's output is shown.
 SAID = 2000
-# How long the services may take, and the largest file of commits read from the container.
+# How long the services may take.
 SERVICE_SECONDS = 5 * 60
-BUNDLE_LIMIT = 200 * 1024 * 1024
 # Writing the file of commits inside the container.
 BUNDLE_SECONDS = 5 * 60
+# How long the plugin check may take.
+CHECK_SECONDS = 5 * 60
+NO_DEFAULT_BRANCH = (
+    "The default branch is not known, so the step did not start: set VIDHI_DEFAULT_BRANCH in "
+    "the workflow."
+)
+NO_PLUGIN = "The harness's plugin folder is not known, so the step did not start."
+NO_CLAUDE = "Claude Code is not installed, so the step did not start."
 
 
 class BoxedStep:
@@ -55,12 +65,12 @@ class BoxedStep:
         self,
         checkout: Path,
         *,
-        plugin: Path,
-        claude: Path,
+        plugin: Path | None,
+        claude: Path | None,
         default: str,
         reach: Reach | None = None,
     ) -> None:
-        """Keep where things are; nothing starts yet."""
+        """Keep where things are; nothing starts yet, and what is missing is told at start."""
         self.checkout = checkout
         self.plugin = plugin
         self.claude = claude
@@ -68,12 +78,59 @@ class BoxedStep:
         self.reach = reach
         # The websites and requests the last run was refused.
         self.refused: tuple[str, ...] = ()
+        # A file outside that the team is to write, if the harness waits for one.
+        self._returned: Path | None = None
+
+    def returns(self, file: Path) -> None:
+        """Have the next run bring back the file the team writes at this path."""
+        self._returned = file
 
     def __call__(
         self, command: list[str], env: dict[str, str], *, timeout_s: float | None = None
     ) -> ClaudeOutput:
         """Prepare the clone, services and container, run Claude and take its commits back."""
+        return self._run(command, env, timeout_s=timeout_s, work_wanted=True)
+
+    def check(self, command: list[str], env: dict[str, str]) -> str:
+        """Run a command of Claude that does no work, such as the plugin check: no installs or
+        services, and nothing is taken back. Gives what it printed."""
+        return self._run(command, env, timeout_s=CHECK_SECONDS, work_wanted=False).stdout
+
+    def _run(
+        self,
+        command: list[str],
+        env: dict[str, str],
+        *,
+        timeout_s: float | None,
+        work_wanted: bool,
+    ) -> ClaudeOutput:
+        """One run in the container. Every failure comes out as BoxError with the reason."""
         self.refused = ()
+        said: list[ClaudeOutput] = []
+        try:
+            self._boxed(command, env, said, timeout_s=timeout_s, work_wanted=work_wanted)
+        except subprocess.CalledProcessError as error:
+            why = f"A git command failed: {(error.stderr or str(error)).strip()}"
+            raise self._failure(why, said) from None
+        except (ValueError, InstallError, OSError) as error:
+            raise self._failure(str(error), said) from None
+        return said[0]
+
+    def _failure(self, message: str, said: list[ClaudeOutput]) -> BoxError:
+        """The error to raise, naming what the container was refused: often that is the cause."""
+        return BoxError(message + refusal_words(self.refused), said[0] if said else None)
+
+    def _boxed(
+        self,
+        command: list[str],
+        env: dict[str, str],
+        said: list[ClaudeOutput],
+        *,
+        timeout_s: float | None,
+        work_wanted: bool,
+    ) -> None:
+        """Make the container, run the command in it and add what it printed to said."""
+        plugin, claude = self._installed()
         # Git in the container needs a name to commit under, also when the run names nobody.
         author = {name.replace("COMMITTER", "AUTHOR"): text for name, text in MERGE_NAME.items()}
         env = {**MERGE_NAME, **author, **env}
@@ -99,11 +156,14 @@ class BoxedStep:
                 env,
                 branch="" if branch == self.default else branch,
             )
+            returned = self._returned if work_wanted else None
+            out = Path(folder) / "out"
+            out.mkdir()
             setup = BoxSetup(
                 image=project.test_image,
                 work=work,
-                plugin=self.plugin,
-                claude=self.claude,
+                plugin=plugin,
+                claude=claude,
                 sites=project.allowed_sites,
                 kind=kind,
                 secret=secret,
@@ -111,35 +171,49 @@ class BoxedStep:
                 instructions=default_instructions(self.checkout, settings_commit),
                 settings=settled,
                 values=values,
+                returned=(out, returned.parent) if returned else None,
             )
-            said: list[ClaudeOutput] = []
-            try:
-                with (
-                    _services(project) as network,
-                    open_box(replace(setup, network=network), self.reach) as team,
-                ):
-                    try:
+            with (
+                _services(project if work_wanted else None) as network,
+                open_box(replace(setup, network=network), self.reach) as team,
+            ):
+                try:
+                    if work_wanted:
                         _install(team, project.runners, env)
-                        said.append(team(command, env, timeout_s=timeout_s))
-                    finally:
-                        self.refused = team.refused()
-                    if team.broken.is_set():
-                        raise BoxError(GONE)
-                    if said[0].timed_out:
-                        return said[0]
-                    new = "" if branch == self.default else branch
-                    name, head, bundle = _bring(team, host.branch or new, env)
-                self._take(host.branch or new or name, head, bundle)
-            except ValueError as error:
-                raise BoxError(str(error), said[0] if said else None) from None
-        return said[0]
+                    said.append(team(command, env, timeout_s=timeout_s))
+                finally:
+                    self.refused = team.refused()
+                if team.broken.is_set():
+                    raise BoxError(GONE)
+                if said[0].timed_out or not work_wanted:
+                    return
+                new = "" if branch == self.default else branch
+                name, head, bundle = _bring(team, host.branch or new, env)
+            # The container is gone by now, so nothing changes what is read and taken.
+            if returned:
+                hand_back(out / returned.name, returned)
+                self._returned = None
+            self._take(host.branch or new or name, head, bundle)
+
+    def _installed(self) -> tuple[Path, Path]:
+        """The plugin folder and Claude Code, or a BoxError naming what is missing."""
+        if not self.default:
+            raise BoxError(NO_DEFAULT_BRANCH)
+        if not self.plugin:
+            raise BoxError(NO_PLUGIN)
+        if not self.claude:
+            raise BoxError(NO_CLAUDE)
+        return self.plugin, self.claude
 
     def _take(self, branch: str, head: str, bundle: bytes) -> None:
-        """Move the checkout to the team's commit."""
-        if not branch and current_branch(self.checkout):
-            if bundle or head != commit_id(self.checkout, "HEAD"):
-                raise ValueError(NO_BRANCH)
+        """Move the checkout to the team's commit. With no new commit on the same branch nothing
+        is touched, so what the harness laid over the checkout stays."""
+        current = current_branch(self.checkout)
+        same = not bundle and head == commit_id(self.checkout, "HEAD")
+        if same and branch in ("", current):
             return
+        if not branch and current:
+            raise ValueError(NO_BRANCH)
         take_work(self.checkout, branch, head, bundle, default=self.default)
 
     def _default_commit(self, env: dict[str, str]) -> str:
@@ -160,27 +234,6 @@ def fixed_values(runners: tuple[Runner, ...]) -> tuple[tuple[str, str], ...]:
     return tuple(values.items())
 
 
-def read_bundle(path: Path, *, limit: int = BUNDLE_LIMIT) -> tuple[str, str, bytes]:
-    """The branch, commit and commits the container wrote down. Only an ordinary file of a
-    sensible size is read; anything else raises ValueError."""
-    # Neither a link is followed nor a pipe waited for.
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-    try:
-        with os.fdopen(os.open(path, flags), "rb") as file:
-            found = os.fstat(file.fileno())
-            if not stat.S_ISREG(found.st_mode) or found.st_size > limit:
-                raise ValueError(
-                    "The team's commits are too large, or not in a file that may be read."
-                )
-            first, bundle = file.readline(1000), file.read(limit)
-    except OSError as error:
-        raise ValueError(f"The container's commits could not be read: {error}") from None
-    words = first.decode("utf-8", errors="replace").removesuffix("\n").split(" ")
-    if len(words) != 2 or not first.endswith(b"\n"):
-        raise ValueError("The container's commits are not of the expected shape.")
-    return words[0], words[1], bundle
-
-
 def _sign_in(env: dict[str, str]) -> tuple[Kind, str]:
     """Which Claude sign-in the run has, and its secret."""
     key = env.get("ANTHROPIC_API_KEY")
@@ -190,14 +243,14 @@ def _sign_in(env: dict[str, str]) -> tuple[Kind, str]:
 
 
 @contextmanager
-def _services(project: Project) -> Generator[str]:
+def _services(project: Project | None) -> Generator[str]:
     """Run the services of every kind of test and give the network to join, or nothing when
     there are none. A service that stops during the block raises BoxError."""
     found: dict[str, Service] = {}
-    for runner in project.runners:
+    for runner in project.runners if project else ():
         for service in runner.services:
             found.setdefault(service.name, service)
-    if not found:
+    if not project or not found:
         yield ""
         return
     user = f"{os.getuid()}:{os.getgid()}"

@@ -10,12 +10,14 @@ from pathlib import Path
 import pytest
 
 from vidhi.adapters import docker
+from vidhi.adapters.box_files import read_bundle
+from vidhi.adapters.box_install import InstallError
 from vidhi.adapters.door import Reach
 from vidhi.core.box_commands import BoxAnswer, BoxCall
 from vidhi.core.project import parse_project
 from vidhi.services import team_box
 from vidhi.services.box_commands import HostCommands
-from vidhi.services.box_step import BoxedStep, fixed_values, read_bundle
+from vidhi.services.box_step import BoxedStep, fixed_values
 from vidhi.services.team_box import BoxError
 
 from .test_door import MADE_UP, service
@@ -556,3 +558,109 @@ time.sleep(10)"
     monkeypatch.setattr(team_box, "WATCH_SECONDS", 1)
     boxed(["claude"], ENV, timeout_s=300)
     assert git(checkout, "show", "HEAD:a") == "x"
+
+
+@needs_docker
+def test_the_plugin_check_uses_the_box_and_touches_nothing(tmp_path: Path) -> None:
+    """No install or services are needed for it, and no commit is taken back."""
+    database = (
+        f'[[runners.services]]\nname = "db"\nimage = "x@sha256:{"0" * 64}"\nready = ["true"]\n'
+    )
+    kind = runner("tests/", "one", install="exit 3", extra=database)
+    checkout = project(tmp_path, settings(pinned(), kind))
+    before = git(checkout, "rev-parse", "HEAD")
+    boxed = step(checkout, script(tmp_path, committed("a") + 'echo "$HOME in box"\n'))
+    assert "in box" in boxed.check(["claude"], ENV)
+    assert git(checkout, "rev-parse", "HEAD") == before
+
+
+@needs_docker
+def test_a_file_the_harness_waits_for_comes_back(tmp_path: Path) -> None:
+    """The interview's draft is written inside and read outside."""
+    place = tmp_path / "drafts"
+    place.mkdir()
+    _, boxed = ready(tmp_path, f"echo the draft > {place}/draft.json\n")
+    boxed.returns(place / "draft.json")
+    boxed.check(["claude"], ENV)
+    assert not (place / "draft.json").exists()
+    boxed(["claude"], ENV, timeout_s=300)
+    assert (place / "draft.json").read_text() == "the draft\n"
+
+
+@needs_docker
+@pytest.mark.parametrize("make", ["ln -s /etc/passwd", "mkfifo", "mkdir"])
+def test_only_an_ordinary_file_is_brought_back(tmp_path: Path, make: str) -> None:
+    """The team could put anything where the harness looks."""
+    place = tmp_path / "drafts"
+    place.mkdir()
+    _, boxed = ready(tmp_path, f"{make} {place}/draft.json\n")
+    boxed.returns(place / "draft.json")
+    boxed(["claude"], ENV, timeout_s=300)
+    assert not list(place.iterdir())
+
+
+@needs_docker
+def test_a_refused_website_is_named_when_the_step_fails(tmp_path: Path) -> None:
+    """A failed install is often one website short."""
+    fetch = "python -c 'import urllib.request as u; u.urlopen(\\\"https://example.com\\\")'"
+    checkout = project(tmp_path, settings(pinned(), runner("tests/", "one", install=fetch)))
+    with pytest.raises(BoxError, match=r"example\.com"):
+        step(checkout, tmp_path / "claude")(["claude"], ENV)
+
+
+def test_a_server_that_cannot_be_read_stops_the_step_plainly(tmp_path: Path) -> None:
+    """The reason is given, not a trace of the program."""
+    checkout = project(tmp_path, settings())
+    git(checkout, "remote", "set-url", "origin", str(tmp_path / "gone.git"))
+    with pytest.raises(BoxError, match=r"gone\.git"):
+        step(checkout, tmp_path / "claude")(["claude"], ENV)
+
+
+@needs_docker
+def test_a_step_with_no_new_commit_leaves_the_checkout_as_it_was(tmp_path: Path) -> None:
+    """A review reads the default branch's settings laid over the checkout; they must stay for
+    the record made after the run."""
+    checkout, boxed = ready(tmp_path, "true\n")
+    git(checkout, "checkout", "-q", "--detach")
+    (checkout / ".harness" / "project.toml").write_text("laid over", encoding="utf-8")
+    boxed(["claude"], ENV, timeout_s=300)
+    assert (checkout / ".harness" / "project.toml").read_text() == "laid over"
+
+
+@needs_docker
+def test_a_returned_file_that_is_too_large_is_left(tmp_path: Path) -> None:
+    """The harness reads it whole."""
+    place = tmp_path / "drafts"
+    place.mkdir()
+    _, boxed = ready(tmp_path, f"head -c 3000000 /dev/zero > {place}/draft.json\n")
+    boxed.returns(place / "draft.json")
+    boxed(["claude"], ENV, timeout_s=300)
+    assert not list(place.iterdir())
+
+
+def test_a_harness_that_cannot_be_installed_stops_the_step_plainly(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With a reason, not a trace of the program."""
+
+    def fails(*_: object) -> None:
+        raise InstallError("no python for this")
+
+    monkeypatch.setattr(team_box, "install_harness", fails)
+    checkout = project(tmp_path, settings(f"x@sha256:{'0' * 64}"))
+    program = script(tmp_path, "true\n")
+    with pytest.raises(BoxError, match="no python for this"):
+        step(checkout, program)(["claude"], ENV)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the container runs on Linux")
+def test_no_container_service_says_where_to_run_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The message the owner was promised."""
+    monkeypatch.setattr(team_box, "install_harness", lambda *_: None)
+    monkeypatch.setattr(docker, "keep", lambda box: "")
+    checkout = project(tmp_path, settings(f"x@sha256:{'0' * 64}"))
+    program = script(tmp_path, "true\n")
+    with pytest.raises(BoxError, match="Run it where Docker works"):
+        step(checkout, program)(["claude"], ENV)

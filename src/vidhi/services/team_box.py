@@ -35,6 +35,10 @@ ALIVE = (
 )
 # How long the way to the proxy may take to open inside the container.
 READY_SECONDS = 30
+NO_CONTAINER = (
+    "The team's commands cannot be run in a container, so the step did not start. Run it where "
+    "Docker works. The container could not be started from the image {image}."
+)
 # Puts the stand-in commands and Claude Code first on the image's own path.
 ON_PATH = 'PATH="$0:$PATH"; export PATH; exec "$@"'
 
@@ -68,6 +72,8 @@ class BoxSetup:
     settings: Path | None = None
     # A container whose network this one joins, to reach the services there.
     network: str = ""
+    # A folder outside, and the path the team sees it at, for a file the harness waits for.
+    returned: tuple[Path, Path] | None = None
     # Fixed values the project gives its tests, as names and text.
     values: tuple[tuple[str, str], ...] = ()
 
@@ -204,7 +210,7 @@ def open_box(setup: BoxSetup, reach: Reach | None = None) -> Generator[TeamBox]:
             with open_door(_socket(folder), allowed, reach) as door:
                 name = docker.keep(_box(setup, folder))
                 if not name:
-                    raise BoxError(f"The team's container could not be started: {setup.image}")
+                    raise BoxError(NO_CONTAINER.format(image=setup.image))
                 try:
                     _open_way(name, folder)
                     yield TeamBox(name, folder, setup, door.refusals, door.busy)
@@ -248,6 +254,8 @@ def _box(setup: BoxSetup, folder: Path) -> docker.Box:
     read += [folder / "default"] if setup.settings else []
     folders = tuple((path, str(path)) for path in written)
     folders += tuple((path, f"{path}:ro") for path in read)
+    if setup.returned:
+        folders += ((setup.returned[0], str(setup.returned[1])),)
     # Settings found here outrank all others, so the team must not be able to make any.
     folders += ((folder / "managed", "/etc/claude-code:ro"),)
     user = f"{os.getuid()}:{os.getgid()}" if hasattr(os, "getuid") else ""
