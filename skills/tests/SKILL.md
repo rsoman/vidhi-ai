@@ -35,7 +35,7 @@ On GitHub, do every read, search, comment, push, pull request and label with
 7. Run the early check: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-new-tests check <pr>`. Commit
    and push before the first check, so nothing is lost if the run stops. Fix everything under
    `To fix:` (only in this PR's tests and scenarios), commit, push and check again, at most 3 times.
-   Otherwise never change a test for a line under `Not judged:`, unless that line says to see whether
+   You never change a test for a line under `Not judged:`, unless that line says to see whether
    the test causes it. When the last check is not clean, say why in a comment on the PR.
 8. After you finish, `harness-step` checks that every AC has a tagged scenario and posts the list on
    the PR; add the scenarios it names with a new `Scenarios:` commit. Then it runs the mechanical

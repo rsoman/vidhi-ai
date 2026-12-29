@@ -53,6 +53,13 @@ Feature: A broken new test is caught in the tests step
     Then it ends with 0 and says the commit is clean
 
   @AC5
+  Scenario: A second early check is not stopped by files the first one left
+    Given a new test file "tests/test_new.py" whose test fails an assertion
+    When the engineer runs the early check
+    And the engineer runs the early check
+    Then it ends with 0 and says the commit is clean
+
+  @AC5
   Scenario: The early check posts nothing and changes no file
     Given a new test file "tests/test_new.py" whose test already passes
     When the engineer runs the early check

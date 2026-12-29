@@ -33,7 +33,7 @@ def main() -> None:
         if left:
             fail(not_committed(left), 1)
         text, code = _check(repo, args.pr)
-    except (OSError, subprocess.CalledProcessError) as error:
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
         fail(f"The new tests could not be checked: {error}", 2)
     outcome = Outcome(code=code)
     outcome.say(text)

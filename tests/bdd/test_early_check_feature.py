@@ -39,7 +39,7 @@ from ..test_door import MADE_UP
 
 scenarios("early_check.feature")
 
-TEST_COMMAND = [sys.executable, "-Bm", "pytest", "-q", "-p", "no:cacheprovider", "{path}"]
+TEST_COMMAND = [sys.executable, "-m", "pytest", "-q", "{path}"]
 RUNNER = f"""
 [[runners]]
 prefix = "tests/"
@@ -142,6 +142,7 @@ def note_runs(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep each test run instead of making it."""
 
     def run(*_: object, **__: object) -> FileRun:
+        """Note the run and pass nothing back."""
         world.ran.append("test")
         return FileRun(False)
 
@@ -190,14 +191,17 @@ def _install(monkeypatch: pytest.MonkeyPatch, result: FileRun) -> None:
     """Tests run in containers, and installing what they need ends like this."""
 
     class Containers:
+        """Stands in for the containers."""
+
         def __init__(self, image: str) -> None:
-            pass
+            """Take the image and do nothing."""
 
         def prepare(self, *_: object, **__: object) -> FileRun:
+            """End installing as the scenario says."""
             return result
 
         def close(self) -> None:
-            pass
+            """Nothing to remove."""
 
     monkeypatch.setattr("vidhi.services.test_runner.uses_containers", lambda: True)
     monkeypatch.setattr("vidhi.services.test_runner.ContainerRuns", Containers)
@@ -220,6 +224,7 @@ def github_down(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     """Reading the PR fails."""
 
     def fail(_: int) -> None:
+        """Refuse to read the PR."""
         raise GitHubError("GitHub is down")
 
     monkeypatch.setattr(world.github, "pull_request", fail)
@@ -230,6 +235,7 @@ def unreadable(monkeypatch: pytest.MonkeyPatch) -> None:
     """The default branch's settings cannot be had."""
 
     def refuse(_: object) -> None:
+        """Say the settings cannot be read."""
         raise SettingsForTestsError("The project settings could not be read, so no test was run.")
 
     monkeypatch.setattr("vidhi.services.red_check.settings_for_tests", refuse)
@@ -314,6 +320,7 @@ def from_inside(
     monkeypatch.setattr(sys, "argv", ["box", "harness-new-tests", "check", "7"])
 
     def run(call: BoxCall) -> BoxAnswer:
+        """Keep the request and answer."""
         world.asked.append(call)
         return BoxAnswer(0, "", "")
 
