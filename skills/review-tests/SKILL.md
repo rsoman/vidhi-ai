@@ -22,6 +22,9 @@ On GitHub, do every read, search, comment, push, pull request and label with
    the testing rule followed? Does the contract make sense?
    Raise a finding for each row of the proof table that no scenario covers, unless its criterion is
    marked `Not testable by a scenario`.
+   For each new test, ask: would code that meets the criterion pass it? Check each stand-in (fake
+   reply, stub, fixture) against the code that reads it: every field that code needs must be there.
+   A test that no correct code could pass is a blocking finding.
 4. Post one comment: an AC coverage table (AC, scenarios, verdict), then findings `T1`, `T2`...
    ending with `<!-- harness-test-review v1 project=<id> blocking=<n> nonblocking=<m> -->` (`<id>`
    from `.harness/project.toml`).

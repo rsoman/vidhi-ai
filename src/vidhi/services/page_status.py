@@ -25,7 +25,7 @@ def run_page_status(
     pages = {path: github.file_text(path, pull.head_sha) or "" for path in paths}
     names = [SPEC_FILE.match(path) for path in github.changed_files(pr)]
     specs = sorted({name.group(1) for name in names if name})
-    result = mark_built(pages, specs=specs, bug=github.issue_closed_by(pr))
+    result = mark_built(pages, specs=specs, bugs=github.issues_closed(pr))
     said = "No row changed."
     if result.changed:
         ids = ", ".join(result.changed)

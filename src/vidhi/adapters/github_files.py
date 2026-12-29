@@ -1,5 +1,5 @@
 """Lists the files of a commit on GitHub and adds a commit to a branch, without a checkout.
-Also reads which issues a PR closes."""
+Also reads which issues a PR closes, the only place that does."""
 
 import re
 from collections.abc import Callable
@@ -8,7 +8,6 @@ from typing import Any, cast
 from markdown_it import MarkdownIt
 
 from vidhi.core.github import GitHubError
-from vidhi.core.ticket_totals import ClosingLines
 
 # A line of a PR description that closes an issue. Only a line that starts with the closing word
 # counts, so "this does not fix #12" links nothing.
@@ -44,31 +43,50 @@ def closing_numbers(body: str) -> tuple[int, ...]:
     return tuple(dict.fromkeys(numbers))
 
 
-def closing_lines(send: Send, repository: str, number: int) -> ClosingLines | None:
-    """What one issue or PR closes, or None when GitHub has no such number. An issue's text closes
-    nothing."""
+def closed_issues(send: Send, repository: str, description: str) -> tuple[int, ...]:
+    """The issues the description closes, lowest first. A number that is a PR, or that GitHub does
+    not have, is left out. A PR belongs to the first of them."""
+    return tuple(
+        number
+        for number in sorted(closing_numbers(description))
+        if _is_issue(send, repository, number)
+    )
+
+
+def issues_closed(send: Send, repository: str, number: int) -> tuple[int, ...]:
+    """The issues one PR closes, lowest first. An issue's own text closes nothing."""
+    data = _read(send, repository, number)
+    if data is None or "pull_request" not in data:
+        return ()
+    return closed_issues(send, repository, str(data.get("body") or ""))
+
+
+def pulls_naming(pulls: list[dict[str, Any]], issue: int) -> list[int]:
+    """The numbers of the listed PRs that have a closing line for the issue."""
+    # Reading a description is slow work, so only those that name the issue are read.
+    named = re.compile(rf"#0*{issue}\b")
+    return [
+        int(pull["number"])
+        for pull in pulls
+        if named.search(str(pull.get("body") or "")) and issue in closing_numbers(str(pull["body"]))
+    ]
+
+
+def _is_issue(send: Send, repository: str, number: int) -> bool:
+    """Whether GitHub has this number and it is an issue, not a PR."""
+    data = _read(send, repository, number)
+    return data is not None and "pull_request" not in data
+
+
+def _read(send: Send, repository: str, number: int) -> dict[str, Any] | None:
+    """One issue or PR, or None when GitHub has no such number."""
     try:
-        data = send("GET", f"/repos/{repository}/issues/{number}", None)
+        return send("GET", f"/repos/{repository}/issues/{number}", None)
     except GitHubError as error:
         # Not found, or deleted.
         if error.status in (404, 410):
             return None
         raise
-    is_pr = "pull_request" in data
-    closes = closing_numbers(str(data.get("body") or "")) if is_pr else ()
-    return ClosingLines(number, is_pr, closes)
-
-
-def closers(pulls: list[dict[str, Any]], issue: int) -> list[ClosingLines]:
-    """The PRs of a PR list that say they close the issue."""
-    # Reading a description is slow work, so only those that name the issue are read.
-    named = re.compile(rf"#0*{issue}\b")
-    found = (
-        ClosingLines(int(pull["number"]), True, closing_numbers(str(pull["body"])))
-        for pull in pulls
-        if named.search(str(pull.get("body") or ""))
-    )
-    return [closer for closer in found if issue in closer.closes]
 
 
 def folder_files(send: Send, repository: str, folder: str, ref: str) -> list[str]:

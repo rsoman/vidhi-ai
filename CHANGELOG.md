@@ -8,6 +8,20 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **A broken new test is caught in the tests step** (spec 070, issue #295). The engineer runs the
+  check of the new tests itself, with `harness-new-tests check`, and fixes what it names before the
+  step ends. The test review also asks whether correct code would pass each new test.
+
+  Upgrade: nothing to do.
+
+- **One rule for which issue a PR belongs to** (spec 069, issue #294). Every part of the harness
+  now reads closing lines the same way: examples in code and comments and words in the middle of a
+  sentence link nothing, and a PR that closes several issues belongs to the lowest one. Starting work
+  on a higher one of them, while it has no PR of its own, stops and says what to do.
+
+  Upgrade: a PR linked only by words in the middle of a sentence needs a line starting
+  `Closes #<issue>`.
+
 - **The team does its GitHub work through one command** (spec 066, issue #221). Steps read,
   comment, push, open pull requests and label with `harness-github`. It never pushes the default
   branch or by force, and writes no label, record or command that belongs to people or the harness.

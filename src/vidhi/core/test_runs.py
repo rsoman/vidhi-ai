@@ -57,12 +57,14 @@ NOT_A_TEST_FILE = "{path} is not an ordinary file inside the repository, so it w
 @dataclass(frozen=True)
 class FileRun:
     """How one test file's run ended: whether the tool passed it, its report when there is one,
-    the problem that means nothing can be judged, and whether that problem is a time limit."""
+    the problem that means nothing can be judged, whether that problem is a time limit, and
+    whether it is a limit that this one file reached."""
 
     passed: bool
     report: str | None = None
     problem: str = ""
     stopped: bool = False
+    one_file: bool = False
 
 
 def stopped_file(seconds: int) -> FileRun:

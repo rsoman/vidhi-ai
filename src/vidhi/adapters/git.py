@@ -231,6 +231,14 @@ def working_state(repo: Path) -> str:
     return run_git(repo, "status", "--porcelain")
 
 
+def uncommitted_files(repo: Path) -> list[str]:
+    """The files that differ from the last commit, new ones included. Ignored files and the
+    settings folder do not count."""
+    where = (":/", ":(top,exclude).harness")
+    words = ("status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", "--", *where)
+    return [entry[3:] for entry in run_git(repo, *words).split("\0") if entry]
+
+
 # The team's work or a hook tool may set hooks that would run on this machine, with its keys.
 NO_HOOKS = ("-c", f"core.hooksPath={os.devnull}", "-c", "core.fsmonitor=false")
 

@@ -4,6 +4,7 @@ from vidhi.core.context import PrContext
 from vidhi.core.github import GitHub, GitHubError, PipelineGitHub
 from vidhi.core.outcome import Outcome
 from vidhi.core.status_comment import HEADING, is_status, status_body, status_parts
+from vidhi.services.issue_prs import issue_prs
 
 FAILED = "The status comment could not be written: {why}"
 
@@ -11,11 +12,10 @@ FAILED = "The status comment could not be written: {why}"
 def open_pr(context: PrContext[PipelineGitHub], number: int) -> int | None:
     """The feature's open PR, or None when there is none or GitHub cannot be read."""
     try:
-        linked = context.github.pulls_closing(number)
+        pr = issue_prs(context.github, number).open_own
     except GitHubError:
         return None
-    own = (pr.number for pr in linked if pr.state == "open" and pr.head_repo == pr.base_repo)
-    return next(own, None)
+    return pr.number if pr else None
 
 
 def comment_url(context: PrContext[PipelineGitHub], number: int, comment_id: int) -> str:

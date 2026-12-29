@@ -31,6 +31,8 @@ def run_file(
         env = {name: source[name] for name in BASICS if name in source}
         env.update({n: v.replace("{junit}", str(report)) for n, v in runner.env.items()})
         env.update(dict.fromkeys(HOME_FOLDERS, str(home)))
+        # Keeps Python from leaving compiled files among the project's files.
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
         try:
             code = run_limited(command, cwd=cwd, env=env, seconds=seconds)
         except TimedOut:

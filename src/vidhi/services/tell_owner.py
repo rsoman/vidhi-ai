@@ -6,12 +6,10 @@ from vidhi.core.github import GitHubError, Issue, PipelineGitHub, PullRequest
 from vidhi.core.ledger import LedgerError
 from vidhi.core.next_step import Stop, for_computer, team_asks, unreadable
 from vidhi.core.outcome import Outcome
-from vidhi.core.steps import ISSUE_STEPS
+from vidhi.core.steps import ISSUE_STEPS, STARTING_STEPS
+from vidhi.services.issue_prs import issue_prs
 from vidhi.services.pipeline_plan import first_move, pr_move
 from vidhi.services.questions import example_answer
-
-# The steps that run on an issue and are part of building it.
-ON_ISSUE = frozenset({"spec", "bug", "bug-repro"})
 
 
 def tell_owner(
@@ -42,9 +40,8 @@ def _feature(
 ) -> tuple[Issue | None, PullRequest | None]:
     """The issue and its open PR. No issue when this is not the team's own work."""
     github = context.github
-    if step in ON_ISSUE:
-        own = [p for p in github.pulls_closing(number) if p.head_repo == p.base_repo]
-        return github.issue(number), next((p for p in own if p.state == "open"), None)
+    if step in STARTING_STEPS:
+        return github.issue(number), issue_prs(github, number).open_own
     if step in ISSUE_STEPS:
         return None, None
     pr = github.pull_request(number)
@@ -62,6 +59,10 @@ def _next_stop(
 ) -> Stop | None:
     """Why the owner has to act now, or None when the next step can run."""
     issue, pr = feature
+    if step in STARTING_STEPS and pr is None:
+        shared = issue_prs(context.github, issue.number).stop()
+        if shared:
+            return shared
     failed = "\n".join(line.text for line in outcome.lines if line.error) if outcome.code else ""
     labels = (*issue.labels, *(pr.labels if pr else ()))
     places = (pr.number if pr else None, issue.number)
