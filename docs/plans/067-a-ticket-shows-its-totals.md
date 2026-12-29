@@ -215,16 +215,19 @@ Run records and their hidden fields do not change.
 - `core/github.py`, `adapters/github_rest.py`, `adapters/github_files.py`: `closing_lines`,
   `closers`, and the reading of closing lines that leaves out examples.
 - `services/ticket_totals.py` (new): `post_run_record(context, number, record, log)`,
-  `update_totals(context, number, writer, log)`.
+  `update_totals(context, number, log)`, where the context is the one that writes.
 - `services/status_comment.py`: `set_totals(context, place, line, log)`; `show` keeps the line.
 - `services/run_step.py`, `page_status.py`, `plugin_record.py`, `interview_record.py`,
-  `interview_failed.py`: post through `post_run_record`. The interview's client type becomes the
-  full GitHub client, which the command already passes.
+  `interview_failed.py`: post through `post_run_record`. The interview's client type stays narrow,
+  because the existing test stand-ins hold only part of a GitHub client; the record's posting
+  treats it as the full client, which the command passes.
+- `services/interactive_step.py`: a wrong approver or App name setting now stops the interview
+  before it starts, since the records posted afterwards need it.
 - `core/interview.py`: `status` joins the bookkeeping kinds, and the check becomes public.
   `services/interview.py`: the silence check uses it.
 - `config/wiring.py`: `app_context(context)`, the context that writes as the agent App.
-- `docs/system/architecture.md` and `technical-design.md`; `docs/product/metrics.md` rows MET-34
-  to MET-38 move to built.
+- `docs/system/architecture.md` and `technical-design.md`. The `docs/product/metrics.md` rows
+  MET-34 to MET-38 are marked built by the harness's page status step.
 - New dependency `markdown-it-py` (in `pyproject.toml` and `uv.lock`, where it already is as a
   dependency of `rich`): it reads PR descriptions so that examples are not taken as closing lines.
 

@@ -51,6 +51,7 @@ from vidhi.services.prepared_run import prepared_run
 from vidhi.services.sign_in import run_sign_in
 from vidhi.services.step_result import Ended
 from vidhi.services.test_settings import setup_problem
+from vidhi.services.ticket_totals import post_run_record
 
 # The run record's transcript pointer when a run on GitHub keeps none: the repository is public, and
 # GitHub lets every signed-in user download a public repository's run files.
@@ -135,7 +136,9 @@ def run_step(
         project, source, step=step, model=model.name, plugin_dir=plugin_dir, signed=signed
     ) as ready:
         if ready.problem:
-            post_record_without_plugin(context, pr, step, round_number, place.ran_by, signed.kind)
+            post_record_without_plugin(
+                context, pr, step, round_number, place.ran_by, signed.kind, outcome
+            )
             return _stop(outcome, 1, ready.problem)
         env = ready.env
         before = look_before(gate, run.repo, env)
@@ -194,7 +197,7 @@ def run_step(
         ran_by=place.ran_by,
         sign_in=signed.kind,
     )
-    github.create_comment(pr, record)
+    post_run_record(context, pr, record, outcome)
     if claude_ended == "ok":
         return _finished(outcome, gate, checked)
     outcome.warn(f"Step '{step}' did not finish (outcome: {claude_ended}).")

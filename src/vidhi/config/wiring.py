@@ -77,5 +77,15 @@ def with_agent_token(
 
 
 def app_context(context: PrContext[GitHub]) -> PrContext[GitHub]:
-    """The same context, writing to GitHub as the agent App."""
-    raise NotImplementedError
+    """The same context, writing to GitHub as the agent App, whose comments it then believes."""
+    source = with_agent_token(dict(environment()), context.project)
+    token = source.get(AGENT_TOKEN_VARIABLE)
+    # Without the App's name its own status comment is not recognised, and a second one is posted.
+    slug = source.get(AGENT_SLUG_VARIABLE)
+    if not token or not slug:
+        raise MissingTokenError(
+            "no access as the agent App: set VIDHI_AGENT_KEY_FILE and VIDHI_AGENT_APP_ID, or "
+            f"{AGENT_TOKEN_VARIABLE} and {AGENT_SLUG_VARIABLE}"
+        )
+    github = IssueClient(token=token, repository=context.project.repository)
+    return PrContext(context.project, github, context.approvers, context.trusted | {f"{slug}[bot]"})

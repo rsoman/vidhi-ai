@@ -5,10 +5,12 @@ issue holds what the interview used; the others point to it, so it is counted on
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, cast
 
+from vidhi.config.env import approvers, trusted_accounts
 from vidhi.core.claude_sign_in import Kind
-from vidhi.core.github import GitHubError
+from vidhi.core.context import PrContext
+from vidhi.core.github import GitHub, GitHubError
 from vidhi.core.interview_usage import InterviewUsage
 from vidhi.core.issue_account import IssueAccount
 from vidhi.core.outcome import Outcome
@@ -23,10 +25,12 @@ from vidhi.core.run_record import (
 )
 from vidhi.core.steps import STEP_ROLES
 from vidhi.services.run_by import ran_by_from_sign_in
+from vidhi.services.ticket_totals import post_run_record
 
 
 class InterviewGitHub(Protocol):
-    """What the interview's record needs from GitHub."""
+    """The first two things the interview's record asks of GitHub. The client it is given in real
+    use can do everything the totals need too."""
 
     def viewer_login(self) -> str:
         """The login the token signs in as."""
@@ -58,6 +62,8 @@ class InterviewRun:
     usage: InterviewUsage
     account: IssueAccount
     sign_in: Kind | None = None
+    # The agent App's name, "" when not known.
+    app_slug: str = ""
 
 
 def post_interview_records(
@@ -117,10 +123,13 @@ def _post(run: InterviewRun, team: InterviewGitHub, ran_by: str, outcome: Outcom
     """Post the records and return the issues that got one. Only the lowest holds the numbers."""
     holder = run.account.known[0]
     posted: list[int] = []
+    app = {f"{run.app_slug}[bot]"} if run.app_slug else set[str]()
+    trusted = trusted_accounts(run.project) | app
+    context = PrContext(run.project, cast(GitHub, team), approvers(run.project), trusted)
     for number in run.account.known:
         usage_on = 0 if number == holder else holder
         try:
-            team.create_comment(number, _record(run, ran_by, usage_on=usage_on))
+            post_run_record(context, number, _record(run, ran_by, usage_on=usage_on), outcome)
         except GitHubError as error:
             outcome.warn(
                 f"No run record on issue {number}: {str(error).rstrip('.')}. The interview will "

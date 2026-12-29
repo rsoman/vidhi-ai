@@ -24,9 +24,10 @@ REFUSED_KIND = "interview-refused"
 DONE_KIND = "interview-done"
 
 # The marker kinds of the harness's own bookkeeping comments on an issue: a run record after every
-# run, the reply to an approver command, and what the create command posts. None is part of the
-# conversation, so they are skipped when looking for the last thing the product owner said.
-BOOKKEEPING_KINDS = ("run", "command", ORIGINAL_KIND, NOTE_KIND, DONE_KIND)
+# run, the status comment, the reply to an approver command, and what the create command posts.
+# None is part of the conversation, so they are skipped when looking for the last thing the product
+# owner said.
+BOOKKEEPING_KINDS = ("run", "status", "command", ORIGINAL_KIND, NOTE_KIND, DONE_KIND)
 
 # The labels that say work on an issue has started.
 STARTED_LABELS = (PIPELINE_LABEL, QUEUED_LABEL, RUNNING_LABEL)
@@ -154,15 +155,15 @@ def _in_order(labelled: str, draft: Comment, command: Comment) -> bool:
 def shown_draft(comments: list[Comment], team: frozenset[str], project: str) -> Comment | None:
     """The draft, when it is the last thing the team said, so that an old draft is never used."""
     for comment in reversed(comments):
-        if comment.author not in team or _is_bookkeeping(comment.body, project):
+        if comment.author not in team or is_bookkeeping(comment.body, project):
             continue
         return comment if read_markers(comment.body, kind=DRAFT_KIND, project=project) else None
     return None
 
 
-def _is_bookkeeping(body: str, project: str) -> bool:
-    """Whether the comment is a run record or something the harness said about the interview, not
-    something the product owner said.
+def is_bookkeeping(body: str, project: str) -> bool:
+    """Whether the comment is a run record, the status comment or something the harness said about
+    the interview, not something the product owner said.
     """
     if read_markers(body, kind=DRAFT_KIND, project=project):
         return False

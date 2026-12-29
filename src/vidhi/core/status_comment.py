@@ -1,5 +1,7 @@
 """The words of a run's name and of the status comment."""
 
+from vidhi.core.github import Comment
+from vidhi.core.markers import read_markers
 from vidhi.core.steps import NEXT_AFTER, STEP_NAMES
 
 HEADING = "**Team status**"
@@ -8,6 +10,37 @@ HEADING = "**Team status**"
 def marker(project: str) -> str:
     """The hidden line that marks the harness's status comment."""
     return f"<!-- harness-status v1 project={project} -->"
+
+
+def totals_marker(project: str) -> str:
+    """The hidden line that marks the line above it as the ticket's totals."""
+    return f"<!-- harness-totals v1 project={project} -->"
+
+
+def status_body(text: str, totals: str, project: str) -> str:
+    """The whole status comment: the status text, the totals line when there is one, and the
+    hidden lines."""
+    below = f"\n\n{totals}\n{totals_marker(project)}" if totals else ""
+    return f"{text}{below}\n{marker(project)}"
+
+
+def status_parts(body: str, project: str) -> tuple[str, str]:
+    """The status text and the totals line ("" when none) of a status comment."""
+    lines = body.rstrip().splitlines()[:-1]
+    if totals_marker(project) not in lines:
+        return "\n".join(lines), ""
+    at = lines.index(totals_marker(project))
+    return "\n".join(lines[: at - 1]).rstrip(), lines[at - 1]
+
+
+def is_status(
+    comment: Comment, *, project: str, trusted: frozenset[str], approvers: frozenset[str]
+) -> bool:
+    """Whether the harness wrote this status comment. An approver's comment that quotes it is
+    not one."""
+    own = comment.author in trusted and comment.author not in approvers
+    ends = comment.body.rstrip().endswith(marker(project))
+    return own and ends and bool(read_markers(comment.body, kind="status", project=project))
 
 
 def run_title_text(number: int, step: str, round_number: int) -> str:

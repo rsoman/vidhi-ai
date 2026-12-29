@@ -1166,6 +1166,23 @@ only while the variable `VIDHI_PIPELINE` is `on`.
   comment marked `harness-status` on the issue and one on the PR, changes only its own, and logs a
   refusal without stopping the step. The words are in `vidhi.core.status_comment`, the step names
   in `vidhi.core.steps`.
+- **Ticket totals** (spec 067): every run record is posted by
+  `vidhi.services.ticket_totals.post_run_record` (team step, product page step, plugin failure,
+  terminal interview, failed interview job; a test fails on a writer that posts without it). Nothing
+  is stored: it then reads all records of the ticket again, adds them up
+  (`vidhi.core.ticket_totals`) and puts one line under the status text of each place, followed by a
+  hidden `harness-totals` line. A later status change keeps the line.
+  - **Ticket.** The lowest issue a PR closes (else the issue or PR itself), and every PR whose
+    lowest closed issue that is. A number that GitHub does not have, or that is a PR, is skipped.
+  - **Closing lines** for the totals are read with a CommonMark parser (`markdown-it-py`), so
+    examples in code blocks, inline code and comments do not count. The pipeline still reads the
+    first closing line its own way.
+  - **Who writes.** The posting client when the record's author is trusted and not an approver,
+    else a client made from the agent token or key. With neither, nothing is written and the run's
+    log says why, as it does when a read fails. The step's result never changes.
+  - **Limits.** The automatic review's token may not write on issues, so the issue's line counts
+    its run at the ticket's next run. Two runs of one ticket ending together can leave one run out
+    until the next.
 - **cleanup**: releases a feature whose run job failed or was cancelled.
 - **rerun-guard**: on a new comment on a PR that starts with `/allow-test-change` or
   `/allow-protected-change`, runs `harness-test-guard rerun` (above). It ignores the pipeline

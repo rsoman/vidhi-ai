@@ -11,8 +11,9 @@ from vidhi.adapters.app_token import AppTokenError
 from vidhi.adapters.claude_interactive import InteractiveClaude, claude_interactive_command
 from vidhi.adapters.issue_account import open_account
 from vidhi.adapters.telemetry import count_usage
+from vidhi.config.env import trusted_accounts
 from vidhi.config.wiring import with_agent_token
-from vidhi.core.constants import AGENT_TOKEN_VARIABLE
+from vidhi.core.constants import AGENT_SLUG_VARIABLE, AGENT_TOKEN_VARIABLE
 from vidhi.core.issue_account import IssueAccount, read_account
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import Project, ProjectConfigError, load_project
@@ -100,6 +101,7 @@ def run_interactive_step(step: str, line: str, *, short: bool, run: InteractiveR
             counter.usage(),
             noted,
             signed.kind,
+            source.get(AGENT_SLUG_VARIABLE, ""),
         )
         post_interview_records(
             interview,
@@ -135,6 +137,12 @@ def _problems(
     except ProjectConfigError as error:
         problems.append(str(error))
         return problems, None, dict(environ)
+    # The records posted after the interview need to know who is believed. A wrong setting is
+    # found now, not after the owner has answered every question.
+    try:
+        trusted_accounts(project)
+    except ValueError as error:
+        problems.append(str(error))
     try:
         source = with_agent_token(dict(environ), project)
     except AppTokenError as error:
