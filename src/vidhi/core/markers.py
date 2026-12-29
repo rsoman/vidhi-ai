@@ -23,6 +23,10 @@ SCHEMAS: dict[str, dict[str, type]] = {
     "design-pin": {"design": int, "approval": int},
     # The pin of an approved plan names the plan run and the approval by their comment ids.
     "plan-pin": {"plan": int, "approval": int},
+    # The reply that a request to revise reopens an approved plan.
+    "reopen": {"comment": int},
+    # The engineer's report that the approved plan is wrong.
+    "plan-problem": {"reason": str},
     # The frozen tests the engineer asks to change.
     "test-dispute": {"data": str},
     # The commit a spec approval was given for.
@@ -45,7 +49,7 @@ SCHEMAS: dict[str, dict[str, type]] = {
 # Fields that may be missing (records written before they existed), but must be whole numbers
 # when present.
 OPTIONAL_INTS: dict[str, tuple[str, ...]] = {
-    "run": ("turns", "duration_s", "in", "out", "cache_read", "cache_write"),
+    "run": ("turns", "duration_s", "in", "out", "cache_read", "cache_write", "fix"),
     "architecture-review": ("files", "previous"),
 }
 

@@ -36,6 +36,8 @@ class Standing:
     resume: str = ""
     # Fix rounds that went to a dispute the owner allowed, so they are given back.
     returned: int = 0
+    # The comments of the fix rounds given back.
+    returned_runs: frozenset[int] = frozenset()
     # The files the owner's permission covers, unless it covers every frozen test.
     excused: frozenset[str] = frozenset()
     all_allowed: bool = False
@@ -46,7 +48,7 @@ class _Dispute:
     """One dispute comment and what came after it."""
 
     tests: tuple[DisputedTest, ...]
-    runs: list[tuple[str, str]]
+    runs: list[tuple[str, str, int]]
     # "" while the owner has not answered, then "allowed" or "turned down".
     answer: str = ""
 
@@ -102,7 +104,7 @@ def dispute_standing(
                 step, outcome = str(run.fields["step"]), str(run.fields["outcome"])
                 if step in RAISING_STEPS:
                     for dispute in disputes:
-                        dispute.runs.append((step, outcome))
+                        dispute.runs.append((step, outcome, comment.id))
     return _standing(disputes, all_allowed)
 
 
@@ -139,12 +141,14 @@ def _standing(disputes: list[_Dispute], all_allowed: bool) -> Standing:
     allowed = [d for d in disputes if d.answer == "allowed"]
     excused = frozenset(t.file for d in allowed for t in d.tests)
     # The first run after a dispute is the one that raised it.
+    given_back = [d.runs[0] for d in allowed if d.runs[:1] and d.runs[0][0] == "fix"]
     returned = len({id(d) for d in allowed if d.runs[:1] and d.runs[0][0] == "fix"})
+    returned_runs = frozenset(run[2] for run in given_back)
     waiting = tuple(t for d in disputes if not d.answer for t in d.tests)
     latest = disputes[-1] if disputes else None
     resume = ""
-    if latest and latest.answer and not any(o == "ok" for _, o in latest.runs[1:]):
+    if latest and latest.answer and not any(o == "ok" for _, o, _ in latest.runs[1:]):
         resume = latest.runs[0][0] if latest.runs else "fix"
         # The merge is pushed by then, so the change to the test is made by a fix.
         resume = "fix" if resume == "update" else resume
-    return Standing(waiting, resume, returned, excused, all_allowed)
+    return Standing(waiting, resume, returned, returned_runs, excused, all_allowed)

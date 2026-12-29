@@ -8,6 +8,7 @@ through on exit code 1.
 import io
 import json
 import os
+import re
 import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -25,9 +26,12 @@ from vidhi.core.guard import also_writes, decide
 from vidhi.core.project import ProjectConfigError, load_project
 from vidhi.core.rules import RulesError, resolve_rule
 from vidhi.core.run_record import vidhi_version
+from vidhi.services import plan_lock
 
 # Claude Code hook exit codes: 0 lets the call through, 2 blocks it (1 would not block).
 ALLOW = 0
+# A push typed to git itself, which the harness's own push command does not check.
+GIT_PUSH = re.compile(r"\bgit\b[^;&|\n]*\bpush\b")
 BLOCK = 2
 # Tells Claude Code to let the call go ahead without asking. Its own deny rules still apply.
 APPROVE = json.dumps(
@@ -67,9 +71,21 @@ def run_hook(
         interview=interview,
     )
     if decision.allowed:
-        return ALLOW
+        refusal = _plan_push_refusal(tool_name, tool_input, project_dir)  # pyright: ignore[reportUnknownArgumentType]
+        if not refusal:
+            return ALLOW
+        stderr.write(f"Harness guard ({role}): {refusal}\n")
+        return BLOCK
     stderr.write(f"Harness guard ({role}): {decision.reason}\n")
     return BLOCK
+
+
+def _plan_push_refusal(tool_name: str, tool_input: dict[str, Any], project_dir: Path) -> str:
+    """Why a plain git push may not run in a tests step, or ""."""
+    command = tool_input.get("command")
+    if tool_name != "Bash" or not isinstance(command, str) or not GIT_PUSH.search(command):
+        return ""
+    return plan_lock.refusal(project_dir, environment())
 
 
 # The plugin's commands are namespaced "vidhi:<step>".

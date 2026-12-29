@@ -10,6 +10,7 @@ uv run harness-github push
 uv run harness-github open --title "Spec 7" --label owner:ai < body.md
 uv run harness-github describe 7 < body.md
 uv run harness-github label 7 ai:needs-human [--remove]
+uv run harness-github plan-problem 7 < reason.md
 """
 
 import argparse
@@ -23,7 +24,7 @@ from vidhi.core.constants import AGENT_SLUG_VARIABLE
 from vidhi.core.github import GitHubError, TeamGitHub
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import ProjectConfigError, load_project
-from vidhi.services import team_github
+from vidhi.services import plan_problem, team_github
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -41,6 +42,7 @@ def _parser() -> argparse.ArgumentParser:
     inline.add_argument("--path", required=True)
     inline.add_argument("--line", required=True, type=int)
     commands.add_parser("push")
+    commands.add_parser("plan-problem").add_argument("number", type=int)
     opening = commands.add_parser("open")
     opening.add_argument("--title", required=True)
     opening.add_argument("--label", action="append", default=[])
@@ -58,7 +60,7 @@ def _own_login(github: TeamGitHub) -> str:
     return f"{slug}[bot]" if slug else github.viewer_login()
 
 
-def _run(args: argparse.Namespace, github: TeamGitHub, root: Path) -> Outcome:
+def _run(args: argparse.Namespace, github: TeamGitHub, root: Path, project: str) -> Outcome:
     """Run the chosen command."""
     match args.command:
         case "read":
@@ -75,6 +77,8 @@ def _run(args: argparse.Namespace, github: TeamGitHub, root: Path) -> Outcome:
             return team_github.review_comment(github, args.number, args.path, args.line, text)
         case "push":
             return team_github.push(github, root)
+        case "plan-problem":
+            return plan_problem.report(github, project, args.number, sys.stdin.read())
         case "open":
             return team_github.open_pull(github, root, args.title, sys.stdin.read(), args.label)
         case "describe":
@@ -93,7 +97,7 @@ def main() -> None:
         running = os.environ.get("GITHUB_REPOSITORY", "")
         if running and running.lower() != project.repository.lower():
             fail(f"The settings name {project.repository}, but this run is for {running}.", 1)
-        finish(_run(args, team_client(project), root))
+        finish(_run(args, team_client(project), root, project.id))
     except MissingTokenError as error:
         fail(error, 2)
     except (ProjectConfigError, GitHubError, ValueError) as error:
