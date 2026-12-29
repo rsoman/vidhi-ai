@@ -12,7 +12,7 @@ from vidhi.adapters.git import run_git
 # The Python the harness runs on inside: fetched for it, so no image needs to hold one.
 PYTHON = "3.12"
 # Stands in for uvx inside the container, where nothing is downloaded to run a command.
-STAND_IN = "#!{python}\nfrom vidhi.cli.box_uvx import main\n\nmain()\n"
+STAND_IN = "#!{python} -I\nfrom vidhi.cli.box_uvx import main\n\nmain()\n"
 
 
 # What a folder that is not a git checkout may hold beside the plugin's own files.
@@ -30,10 +30,18 @@ def install_harness(plugin: Path, folder: Path, data: Path, version: str) -> Pat
     """
     env = {"UV_PYTHON_INSTALL_DIR": str(folder / "python")}
     env["UV_PYTHON_PREFERENCE"] = "only-managed"
+    # The harness's own folder may be the project's, whose uv settings must not count.
+    env["UV_NO_CONFIG"] = "1"
 
     def run(command: Sequence[str]) -> tuple[int, str]:
         """Run uv so that it uses the harness's own Python."""
-        words = ["env", *(f"{name}={value}" for name, value in env.items()), *command]
+        words = [
+            "env",
+            "-C",
+            str(folder),
+            *(f"{name}={value}" for name, value in env.items()),
+            *command,
+        ]
         return launcher.run_command(words)
 
     venv = folder / "harness"

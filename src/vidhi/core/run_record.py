@@ -11,6 +11,7 @@ from typing import Any, cast
 from urllib.parse import quote
 
 from vidhi.core.claude_sign_in import Kind
+from vidhi.core.door_rules import refusal_words
 from vidhi.core.github import Comment
 from vidhi.core.markers import Marker, read_markers
 from vidhi.core.project import Project
@@ -116,6 +117,8 @@ class RunDetails:
     # "project". Empty only in records built without it.
     model: str = ""
     model_from: str = ""
+    # The websites and requests the team's container was refused.
+    refused: tuple[str, ...] = ()
 
     def fields(self) -> list[str]:
         """The marker fields, in a fixed order. No models (a run that never reached one) is
@@ -160,7 +163,7 @@ class RunDetails:
                 " Transcript not kept: the repository is public, and anyone signed in to GitHub "
                 "can download a public repository's run files."
             )
-        return text
+        return text + refusal_words(self.refused)
 
 
 def _without_folders(command: tuple[str, ...]) -> list[str]:

@@ -12,7 +12,15 @@ from vidhi.adapters.git_branch import current_branch
 from vidhi.adapters.git_bundle import make_bundle
 from vidhi.cli.output import fail
 from vidhi.config.env import door_socket
-from vidhi.core.box_commands import NEEDS_COMMITS, BoxCall, command_key, takes_input
+from vidhi.core.box_commands import (
+    BUNDLE_SENT_LIMIT,
+    NEEDS_COMMITS,
+    BoxCall,
+    command_key,
+    takes_input,
+)
+
+TOO_LARGE = "The new commits are too large to push from the container (the limit is {} MB)."
 
 
 def main() -> None:
@@ -25,6 +33,8 @@ def main() -> None:
         branch, head, bundle = "", "", b""
         if command_key(program, args) in NEEDS_COMMITS:
             branch, head, bundle = make_bundle(Path.cwd())
+            if len(bundle) > BUNDLE_SENT_LIMIT:
+                fail(TOO_LARGE.format(BUNDLE_SENT_LIMIT // (1024 * 1024)), 2)
         else:
             branch = current_branch(Path.cwd())
         text = sys.stdin.read() if takes_input(program, args) else ""

@@ -3,17 +3,19 @@
 import os
 import shutil
 import tempfile
+import threading
 import time
 from collections.abc import Callable, Generator
-from contextlib import contextmanager
-from dataclasses import dataclass, field
+from contextlib import contextmanager, suppress
+from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import IO
 
 from vidhi.adapters import docker
 from vidhi.adapters.box_install import copy_plugin, install_harness
 from vidhi.adapters.claude_cli import ClaudeOutput, run_claude_process
 from vidhi.adapters.door import Allowed, Reach, open_door
-from vidhi.adapters.processes import endings_raise
+from vidhi.adapters.processes import TimedOut, endings_raise, run_limited
 from vidhi.core.base_list import team_settings
 from vidhi.core.box_commands import BoxAnswer, BoxCall
 from vidhi.core.box_env import PROXY_NAMES, box_env
@@ -22,14 +24,28 @@ from vidhi.core.constants import GUARD_SIGN_VARIABLE, SETTINGS_VARIABLE
 from vidhi.core.run_record import vidhi_version
 
 PORT = 8765
+# How often, while Claude runs, the way to the proxy is tried, and how many tries in a row have
+# to fail before it counts as gone. A short shortage of memory or processes passes by then.
+WATCH_SECONDS = 10
+FAILED_TRIES = 6
+# Asks the proxy, through the way inside, whether it still answers.
+ALIVE = (
+    "import urllib.request as u; o = u.build_opener(u.ProxyHandler({{}})); "
+    "o.open('http://127.0.0.1:{port}/alive', timeout=10).read()"
+)
 # How long the way to the proxy may take to open inside the container.
 READY_SECONDS = 30
 # Puts the stand-in commands and Claude Code first on the image's own path.
 ON_PATH = 'PATH="$0:$PATH"; export PATH; exec "$@"'
 
 
-class BoxError(Exception):
-    """The container could not be started, so the step must not run."""
+class BoxError(ValueError):
+    """The step could not run in the container, or its work could not be taken back."""
+
+    def __init__(self, message: str, output: ClaudeOutput | None = None) -> None:
+        """Keep what Claude said, when it did run."""
+        super().__init__(message)
+        self.output = output
 
 
 @dataclass(frozen=True)
@@ -50,6 +66,10 @@ class BoxSetup:
     instructions: str = ""
     # A folder with the default branch's harness settings, read instead of the team's clone's.
     settings: Path | None = None
+    # A container whose network this one joins, to reach the services there.
+    network: str = ""
+    # Fixed values the project gives its tests, as names and text.
+    values: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -59,23 +79,91 @@ class TeamBox:
     name: str
     folder: Path
     setup: BoxSetup
+    refusals: list[str] = field(default_factory=list[str])
+    # Whether the proxy has every place taken, so that it cannot answer anyone new.
+    busy: Callable[[], bool] = lambda: False
+    # Set when the harness ended the container because its way out had stopped.
+    broken: threading.Event = field(default_factory=threading.Event)
+
+    def refused(self) -> tuple[str, ...]:
+        """What the proxy has refused so far."""
+        return tuple(self.refusals)
+
+    def answers(self) -> bool:
+        """Whether the proxy still answers from inside the container."""
+        python = str(self.folder / "harness" / "bin" / "python")
+        command = (python, "-I", "-c", ALIVE.format(port=PORT))
+        return docker.succeeds_in(self.name, command, READY_SECONDS)
+
+    @contextmanager
+    def _watched(self) -> Generator[None]:
+        """End the container when, during the block, the proxy stops answering."""
+        over = threading.Event()
+
+        def watch() -> None:
+            """Try the way out now and then, several times before giving it up."""
+            failed = 0
+            while not over.wait(WATCH_SECONDS):
+                failed = 0 if self.busy() or self.answers() else failed + 1
+                if failed >= FAILED_TRIES and not over.is_set():
+                    self.broken.set()
+                    docker.remove(self.name)
+                    return
+
+        watcher = threading.Thread(target=watch)
+        watcher.start()
+        try:
+            yield
+        finally:
+            over.set()
+            watcher.join()
+
+    def run(
+        self,
+        words: list[str],
+        env: dict[str, str],
+        *,
+        folder: str = ".",
+        seconds: int,
+        log: IO[bytes] | None = None,
+    ) -> bool:
+        """Run a command in the container, from a folder of the clone, with the settings Claude
+        would have, and say whether it ended well. What it prints goes to the log."""
+        where = str(self.setup.work / folder)
+        full = docker.exec_command(self.name, where, self._inside(env), self._shell(words))
+        try:
+            here = Path.cwd()
+            code = run_limited(full, cwd=here, env=dict(os.environ), seconds=seconds, log=log)
+        except (OSError, TimedOut):
+            return False
+        return code == 0
+
+    def _inside(self, env: dict[str, str]) -> dict[str, str]:
+        """The settings in the container: the project's fixed values, then the harness's own,
+        which the project cannot replace."""
+        inside = box_env(env, kind=self.setup.kind, port=PORT, socket=str(_socket(self.folder)))
+        inside["CLAUDE_PLUGIN_ROOT"] = str(self.folder / "plugin")
+        inside[GUARD_SIGN_VARIABLE] = str(self.folder / "sign" / "guard-was-called")
+        if self.setup.settings:
+            inside[SETTINGS_VARIABLE] = str(self.folder / "default")
+        return {**dict(self.setup.values), **inside}
+
+    def _shell(self, words: list[str]) -> list[str]:
+        """The words with the stand-in commands and Claude Code first on the path."""
+        return ["sh", "-c", ON_PATH, str(self.folder / "bin"), *words]
 
     def __call__(
         self, command: list[str], env: dict[str, str], *, timeout_s: float | None = None
     ) -> ClaudeOutput:
         """Run Claude Code in the container with what of env may go in. A run past its time ends
         the container, so that nothing goes on working in it."""
-        inside = box_env(env, kind=self.setup.kind, port=PORT, socket=str(_socket(self.folder)))
-        inside["CLAUDE_PLUGIN_ROOT"] = str(self.folder / "plugin")
         sign = self.folder / "sign" / "guard-was-called"
-        inside[GUARD_SIGN_VARIABLE] = str(sign)
         _remove(sign)
-        if self.setup.settings:
-            inside[SETTINGS_VARIABLE] = str(self.folder / "default")
         program = str(self.folder / "cli" / "claude")
-        words = ["sh", "-c", ON_PATH, str(self.folder / "bin"), program, *self._args(command)]
-        full = docker.exec_command(self.name, str(self.setup.work), inside, words)
-        output = run_claude_process(full, dict(os.environ), timeout_s=timeout_s)
+        words = self._shell([program, *self._args(command)])
+        full = docker.exec_command(self.name, str(self.setup.work), self._inside(env), words)
+        with self._watched():
+            output = run_claude_process(full, dict(os.environ), timeout_s=timeout_s)
         if output.timed_out:
             docker.remove(self.name)
         # Only the fact that the guard ran is taken out, never a file the team made.
@@ -91,8 +179,15 @@ class TeamBox:
         for name, path in (("--settings", "settings.json"), ("--plugin-dir", "plugin")):
             if name in args[:-1]:
                 args[args.index(name) + 1] = str(self.folder / path)
-        if self.setup.instructions:
-            args += ["--append-system-prompt", self.setup.instructions]
+        told = [self.setup.instructions] if self.setup.instructions else []
+        if self.setup.settings:
+            where = self.folder / "default" / ".harness"
+            told.append(
+                f"This step's project settings are the files in {where}. Read those, not the "
+                "ones in the project folder."
+            )
+        if told:
+            args += ["--append-system-prompt", "\n\n".join(told)]
         return [*args, "--setting-sources", ""]
 
 
@@ -106,13 +201,13 @@ def open_box(setup: BoxSetup, reach: Reach | None = None) -> Generator[TeamBox]:
         with endings_raise():
             _prepare(setup, folder)
             allowed = Allowed(setup.sites, setup.kind, setup.secret, setup.commands)
-            with open_door(_socket(folder), allowed, reach):
+            with open_door(_socket(folder), allowed, reach) as door:
                 name = docker.keep(_box(setup, folder))
                 if not name:
                     raise BoxError(f"The team's container could not be started: {setup.image}")
                 try:
                     _open_way(name, folder)
-                    yield TeamBox(name, folder, setup)
+                    yield TeamBox(name, folder, setup, door.refusals, door.busy)
                 finally:
                     docker.remove(name)
     finally:
@@ -157,7 +252,8 @@ def _box(setup: BoxSetup, folder: Path) -> docker.Box:
     folders += ((folder / "managed", "/etc/claude-code:ro"),)
     user = f"{os.getuid()}:{os.getgid()}" if hasattr(os, "getuid") else ""
     empty = tuple((name, "") for name in PROXY_NAMES)
-    return docker.Box(setup.image, (), folders, str(setup.work), str(home), user, env=empty)
+    box = docker.Box(setup.image, (), folders, str(setup.work), str(home), user, env=empty)
+    return replace(box, shares=setup.network)
 
 
 def _remove(path: Path) -> None:
@@ -169,24 +265,28 @@ def _remove(path: Path) -> None:
 
 
 def _clear(folder: Path) -> None:
-    """Remove the step's folder, also what the team made unreadable."""
+    """Remove the step's folder, also what the team made unreadable. Never raises: a leftover
+    must not cost the step its work."""
     for root, folders, _ in os.walk(folder):
         for name in folders:
             path = Path(root) / name
-            if not path.is_symlink():
-                path.chmod(0o700)
-    shutil.rmtree(folder, ignore_errors=True)
+            # A folder tree the team made too deep cannot be named in one path.
+            with suppress(OSError):
+                if not path.is_symlink():
+                    path.chmod(0o700)
+    with suppress(OSError, RecursionError):
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 def _open_way(name: str, folder: Path) -> None:
     """Start the local address for the proxy inside the container and wait until it answers."""
     python = str(folder / "harness" / "bin" / "python")
-    forward = [python, "-m", "vidhi.adapters.box_forward", str(PORT), str(_socket(folder))]
+    forward = [python, "-I", "-m", "vidhi.adapters.box_forward", str(PORT), str(_socket(folder))]
     look = f"import socket; socket.create_connection(('127.0.0.1', {PORT}), 1).close()"
     if not docker.start_in(name, forward):
         raise BoxError("The way to the proxy could not be started in the container.")
     deadline = time.monotonic() + READY_SECONDS
-    while not docker.succeeds_in(name, (python, "-c", look), READY_SECONDS):
+    while not docker.succeeds_in(name, (python, "-I", "-c", look), READY_SECONDS):
         if time.monotonic() >= deadline:
             raise BoxError("The way to the proxy did not open: the image must use glibc, not musl.")
         time.sleep(0.2)

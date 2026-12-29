@@ -45,6 +45,10 @@ CLAUDE_HOSTS = ("api.anthropic.com",)
 NOT_PLAIN = re.compile(r"[^A-Za-z0-9 ._/:?=-]")
 
 
+# How many refusals a run record lists.
+REFUSALS_SHOWN = 5
+
+
 class Refused(Exception):
     """Why a request is not passed on."""
 
@@ -156,3 +160,12 @@ def as_list(value: object) -> list[object]:
     if not isinstance(value, list):
         raise Refused("it is not shaped like a request")
     return cast("list[object]", value)
+
+
+def refusal_words(refused: tuple[str, ...]) -> str:
+    """The first few refusals for people to read, and how many more there were."""
+    if not refused:
+        return ""
+    more = len(refused) - REFUSALS_SHOWN
+    rest = f" And {more} more." if more > 0 else ""
+    return " " + " ".join(refused[:REFUSALS_SHOWN]) + rest

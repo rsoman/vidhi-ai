@@ -98,6 +98,10 @@ class Door(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.lines.track(request)
         return True
 
+    def busy(self) -> bool:
+        """Whether every place for a connection is taken."""
+        return len(self._boxes) >= AT_ONCE
+
     def shutdown_request(self, request: Any) -> None:
         """Forget a container connection as it is closed."""
         with self._lock:
@@ -168,7 +172,12 @@ class Request(BaseHTTPRequestHandler):
         self.refuse(403, reason)
 
     def do_GET(self) -> None:
-        """Nothing is fetched for the container."""
+        """Nothing is fetched for the container. It may only ask whether the proxy is there."""
+        if self.command == "GET" and self.path == "/alive":
+            self.close_connection = True
+            self.send_response(200)
+            self.send_header("content-length", "0")
+            return self.end_headers()
         self.forbid(plain_refusal(self.path, self.server.allowed.sites))
 
     do_HEAD = do_PUT = do_DELETE = do_PATCH = do_OPTIONS = do_GET

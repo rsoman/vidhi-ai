@@ -36,6 +36,8 @@ TAKES_INPUT = {
     ("harness-questions", "ask"),
     ("harness-architecture-review", "draft"),
 }
+# The largest bundle one command may carry: the proxy takes 32 MB, and it is sent as text.
+BUNDLE_SENT_LIMIT = 23 * 1024 * 1024
 COMMIT = re.compile(r"[0-9a-f]{40}([0-9a-f]{24})?")
 # A branch name git takes as a name: never an option, and none of the marks it reads otherwise.
 BRANCH = re.compile(r"(?!-)[^\s~^:?*\[\\\x00-\x1f\x7f]+")
