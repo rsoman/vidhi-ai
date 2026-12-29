@@ -150,6 +150,7 @@ def _step(project: Project, github: FakeGitHub) -> int:
 @pytest.mark.spec049_AC4
 @pytest.mark.spec049_AC6
 def test_the_step_makes_one_commit_without_claude(project: Project) -> None:
+    """The product pages are updated in one commit, and Claude is not used."""
     github = _github(_row("X-1", _link("050"), "planned"), _row("X-2", _link("050"), "planned"))
     github.contents[B] = HEADING + _row("Y-1", _link("050"), "planned")
     head = github.head_sha

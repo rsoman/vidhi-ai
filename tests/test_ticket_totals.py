@@ -3,7 +3,7 @@ line and each writer of a run record. No network: GitHub and Claude are stand-in
 
 import json
 from collections.abc import Mapping
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -79,18 +79,21 @@ def _said(outcome: Outcome) -> str:
 
 @pytest.mark.spec067_AC1
 def test_long_totals_are_written_in_hours(project: Project) -> None:
+    """A total of an hour or more is written with its hours."""
     record = run_record(project, seconds=3600, turns=1, cost=1.0)
     assert _line(record, record) == "2 runs, 2 h 0 min 0 s, 2 turns, estimated cost $2.00"
 
 
 @pytest.mark.spec067_AC8
 def test_a_total_under_one_cent_is_not_shown_as_zero(project: Project) -> None:
+    """A very small cost is written as less than one cent."""
     record = run_record(project, cost=0.001)
     assert _line(record, record).endswith("estimated cost less than $0.01")
 
 
 @pytest.mark.spec067_AC9
 def test_a_run_with_unknown_usage_and_no_time_names_all_three(project: Project) -> None:
+    """A run with no known figures is counted and all three gaps are named."""
     record = run_record(project, seconds=0, counted=False)
     assert _line(record) == (
         "1 run (time not known for 1 run, turns not known for 1 run, cost not known for 1 run)"
@@ -99,6 +102,7 @@ def test_a_run_with_unknown_usage_and_no_time_names_all_three(project: Project) 
 
 @pytest.mark.spec067_AC10
 def test_a_run_without_claude_is_only_counted(project: Project) -> None:
+    """A run that used no Claude adds to the count and reports no gap."""
     record = run_record(project, seconds=0, turns=0, cost=0.0, harness="none")
     assert _line(record) == "1 run"
 
@@ -134,6 +138,7 @@ EXAMPLES_THEN_REAL = [
 @pytest.mark.spec067_AC4
 @pytest.mark.parametrize("body", EXAMPLES_THEN_REAL)
 def test_a_closing_line_shown_as_an_example_does_not_count(body: str) -> None:
+    """Only the real closing line is read, not the example above it."""
     assert _client(body).closing_lines(12) == ClosingLines(12, True, (214,))
 
 
@@ -152,18 +157,21 @@ REAL_LINES = [
 @pytest.mark.spec067_AC4
 @pytest.mark.parametrize("body", REAL_LINES)
 def test_a_real_closing_line_counts(body: str) -> None:
+    """Nearby marks and layout do not hide a real closing line."""
     assert _client(body).closing_lines(12) == ClosingLines(12, True, (214,))
 
 
 @pytest.mark.spec067_AC4
 @pytest.mark.parametrize("opening", ["```", "<!--"])
 def test_nothing_below_an_unclosed_block_counts(opening: str) -> None:
+    """A code block or comment that is never closed hides the rest of the text."""
     body = f"Closes #7\n\n{opening}\nCloses #3"
     assert _client(body).closing_lines(12) == ClosingLines(12, True, (7,))
 
 
 @pytest.mark.spec067_AC4
 def test_every_closing_line_of_a_pr_is_read() -> None:
+    """A PR that closes two issues gives both numbers."""
     found = _client("Closes #9\nFixes #7").closing_lines(12)
     assert found is not None
     assert sorted(found.closes) == [7, 9]
@@ -171,23 +179,27 @@ def test_every_closing_line_of_a_pr_is_read() -> None:
 
 @pytest.mark.spec067_AC4
 def test_an_issues_text_closes_nothing() -> None:
+    """A closing line written in an issue is ignored."""
     assert _client("Closes #3", is_pr=False).closing_lines(12) == ClosingLines(12, False, ())
 
 
 @pytest.mark.spec067_AC4
 @pytest.mark.parametrize("status", [404, 410])
 def test_a_number_github_does_not_have_is_nothing(status: int) -> None:
+    """A missing or deleted number gives no answer and no error."""
     assert _client("", status=status).closing_lines(12) is None
 
 
 @pytest.mark.spec067_AC12
 def test_any_other_failed_read_is_an_error() -> None:
+    """A failure of GitHub itself is raised."""
     with pytest.raises(GitHubError):
         _client("", status=500).closing_lines(12)
 
 
 @pytest.mark.spec067_AC4
 def test_the_prs_that_name_an_issue_come_with_all_they_close() -> None:
+    """Each PR that really closes the issue is listed with every number it closes."""
     pulls = [
         {"number": 12, "body": "Closes #7\nCloses #9"},
         {"number": 13, "body": "```\nCloses #7\n```"},
@@ -210,6 +222,7 @@ def _no_app(context: PrContext[Hub]) -> PrContext[Hub]:
 def test_a_record_posted_by_the_app_needs_no_second_client(
     project: Project, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """The client that posted the record also writes the totals."""
     monkeypatch.setattr(ticket_totals, "app_context", _no_app)
     hub = Hub()
     post_run_record(context_for(project, hub), 3, run_record(project), Outcome())
@@ -220,6 +233,7 @@ def test_a_record_posted_by_the_app_needs_no_second_client(
 def test_a_record_posted_by_an_approver_is_followed_by_a_write_as_the_app(
     project: Project, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """A record posted under a person's login has its totals written as the App."""
     hub = Hub(author=OWNER)
     hub.put(3, run_record(project))
 
@@ -241,6 +255,7 @@ def test_a_record_posted_by_an_approver_is_followed_by_a_write_as_the_app(
 def test_without_the_apps_access_nothing_is_written_and_the_log_says_why(
     project: Project, monkeypatch: pytest.MonkeyPatch, env: Mapping[str, str]
 ) -> None:
+    """With no way to write as the App, only the record is posted and the log explains."""
     for name, value in env.items():
         monkeypatch.setenv(name, value)
     hub = Hub(author=OWNER)
@@ -257,6 +272,7 @@ def test_without_the_apps_access_nothing_is_written_and_the_log_says_why(
 def test_the_app_context_trusts_the_apps_records(
     project: Project, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """The App's own login is trusted when writing as the App."""
     monkeypatch.setenv("VIDHI_AGENT_TOKEN", "app-token")
     monkeypatch.setenv("VIDHI_AGENT_SLUG", "acme-team")
     context = PrContext(project, Hub(), APPROVERS, frozenset({OWNER}))
@@ -265,6 +281,7 @@ def test_the_app_context_trusts_the_apps_records(
 
 @pytest.mark.spec067_AC6
 def test_a_refused_write_in_one_place_leaves_the_others_written(project: Project) -> None:
+    """One place that takes no writes does not stop the others."""
     hub = Hub(pulls={11: (3,), 12: (3,)}, unwritable={11})
     outcome = Outcome()
     post_run_record(context_for(project, hub), 12, run_record(project), outcome)
@@ -278,6 +295,7 @@ def test_a_refused_write_in_one_place_leaves_the_others_written(project: Project
 
 @pytest.mark.spec067_AC6
 def test_a_team_step_updates_the_totals(project: Project) -> None:
+    """A step run by the team leaves a totals line."""
     hub = Hub(pulls={7: ()})
 
     def claude(command: list[str], env: dict[str, str]) -> str:
@@ -296,6 +314,7 @@ def test_a_team_step_updates_the_totals(project: Project) -> None:
 def test_a_run_stopped_because_the_plugin_did_not_load_is_counted(
     project: Project, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """A run that stops before Claude starts work is still counted."""
     init = {"type": "system", "subtype": "init", "plugins": []}
     monkeypatch.setattr(plugin_check, "PREFLIGHT", lambda command, env: json.dumps(init))
     hub = Hub(pulls={7: ()})
@@ -306,6 +325,7 @@ def test_a_run_stopped_because_the_plugin_did_not_load_is_counted(
 
 @pytest.mark.spec067_AC10
 def test_a_page_status_run_is_counted(project: Project) -> None:
+    """The product page step is counted."""
     hub = Hub(pulls={7: ()})
     run_page_status(context_for(project, hub), 7, Outcome(), round_number=1)
     assert totals_of(hub, 7) == ["1 run"]
@@ -315,6 +335,7 @@ def test_a_page_status_run_is_counted(project: Project) -> None:
 def test_a_failed_interview_job_is_counted_with_its_own_variables(
     project: Project, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """The job that records a failed interview updates the totals with what it is given."""
     monkeypatch.setenv("GH_TOKEN", "job-token")
     monkeypatch.setenv("VIDHI_AGENT_SLUG", "acme-team")
     monkeypatch.setenv("HARNESS_OWNER", OWNER)
@@ -326,8 +347,11 @@ def test_a_failed_interview_job_is_counted_with_its_own_variables(
     ]
 
 
+@dataclass
 class InterviewHub(Hub):
     """The hub as the terminal interview uses it: it also opens the issues."""
+
+    tokens: list[str] = field(default_factory=list[str])
 
     def create_issue(
         self, title: str, body: str, labels: list[str], milestone: int | None = None
@@ -368,6 +392,7 @@ def _run_interview(folder: Path, hub: InterviewHub) -> None:
 def test_a_terminal_interview_counts_on_each_issue(
     example_repo: Path, monkeypatch: pytest.MonkeyPatch, refused: set[int]
 ) -> None:
+    """Each issue of an interview counts the run, and only one holds its cost."""
     monkeypatch.setenv("VIDHI_AGENT_SLUG", "acme-team")
     monkeypatch.setenv("HARNESS_OWNER", OWNER)
     times = iter(["2026-12-07T13:20:00Z", "2026-12-07T13:20:42Z"])
@@ -381,6 +406,7 @@ def test_a_terminal_interview_counts_on_each_issue(
 
 @pytest.mark.spec067_AC6
 def test_every_writer_of_a_run_record_updates_the_totals() -> None:
+    """No module writes a run record without also updating the totals."""
     services = ROOT / "src" / "vidhi" / "services"
     writers = [
         path.read_text(encoding="utf-8")
@@ -396,6 +422,7 @@ def test_every_writer_of_a_run_record_updates_the_totals() -> None:
 
 @pytest.mark.spec067_AC7
 def test_a_status_comment_does_not_end_the_shown_draft() -> None:
+    """A draft stays the shown draft when a status comment follows it."""
     hub = Hub()
     hub.put(7, f"A draft.\n<!-- harness-{DRAFT_KIND} v1 project=example -->")
     hub.put(7, "**Team status**\n\n1 run\n<!-- harness-status v1 project=example -->")
@@ -405,6 +432,7 @@ def test_a_status_comment_does_not_end_the_shown_draft() -> None:
 
 @pytest.mark.spec067_AC7
 def test_a_run_that_leaves_only_a_status_comment_brought_nothing_back(example_repo: Path) -> None:
+    """A status comment does not count as an answer from the team."""
     hub = IssueHub()
     hub.label_on("interview")
     status = "**Team status**\n\n1 run\n<!-- harness-status v1 project=example -->"

@@ -161,6 +161,7 @@ def _serve(
 @pytest.mark.spec040_AC1
 @pytest.mark.spec040_AC11
 def test_the_label_runs_the_onboard_step_and_leaves_a_run_record(example_repo: Path) -> None:
+    """The onboarding label starts the step, which leaves a run record."""
     hub = OnboardingHub(events=_labeled())
     steps, outcome = _serve(example_repo, hub)
     assert outcome.code == 0

@@ -269,6 +269,7 @@ def _serve(
 @pytest.mark.spec026_AC1
 @pytest.mark.spec026_AC10
 def test_a_question_run_is_a_product_owner_step_with_a_run_record(example_repo: Path) -> None:
+    """A question to the team runs the product owner and leaves a run record."""
     hub = InterviewHub(events=_labeled())
     steps, outcome = _serve(example_repo, hub)
     assert outcome.code == 0

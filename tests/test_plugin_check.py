@@ -117,6 +117,7 @@ def test_a_step_without_the_plugin_stops_before_claude_runs(
 def test_a_step_without_the_plugin_changes_no_findings_or_labels(
     git_repo: Path, no_plugin: list[list[str]]
 ) -> None:
+    """A step that cannot load the plugin changes no findings and no labels."""
     github = FakeGitHub()
     run_step("review", 7, _context(git_repo, github), ClaudeRun(lambda c, e: _result("x")))
     # Only the run record and the status comment are posted: no ledger, no label change.
