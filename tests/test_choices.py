@@ -608,7 +608,8 @@ def test_a_run_that_asked_has_read_the_part_answer() -> None:
     asked = [
         Comment(
             1,
-            "<!-- harness-part-answer v1 project=ex comment=1 question=1 finding=P2 option=redesign -->",
+            "<!-- harness-part-answer v1 project=ex comment=1 question=1 finding=P2 "
+            "option=redesign -->",
             BOT,
         ),
         Comment(2, record("plan", outcome="asked").replace("project=example", "project=ex"), BOT),
