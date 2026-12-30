@@ -47,6 +47,10 @@ SCHEMAS: dict[str, dict[str, type]] = {
     "explanations": {},
     # How many questions the issue step or the spec step asked about an issue.
     "questions": {"step": str, "count": int},
+    # A question about a part of a plan, the owner's answer to it, and that answer taken back.
+    "part": {"question": int, "finding": str},
+    "part-answer": {"comment": int, "question": int, "finding": str, "option": str},
+    "part-hold": {"question": int},
 }
 # Fields that may be missing (records written before they existed), but must be whole numbers
 # when present.

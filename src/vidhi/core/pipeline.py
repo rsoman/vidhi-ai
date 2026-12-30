@@ -84,6 +84,9 @@ def _approvals(state: PrState, fresh: bool) -> Move | None:
     move = _spec_review(state, fresh) or _open_spec_findings(state)
     if move:
         return move
+    # While a drop is under way the plan step is changing the spec, so it is not asked for yet.
+    if state.part_dropping:
+        return rulings(waiting) if waiting else None
     if not state.bug and state.spec_changes:
         tested = bool(state.ok_runs("tests"))
         # Once the tests are written the build may edit the plan, and the approval stays given.
@@ -163,22 +166,30 @@ def _plan_first(state: PrState, _fresh: bool) -> Move | None:
     engineer and approved by the owner."""
     if state.bug or state.frozen() or state.ok_runs("tests"):
         return None
-    if not state.plan_posted or state.revision_waiting or state.plan_incomplete:
+    if _plan_owed(state):
         return Move("plan")
     if not state.plan_review or state.plan_approved:
         return None
-    if state.plan_to_answer:
-        if state.rounds_spent(PLAN_CHALLENGE, extra=1):
+    if state.plan_to_answer and not state.part_asking:
+        if state.rounds_spent(PLAN_CHALLENGE, extra=1 + state.part_answered):
             left = [f for f in state.unclosed() if f.id in state.plan_to_answer]
             revise = f"Comment `{REVISE_PLAN.word}` to have the engineer answer the findings."
             return stuck("The plan was challenged as often as it may.", left, also=(revise,))
         return Move("plan")
+    waits = state.part_asking or _only_held(state)
+    if waits:
+        return _part_question(waits)
     if not state.plan_challenged:
         return Move(PLAN_CHALLENGE)
     if state.plan_unclosed:
         action = f"Comment `{REVISE_PLAN.word}` to have the engineer answer the open findings."
         found = state.picked(state.plan_unclosed)
         return gate(Stop((action,), "The plan still has open findings.", "itself", problems=found))
+    return _plan_to_approve(state)
+
+
+def _plan_to_approve(state: PrState) -> Move:
+    """A stop until the owner approves the plan."""
     action = (
         "Read the plan and the lead engineer's challenge of it, then comment "
         f"`{APPROVE_PLAN.word}` to approve the plan."
@@ -188,6 +199,26 @@ def _plan_first(state: PrState, _fresh: bool) -> Move | None:
         why += " Read the list of proposed risks too: your approval accepts them."
     if state.plan_changed:
         why = f"The plan changed since you approved it. {why}"
+    return gate(Stop((action,), why, then="itself"))
+
+
+def _plan_owed(state: PrState) -> bool:
+    """Whether the engineer has to write or change the plan before anyone reads it again."""
+    owed = state.revision_waiting or state.plan_incomplete or state.part_due
+    return not state.plan_posted or owed
+
+
+def _only_held(state: PrState) -> tuple[str, ...]:
+    """The findings left open, when every one of them waits for the owner's answer about a part."""
+    open_ids = set(state.plan_unclosed)
+    only = open_ids and open_ids <= set(state.part_held) and state.plan_challenged
+    return state.part_held if only else ()
+
+
+def _part_question(ids: tuple[str, ...]) -> Move:
+    """A stop until the owner answers the question about a part of the plan."""
+    action = f"Comment `{RUN_NEXT.word}` with the question's number and redesign, drop or accept."
+    why = f"A part of the plan keeps going wrong, and the question on {', '.join(ids)} is yours."
     return gate(Stop((action,), why, then="itself"))
 
 

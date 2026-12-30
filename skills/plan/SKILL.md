@@ -69,6 +69,19 @@ On GitHub, do every read, search, comment, push, pull request and label with
      `- P1: <the harm line, word for word>`. The step fails when one is missing or worded
      differently.
    The lead engineer closes them in the next challenge; you do not.
+
+   **A part that keeps going wrong.** A finding with `part_call` says which part of the plan it is
+   in. While the owner has a question on a part (`chosen` is empty or `others`), leave that part of
+   the plan as it is and do not move its findings; answer the others. After the owner chose:
+   - `redesign`: replace the design of that part, and under `## Redesigned parts` write one line for
+     the finding that carries the choice, `- P2: <what the new design replaces>`. Then answer the
+     findings as above.
+   - `drop`: take the part out of the plan, and out of the spec, its proof table and its product
+     page, which only this run may change. Then answer the findings as above.
+   - `accept`: the finding is already an accepted risk; list it under `## Accepted risks`.
+   - When the choice cannot be carried out (dropping the part would leave nothing to build), change
+     neither plan nor spec and run `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger hold <pr>
+     <id> --reply "<what you need from the owner>"`.
 8. Self-check, when you changed the plan for a finding, before you push. A rejected finding or one
    offered as a risk needs none. Post one comment:
 

@@ -29,6 +29,7 @@ from vidhi.core.spec_pr import SPEC_REVIEW, SPEC_STEPS, is_spec_pr, open_blockin
 from vidhi.core.steps import ISSUE_STEPS, PAGE_STATUS, PLAN_CHALLENGE
 from vidhi.services.fix_loop import fix_round_refusal
 from vidhi.services.owner_commands import load_ledger
+from vidhi.services.part_plan import part_choices
 from vidhi.services.plan import current_standing, plan_review_needed, waiting_revisions
 from vidhi.services.qa_gate import not_clean
 from vidhi.services.ruling_gate import open_dispute, open_question
@@ -58,6 +59,9 @@ def _spec_approved(gate: GateInput) -> str | None:
             f"{gate.context.project.owner_variable} to the approvers' GitHub logins, separated "
             "by commas."
         )
+    if gate.step == "plan" and part_choices(gate.context, gate.comments).dropping:
+        # A drop is what changes the spec, so the approval cannot be asked for before it.
+        return None
     blocking = open_blocking_findings(
         load_ledger(gate.context.github, gate.context.project, gate.pr).findings
     )
@@ -75,18 +79,20 @@ def _spec_approved(gate: GateInput) -> str | None:
     ):
         return None
     ignored = "".join(
-        f" (ignored {APPROVE_SPEC.word} from {c.author}: {_why_ignored(c, context.approvers)})"
+        f" (ignored {APPROVE_SPEC.word} from {c.author}: {_why_ignored(c, gate)})"
         for c in gate.comments
         if is_command(c.body, APPROVE_SPEC.word)
     )
     return f"Waiting for an approver's {APPROVE_SPEC.word} on PR {gate.pr}.{ignored}"
 
 
-def _why_ignored(approval: Comment, approvers: frozenset[str]) -> str:
+def _why_ignored(approval: Comment, gate: GateInput) -> str:
     """Why this spec approval did not count."""
-    if is_approver_comment(approval, approvers):
-        return "posted before QA's review finished with a finding open"
-    return not_approver_reason(approval)
+    if not is_approver_comment(approval, gate.context.approvers):
+        return not_approver_reason(approval)
+    if approval.id <= part_choices(gate.context, gate.comments).spec_lapse:
+        return "a part was dropped since"
+    return "posted before QA's review finished with a finding open"
 
 
 def _screens(gate: GateInput) -> ScreensCheck:

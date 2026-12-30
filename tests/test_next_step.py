@@ -106,6 +106,7 @@ STATES: dict[str, PrState] = {
         findings=(plan_finding("accepted"),),
     ),
     "plan to approve": replace(APPROVED, plan_approved=False, plan_challenged=True),
+    "question on a part of the plan": replace(APPROVED, plan_approved=False, part_asking=("P2",)),
     "tests rounds spent": replace(
         APPROVED, records=[run("tests", "h0"), *[run("review-tests", "h1")] * 3]
     ),

@@ -59,7 +59,7 @@ On GitHub, do every read, search, comment, push, pull request and label with
    leave it and say in the comment what is missing. Do not raise it again.
 7. Last, hand the new findings to `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger add <pr>` as a
    JSON list on stdin (id, step, round, blocking, confidence, rule, file, line_start, line_end,
-   evidence, root_step, root_line, plain). Each has `"step": "plan-challenge"`, and `"security": true` when it is about security. `root_step` is the earliest step
+   evidence, root_step, root_line, plain, part_call). Each has `"step": "plan-challenge"`, and `"security": true` when it is about security. `root_step` is the earliest step
    that could have prevented it: `spec` when the spec itself is wrong or silent, else `plan`. For
    `spec`, `root_line` is the line there, such as `specs/012-name.md:31`; without it the step is
    recorded as unknown. Never set `bug`.
@@ -68,4 +68,16 @@ On GitHub, do every read, search, comment, push, pull request and label with
    `why_it_matters`, `what_should_happen` and `done_when`, each one or two plain sentences, with no
    code names and every term explained. Give `what_happens` with one example: the input or the
    events, and what the person then sees.
+   Every new finding has `part_call`, or the step does not finish. A part is one thing the plan
+   designs, such as how a PR description is read; judge by meaning, not by matching names.
+   - First problem in its part: `{"part": "<a few words>", "second_of": ""}`.
+   - Second problem, where an earlier plan finding in the part stands (to fix, fixed, upheld or an
+     accepted risk, not one rejected as wrong), also among the findings you add now:
+     `{"part": "...", "second_of": "P1", "choice": {...}}`. After a redesign or a drop of that
+     part, the next problem is a first one again.
+   - `choice` holds `redesign`, `drop` and `accept`, each an object with `get` (what the owner
+     gets), `adds` (what it adds), `risk` (what can go wrong) and `wrong` (when the recommendation
+     would be wrong), in plain words; `recommended`, one of the three; `why`, a few words; and
+     `harm`, one line saying what stays wrong if accepted. A security finding offers no `accept`.
+   - A finding that joins a part whose question is still open takes no `choice`.
 8. You change no file (`git status` shows nothing), rule on no dispute and post no owner command.

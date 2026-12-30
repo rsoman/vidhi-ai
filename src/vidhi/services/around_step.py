@@ -34,6 +34,7 @@ from vidhi.services.gates import GateInput, gate_refusal
 from vidhi.services.issue_prs import issue_prs
 from vidhi.services.new_tests import check_new_tests, show_red_output
 from vidhi.services.owner_commands import load_ledger
+from vidhi.services.part_plan import files_of_a_drop
 from vidhi.services.plan import (
     announce_reopening,
     check_plan,
@@ -134,6 +135,7 @@ def look_before(gate: GateInput, repo: Path | None, env: dict[str, str]) -> Befo
     if gate.step == UPDATE:
         return _start_update(gate, repo, env)
     _show_first_test(gate, repo)
+    _open_for_a_drop(gate, env)
     last_comment = max((c.id for c in gate.comments), default=0)
     if gate.step == "tests":
         _lock_plan(gate, env)
@@ -162,6 +164,15 @@ def _start_update(gate: GateInput, repo: Path | None, env: dict[str, str]) -> Be
     merge = start_merge(gate.context, gate.pr, repo, env)
     env[CONFLICTS_VARIABLE] = "\n".join(merge.files)
     return Before(merge=merge)
+
+
+def _open_for_a_drop(gate: GateInput, env: dict[str, str]) -> None:
+    """Let a plan run that drops a part write the spec and product pages too."""
+    if gate.step != PLAN_STEP:
+        return
+    dropped = files_of_a_drop(gate.context, gate.pr)
+    if dropped:
+        env[CONFLICTS_VARIABLE] = "\n".join(dropped)
 
 
 def _show_first_test(gate: GateInput, repo: Path | None) -> None:

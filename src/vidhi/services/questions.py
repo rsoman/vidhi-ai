@@ -17,6 +17,7 @@ from vidhi.core.questions import (
     strike_out,
 )
 from vidhi.core.team_message import your_turn
+from vidhi.services.parts import part_numbers
 from vidhi.services.team_post import post_team
 
 
@@ -60,6 +61,12 @@ def answered(context: PrContext[GitHub], number: int, numbers: list[int]) -> Out
     outcome = Outcome()
     asked = _asked(context, number)
     still_open = [question.number for question in open_questions(c.body for c in asked)]
+    theirs = part_numbers(context, number) & set(numbers)
+    if theirs:
+        outcome.code = 1
+        for n in sorted(theirs):
+            outcome.warn(f"{n} is about a part of the plan, and only the owner answers it.")
+        return outcome
     wrong = [n for n in numbers if n not in still_open]
     if wrong:
         outcome.code = 1

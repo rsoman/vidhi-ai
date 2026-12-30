@@ -27,6 +27,7 @@ from vidhi.core.ledger import (
 from vidhi.core.markers import read_markers
 from vidhi.core.outcome import Outcome
 from vidhi.core.owner import is_approver_comment, not_approver_reason
+from vidhi.core.part_findings import held
 from vidhi.core.project import Project
 from vidhi.core.risks import only_approver, propose
 from vidhi.core.root_line import with_root_line
@@ -38,6 +39,7 @@ from vidhi.core.team_message import working, your_turn
 from vidhi.services.defer_finding import defer_reply
 from vidhi.services.fix_loop import check_regression, matches_resolved
 from vidhi.services.ledger_load import load_ledger as load_ledger
+from vidhi.services.parts import apply_answers, show_answers, withdraw_closed
 from vidhi.services.root_commands import latest_roots, root_reply
 from vidhi.services.team_post import post_team
 
@@ -64,6 +66,8 @@ def add_findings(
             if not isinstance(item, dict):
                 raise LedgerError("Each finding must be a JSON object")
             finding = with_root_line(Finding.from_dict(cast(dict[str, Any], item)))
+            if finding.part_call and finding.part_call.chosen:
+                raise LedgerError(f"{finding.id}: only the owner's answer sets what was chosen")
             if finding.harm or finding.status == "proposed":
                 raise LedgerError(f"{finding.id}: a finding becomes a risk only with `move`")
             check_letter(finding)
@@ -111,6 +115,7 @@ def move_finding(
     checked = False
     try:
         finding = ledger.get(move.finding_id)
+        _not_held(ledger, finding, move.status, role)
         if move.status == "proposed":
             _may_propose(context, role)
             save_ledger(
@@ -145,7 +150,17 @@ def move_finding(
     # A dispute opened or settled here shows on the PR the same way as by comment.
     outcome = Outcome()
     sync_disputed_label(github, pr, ledger, outcome)
+    withdraw_closed(context, pr, ledger)
     return outcome
+
+
+def _not_held(ledger: Ledger, finding: Finding, status: str, role: str | None) -> None:
+    """Refuse to answer a finding while the owner has the question on its part."""
+    if finding.id not in held(ledger.findings) or status in OWNER_MOVES:
+        return
+    if role == "lead-engineer" and status == "resolved":
+        return
+    raise LedgerError(f"{finding.id} waits for the owner's answer about its part; leave it")
 
 
 def _may_propose(context: PrContext[GitHub], role: str | None) -> None:
@@ -191,6 +206,8 @@ def apply_owner_commands(context: PrContext[GitHub], *, pr: int, defer: bool = T
         ledger, replies = _apply(context, pr, ledger, waiting, known, defer=defer)
     except GitHubError as error:
         return refused(f"Owner commands not applied: could not open the issue: {error}")
+    answers = apply_answers(context, pr, ledger)
+    ledger, replies = answers.ledger, replies + answers.replies
     if ledger != before:
         try:
             save_ledger(github, pr=pr, ledger=ledger, project=project.id)
@@ -200,6 +217,8 @@ def apply_owner_commands(context: PrContext[GitHub], *, pr: int, defer: bool = T
             )
     for reply in replies:
         post_team(context.github, pr, working(reply))
+    show_answers(context, pr, answers)
+    withdraw_closed(context, pr, ledger)
     outcome = Outcome()
     sync_disputed_label(github, pr, ledger, outcome)
     return outcome

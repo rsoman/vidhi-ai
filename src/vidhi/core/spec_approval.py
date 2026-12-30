@@ -8,6 +8,7 @@ from vidhi.core.github import Comment
 from vidhi.core.markers import read_markers
 from vidhi.core.next_step import Stop
 from vidhi.core.owner import is_approver_comment
+from vidhi.core.parts import choices
 
 
 def counting_approvals(
@@ -20,10 +21,12 @@ def counting_approvals(
         if comment.author in trusted
         for marker in read_markers(comment.body, kind="command", project=project)
     }
+    lapsed = choices(comments, project=project, trusted=trusted).spec_lapse
     return [
         comment
         for comment in comments
         if comment.id not in answered
+        and comment.id > lapsed
         and is_command(comment.body, APPROVE_SPEC.word)
         and is_approver_comment(comment, approvers)
     ]

@@ -233,10 +233,10 @@ def tunnel(folder: Path, target: str) -> tuple[bytes, socket.socket]:
     """Ask for a tunnel, giving the answer's first line and the open connection."""
     near = socket.socket(socket.AF_UNIX)
     near.settimeout(10)
-    near.connect(str(folder / "door"))
-    near.sendall(f"CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n\r\n".encode())
     answer = b""
     try:
+        near.connect(str(folder / "door"))
+        near.sendall(f"CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n\r\n".encode())
         while b"\r\n\r\n" not in answer and (data := near.recv(1024)):
             answer += data
     except OSError:

@@ -9,11 +9,13 @@ from vidhi.core.github import GitHub
 from vidhi.core.ledger import Ledger, parse_ruling, save_ledger
 from vidhi.core.outcome import Outcome
 from vidhi.core.owner import is_approver_comment
+from vidhi.core.part_findings import challenge_problems
 from vidhi.core.risks import mark_security
 from vidhi.core.steps import PLAN_CHALLENGE
 from vidhi.core.team_message import working
 from vidhi.services.answer_check import CHALLENGE_QUESTIONS, check_answers
 from vidhi.services.owner_commands import load_ledger
+from vidhi.services.parts import ask_parts, reopen_questions, withdraw_closed
 from vidhi.services.risks import post_risk_list
 from vidhi.services.update_branch import Merge
 
@@ -42,17 +44,32 @@ def close_challenge(
     if finished:
         questions = {**CHALLENGE_QUESTIONS, **_risk_questions(context, pr)}
         checked = check_answers(context, pr, questions, last_comment=before.last_comment)
-    if checked and not checked.code:
+    problems = _part_problems(context, pr, before) if checked else []
+    if checked and not checked.code and not problems:
+        withdraw_closed(context, pr, load_ledger(context.github, context.project, pr))
+        ask_parts(context, pr)
         post_risk_list(context, pr, since=before.last_comment)
         return checked
     now = load_ledger(context.github, context.project, pr)
     restored = _with_rulings(context, pr, before, now)
     if now != restored:
         save_ledger(context.github, pr=pr, ledger=restored, project=context.project.id)
+        reopen_questions(context, pr)
+        withdraw_closed(context, pr, restored)
     note = "The plan challenge did not finish, so it recorded no findings."
     reasons = [line.text for line in checked.lines] if checked else []
-    context.github.create_comment(pr, working(" ".join([note, *reasons])))
+    context.github.create_comment(pr, working(" ".join([note, *reasons, *problems])))
+    if problems:
+        return Outcome(code=1)
     return checked
+
+
+def _part_problems(context: PrContext[GitHub], pr: int, before: Before) -> list[str]:
+    """What the challenge did not say about the parts of the findings it added."""
+    findings = load_ledger(context.github, context.project, pr).findings
+    known = {f.id for f in before.findings.findings}
+    new = [f.id for f in findings if f.step == PLAN_CHALLENGE and f.id not in known]
+    return challenge_problems(findings, new)
 
 
 def _risk_questions(context: PrContext[GitHub], pr: int) -> dict[str, str]:
