@@ -80,6 +80,7 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | SPEC-61 | An issue is never both in its interview and being built. | [spec 059 AC8](../../specs/059-the-interview-updates-the-same-issue.md#acceptance-criteria) | built |
 | SPEC-62 | The weekly metrics count the tokens and cost of an interview on GitHub on the merged change that closes the issue, and record the question count once. | [spec 059 AC10 to AC12](../../specs/059-the-interview-updates-the-same-issue.md#acceptance-criteria) | built |
 | SPEC-65 | Every issue the team or the harness creates has the same parts in the same order, readable by someone who saw none of the discussion; a draft that misses one is not created. A put-off finding and a raised report item are always created, saying "Not written" for what nobody wrote. | [spec 061 AC1 to AC8](../../specs/061-every-issue-can-be-read-by-a-new-reader.md#acceptance-criteria) | built |
+| SPEC-66 | On GitHub, the product owner asks every question that does not depend on another in one numbered comment, each with a recommended answer and an example answer line; the owner answers in one comment, an unclear or missing answer is asked again, and a dependent question comes in a later comment. Changes SPEC-63. | [spec 073 AC1 to AC11](../../specs/073-the-interview-asks-its-questions-together.md#acceptance-criteria) | planned |
 
 ## History
 
