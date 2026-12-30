@@ -59,6 +59,16 @@ def save_box(folder: Path, box: BoxSettings) -> None:
     (folder / BOX_FILE).write_text(text, encoding="utf-8")
 
 
+def writable_places(folder: Path) -> tuple[Path, ...]:
+    """The step's temporary folder and the files the harness waits for. None when the
+    description cannot be read, which check_call then reports."""
+    try:
+        box = load_box(folder)
+    except Exception:  # check_call ends the step for this
+        return ()
+    return (box.temp, *box.returned)
+
+
 def check_call(folder: Path, event: dict[str, Any], rules: Rules) -> str | None:
     """Why a call is refused, or None. A file tool that passes leaves the container frozen."""
     if (folder / BROKEN_FILE).exists():

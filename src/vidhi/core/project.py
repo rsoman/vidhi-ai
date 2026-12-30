@@ -84,6 +84,9 @@ class Project:
     test_image: str = ""
     # The websites a team run on GitHub may reach ([network] allowed). Empty means none.
     allowed_sites: tuple[str, ...] = ()
+    # Folders and files outside the project that this run may write. Set by the hook, not by the
+    # settings file.
+    outside_writes: tuple[Path, ...] = ()
 
     def model_for(self, step: str) -> StepModel:
         """The model a step runs on: its own if set, else the project's."""

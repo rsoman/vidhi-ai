@@ -251,6 +251,11 @@ def also_writes(project: Project, role: str, files: frozenset[str]) -> Project:
     return replace(project, role_writes=writes)
 
 
+def also_outside(project: Project, places: tuple[Path, ...]) -> Project:
+    """The project with these folders and files outside it added to what a role may write."""
+    return replace(project, outside_writes=places)
+
+
 def _decide_by_rules(
     role: str, tool_name: str, tool_input: dict[str, Any], project: Project
 ) -> Decision:
@@ -298,12 +303,14 @@ def _base_list_refusal(tool_name: str, tool_input: dict[str, Any], project: Proj
 
 
 def _check_write(role: str, target: Path, project: Project) -> Decision:
-    """Allow a file write only in the role's own folders, or in the system temp folder."""
+    """Allow a file write only in the role's own folders, in the system temp folder, or in a
+    place outside the project that the run was given."""
     if role not in project.role_writes:
         return Decision(False, f"Unknown role '{role}': writes are blocked.")
     relative = _relative(target, project.root)
     if relative is None:
-        if _inside(target, Path(tempfile.gettempdir())):
+        temporary = (Path(tempfile.gettempdir()), *project.outside_writes)
+        if any(_inside(target, place) for place in temporary):
             return ALLOW
         return Decision(False, f"{role} may not write outside the repository: {target}")
     forbidden = matches(relative, project.forbidden)
