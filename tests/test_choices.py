@@ -169,7 +169,7 @@ def test_an_unfinished_challenge_asks_nothing(kept: Pr, said: str, ok: bool) -> 
     assert not refusal("choice-challenge", kept.github, kept.project)
 
 
-@pytest.mark.parametrize("command", ["/revise-plan\nUse files.", "/run-next use files"])
+@pytest.mark.parametrize("command", ["/run-next use files"])
 def test_the_owner_may_replace_a_kept_choice(kept: Pr, command: str) -> None:
     kept.says(command)
     assert not refusal("plan", kept.github, kept.project)
@@ -496,3 +496,84 @@ def test_the_four_points_are_asked_of_each_approach(skill: str) -> None:
     text = " ".join((Path(__file__).parent.parent / skill).read_text(encoding="utf-8").split())
     for words in ("what you get", "what it adds", "what can go wrong", "would be wrong"):
         assert words in text
+
+
+def test_not_possible_is_said_once(revised: Repo) -> None:
+    assert revised.run(said="not possible: this needs the spec's scope changed.") == 0
+    revised.github.labels.remove("ai:needs-human")
+    assert revised.run(PLAN_CHANGE) == 0
+    assert "ai:needs-human" not in revised.github.labels
+    assert bodies(revised.github).count("The change could not be made") == 1
+
+
+def test_after_not_possible_with_no_plan_a_plan_can_be_written(first: Run) -> None:
+    (first.repo / PLAN).unlink()
+    git(first.repo, "commit", "-qam", "No plan yet")
+    first.github.files = [SPEC]
+    assert first.asking([CHOICE]) == 0
+    assert first.challenge(views()) == 0
+    first.answers("/run-next 1 a")
+    assert first.run(said="not possible: the spec rules this out.") == 0
+    assert "`/revise-plan`" not in first.github.comments(7)[-1].body
+    first.answers("/run-next do it with a file")
+    (first.repo / PLAN).write_text(TESTED_PLAN, encoding="utf-8")
+    git(first.repo, "add", "-A")
+    git(first.repo, "commit", "-qm", "The plan")
+    first.github.files = [SPEC, PLAN]
+    first.github.contents[PLAN] = TESTED_PLAN
+    assert first.run(said="none") == 0
+
+
+def test_an_open_choice_stops_the_approval_and_the_pipeline(approved: Run) -> None:
+    ask(context(approved.project, approved.github), 7, step="plan", text=json.dumps([CHOICE]))
+    assert approved.challenge(views()) == 0
+    approved.says(APPROVE)
+    assert refusal("tests", approved.github, approved.project)
+    approved.github.labels.clear()
+    move = approved.move()
+    assert move.step is None
+    assert "choice" in str(move)
+
+
+@pytest.mark.parametrize("said", ["AC3 (AC1 is not affected)", "AC3, see below."])
+def test_the_named_criteria_may_be_explained(revised: Repo, said: str) -> None:
+    assert revised.run(SPEC_CHANGE, PAGE_CHANGE, said=said) == 0
+
+
+def test_the_statement_may_be_on_the_heading_line(revised: Repo) -> None:
+    def work() -> None:
+        revised.change(*PLAN_CHANGE)
+        revised.github.create_comment(7, ANSWERS + "\n\n### Criteria affected: none")
+
+    seen = context(revised.project, revised.github)
+    claude = with_result(revised.github, "plan", _claude(work))
+    assert run_step("plan", 7, seen, ClaudeRun(claude, repo=revised.repo)).code == 0
+
+
+def test_an_answer_is_used_once(first: Run) -> None:
+    assert first.asking([CHOICE]) == 0
+    assert first.challenge(views()) == 0
+    first.answers("/run-next 1 a")
+    other = {**CHOICE, "question": "Which format?"}
+    assert first.asking([other]) == 0
+    assert first.challenge(views().replace("Choice 1", "Choice 1")) == 0
+    first.github.labels.clear()
+    assert first.move().step != "plan"
+
+
+def test_a_wordy_answer_to_another_question_keeps_the_choice(first: Run) -> None:
+    assert first.asking([question(recommended="Yes"), CHOICE]) == 0
+    first.answers("/run-next yes")
+    assert first.move().step == "choice-challenge"
+
+
+def test_revise_plan_keeps_a_choice_asked_before_any_plan(first: Run) -> None:
+    assert first.asking([CHOICE]) == 0
+    first.answers("/revise-plan\nUse files.")
+    assert first.move().step == "choice-challenge"
+
+
+def test_revise_plan_replaces_a_kept_choice_once_there_is_a_plan(approved: Run) -> None:
+    ask(context(approved.project, approved.github), 7, step="plan", text=json.dumps([CHOICE]))
+    approved.answers("/revise-plan\nUse files.")
+    assert not refusal("plan", approved.github, approved.project)

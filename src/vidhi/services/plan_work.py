@@ -11,8 +11,8 @@ from vidhi.core.choices import Work, answer_owed, open_work
 from vidhi.core.constants import NEEDS_HUMAN_LABEL
 from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, GitHub
-from vidhi.core.markers import read_markers
 from vidhi.core.plan_gate import revision_requests
+from vidhi.core.run_record import read_run_records
 from vidhi.core.team_message import working, your_turn
 from vidhi.core.written_answers import answer
 from vidhi.services.plan_refusal import PLANS_FOLDER
@@ -62,15 +62,18 @@ def criteria_problems(
     work = work_on(context, comments)
     if work is None:
         return []
-    said = _said(context, comments, work)
+    said = _this_run(context, comments, work)
     if not said:
         return [NOT_SAID]
     start = _start(repo, work)
+    if start is None:
+        # Nothing to compare with, so both approvals are asked again.
+        return []
     files = run_git(repo, "diff", "--name-only", start).splitlines()
     if said.startswith(IMPOSSIBLE):
         return _impossible_problems(said, files)
     # After "none" the rest of the words only explain.
-    named = set[int]() if said.startswith("none") else _named(said)
+    named = set[int]() if said.startswith("none") else _named(re.sub(r"\([^)]*\)", "", said))
     if not named and not said.startswith("none"):
         return [NOT_SAID]
     changed = changed_criteria(repo, start)
@@ -90,7 +93,10 @@ def note_changed_criteria(context: PrContext[GitHub], pr: int, repo: Path) -> No
     project = context.project.id
     comments = context.github.comments(pr)
     work = work_on(context, comments)
-    if work is None or not changed_criteria(repo, _start(repo, work)):
+    if work is None:
+        return
+    start = _start(repo, work)
+    if start is not None and not changed_criteria(repo, start):
         return
     marker = f"<!-- harness-plan-lapse v1 project={project} -->"
     if any(marker in c.body for c in comments if c.id > work.comment):
@@ -105,19 +111,24 @@ def nothing_to_plan(context: PrContext[GitHub], pr: int) -> bool:
         return False
     comments = context.github.comments(pr)
     work = work_on(context, comments)
-    return work is not None and _said(context, comments, work).startswith(IMPOSSIBLE)
+    return work is not None and _this_run(context, comments, work).startswith(IMPOSSIBLE)
 
 
 def ask_for_what_is_needed(context: PrContext[GitHub], pr: int) -> None:
-    """When the change could not be made, wait for the owner instead of building the old plan."""
+    """When this run could not make the change, wait for the owner instead of building the old
+    plan. Called before the run is recorded."""
     comments = context.github.comments(pr)
-    if not _last_said(context, comments).startswith(IMPOSSIBLE):
+    work = work_on(context, comments)
+    if work is None or not _this_run(context, comments, work).startswith(IMPOSSIBLE):
         return
-    context.github.add_labels(pr, [NEEDS_HUMAN_LABEL])
-    note = (
-        "The change could not be made; why is written above. Comment `/revise-plan` with another "
-        "way, or `/run-next` to go on with what you approved."
+    planned = any(p.startswith(PLANS_FOLDER) for p in context.github.changed_files(pr))
+    way = (
+        "`/revise-plan` with another way, or `/run-next` to go on with what you approved"
+        if planned
+        else "`/run-next` with another way"
     )
+    context.github.add_labels(pr, [NEEDS_HUMAN_LABEL])
+    note = f"The change could not be made; why is written above. Comment {way}."
     post_team(context.github, pr, your_turn(note))
 
 
@@ -126,7 +137,9 @@ def revision_reply(
 ) -> str:
     """The words that answer a request to revise."""
     names = ", ".join(sorted({comment.author for comment in waiting}))
-    said = _last_said(context, context.github.comments(pr))
+    comments = context.github.comments(pr)
+    runs = [0, 0, *_plan_runs(context, comments)]
+    said = _said(context, comments, runs[-2])
     if said.startswith(IMPOSSIBLE):
         return f"The plan could not do what `{word}` from {names} asked, and says why above."
     return f"The plan answers `{word}` from {names}."
@@ -158,12 +171,13 @@ def _review_line(text: str) -> str:
     return next((line.strip() for line in text.splitlines() if "**Plan review:**" in line), "")
 
 
-def _start(repo: Path, work: Work) -> str:
-    """The commit the change started from, or the newest one when it is gone."""
+def _start(repo: Path, work: Work) -> str | None:
+    """The commit the change started from, None when it is gone."""
     try:
         return commit_id(repo, work.commit)
     except ValueError:
-        return commit_id(repo, "HEAD")
+        # For example after a force push.
+        return None
 
 
 def _text_now(repo: Path, path: str) -> str:
@@ -171,22 +185,34 @@ def _text_now(repo: Path, path: str) -> str:
     return (repo / path).read_text(encoding="utf-8") if (repo / path).is_file() else ""
 
 
-def _last_said(context: PrContext[GitHub], comments: list[Comment]) -> str:
-    """What the team wrote under the heading since the latest change began, "" before any."""
-    project = context.project.id
-    began = [
-        c.id
-        for c in comments
-        if c.author in context.trusted and read_markers(c.body, kind="plan-work", project=project)
-    ]
-    return _said(context, comments, Work(max(began), "")) if began else ""
-
-
-def _said(context: PrContext[GitHub], comments: list[Comment], work: Work) -> str:
-    """What the team wrote under the heading since the work began, in lower case."""
-    texts = [c.body for c in comments if c.id > work.comment and c.author in context.trusted]
-    said = next((answer(t, HEADING) for t in reversed(texts) if answer(t, HEADING)), "")
+def _said(context: PrContext[GitHub], comments: list[Comment], since: int) -> str:
+    """What the team wrote about the criteria after this comment, in lower case."""
+    texts = [c.body for c in comments if c.id > since and c.author in context.trusted]
+    said = next((words for words in map(_statement, reversed(texts)) if words), "")
     return said.replace("`", "").replace("*", "").strip().lower()
+
+
+def _statement(text: str) -> str:
+    """The words on the line of the heading, or else under it."""
+    line = re.search(rf"^#+[ \t]+{HEADING}:[ \t]*(\S.*)$", text, re.MULTILINE | re.IGNORECASE)
+    return line.group(1) if line else answer(text, HEADING)
+
+
+def _plan_runs(context: PrContext[GitHub], comments: list[Comment]) -> list[int]:
+    """The ids of the records of the plan runs, however they ended, oldest first."""
+    project, trusted = context.project.id, context.trusted
+    return [
+        comment.id
+        for comment in comments
+        for record in read_run_records([comment], project=project, trusted=trusted)
+        if record.fields["step"] == "plan"
+    ]
+
+
+def _this_run(context: PrContext[GitHub], comments: list[Comment], work: Work) -> str:
+    """What the run that is going on said, "" when it said nothing yet."""
+    since = max([work.comment, *_plan_runs(context, comments)])
+    return _said(context, comments, since)
 
 
 def _text_at(repo: Path, commit: str, path: str) -> str:

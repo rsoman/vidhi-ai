@@ -17,6 +17,7 @@ from vidhi.core.parts import POINTS
 from vidhi.core.questions import Question, open_questions
 from vidhi.core.run_record import read_run_records
 from vidhi.core.spec_approval import counting_approvals
+from vidhi.core.step_approval import first_finished
 
 LETTERS = "abcdefghij"
 # A recommended answer that names an option by its letter.
@@ -85,8 +86,16 @@ def kept_choices(
             continue
         for marker in read_markers(comment.body, kind="choices", project=project):
             found.append(Kept(comment.id, _unpack(str(marker.fields["data"]))))
+    # Before there is a plan, /revise-plan starts nothing.
+    planned = first_finished(comments, step="plan", project=project, trusted=trusted) is not None
+    asking = [c for c in comments if c.author in trusted and _asks_for_the_plan(c.body, project)]
     replaced = max(
-        (c.id for c in comments if is_approver_comment(c, approvers) and _replaces(c.body)),
+        (
+            c.id
+            for c in comments
+            if is_approver_comment(c, approvers)
+            and _replaces(c.body, planned=planned, open_before=_open_before(asking, c.id))
+        ),
         default=0,
     )
     return [kept for kept in found if kept.comment > replaced]
@@ -107,13 +116,18 @@ def _unpack(data: str) -> tuple[Question, ...]:
     )
 
 
-def _replaces(body: str) -> bool:
-    """Whether a command asks the plan step to start the choices over. A numbered answer is about
-    another question, because a kept choice has no number yet."""
+def _replaces(body: str, *, planned: bool, open_before: bool) -> bool:
+    """Whether a command asks the plan step to start the choices over. A numbered answer, or any
+    answer while another question is open, is about that question and not the kept choice."""
     if is_command(body, REVISE_PLAN.word):
-        return True
+        return planned
     words = _words(body)
-    return bool(words) and not words[0].isdigit()
+    return bool(words) and not words[0].isdigit() and not open_before
+
+
+def _open_before(asking: list[Comment], comment_id: int) -> bool:
+    """Whether a question of the plan step was open when this comment was written."""
+    return bool(open_questions(c.body for c in asking if c.id < comment_id))
 
 
 def _words(body: str) -> str:
@@ -129,6 +143,7 @@ def answer_owed(
     """Whether an approver wrote something after /run-next that a plan run must still read: an
     answer to an open question of the plan step, or other words for a choice it asked."""
     ran = last_plan_run(comments, project=project, trusted=trusted)
+    used = last_plan_run(comments, project=project, trusted=trusted, outcomes=("ok", "asked"))
     mine = [c for c in comments if c.author in trusted]
     asking = [c for c in mine if _asks_for_the_plan(c.body, project)]
     kept = [c.id for c in mine if read_markers(c.body, kind="choices", project=project)]
@@ -136,7 +151,9 @@ def answer_owed(
         return False
     first = min([c.id for c in asking] + kept, default=0)
     return any(
-        c.id > max(first, ran) and is_approver_comment(c, approvers) and _words(c.body)
+        c.id > max(first, used)
+        and is_approver_comment(c, approvers)
+        and (_words(c.body) or is_command(c.body, REVISE_PLAN.word))
         for c in comments
     )
 
@@ -147,6 +164,14 @@ def open_choice(comments: list[Comment], *, project: str, trusted: frozenset[str
         c.body for c in comments if c.author in trusted and _asks_for_the_plan(c.body, project)
     ]
     return any(_block(question, bodies) for question in open_questions(bodies))
+
+
+def choice_pending(
+    comments: list[Comment], *, project: str, trusted: frozenset[str], approvers: frozenset[str]
+) -> bool:
+    """Whether a choice still waits, for its challenge or for the owner's answer."""
+    kept = kept_choices(comments, project=project, trusted=trusted, approvers=approvers)
+    return bool(kept) or open_choice(comments, project=project, trusted=trusted)
 
 
 def with_options(body: str, questions: Iterable[Question], bodies: list[str]) -> str:
@@ -174,13 +199,19 @@ def _asks_for_the_plan(body: str, project: str) -> bool:
     return any(marker.fields["step"] == "plan" for marker in markers)
 
 
-def last_plan_run(comments: list[Comment], *, project: str, trusted: frozenset[str]) -> int:
-    """The id of the latest finished plan run, 0 when there is none."""
+def last_plan_run(
+    comments: list[Comment],
+    *,
+    project: str,
+    trusted: frozenset[str],
+    outcomes: tuple[str, ...] = ("ok",),
+) -> int:
+    """The id of the latest plan run that ended in one of these ways, 0 when there is none."""
     found = [
         c.id
         for c in comments
         for r in read_run_records([c], project=project, trusted=trusted)
-        if r.fields["step"] == "plan" and r.fields["outcome"] == "ok"
+        if r.fields["step"] == "plan" and r.fields["outcome"] in outcomes
     ]
     return max(found, default=0)
 

@@ -61,6 +61,7 @@ class PrState:
     choices_waiting: bool = False
     answer_due: bool = False
     plan_work_open: bool = False
+    choice_open: bool = False
 
     def ok_runs(self, step: str) -> list[Marker]:
         """The runs of a step that finished, oldest first; a failed run counts as not done."""

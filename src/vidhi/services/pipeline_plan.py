@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 from vidhi.core.bug_triage import RISK_QUESTION, risk_waiting
-from vidhi.core.choices import answer_owed, plan_lapse
+from vidhi.core.choices import answer_owed, open_choice, plan_lapse
 from vidhi.core.commands import RUN_NEXT
 from vidhi.core.constants import (
     NEEDS_HUMAN_LABEL,
@@ -230,6 +230,7 @@ def read_state(context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest
             comments, project=project.id, trusted=context.trusted, approvers=approvers
         ),
         plan_work_open=work_on(context, comments) is not None,
+        choice_open=open_choice(comments, project=project.id, trusted=context.trusted),
         plan_review=not waiting or plan_review_needed(github, pr.number),
         revision_waiting=bool(waiting_revisions(context, comments).waiting),
         bug=bug,

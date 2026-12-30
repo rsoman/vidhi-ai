@@ -14,16 +14,15 @@ def plan_first(state: PrState, _fresh: bool) -> Move | None:
         return None
     if state.choices_waiting:
         return Move(CHOICE_CHALLENGE)
+    # An open choice comes first: a run before the answer would only ask it again.
+    if state.choice_open and not (state.answer_due or state.part_due):
+        return _choice_question()
     if _plan_owed(state):
         return Move("plan")
     if not state.plan_review or state.plan_approved:
         return None
     if state.plan_to_answer and not state.part_asking:
-        if state.rounds_spent(PLAN_CHALLENGE, extra=1 + state.part_answered):
-            left = [f for f in state.unclosed() if f.id in state.plan_to_answer]
-            revise = f"Comment `{REVISE_PLAN.word}` to have the engineer answer the findings."
-            return stuck("The plan was challenged as often as it may.", left, also=(revise,))
-        return Move("plan")
+        return _answer_challenge(state)
     waits = state.part_asking or _only_held(state)
     if waits:
         return _part_question(waits)
@@ -34,6 +33,21 @@ def plan_first(state: PrState, _fresh: bool) -> Move | None:
         found = state.picked(state.plan_unclosed)
         return gate(Stop((action,), "The plan still has open findings.", "itself", problems=found))
     return _plan_to_approve(state)
+
+
+def _choice_question() -> Move:
+    """A stop until the owner answers the choice."""
+    action = f"Answer the choice with `{RUN_NEXT.word}`, such as `{RUN_NEXT.word} 1 a`."
+    return gate(Stop((action,), "A choice waits for your answer.", "itself"))
+
+
+def _answer_challenge(state: PrState) -> Move:
+    """The engineer answers the challenge, as often as it may."""
+    if state.rounds_spent(PLAN_CHALLENGE, extra=1 + state.part_answered):
+        left = [f for f in state.unclosed() if f.id in state.plan_to_answer]
+        revise = f"Comment `{REVISE_PLAN.word}` to have the engineer answer the findings."
+        return stuck("The plan was challenged as often as it may.", left, also=(revise,))
+    return Move("plan")
 
 
 def _plan_to_approve(state: PrState) -> Move:

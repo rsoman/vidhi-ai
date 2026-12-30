@@ -240,10 +240,18 @@ def _check_step(
             show_red_output(gate.context, gate.pr, repo)
         return None
     if gate.step == PLAN_STEP:
-        asked = asked_choices(gate.context, gate.pr, since=before.last_comment)
-        check = check_asking if asked or nothing_to_plan(gate.context, gate.pr) else check_plan
-        return check(gate.context, gate.pr, repo, before=before.commit)
+        return _check_plan_step(gate, repo, before)
     return None
+
+
+def _check_plan_step(gate: GateInput, repo: Path, before: Before) -> Outcome:
+    """Check what a plan run left, whether it wrote a plan or stopped to ask."""
+    asked = asked_choices(gate.context, gate.pr, since=before.last_comment)
+    check = check_asking if asked or nothing_to_plan(gate.context, gate.pr) else check_plan
+    outcome = check(gate.context, gate.pr, repo, before=before.commit)
+    if not outcome.code:
+        ask_for_what_is_needed(gate.context, gate.pr)
+    return outcome
 
 
 def _close_challenge(gate: GateInput, before: Before, *, finished: bool) -> Outcome | None:
@@ -276,7 +284,6 @@ def answer_after(gate: GateInput, checked: Outcome | None) -> None:
     kept = waiting_choices(gate.context, gate.context.github.comments(gate.pr))
     # A run that only asked choices has not answered anything yet.
     if gate.step == PLAN_STEP and not kept:
-        ask_for_what_is_needed(gate.context, gate.pr)
         waiting = waiting_revisions(gate.context, gate.comments).waiting
         mark_revisions_answered(gate.context, pr=gate.pr, waiting=waiting)
     if gate.step == SPEC_REVIEW:
