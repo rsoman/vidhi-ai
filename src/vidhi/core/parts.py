@@ -23,7 +23,11 @@ POINTS = {
     "risk": ("What can go wrong", "what can go wrong"),
     "wrong": ("When the recommendation would be wrong", "when the recommendation would be wrong"),
 }
-WORDS = re.compile(r"\b(redesign|drop|accept|others first)\b")
+OPTION = r"(?:redesign|drop|accept|others first)"
+WORDS = re.compile(rf"\b({OPTION})\b")
+# An answer is only options, with commas, "and" or "or" between them.
+PLAIN = re.compile(rf"{OPTION}(?:(?:\s*(?:,|/)\s*|\s+(?:(?:and|or)\s+)?){OPTION})*")
+BARE = re.compile(rf"{OPTION}\b")
 
 
 class PartError(ValueError):
@@ -75,8 +79,6 @@ def choice_problems(finding_id: str, choice: dict[str, Any], *, security: bool) 
         ]
     if security and choice.get("accept"):
         problems.append(f"{finding_id} is about security, so accept may not be offered.")
-    if "accept" in offered and not line(choice.get("harm")):
-        problems.append(f"The question on {finding_id} has no harm line for accept.")
     if choice.get("recommended") not in offered:
         problems.append(f"The question on {finding_id} does not recommend an option.")
     return problems
@@ -113,15 +115,27 @@ def question_text(
 
 
 def answers_in(body: str, number: int) -> list[str] | None:
-    """The options a command gives for this question, or None when it is not about it."""
+    """The options a command gives for this question, or None when it is not about it. Words
+    around an option give none, so that "do not drop" is never read as "drop"."""
     if not any(is_command(body, command.word) for command in (RUN_NEXT, REVISE_PLAN)):
         return None
-    first = body.strip().split("\n", 1)[0].split(maxsplit=1)
-    said = first[1] if len(first) > 1 else ""
-    found = re.search(rf"(?<![\w-]){number}(?![\w-])[.):]?(.*?)(?=(?<![\w-])\d+(?![\w-])|$)", said)
-    if found is None:
-        return None
-    return list(dict.fromkeys(WORDS.findall(found.group(1).lower())))
+    first, *below = body.strip().split("\n")
+    words = first.split(maxsplit=1)
+    on_line = words[1] if len(words) > 1 else ""
+    # "drop" with no number says what the owner wants but not for which question.
+    if BARE.match(on_line.strip().lower()):
+        return []
+    # A line below answers when it starts with a number and names an option.
+    lines = [line.strip() for line in below]
+    answers = [on_line, *(x for x in lines if x[:1].isdigit() and WORDS.search(x.lower()))]
+    for text in answers:
+        found = re.search(
+            rf"(?<![\w-]){number}(?![\w-])[.):]?(.*?)(?=(?<![\w-])\d+(?![\w-])|$)", text
+        )
+        if found:
+            said = found.group(1).strip(" .,;:!").lower()
+            return list(dict.fromkeys(WORDS.findall(said))) if PLAIN.fullmatch(said) else []
+    return None
 
 
 def answer_marker(project: str, comment: int, number: int, finding_id: str, option: str) -> str:

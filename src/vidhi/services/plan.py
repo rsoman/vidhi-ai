@@ -30,7 +30,7 @@ from vidhi.core.steps import PLAN_CHALLENGE
 from vidhi.core.team_message import working, your_turn
 from vidhi.services.design_comments import unanswered_approvals
 from vidhi.services.owner_commands import load_ledger
-from vidhi.services.parts import files_of_a_drop, redesign_problems
+from vidhi.services.part_plan import files_of_a_drop, part_problems
 from vidhi.services.plan_files import plan_paths, same_as_now
 from vidhi.services.plan_refusal import PLANS_FOLDER, missing_parts, plan_of, refuse_plan
 from vidhi.services.risks import accept_listed, before_approval, risk_problems
@@ -237,10 +237,9 @@ def check_plan(context: PrContext[GitHub], pr: int, repo: Path, *, before: str) 
     findings = load_ledger(github, context.project, pr).findings
     for spec in specs:
         problems += risk_problems(repo, spec, findings)
-        plan = plan_of(repo, spec)
-        problems += redesign_problems(findings, plan.read_text(encoding="utf-8") if plan else "")
     revised = [path for path in changed if path] + _revised_by_unfinished_run(context, pr, repo)
     problems += _answer_problems(findings, revised=bool(revised))
+    problems += part_problems(context, pr, repo, findings, [*changed, *revised])
     if revised:
         standing = current_standing(context, pr=pr, comments=github.comments(pr))
         gaps = plan_check_gaps(context, pr, findings=findings, standing=standing)
@@ -265,7 +264,8 @@ def _revised_by_unfinished_run(context: PrContext[GitHub], pr: int, repo: Path) 
     except ValueError:
         # The commit is gone, for example after a force push.
         return []
-    return run_git(repo, "diff", "--name-only", began, "--", PLANS_FOLDER).split()
+    folders = (PLANS_FOLDER, *files_of_a_drop(context, pr))
+    return run_git(repo, "diff", "--name-only", began, "--", *folders).split()
 
 
 def _answer_problems(findings: tuple[Finding, ...], *, revised: bool) -> list[str]:

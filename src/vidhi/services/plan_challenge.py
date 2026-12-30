@@ -15,7 +15,7 @@ from vidhi.core.steps import PLAN_CHALLENGE
 from vidhi.core.team_message import working
 from vidhi.services.answer_check import CHALLENGE_QUESTIONS, check_answers
 from vidhi.services.owner_commands import load_ledger
-from vidhi.services.parts import ask_parts, withdraw_closed
+from vidhi.services.parts import ask_parts, reopen_questions, withdraw_closed
 from vidhi.services.risks import post_risk_list
 from vidhi.services.update_branch import Merge
 
@@ -54,6 +54,8 @@ def close_challenge(
     restored = _with_rulings(context, pr, before, now)
     if now != restored:
         save_ledger(context.github, pr=pr, ledger=restored, project=context.project.id)
+        reopen_questions(context, pr)
+        withdraw_closed(context, pr, restored)
     note = "The plan challenge did not finish, so it recorded no findings."
     reasons = [line.text for line in checked.lines] if checked else []
     context.github.create_comment(pr, working(" ".join([note, *reasons, *problems])))

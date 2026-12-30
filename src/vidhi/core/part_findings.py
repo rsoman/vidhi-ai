@@ -5,7 +5,8 @@ challenge left out about them.
 from collections.abc import Sequence
 
 from vidhi.core.ledger import CLOSED, Finding
-from vidhi.core.parts import OTHERS, choice_problems
+from vidhi.core.parts import OTHERS, choice_problems, line
+from vidhi.core.risks import harm_refusal
 from vidhi.core.steps import PLAN_CHALLENGE
 
 # The part starts again after one of these choices.
@@ -74,7 +75,11 @@ def _problems(earlier: Sequence[Finding], finding: Finding) -> list[str]:
         return [f"{name} joins an open question, so it takes no choice."] if call.choice else []
     if not call.choice:
         return [f"{name} is a second problem in {call.part} and has no choice for the owner."]
-    return choice_problems(name, call.choice, security=finding.security)
+    problems = choice_problems(name, call.choice, security=finding.security)
+    refused = "" if finding.security else harm_refusal(line(call.choice.get("harm")))
+    if refused:
+        problems.append(f"The question on {name} cannot offer accept: {refused}.")
+    return problems
 
 
 def _rejected(finding: Finding) -> bool:

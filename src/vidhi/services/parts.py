@@ -16,12 +16,10 @@ from vidhi.core.parts import (
     HOLD_KIND,
     OTHERS,
     Asked,
-    Choices,
     PartCall,
     answer_marker,
     answers_in,
     asked_questions,
-    choices,
     line,
     question_text,
 )
@@ -32,8 +30,8 @@ from vidhi.core.team_message import working, your_turn
 from vidhi.services.ledger_load import load_ledger
 from vidhi.services.team_post import post_team
 
-# Where a drop may change files besides the plan.
-DROP_FOLDERS = ("specs/", "docs/product/")
+# The hidden lines that record what was done with an answer.
+NOTE = re.compile(rf"<!-- harness-(?:{ANSWER_KIND}|{HOLD_KIND}) v1 [^>]*-->")
 
 
 @dataclass
@@ -111,10 +109,8 @@ def _apply(
         why = f"That answer was ignored: {not_approver_reason(comment)}."
     elif len(said) != 1:
         why = f"Question {number} needs one of redesign, drop, accept or others first."
-        result.again.append((number, why))
     elif said[0] == "accept" and finding.security:
         why = f"{finding_id} is about security and cannot be accepted."
-        result.again.append((number, why))
     else:
         option = OTHERS if said[0] == "others first" else said[0]
         result.ledger = _choose(result.ledger, finding, option)
@@ -122,7 +118,11 @@ def _apply(
         if option != OTHERS:
             result.close.append(number)
     marker = answer_marker(context.project.id, comment.id, number, finding_id, option)
-    result.replies.append(f"{why}\n{marker}")
+    if option == "none":
+        # The question is shown again, and that one comment also says the answer was read.
+        result.again.append((number, f"{why}\n{marker}"))
+    else:
+        result.replies.append(f"{why}\n{marker}")
 
 
 def _choose(ledger: Ledger, finding: Finding, option: str) -> Ledger:
@@ -224,6 +224,19 @@ def hold_finding(
     return outcome
 
 
+def reopen_questions(context: PrContext[GitHub], pr: int) -> None:
+    """Show a struck question again when its finding still waits, as after a challenge that did
+    not finish."""
+    findings = load_ledger(context.github, context.project, pr).findings
+    comments = context.github.comments(pr)
+    asked = asked_questions(comments, project=context.project.id, trusted=context.trusted)
+    still_open = {q.number for q in open_questions(c.body for c in comments)}
+    waiting = {f.id for f in holders(findings)}
+    for question in asked.values():
+        if question.finding_id in waiting and question.number not in still_open:
+            _ask_again(context, pr, question.number, "The question is open again.")
+
+
 def part_numbers(context: PrContext[GitHub], number: int) -> set[int]:
     """The numbers of the questions about parts of a plan, which only the owner answers."""
     comments = context.github.comments(number)
@@ -266,33 +279,9 @@ def _ask_again(context: PrContext[GitHub], pr: int, number: int, why: str) -> No
     marked = f"finding={finding.id} -->"
     for old in comments:
         ours = old.author in context.trusted and f"question={number} {marked}" in old.body
-        if ours and "~~" in old.body:
-            context.github.update_comment(old.id, body)
+        # The notes of earlier answers stay, or those answers would be read again.
+        notes = "".join(f"\n{note}" for note in NOTE.findall(old.body))
+        if ours and old.body != body + notes:
+            context.github.update_comment(old.id, body + notes)
     context.github.add_labels(pr, [NEEDS_HUMAN_LABEL])
     post_team(context.github, pr, your_turn(f"{why}\n\n{body}") if why else working(body))
-
-
-def part_choices(context: PrContext[GitHub], comments: list[Comment]) -> Choices:
-    """What the owner's answers on this PR still ask of the team."""
-    return choices(comments, project=context.project.id, trusted=context.trusted)
-
-
-def files_of_a_drop(context: PrContext[GitHub], pr: int) -> list[str]:
-    """The specs and product pages of the PR, which the plan step may change to drop a part."""
-    if not part_choices(context, context.github.comments(pr)).dropping:
-        return []
-    changed = context.github.changed_files(pr)
-    return [path for path in changed if path.startswith(DROP_FOLDERS)]
-
-
-def redesign_problems(findings: tuple[Finding, ...], plans: str) -> list[str]:
-    """The redesigned parts the plan does not say anything about."""
-    section = re.search(r"^## Redesigned parts$(.*?)(?=^## |\Z)", plans, re.MULTILINE | re.DOTALL)
-    said = section.group(1) if section else ""
-    return [
-        f'The plan does not say under "Redesigned parts" what the new design of {f.id} replaces.'
-        for f in findings
-        if f.part_call
-        and f.part_call.chosen == "redesign"
-        and not re.search(rf"^- {f.id}: \S", said, re.MULTILINE)
-    ]

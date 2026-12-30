@@ -34,7 +34,7 @@ from vidhi.services.gates import GateInput, gate_refusal
 from vidhi.services.issue_prs import issue_prs
 from vidhi.services.new_tests import check_new_tests, show_red_output
 from vidhi.services.owner_commands import load_ledger
-from vidhi.services.parts import files_of_a_drop
+from vidhi.services.part_plan import files_of_a_drop
 from vidhi.services.plan import (
     announce_reopening,
     check_plan,

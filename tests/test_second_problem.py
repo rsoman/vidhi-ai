@@ -21,7 +21,9 @@ from tests.plan_fakes import (
 )
 from tests.test_plan_challenge import ANSWERS, PLAN, PLAN_TEXT, SPEC, SPEC_TEXT, _claude
 from tests.test_plan_standing import plan_finding
+from vidhi.core.box_commands import PROGRAMS
 from vidhi.core.github import Issue
+from vidhi.core.guard import also_writes, decide
 from vidhi.core.ledger import Finding, Ledger, save_ledger
 from vidhi.core.project import Project, load_project
 from vidhi.services.owner_commands import (
@@ -31,6 +33,7 @@ from vidhi.services.owner_commands import (
     load_ledger,
     move_finding,
 )
+from vidhi.services.part_plan import files_of_a_drop
 from vidhi.services.parts import hold_finding
 from vidhi.services.pipeline_plan import pr_move
 from vidhi.services.questions import answered
@@ -411,3 +414,146 @@ def test_others_first_answers_the_rest_only(git_repo: Path) -> None:
     github, result = _plan_step(git_repo, "1 others first", work)
     assert result == 0
     assert "has no answer" not in bodies(github)
+
+
+@pytest.mark.parametrize("command", ["/run-next\n1 drop", "/revise-plan\n1 drop\nAnd say so."])
+def test_an_answer_may_be_below_the_command(asked: Pr, command: str) -> None:
+    asked.says(command)
+    assert asked.finding().part_call.chosen == "drop"  # type: ignore[union-attr]
+
+
+@pytest.mark.parametrize(
+    "answer", ["1 do not drop", "1 do not accept", "1 I will not drop it", "drop"]
+)
+def test_an_answer_that_is_not_plain_asks_again(asked: Pr, answer: str) -> None:
+    said = asked.says(f"/run-next {answer}")
+    assert "Recommended: `drop`" in said
+    assert "Do nothing" not in said
+    assert asked.finding().part_call.chosen == ""  # type: ignore[union-attr]
+    assert asked.says("thanks") == ""
+
+
+def test_the_newest_answer_wins(asked: Pr) -> None:
+    asked.github.post_as(OWNER, "/run-next 1 drop")
+    asked.says("/run-next 1 redesign")
+    assert asked.finding().part_call.chosen == "redesign"  # type: ignore[union-attr]
+
+
+def test_a_long_harm_line_is_refused_by_the_challenge(pr: Pr) -> None:
+    call = {"part": PART, "second_of": "P1", "choice": choice(harm="x" * 151)}
+    assert pr.challenge(new_finding(part_call=call)) == 1
+    assert "harm line" in bodies(pr.github)
+
+
+def test_security_marked_later_takes_accept_off_every_copy(asked: Pr) -> None:
+    marked = Finding.from_dict({**asked.finding().as_data(), "security": True})
+    save_ledger(asked.github, pr=7, ledger=Ledger((asked.finding("P1"), marked)), project="example")
+    asked.says("/run-next 1 accept")
+    assert all("**accept**" not in question for question in asked.questions())
+
+
+def test_a_failed_challenge_does_not_lose_the_question(asked: Pr) -> None:
+    asked.commits += 1
+    push(asked.github, "c9", "plan 9")
+    asked.github.post_as(BOT, record("plan", "c9"))
+    seen = context(asked.project, asked.github)
+
+    def work() -> None:
+        move = FindingMove("P2", "resolved", "gone")
+        assert move_finding(seen, move, pr=7, role="lead-engineer").code == 0
+
+    step("plan-challenge", asked.project, asked.github, during=work, ok=False)
+    assert asked.finding().status == "open"
+    asked.says("/run-next 1 redesign")
+    assert asked.finding().part_call.chosen == "redesign"  # type: ignore[union-attr]
+
+
+def test_a_finished_challenge_that_resolves_it_withdraws_the_question(asked: Pr) -> None:
+    asked.commits += 1
+    push(asked.github, "c9", "plan 9")
+    asked.github.post_as(BOT, record("plan", "c9"))
+    seen = context(asked.project, asked.github)
+
+    def work() -> None:
+        move_finding(seen, FindingMove("P2", "resolved", "gone"), pr=7, role="lead-engineer")
+        asked.github.create_comment(7, ANSWERS)
+
+    step("plan-challenge", asked.project, asked.github, during=work)
+    assert all("~~" in question for question in asked.questions())
+
+
+def test_the_choice_moves_to_another_second_problem_of_the_part(pr: Pr) -> None:
+    third = new_finding("P3", "P2")
+    del third["part_call"]["choice"]
+    pr.challenge(new_finding(), third)
+    pr.says("/dismiss P2")
+    assert pr.finding("P3").part_call.choice  # type: ignore[union-attr]
+    assert any("finding=P3" in question for question in pr.questions())
+
+
+def test_the_extra_round_is_given_only_for_an_answer(pr: Pr) -> None:
+    pr.challenge(new_finding())
+    pr.says("/run-next 1 redesign")
+    pr.plan_run()
+    pr.challenge()
+    pr.challenge()
+    assert pr.next_step().step == "plan"
+    pr.plan_run()
+    pr.challenge()
+    assert pr.next_step().step is None
+
+
+def test_others_first_waits_once_only_the_held_findings_are_left(asked: Pr) -> None:
+    asked.says("/run-next 1 others first")
+    asked.plan_run()
+    assert asked.next_step().step == "plan-challenge"
+    asked.challenge()
+    move = asked.next_step()
+    assert move.step is None and "question on P1, P2" in move.message
+
+
+def test_the_engineer_can_hold_from_the_container() -> None:
+    assert "hold" in PROGRAMS["harness-ledger"][1]
+
+
+@pytest.mark.parametrize("path", [SPEC, "specs/002-other.md", "docs/product/greeting.md"])
+def test_a_drop_run_may_write_specs_and_product_pages(asked: Pr, path: str) -> None:
+    seen = context(asked.project, asked.github)
+    assert files_of_a_drop(seen, 7) == []
+    asked.says("/run-next 1 drop")
+    opened = also_writes(asked.project, "engineer", frozenset(files_of_a_drop(seen, 7)))
+    call = {"file_path": str(asked.project.root / path), "content": "x"}
+    assert decide("engineer", "Write", call, opened).allowed
+
+
+def test_a_drop_that_leaves_the_spec_alone_is_not_finished(git_repo: Path) -> None:
+    def work(pr: Pr) -> None:
+        _change(git_repo, PLAN, "\nRead as a list.\n")
+        _accept_both(pr, "P1", "P2")
+
+    github, result = _plan_step(git_repo, "1 drop", work)
+    assert result == 1
+    assert "did not change the spec" in bodies(github)
+
+
+def test_the_old_spec_approval_is_refused_for_the_right_reason(asked: Pr) -> None:
+    asked.says("/run-next 1 drop")
+    asked.plan_run()
+    said = refusal("tests", asked.github, asked.project)
+    assert "a part was dropped since" in said
+
+
+def test_a_bad_answer_after_a_hold_does_not_bring_the_old_answer_back(asked: Pr) -> None:
+    asked.says("/run-next 1 drop")
+    seen = context(asked.project, asked.github)
+    assert hold_finding(seen, 7, "P2", "Nothing is left to build.", role="engineer").code == 0
+    asked.says("/run-next 1 maybe")
+    assert files_of_a_drop(seen, 7) == []
+    assert asked.finding().part_call.chosen == ""  # type: ignore[union-attr]
+
+
+def test_two_bad_answers_are_each_replied_to_once(asked: Pr) -> None:
+    asked.says("/run-next 1 maybe")
+    asked.says("/run-next 1 perhaps")
+    assert asked.says("thanks") == ""
+    assert asked.says("thanks again") == ""
