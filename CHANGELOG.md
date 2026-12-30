@@ -4,7 +4,7 @@ One version covers the plugin, the reusable workflows and the CLI (ADR 0001 sect
 a minor bump is a breaking change. Each section says what changed and what a project must do to
 upgrade; `release.yml` publishes it as the GitHub release notes.
 
-## 0.3.0 (not released yet)
+## 0.3.0
 
 A trial release, like 0.2.0. Expect a 0.3.1 with fixes from real use.
 

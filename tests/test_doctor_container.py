@@ -40,12 +40,12 @@ def kind(prefix: str, value: str, image: str = IMAGE) -> str:
 
 def check(root: Path) -> list[str]:
     """The problems the health check finds."""
-    return check_project(root, generic_dir=RULES, running_version="0.2.0")
+    return check_project(root, generic_dir=RULES, running_version="0.3.0")
 
 
 def said(root: Path) -> tuple[int, list[str]]:
     """The health check's exit code and printed lines."""
-    outcome = diagnose(root, generic_dir=RULES, running_version="0.2.0")
+    outcome = diagnose(root, generic_dir=RULES, running_version="0.3.0")
     return outcome.code, [line.text for line in outcome.lines]
 
 

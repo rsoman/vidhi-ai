@@ -8,7 +8,7 @@ order. Each one says what it is for and how to tell that it worked.
 (`rsoman/vidhi-ai`). Other words are defined in [Words used](product/README.md#words-used).
 
 Read this guide at the version you set up: on GitHub, switch the branch picker to the tag, for
-example `v0.2.0`. The setup command and `harness-doctor --github` exist from the first release
+example `v0.3.0`. The setup command and `harness-doctor --github` exist from the first release
 after v0.1.0. Step 1 sets up a short `vidhi` command that runs the harness's tools at the version
 this computer uses.
 
@@ -37,12 +37,12 @@ the tools from the version's tag.
 
 5. The `vidhi` command: one user variable that holds this computer's harness version, and a
    short function that runs the harness's tools at that version through `uvx`, so you never
-   install them. Replace `0.2.0` with the version you set up.
+   install them. Replace `0.3.0` with the version you set up.
 
    On Windows, in PowerShell:
 
    ```
-   setx VIDHI_VERSION "0.2.0"
+   setx VIDHI_VERSION "0.3.0"
    notepad $PROFILE
    ```
 
@@ -55,7 +55,7 @@ the tools from the version's tag.
    On macOS or Linux, add these two lines to your shell's profile (`~/.zshrc` or `~/.bashrc`):
 
    ```
-   export VIDHI_VERSION="0.2.0"
+   export VIDHI_VERSION="0.3.0"
    vidhi() { uvx --from "git+https://github.com/rsoman/vidhi-ai@v$VIDHI_VERSION" "$@"; }
    ```
 

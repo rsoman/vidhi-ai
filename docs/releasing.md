@@ -27,7 +27,9 @@ Copy the checklist below into the release PR and tick it there.
 
 - [ ] CI is green on `main`: `python`, `team-container` and `windows-account`.
 - [ ] `uv run python -m vidhi.release check` prints one version.
-- [ ] `uv run harness-doctor --github` passes, run by the maintainer (it needs their `gh` sign-in).
+- [ ] `uv run harness-doctor` passes. On vidhi-ai, `harness-doctor --github` also reports the check
+      `test-guard / test-guard` as not required. Leave it so: this repository has no workflow for
+      it, and requiring it would block every PR.
 - [ ] `harness-init` from `main` works in an empty scratch repository.
 - [ ] One small pipeline step runs on GitHub with a real model. If it is skipped, "Known limits"
       says so.
@@ -38,7 +40,8 @@ Copy the checklist below into the release PR and tick it there.
 - [ ] Tests that name the current version name the new one. No check is removed or made weaker.
 - [ ] The changelog heading is `## X.Y.Z`, without "not released yet".
 - [ ] Version numbers that `bump` does not write are updated: the examples in
-      `docs/setup-guide.md` and the status and quick start in `README.md`.
+      `docs/setup-guide.md`, the status and quick start in `README.md`, and the status paragraphs in
+      `docs/product/README.md` and `docs/system/README.md`.
 - [ ] CI is green. The maintainer reads the release notes and merges.
 
 ### 4. After the merge

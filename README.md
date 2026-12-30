@@ -10,13 +10,12 @@ or extends the generic rules where it needs to.
 
 ## Status
 
-- **Latest release:** [v0.2.0](https://github.com/rsoman/vidhi-ai/releases/tag/v0.2.0), a trial.
-- **On `main`, not released yet (0.3.0):** see the [changelog](CHANGELOG.md). This page describes
-  `main`, so parts of it, such as `harness-move` and the plan challenge, are not in v0.2.0.
+- **Latest release:** [v0.3.0](https://github.com/rsoman/vidhi-ai/releases/tag/v0.3.0), a trial.
+  See the [changelog](CHANGELOG.md) for what changed and its known limits.
 - **Known risk in v0.2.0:** a `.mcp.json` file in a branch can start a program that sees a team
-  run's secrets. It is fixed on `main`.
-- **Not yet run for real on `main`:** the team's commands run in a container on GitHub, checked so
-  far only with a stand-in model. See the known limits in the changelog.
+  run's secrets. Move to v0.3.0.
+- **Not yet run for real:** the team's commands run in a container on GitHub, checked so far only
+  with a stand-in model.
 - **Not yet tried:** no second project uses the harness yet, much of the GitHub side has not run
   in one, and no architecture review on GitHub has finished successfully. The first project will be
   Vaikhari.
@@ -29,7 +28,7 @@ or extends the generic rules where it needs to.
 
 ## Quick start
 
-Follow the [setup guide for v0.2.0](https://github.com/rsoman/vidhi-ai/blob/v0.2.0/docs/setup-guide.md).
+Follow the [setup guide for v0.3.0](https://github.com/rsoman/vidhi-ai/blob/v0.3.0/docs/setup-guide.md).
 In short:
 
 1. Install the tools and sign in with `gh auth login` (step 1).
@@ -38,7 +37,7 @@ In short:
 3. In your project folder, run the setup command and answer its questions (step 4):
 
    ```
-   uvx --from git+https://github.com/rsoman/vidhi-ai@v0.2.0 harness-init
+   uvx --from git+https://github.com/rsoman/vidhi-ai@v0.3.0 harness-init
    ```
 
 4. Check the files, set up GitHub and run a first small issue (steps 5 to 8).
