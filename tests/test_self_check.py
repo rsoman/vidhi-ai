@@ -136,7 +136,10 @@ def _outcomes(github: FakeGitHub) -> list[object]:
 
 def _said(github: FakeGitHub, text: str) -> bool:
     """Whether a comment on the PR is exactly this."""
-    return any(comment.body == text for comment in github.comments(7))
+    return any(
+        comment.body in (text, f"The team is working. Do nothing.\n\n{text}")
+        for comment in github.comments(7)
+    )
 
 
 @pytest.mark.spec048_AC1

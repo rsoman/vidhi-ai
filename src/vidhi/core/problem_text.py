@@ -42,7 +42,7 @@ def explain(finding: Finding, findings_url: str = "", way: str = "") -> str:
     words = finding.plain or PlainWords()
     lines = [f"**{finding.id}: {title_of(finding)}**"]
     if words.what_happens or words.why_it_matters or words.what_should_happen:
-        lines += _parts(words)
+        lines += _parts(words, findings_url)
     else:
         text, cut = in_sentences(finding.evidence)
         lines += [f"- {text}", f"- {NO_WORDS}"]
@@ -52,14 +52,24 @@ def explain(finding: Finding, findings_url: str = "", way: str = "") -> str:
     return "\n".join(lines)
 
 
-def _parts(words: PlainWords) -> list[str]:
-    """The lines for the plain words that were written."""
+def _parts(words: PlainWords, findings_url: str) -> list[str]:
+    """The lines for the plain words that were written, with where the whole text is when one
+    of them was shortened."""
     named = (
         ("What happens", words.what_happens),
         ("Why it matters", words.why_it_matters),
         ("The team proposes", words.what_should_happen),
     )
-    return [f"- {name}: {in_sentences(value)[0]}" for name, value in named if value]
+    lines: list[str] = []
+    shortened = False
+    for name, value in named:
+        if value:
+            text, cut = in_sentences(value)
+            lines.append(f"- {name}: {text}")
+            shortened = shortened or cut
+    if shortened:
+        lines.append(f"- {where_whole(findings_url)}")
+    return lines
 
 
 def where_whole(findings_url: str) -> str:

@@ -16,6 +16,7 @@ from vidhi.core.plan_record import PlanRecord, answered_comments, plan_records
 from vidhi.core.run_record import read_run_records
 from vidhi.core.step_approval import step_runs
 from vidhi.core.steps import PLAN_CHALLENGE
+from vidhi.core.team_message import without_state
 
 NOT_READ = "This approval does not count: the lead engineer has not read this plan yet."
 PLAN_CHANGED = (
@@ -194,7 +195,7 @@ def _missing_since(
         if comment.author in trusted and read_markers(
             comment.body, kind=INCOMPLETE_KIND, project=project
         ):
-            return comment.body.split("\n", 1)[0]
+            return without_state(comment.body).split("\n", 1)[0]
     return ""
 
 

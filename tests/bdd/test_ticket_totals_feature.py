@@ -20,6 +20,7 @@ from vidhi.core.context import PrContext
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import Project, load_project
 from vidhi.core.status_comment import stopped_text, waiting_text
+from vidhi.core.team_message import WORKING
 from vidhi.services.page_status import run_page_status
 from vidhi.services.status_comment import show
 from vidhi.services.ticket_totals import post_run_record
@@ -271,7 +272,7 @@ def shows_none(world: World, number: int) -> None:
 def nothing_else(world: World, number: int) -> None:
     """The heading and the totals, with no line per step."""
     [line] = totals_of(world.hub, number)
-    assert visible_status(world.hub, number) == [HEADING, line]
+    assert visible_status(world.hub, number) == [WORKING, HEADING, line]
 
 
 @then(parsers.parse('the status comment on {number:d} says "{words}"'))

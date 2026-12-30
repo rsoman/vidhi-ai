@@ -11,6 +11,7 @@ from vidhi.core.document_parts import plan_problems
 from vidhi.core.github import GitHub
 from vidhi.core.outcome import Outcome
 from vidhi.core.plan_gate import INCOMPLETE_KIND, review_needed
+from vidhi.core.team_message import your_turn
 
 PLANS_FOLDER = "docs/plans/"
 
@@ -52,7 +53,7 @@ def refuse_plan(
         blocks.append(f"The plan is not ready for review:\n\n{listed}")
     message = "\n\n".join(blocks)
     mark = f"\n<!-- harness-{INCOMPLETE_KIND} v1 project={context.project.id} -->"
-    context.github.create_comment(pr, message + (mark if missing else ""))
+    context.github.create_comment(pr, your_turn(message) + (mark if missing else ""))
     outcome = Outcome(code=1)
     outcome.warn(message)
     return outcome

@@ -13,6 +13,7 @@ from vidhi.core.status_comment import (
     status_body,
     status_parts,
 )
+from vidhi.core.team_message import working
 from vidhi.services.issue_prs import issue_prs
 from vidhi.services.pipeline_plan import read_state
 from vidhi.services.status_phases import phase_text
@@ -58,7 +59,7 @@ def show(  # noqa: PLR0913
         if place is None:
             continue
         try:
-            _write(context, place, text=f"{text}\n\n{phases}")
+            _write(context, place, text=f"{text}\n\n{phases}", create=True)
         except GitHubError as error:
             log.say(FAILED.format(why=error))
 
@@ -81,7 +82,7 @@ def show_done(
         if place is None:
             continue
         try:
-            _write(context, place, text=text, create=True)
+            _write(context, place, text=text, create=False)
         except GitHubError as error:
             log.say(FAILED.format(why=error))
 
@@ -89,7 +90,7 @@ def show_done(
 def set_totals(context: PrContext[GitHub], place: int, line: str, log: Outcome) -> None:
     """Put the totals line on a place's status comment. A refusal is noted and never raised."""
     try:
-        _write(context, place, totals=line)
+        _write(context, place, totals=line, create=True)
     except GitHubError as error:
         log.say(FAILED.format(why=error))
 
@@ -100,7 +101,7 @@ def _write(
     *,
     text: str = "",
     totals: str = "",
-    create: bool = True,
+    create: bool,
 ) -> None:
     """Change the harness's status comment there, or post the first one unless create is false.
     What is not given stays as it was."""
@@ -115,4 +116,4 @@ def _write(
                 context.github.update_comment(comment.id, body)
             return
     if create:
-        context.github.create_comment(place, status_body(text or HEADING, totals, project))
+        context.github.create_comment(place, status_body(text or working(HEADING), totals, project))

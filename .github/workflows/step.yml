@@ -120,11 +120,16 @@ jobs:
         run: uvx --from "$RUNNER_TEMP/vidhi" harness-pipeline accept
 
   # A push to the default branch: shows each PR it merged, and the issues they close, as done.
-  # No Claude work. Only while the pipeline is on.
+  # No Claude work. It runs with the pipeline off too, so a merged ticket never keeps "Your turn."
+  # It only changes a status comment that is already there.
   merged:
-    if: github.event_name == 'push' && inputs.pipeline == 'on'
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    concurrency:
+      group: vidhi-pipeline-accept-${{ github.repository }}
+      cancel-in-progress: false
+      queue: max
     steps:
       - uses: actions/checkout@v7
         with:

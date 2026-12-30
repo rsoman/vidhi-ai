@@ -9,6 +9,7 @@ from vidhi.core.github import GitHub
 from vidhi.core.ledger import Ledger, parse_ruling, save_ledger
 from vidhi.core.outcome import Outcome
 from vidhi.core.owner import is_approver_comment
+from vidhi.core.team_message import working
 from vidhi.services.answer_check import CHALLENGE_QUESTIONS, check_answers
 from vidhi.services.owner_commands import load_ledger
 from vidhi.services.update_branch import Merge
@@ -45,7 +46,7 @@ def close_challenge(
         save_ledger(context.github, pr=pr, ledger=restored, project=context.project.id)
     note = "The plan challenge did not finish, so it recorded no findings."
     reasons = [line.text for line in checked.lines] if checked else []
-    context.github.create_comment(pr, " ".join([note, *reasons]))
+    context.github.create_comment(pr, working(" ".join([note, *reasons])))
     return checked
 
 

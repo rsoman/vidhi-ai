@@ -11,6 +11,7 @@ from vidhi.core.outcome import Outcome
 from vidhi.core.reviewed import work_began_at
 from vidhi.core.run_record import read_run_records
 from vidhi.core.self_check import self_check_gaps
+from vidhi.core.team_message import working
 from vidhi.services.owner_commands import load_ledger
 from vidhi.services.plan_challenge import Before
 
@@ -50,7 +51,7 @@ def check_self_check(
     # A run that did not finish says so itself, so only findings put back need a word here.
     if not gaps.message or not (finished or gaps.uncovered):
         return None
-    context.github.create_comment(pr, gaps.message)
+    context.github.create_comment(pr, working(gaps.message))
     outcome = Outcome(code=1)
     outcome.warn(gaps.message)
     return outcome

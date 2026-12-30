@@ -18,6 +18,7 @@ from vidhi.core.ledger import Finding, Ledger, LedgerError, save_ledger
 from vidhi.core.markers import Marker
 from vidhi.core.pipeline import PrState, Trigger, next_move
 from vidhi.core.plan_gate import promise_problems
+from vidhi.core.problem_text import explain
 from vidhi.core.project import Project, load_project
 from vidhi.core.steps import STEP_ROLES
 from vidhi.services.gates import GateInput, gate_refusal
@@ -212,13 +213,14 @@ def test_the_third_challenge_with_an_open_finding_stops() -> None:
     state = replace(READ, records=three, plan_to_answer=("P1",), findings=(plan_finding(),))
     stopped = next_move(state)
     assert stopped.step is None
-    assert stopped.message.startswith(
+    assert stopped.message == (
         "Your turn.\n\nWhat you do now\n\n1. Comment `/fix` to allow one more round, or close the "
         "PR to end the work.\n2. Comment `/revise-plan` to have the engineer answer the "
-        "findings.\n3. Or rule on each problem below, with one of the comments under it."
+        "findings.\n3. Or rule on each problem below, with one of the comments under it.\n\n"
+        "Problems to decide:\n\n"
+        + explain(plan_finding())
+        + "\n\nWhy: The plan was challenged as often as it may. Still open: 1."
     )
-    assert "Comment `/dismiss P1` and the plan goes on without it." in stopped.message
-    assert "Why: The plan was challenged as often as it may. Still open: 1." in stopped.message
     assert next_move(replace(state, unused_fix=frozenset({"plan-challenge"}))).step == "plan"
     assert next_move(replace(state, records=three[:2])).step == "plan"
 

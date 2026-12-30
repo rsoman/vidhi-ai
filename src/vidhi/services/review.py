@@ -20,6 +20,7 @@ from vidhi.core.outcome import Outcome
 from vidhi.core.project import Project
 from vidhi.core.run_record import outcome_of
 from vidhi.core.spec_pr import is_spec_pr, review_step
+from vidhi.core.team_message import YOUR_TURN
 from vidhi.services.owner_commands import apply_owner_commands
 from vidhi.services.run_by import ran_by_from_environment
 from vidhi.services.run_step import ClaudeRun, RunPlace, run_step
@@ -151,8 +152,8 @@ def post_fork_note(github: ReviewGitHub, pr: int, *, trusted: frozenset[str]) ->
         return False
     github.create_comment(
         pr,
-        f"{marker}\nThis pull request comes from a fork, and vidhi reviews run only for "
-        "branches in this repository: a fork's PR must not spend the owner's Claude "
+        f"{YOUR_TURN}\n\n{marker}\nThis pull request comes from a fork, and vidhi reviews run "
+        "only for branches in this repository: a fork's PR must not spend the owner's Claude "
         "subscription or reach the project's secrets.\n\n"
         "Owner: to have this change reviewed, push its commits to a branch in this repository "
         f"and open a PR from that branch, or review it on your own computer with "
@@ -246,7 +247,9 @@ def review_on_github(
             outcome.code = 1
         elif step.code:
             why = "\n".join(line.text for line in step.lines if line.error)
-            github.create_comment(pr, f"{NOTE_MARKER.format(kind='unfinished')}\n{why}\n\n{AGAIN}")
+            github.create_comment(
+                pr, f"{YOUR_TURN}\n\n{NOTE_MARKER.format(kind='unfinished')}\n{why}\n\n{AGAIN}"
+            )
     except GitHubError as error:
         refused = github_refused(error)
         outcome.include(refused)
@@ -318,7 +321,7 @@ def github_refused(error: GitHubError) -> Outcome:
 def _note(github: ReviewGitHub, pr: int, kind: str, text: str, outcome: Outcome) -> None:
     """Post one of the review's notes, with its marker, and add it to the run's log."""
     outcome.warn(text)
-    github.create_comment(pr, f"{NOTE_MARKER.format(kind=kind)}\n{text}")
+    github.create_comment(pr, f"{YOUR_TURN}\n\n{NOTE_MARKER.format(kind=kind)}\n{text}")
 
 
 def _ledger_comment(github: ReviewGitHub, project: Project, pr: int) -> tuple[int, str] | None:

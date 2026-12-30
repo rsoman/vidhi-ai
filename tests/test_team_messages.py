@@ -321,6 +321,24 @@ def test_a_push_with_no_merged_pr_changes_nothing(hub: Hub, context: PrContext[H
 
 
 @pytest.mark.spec074_AC10
+def test_a_merged_pr_the_team_never_worked_on_gets_no_comment(
+    hub: Hub, context: PrContext[Hub]
+) -> None:
+    reviewing(hub)
+    hub.merged["sha8"] = [2]
+    mark_merged(context, "sha8")
+    assert not [c for c in hub.comments(2) if DONE in c.body]
+
+
+@pytest.mark.spec074_AC5
+def test_a_shortened_plain_part_says_where_the_whole_text_is() -> None:
+    long = " ".join(f"Sentence number {n} is here." for n in range(40))
+    shown = explain(replace(explained(), plain=replace(WORDS, what_happens=long)), LINK)
+    assert "..." not in shown
+    assert f"The whole text is in the findings list: {LINK}." in shown
+
+
+@pytest.mark.spec074_AC10
 def test_done_lines_are_all_finished() -> None:
     assert done_lines(CHECKED) == ["Spec: approved", "Plan: approved", "Tests: done", "Code: done"]
     assert done_lines(replace(CHECKED, plan_review=False, plan_approved=False))[1] == (
