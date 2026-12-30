@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from vidhi.adapters.git import diff_text, hunks
-from vidhi.core.commands import DEFER
+from vidhi.core.commands import APPROVE_PLAN, DEFER, DISMISS
 from vidhi.core.constants import DISPUTED_LABEL, READY_TO_MERGE_LABEL, STUCK_LABEL
 from vidhi.core.context import PrContext
 from vidhi.core.evidence import admit
@@ -62,6 +62,8 @@ def add_findings(
             if not isinstance(item, dict):
                 raise LedgerError("Each finding must be a JSON object")
             finding = with_root_line(Finding.from_dict(cast(dict[str, Any], item)))
+            if finding.harm or finding.status == "proposed":
+                raise LedgerError(f"{finding.id}: a finding becomes a risk only with `move`")
             check_letter(finding)
             # The round comes from the run records, not from the agent's own claim.
             round_number = 1 + sum(1 for r in records if r.fields["step"] == finding.step)
@@ -361,7 +363,7 @@ def mark_ready(github: GitHub, project: Project, *, pr: int, label: bool) -> Out
         if left:
             return refused(
                 f"Not marked ready: findings still open on PR {pr}: {', '.join(left)}. "
-                f"Fix each, or an approver puts it off with {DEFER.word} <id>."
+                f"{_how_to_close(ledger, left)}"
             )
         if github.pull_request(pr).draft:
             github.mark_ready(pr)
@@ -372,6 +374,17 @@ def mark_ready(github: GitHub, project: Project, *, pr: int, label: bool) -> Out
     outcome = Outcome()
     sync_disputed_label(github, pr, ledger, outcome)
     return outcome
+
+
+def _how_to_close(ledger: Ledger, left: list[str]) -> str:
+    """What closes these findings. A proposed risk cannot be put off."""
+    offered = [i for i in left if ledger.get(i).status == "proposed"]
+    if offered:
+        return (
+            f"An approver accepts {', '.join(offered)} with {APPROVE_PLAN.word} or "
+            f"{DISMISS.word} <id>."
+        )
+    return f"Fix each, or an approver puts it off with {DEFER.word} <id>."
 
 
 def refused(message: str) -> Outcome:

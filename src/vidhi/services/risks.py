@@ -14,7 +14,12 @@ from vidhi.core.outcome import Outcome
 from vidhi.core.owner import is_approver_comment, not_approver_reason
 from vidhi.core.plan_record import answered_comments
 from vidhi.core.written_answers import answer
-from vidhi.services.owner_commands import load_ledger, refused, require_owner
+from vidhi.services.owner_commands import (
+    apply_owner_commands,
+    load_ledger,
+    refused,
+    require_owner,
+)
 from vidhi.services.plan_refusal import plan_of
 
 
@@ -60,19 +65,34 @@ def accept_listed(
 ) -> list[str]:
     """Accept the risks that the list before this approval showed, and name those now accepted."""
     github, project = context.github, context.project
-    listed = risks.listed_ids(
+    shown = risks.listed_entries(
         comments, project=project.id, trusted=context.trusted, before=approval
     )
     ledger = load_ledger(github, project, pr)
     findings = tuple(
         replace(f, status="dismissed", history=(*f.history, f.status))
-        if f.id in listed and f.status == "proposed"
+        if f.status == "proposed" and risks.list_entry(f) in shown
         else f
         for f in ledger.findings
     )
     if findings != ledger.findings:
         save_ledger(github, pr=pr, ledger=Ledger(findings), project=project.id)
-    return [f.id for f in findings if f.id in listed and f.is_accepted_risk]
+    return [f.id for f in findings if f.is_accepted_risk and risks.list_entry(f) in shown]
+
+
+def before_approval(context: PrContext[GitHub], *, pr: int) -> list[Comment]:
+    """While a risk is proposed, apply the rulings that are waiting and answer anyone who may not
+    approve, then give the comments as they are now."""
+    if _has_proposed(context, pr):
+        apply_owner_commands(context, pr=pr, defer=False)
+        reply_to_ignored_approvals(context, pr=pr, comments=context.github.comments(pr))
+    return context.github.comments(pr)
+
+
+def _has_proposed(context: PrContext[GitHub], pr: int) -> bool:
+    """Whether a risk waits for the owner."""
+    ledger = load_ledger(context.github, context.project, pr)
+    return any(f.status == "proposed" for f in ledger.findings)
 
 
 def reply_to_ignored_approvals(
@@ -80,8 +100,7 @@ def reply_to_ignored_approvals(
 ) -> None:
     """While a risk is proposed, tell anyone else who approves the plan why it does not count."""
     project = context.project.id
-    ledger = load_ledger(context.github, context.project, pr)
-    if not any(f.status == "proposed" for f in ledger.findings):
+    if not _has_proposed(context, pr):
         return
     answered = answered_comments(comments, project=project, trusted=context.trusted)
     for comment in comments:
