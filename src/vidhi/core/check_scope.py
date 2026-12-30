@@ -58,7 +58,8 @@ def scope_of(step: str, records: list[Marker], ledger: Ledger, head: str) -> Sco
         return _full(UNCHANGED)
     if not fixes or _rebuilt_after_a_check(records, ok[-1] if ok else -1):
         return _full("")
-    answered = _answered_in(fixes)
+    known = {f.id for f in ledger.findings}
+    answered = tuple(i for i in _answered_in(fixes) if i in known)
     if not any(_ended_well(r) for r in fixes):
         return _full("")
     blocking = [i for i in answered if _is_blocking(ledger, i)]

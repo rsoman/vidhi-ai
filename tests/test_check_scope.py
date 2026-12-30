@@ -4,7 +4,14 @@ from dataclasses import replace
 from pathlib import Path
 
 from tests.test_pipeline_moves import finding
-from vidhi.core.check_scope import NEVER_CHECKED, UNCHANGED, answered_by, fix_fields, scope_of
+from vidhi.core.check_scope import (
+    NEVER_CHECKED,
+    NO_FINDING,
+    UNCHANGED,
+    answered_by,
+    fix_fields,
+    scope_of,
+)
 from vidhi.core.ledger import Finding, Ledger
 from vidhi.core.markers import Marker, read_markers
 from vidhi.core.project import load_project
@@ -88,3 +95,9 @@ def test_a_check_with_no_known_commit_is_a_full_check() -> None:
     for start in ("none", ""):
         records = [_run("implement", "c1"), _run("review", start), _run("fix", "c1", answered="R2")]
         assert _line("review", records, "c2") == NEVER_CHECKED["review"]
+
+
+def test_an_answered_id_the_findings_list_does_not_have_is_not_used() -> None:
+    """Only findings the harness knows reach the prompt."""
+    records = [_run("implement", "c1"), _run("review", "c1"), _run("fix", "c1", answered="R99")]
+    assert _line("review", records, "c2") == NO_FINDING
