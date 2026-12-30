@@ -60,6 +60,7 @@ The name may be empty.
 
 No, this is the simplest one. No findings.
 """
+SELF_CHECK = "## Self-check\n\n### What else uses this\n\nNothing.\n\n### P1\n\nTried: holds."
 NOT_READ = "This approval does not count: the lead engineer has not read this plan yet."
 STILL_OPEN = "This approval does not count while plan findings are open (P1)."
 NOT_FINISHED = "The plan challenge did not finish, so it recorded no findings."
@@ -343,6 +344,7 @@ def test_every_finding_is_accepted_with_a_change_or_rejected(git_repo: Path) -> 
         _revise(git_repo)
         move_finding(context, FindingMove("P1", "accepted", "changed"), pr=7, role="engineer")
         move_finding(context, FindingMove("P2", "disputed", "AC1 says so"), pr=7, role="engineer")
+        context.github.create_comment(7, SELF_CHECK)
 
     _, code = _plan_run(git_repo, (plan_finding("P1"), plan_finding("P2")), answer)
     assert code == 0

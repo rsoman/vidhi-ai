@@ -32,6 +32,7 @@ from vidhi.services.owner_commands import load_ledger
 from vidhi.services.plan_files import plan_paths, same_as_now
 from vidhi.services.plan_refusal import PLANS_FOLDER, missing_parts, plan_of, refuse_plan
 from vidhi.services.risks import accept_listed, before_approval, risk_problems
+from vidhi.services.self_check import plan_check_gaps
 from vidhi.services.team_post import post_team
 
 REOPENS = (
@@ -236,6 +237,10 @@ def check_plan(context: PrContext[GitHub], pr: int, repo: Path, *, before: str) 
         problems += risk_problems(repo, spec, findings)
     revised = [path for path in changed if path] + _revised_by_unfinished_run(context, pr, repo)
     problems += _answer_problems(findings, revised=bool(revised))
+    if revised:
+        standing = current_standing(context, pr=pr, comments=github.comments(pr))
+        gaps = plan_check_gaps(context, pr, findings=findings, standing=standing)
+        problems += [gaps] if gaps else []
     # A plan nobody touched keeps the shape it was approved in.
     missing = missing_parts(repo, revised)
     if not problems and not missing:
