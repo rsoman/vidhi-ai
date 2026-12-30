@@ -84,7 +84,10 @@ def before_approval(context: PrContext[GitHub], *, pr: int) -> list[Comment]:
     """While a risk is proposed, apply the rulings that are waiting and answer anyone who may not
     approve, then give the comments as they are now."""
     if _has_proposed(context, pr):
-        apply_owner_commands(context, pr=pr, defer=False)
+        applied = apply_owner_commands(context, pr=pr, defer=False)
+        # Accepting now could overtake a ruling the owner already gave.
+        if applied.code:
+            raise LedgerError("A ruling could not be applied, so the plan approval waits")
         reply_to_ignored_approvals(context, pr=pr, comments=context.github.comments(pr))
     return context.github.comments(pr)
 
