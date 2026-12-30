@@ -47,7 +47,8 @@ def close_choice_challenge(
     texts = [c.body for c in comments if c.id > last_comment and c.author in context.trusted]
     every = [heading for one in headings for heading in one]
     if not finished or missing_answers(texts, every):
-        post_team(context.github, pr, your_turn(NOT_CHALLENGED))
+        failed = f"<!-- harness-choices-failed v1 project={context.project.id} -->"
+        post_team(context.github, pr, your_turn(f"{NOT_CHALLENGED}\n{failed}"))
         outcome = Outcome(code=1)
         outcome.warn(NOT_CHALLENGED)
         return outcome

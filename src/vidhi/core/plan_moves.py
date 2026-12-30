@@ -37,7 +37,7 @@ def plan_first(state: PrState, _fresh: bool) -> Move | None:
 
 def _choice_question() -> Move:
     """A stop until the owner answers the choice."""
-    action = f"Answer the choice with `{RUN_NEXT.word}`, such as `{RUN_NEXT.word} 1 a`."
+    action = f"Answer the choice with `{RUN_NEXT.word}`, its number and a letter."
     return gate(Stop((action,), "A choice waits for your answer.", "itself"))
 
 

@@ -21,7 +21,8 @@ from tests.plan_fakes import (
     step,
 )
 from tests.test_plan_challenge import ANSWERS, PLAN, PLAN_TEXT, SPEC, _claude
-from vidhi.core.github import Issue
+from vidhi.core.github import Comment, Issue
+from vidhi.core.parts import choices
 from vidhi.core.project import Project, load_project
 from vidhi.services.owner_commands import apply_owner_commands
 from vidhi.services.pipeline_plan import pr_move
@@ -577,3 +578,40 @@ def test_revise_plan_replaces_a_kept_choice_once_there_is_a_plan(approved: Run) 
     ask(context(approved.project, approved.github), 7, step="plan", text=json.dumps([CHOICE]))
     approved.answers("/revise-plan\nUse files.")
     assert not refusal("plan", approved.github, approved.project)
+
+
+def test_words_replace_a_choice_that_failed_its_challenge(first: Run) -> None:
+    assert first.asking([question(recommended="Yes"), CHOICE]) == 0
+    first.challenge("nothing to say")
+    first.answers("/run-next drop the database idea, use files")
+    assert not refusal("plan", first.github, first.project)
+
+
+def test_the_stop_names_no_fixed_number(first: Run) -> None:
+    assert first.asking([CHOICE]) == 0
+    assert first.challenge(views()) == 0
+    move = first.move()
+    assert "`/run-next`, its number and a letter" in str(move)
+
+
+def test_a_reason_may_be_below_not_possible(revised: Repo) -> None:
+    def work() -> None:
+        text = ANSWERS + "\n\n### Criteria affected: not possible:\n\nThe scope would change."
+        revised.github.create_comment(7, text)
+
+    seen = context(revised.project, revised.github)
+    claude = with_result(revised.github, "plan", _claude(work))
+    assert run_step("plan", 7, seen, ClaudeRun(claude, repo=revised.repo)).code == 0
+
+
+def test_a_run_that_asked_has_read_the_part_answer() -> None:
+    asked = [
+        Comment(
+            1,
+            "<!-- harness-part-answer v1 project=ex comment=1 question=1 finding=P2 option=redesign -->",
+            BOT,
+        ),
+        Comment(2, record("plan", outcome="asked").replace("project=example", "project=ex"), BOT),
+    ]
+    assert choices(asked[:1], project="ex", trusted=frozenset({BOT})).due
+    assert not choices(asked, project="ex", trusted=frozenset({BOT})).due

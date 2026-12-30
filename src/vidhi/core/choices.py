@@ -89,12 +89,18 @@ def kept_choices(
     # Before there is a plan, /revise-plan starts nothing.
     planned = first_finished(comments, step="plan", project=project, trusted=trusted) is not None
     asking = [c for c in comments if c.author in trusted and _asks_for_the_plan(c.body, project)]
+    # After a challenge that did not finish, any words replace the choice: it is the way out.
+    failed = _latest(comments, project=project, trusted=trusted, kind="choices-failed")
     replaced = max(
         (
             c.id
             for c in comments
             if is_approver_comment(c, approvers)
-            and _replaces(c.body, planned=planned, open_before=_open_before(asking, c.id))
+            and _replaces(
+                c.body,
+                planned=planned or _after(failed, found, c.id),
+                open_before=not _after(failed, found, c.id) and _open_before(asking, c.id),
+            )
         ),
         default=0,
     )
@@ -123,6 +129,21 @@ def _replaces(body: str, *, planned: bool, open_before: bool) -> bool:
         return planned
     words = _words(body)
     return bool(words) and not words[0].isdigit() and not open_before
+
+
+def _after(failed: int, kept: list[Kept], comment_id: int) -> bool:
+    """Whether a comment came after the challenge of a waiting choice failed."""
+    return any(one.comment < failed < comment_id for one in kept)
+
+
+def _latest(comments: list[Comment], *, project: str, trusted: frozenset[str], kind: str) -> int:
+    """The id of the latest team comment with this hidden line, 0 when none has it."""
+    found = [
+        c.id
+        for c in comments
+        if c.author in trusted and read_markers(c.body, kind=kind, project=project)
+    ]
+    return max(found, default=0)
 
 
 def _open_before(asking: list[Comment], comment_id: int) -> bool:
@@ -236,12 +257,7 @@ def open_work(comments: list[Comment], *, project: str, trusted: frozenset[str])
 
 def plan_lapse(comments: list[Comment], *, project: str, trusted: frozenset[str]) -> int:
     """The latest comment that says a criterion changed in a plan run, 0 when none does."""
-    found = [
-        c.id
-        for c in comments
-        if c.author in trusted and read_markers(c.body, kind="plan-lapse", project=project)
-    ]
-    return max(found, default=0)
+    return _latest(comments, project=project, trusted=trusted, kind="plan-lapse")
 
 
 def lapsed_to(

@@ -202,11 +202,18 @@ def choices(comments: list[Comment], *, project: str, trusted: frozenset[str]) -
         for r in read_run_records([c], project=project, trusted=trusted)
         if r.fields["step"] == "plan" and r.fields["outcome"] == "ok"
     ]
+    # A run that stopped to ask has read the answers, though a drop still waits for its plan.
+    read = [
+        c.id
+        for c in ours
+        for r in read_run_records([c], project=project, trusted=trusted)
+        if r.fields["step"] == "plan" and r.fields["outcome"] in ("ok", "asked")
+    ]
     due = dropping = False
     lapse = plan_lapse = 0
     for said, option in standing.values():
         done = next((run for run in runs if run > said), None)
-        due = due or done is None
+        due = due or not any(run > said for run in read)
         if option != OTHERS:
             plan_lapse = max(plan_lapse, done or comments[-1].id)
         if option == "drop":

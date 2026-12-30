@@ -193,9 +193,15 @@ def _said(context: PrContext[GitHub], comments: list[Comment], since: int) -> st
 
 
 def _statement(text: str) -> str:
-    """The words on the line of the heading, or else under it."""
+    """The words on the line of the heading, or else under it. A bare "not possible" goes on
+    below."""
     line = re.search(rf"^#+[ \t]+{HEADING}:[ \t]*(\S.*)$", text, re.MULTILINE | re.IGNORECASE)
-    return line.group(1) if line else answer(text, HEADING)
+    if not line:
+        return answer(text, HEADING)
+    said = line.group(1)
+    if said.strip(" :*`.").lower() != IMPOSSIBLE:
+        return said
+    return f"{said}\n{answer(text, HEADING)}".strip()
 
 
 def _plan_runs(context: PrContext[GitHub], comments: list[Comment]) -> list[int]:
