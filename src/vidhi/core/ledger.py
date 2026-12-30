@@ -11,6 +11,7 @@ from typing import Any, Literal, Protocol, cast
 
 from vidhi.core.commands import BLOCK, DEFER, DISMISS, FINDING_ID, UPHOLD
 from vidhi.core.markers import read_ledger
+from vidhi.core.parts import PartCall, PartError, read_part_call
 from vidhi.core.plain_words import PlainWords, read_plain_words
 from vidhi.core.root_steps import BY_APPROVER, BY_REVIEWER, ROOT_STEPS, clean_root_step
 from vidhi.core.steps import FINDING_LETTERS, PLAN_CHALLENGE
@@ -156,6 +157,8 @@ class Finding:
     checks: int = 0
     # What anyone can read about it, for the issue made if it is put off.
     plain: PlainWords | None = None
+    # What the lead engineer says about the part of the plan it is in.
+    part_call: PartCall | None = None
 
     def __post_init__(self) -> None:
         """Drop the harm line once the finding is no longer a risk, offered or accepted."""
@@ -167,6 +170,8 @@ class Finding:
         data = asdict(self)
         if self.plain is None:
             del data["plain"]
+        if self.part_call is None:
+            del data["part_call"]
         # Left out when empty, so that an older version can still read a list without risks.
         if not self.harm:
             del data["harm"]
@@ -210,6 +215,11 @@ class Finding:
         if "plain" in data:
             words = read_plain_words(data["plain"])
             data = {**data, "plain": None if words == PlainWords() else words}
+        if isinstance(data.get("part_call"), dict):
+            try:
+                data = {**data, "part_call": read_part_call(data["part_call"])}
+            except PartError as error:
+                raise LedgerError(str(error)) from None
         finding = Finding(**data)
         _check_types(finding)
         return finding
@@ -386,7 +396,10 @@ class Ledger:
             )
         if status == "deferred":
             raise LedgerError(_only_owner_defers(finding))
-        if status not in MOVES.get(finding.status, frozenset()):
+        # A second problem may be seen as fixed while the owner still has its question.
+        second = finding.part_call is not None and bool(finding.part_call.second_of)
+        gone = second and finding.status == "open" and status == "resolved"
+        if status not in MOVES.get(finding.status, frozenset()) and not gone:
             raise LedgerError(f"{finding_id} cannot move from {finding.status} to {status}")
         if status == "resolved" and finding.bug and not regression_checked:
             raise LedgerError(

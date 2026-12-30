@@ -29,6 +29,7 @@ from vidhi.core.spec_pr import SPEC_REVIEW, SPEC_STEPS, is_spec_pr, open_blockin
 from vidhi.core.steps import ISSUE_STEPS, PAGE_STATUS, PLAN_CHALLENGE
 from vidhi.services.fix_loop import fix_round_refusal
 from vidhi.services.owner_commands import load_ledger
+from vidhi.services.parts import part_choices
 from vidhi.services.plan import current_standing, plan_review_needed, waiting_revisions
 from vidhi.services.qa_gate import not_clean
 from vidhi.services.ruling_gate import open_dispute, open_question
@@ -58,6 +59,9 @@ def _spec_approved(gate: GateInput) -> str | None:
             f"{gate.context.project.owner_variable} to the approvers' GitHub logins, separated "
             "by commas."
         )
+    if gate.step == "plan" and part_choices(gate.context, gate.comments).dropping:
+        # A drop is what changes the spec, so the approval cannot be asked for before it.
+        return None
     blocking = open_blocking_findings(
         load_ledger(gate.context.github, gate.context.project, gate.pr).findings
     )

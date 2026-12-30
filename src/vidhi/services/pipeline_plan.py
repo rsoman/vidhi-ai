@@ -15,6 +15,8 @@ from vidhi.core.design_gate import design_state
 from vidhi.core.github import Comment, Issue, PipelineGitHub, PullRequest
 from vidhi.core.markers import Marker
 from vidhi.core.next_step import Stop
+from vidhi.core.part_findings import held, holders
+from vidhi.core.parts import choices
 from vidhi.core.pipeline import Move, PrState, explain_first, next_move
 from vidhi.core.round_limit import LIMITED_STEPS, fix_unused
 from vidhi.core.run_record import read_run_records
@@ -185,6 +187,8 @@ def read_state(context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest
         comments, project=project.id, trusted=context.trusted, approvers=approvers
     )
     spec = spec_standing(context, pr=pr.number, comments=comments)
+    part = choices(comments, project=project.id, trusted=context.trusted)
+    findings = load_ledger(github, project, pr.number).findings
     plan = current_standing(context, pr=pr.number, comments=comments)
     # The specs are read only when the answer matters: a plan is waiting for an approval.
     waiting = plan.version is not None and not plan.approved
@@ -210,11 +214,18 @@ def read_state(context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest
         plan_unclosed=plan.unclosed,
         plan_risks=plan.risks,
         plan_incomplete=bool(plan.incomplete),
+        part_asking=tuple(
+            f.id for f in holders(findings) if f.part_call and not f.part_call.chosen
+        ),
+        part_held=tuple(sorted(held(findings))),
+        part_due=part.due,
+        part_dropping=part.dropping,
+        part_answered=part.answered,
         plan_review=not waiting or plan_review_needed(github, pr.number),
         revision_waiting=bool(waiting_revisions(context, comments).waiting),
         bug=bug,
         records=_team_runs(context, comments),
-        findings=load_ledger(github, project, pr.number).findings,
+        findings=findings,
         unused_fix=frozenset(
             step
             for step in LIMITED_STEPS

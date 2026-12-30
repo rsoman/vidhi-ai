@@ -5,6 +5,7 @@ uv run harness-ledger add <pr> < findings.json      (reviewer, QA)
 uv run harness-ledger move <pr> <id> <status> [--reply TEXT] [--fix SHA --test PATH]
 uv run harness-ledger move <pr> <id> proposed --harm TEXT   (a plan finding offered as a risk)
 uv run harness-ledger security <pr> <id>            (lead engineer: it cannot be a risk)
+uv run harness-ledger hold <pr> <id> --reply TEXT   (engineer: the owner's choice cannot be made)
 uv run harness-ledger check <pr> <id> fixed|not-fixed [--fix SHA --test PATH]   (reviewer, QA)
 uv run harness-ledger commands <pr>                 (applies block, /uphold, /dismiss, /defer)
 uv run harness-ledger ready <pr> [--label]          (refused while a dispute is open)
@@ -33,6 +34,7 @@ from vidhi.services.owner_commands import (
     mark_ready,
     move_finding,
 )
+from vidhi.services.parts import hold_finding
 from vidhi.services.risks import mark_security
 
 
@@ -68,6 +70,11 @@ def _run(args: argparse.Namespace, project: Project, github: GitHub, root: Path)
     elif args.command == "security":
         context = PrContext(project, github, approvers(project), trusted=frozenset())
         outcome = mark_security(context, args.pr, args.finding_id, role=run_role())
+    elif args.command == "hold":
+        context = PrContext(
+            project, github, approvers=frozenset(), trusted=trusted_accounts(project)
+        )
+        outcome = hold_finding(context, args.pr, args.finding_id, args.reply, role=run_role())
     elif args.command == "ready":
         outcome = mark_ready(github, project, pr=args.pr, label=args.label)
     else:
@@ -103,6 +110,10 @@ def main() -> None:
     security = commands.add_parser("security")
     security.add_argument("pr", type=int)
     security.add_argument("finding_id")
+    hold = commands.add_parser("hold")
+    hold.add_argument("pr", type=int)
+    hold.add_argument("finding_id")
+    hold.add_argument("--reply", required=True)
     check = commands.add_parser("check")
     check.add_argument("pr", type=int)
     check.add_argument("finding_id")

@@ -24,6 +24,15 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
      them, or the step stops.
   4. Run `harness-doctor`: it names what is missing.
 
+- **On a second problem in one part of a plan, you choose** (spec 075, issue #291). The challenge
+  says which part each new finding is in. On a second problem you get one question with redesign,
+  drop and accept, each with what you get, what it adds, what can go wrong and when the
+  recommendation would be wrong. Answer with `/run-next 1 drop`; `others first` has the other
+  findings fixed first. A drop also changes the spec, which you then approve again.
+
+  Upgrade: nothing to do. Once a PR has such a finding, an older installed harness cannot read its
+  findings, so update every computer that works on the project.
+
 - **A small fix is checked on its changes only** (spec 072, issue #296). After a fix of
   non-blocking findings, the code review and QA read the fix and what it touches. QA still runs
   every test and carries over the criteria the fix did not touch. A fix of a blocking finding keeps

@@ -11,6 +11,9 @@ from vidhi.core.ledger import CLOSED, Finding, parse_ruling
 from vidhi.core.markers import read_markers
 from vidhi.core.next_step import dismiss
 from vidhi.core.owner import is_approver_comment
+from vidhi.core.part_findings import held as held_findings
+from vidhi.core.part_findings import holders
+from vidhi.core.parts import choices
 from vidhi.core.plan_gate import INCOMPLETE_KIND, PLAN_STEP, plan_state, revision_requests
 from vidhi.core.plan_record import PlanRecord, answered_comments, plan_records
 from vidhi.core.risks import (
@@ -52,6 +55,8 @@ class PlanStanding:
     to_answer: tuple[str, ...] = ()
     # For each plan finding, the id of the latest comment in which the owner ruled on it.
     rulings: dict[str, int] = field(default_factory=dict[str, int])
+    # The second problems the owner has a question on.
+    asking: tuple[str, ...] = ()
     # What the latest plan misses, or "" when it is complete. Nothing is approved while it is set.
     incomplete: str = ""
     # The saved approval whose plan reads the same as now.
@@ -87,6 +92,7 @@ def plan_standing(  # noqa: PLR0913
     same: Same | None = None,
 ) -> PlanStanding:
     """Work out where the plan stands from the PR's comments, oldest first, and its findings."""
+    findings = tuple(findings)
     same = same or (lambda commit, _: commit == head)
     plans = step_runs(comments, step=PLAN_STEP, project=project, trusted=trusted)
     challenges = step_runs(comments, step=PLAN_CHALLENGE, project=project, trusted=trusted)
@@ -110,6 +116,8 @@ def plan_standing(  # noqa: PLR0913
     unclosed = [f for f in ours if f.status not in (*CLOSED, "proposed")]
     waiting = [f for f in ours if f.status not in CLOSED]
     last_plan = state.version.id if state.version else 0
+    part = choices(comments, project=project, trusted=trusted)
+    aside = held_findings(findings)
     records = plan_records(comments, project=project, trusted=trusted)
     held = next((r for r in reversed(records) if same(r.head, r.files)), None)
     read = held is not None or reads.read(finished[-1] if finished else None)
@@ -120,9 +128,8 @@ def plan_standing(  # noqa: PLR0913
     if held:
         approval = next((c for c in comments if c.id == held.approval), held.comment)
     else:
-        approval = _new_approval(
-            comments, reads, after=max(rulings.values(), default=0), approvers=approvers
-        )
+        after = max(part.plan_lapse, *rulings.values(), 0)
+        approval = _new_approval(comments, reads, after=after, approvers=approvers)
     return PlanStanding(
         version=state.version,
         approval=None if incomplete else approval,
@@ -136,9 +143,11 @@ def plan_standing(  # noqa: PLR0913
             f.id
             for f in waiting
             if f.status != "disputed"
+            and f.id not in aside
             and not (f.status == "proposed" and f.id in listed)
             and last_plan < max(last_challenge, rulings.get(f.id, 0) if f.status == "upheld" else 0)
         ),
+        asking=tuple(f.id for f in holders(findings)),
         rulings=rulings,
         record=held,
         changed=not read and edited,
@@ -244,6 +253,13 @@ def _rulings(comments: list[Comment], ids: set[str], approvers: frozenset[str]) 
     return latest
 
 
+def _question_open(ids: tuple[str, ...]) -> str | None:
+    """Why no approval counts while the owner has a question on a part, or None with no question."""
+    if not ids:
+        return None
+    return f"This approval does not count while the question on {', '.join(ids)} is open."
+
+
 def early_approval(comment: Comment, at_the_time: PlanStanding, now: PlanStanding) -> str | None:
     """Why this approval did not count when it was written, or None. at_the_time is the standing
     from the comments up to this one."""
@@ -254,8 +270,8 @@ def early_approval(comment: Comment, at_the_time: PlanStanding, now: PlanStandin
         return not_shown(at_the_time.unshown)
     if at_the_time.incomplete:
         return at_the_time.incomplete
-    if at_the_time.version is None:
-        return None
+    if at_the_time.asking or at_the_time.version is None:
+        return _question_open(at_the_time.asking)
     if not at_the_time.challenged:
         if not at_the_time.changed:
             return NOT_READ

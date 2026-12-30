@@ -49,6 +49,13 @@ class PrState:
     plan_risks: tuple[str, ...] = ()
     # Whether the latest plan misses parts, so it has to be completed first.
     plan_incomplete: bool = False
+    # The second problems with no answer yet, and the findings left alone until there is one.
+    part_asking: tuple[str, ...] = ()
+    part_held: tuple[str, ...] = ()
+    # The owner's answers: not yet acted on, a drop under way, and how many were given.
+    part_due: bool = False
+    part_dropping: bool = False
+    part_answered: int = 0
 
     def ok_runs(self, step: str) -> list[Marker]:
         """The runs of a step that finished, oldest first; a failed run counts as not done."""

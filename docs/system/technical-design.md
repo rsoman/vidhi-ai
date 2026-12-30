@@ -221,6 +221,29 @@ accepted risk is a `dismissed` finding with a harm line and no security mark.
   `accepted` or `upheld`, posted since the last finished plan run
   (`services.self_check.plan_check_gaps`).
 
+### A second problem in one part (spec 075, plan 075)
+
+A plan finding may carry `part_call`: the part of the plan it is in, `second_of` (the earlier
+finding), `choice` (redesign, drop and accept with their four points) and `chosen`. It is left out
+of the JSON when empty, so other lists read as before. The checks are in `vidhi.core.parts` and
+`vidhi.core.part_findings`, the comments and ledger writes in `vidhi.services.parts`.
+
+- **Challenge:** a new finding without `part_call`, or a second problem without its options, makes
+  the challenge unfinished. A finished one posts one numbered question for each part.
+- **Held findings:** while a part's question is open its findings need no answer, the engineer
+  cannot move them, `harness-questions answered` refuses the number, and no approval counts.
+- **Answer:** an approver's `/run-next` or `/revise-plan` with the number and one option. The
+  harness notes each comment it read in a hidden `harness-part-answer` line, so it is applied once.
+  `accept` makes the finding an accepted risk at once.
+- **After the answer:** the plan step runs, and the challenge gets one more round for each answered
+  question. No plan approval counts until that run finishes.
+- **Drop:** for that run only, the engineer may also write the PR's specs and product pages, and the
+  plan step passes the spec gates. A spec approval then counts only when given after the run.
+- **Take back:** `harness-ledger hold <pr> <id> --reply` (engineer) asks the question again when the
+  choice cannot be carried out. A closed second problem withdraws its question.
+- **Limits:** the harness trusts the lead engineer's `second_of`. An older installed harness cannot
+  read the findings of a PR that has `part_call`. Not run on GitHub with a real model yet.
+
 ### The plan challenge (spec 046, plan 046)
 
 `vidhi.core.plan_standing.plan_standing` is the one place that says where a plan stands, from the
