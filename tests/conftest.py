@@ -334,6 +334,7 @@ def pytest_sessionstart(session: pytest.Session) -> None:
     session.config.addinivalue_line("markers", "spec-067: scenarios of spec 067")
     session.config.addinivalue_line("markers", "spec-069: scenarios of spec 069")
     session.config.addinivalue_line("markers", "spec-070: scenarios of spec 070")
+    session.config.addinivalue_line("markers", "spec-072: scenarios of spec 072")
     for number in range(1, 14):
         session.config.addinivalue_line(
             "markers", f"spec067_AC{number}: spec 067 acceptance criterion {number}"
