@@ -189,6 +189,30 @@ before any finished plan or after the tests gets one reply and starts nothing
 (`vidhi.core.plan_gate.revision_requests`). Other comments start no run. Not run on a real project
 yet.
 
+### Accepted risks in a plan (spec 071, plan 071)
+
+A plan finding the engineer offers to leave unhandled has status `proposed` and a `harm` line
+(`core.ledger`; `harm` is left out of the JSON when empty, so lists without risks read as before).
+The rules are in `vidhi.core.risks`, the comments and ledger writes in `vidhi.services.risks`. An
+accepted risk is a `dismissed` finding with a harm line and no security mark.
+
+- **Propose:** `harness-ledger move <pr> <id> proposed --harm "..."`, by the engineer or an
+  approver, from `open` or `accepted`. Refused for a security finding, a finding once upheld, and a
+  harm line that is empty, over 150 characters, more than one line, or holds a hidden line or an
+  owner command. `harness-ledger security <pr> <id>` (lead engineer or approver) marks a finding as
+  about security and reopens a proposed one.
+- **Plan and challenge:** `check_plan` fails when a plan's "Accepted risks" section misses a risk,
+  words its harm line differently or names a finding that is not a risk. A finished challenge needs
+  a `### Risk <id>` answer for each proposed risk, then posts the risk list with a hidden
+  `harness-risks` line. A proposed risk in no list means the plan does not count as challenged.
+- **Approval:** a listed proposed risk does not count as open. `pin_approved_plan` closes the risks
+  that the list before the approval showed and names them in the pin comment. An approval older
+  than the list that shows a risk does not count. While a risk is proposed, `/approve-plan` from
+  anyone but an approver gets one reply.
+- Only an approver closes a proposed risk (`/approve-plan`, `/dismiss`, `/uphold`); the lead
+  engineer may mark it `resolved`. An accepted risk still counts in root step totals, and
+  `harness-export` labels it "accepted risk".
+
 ### The plan challenge (spec 046, plan 046)
 
 `vidhi.core.plan_standing.plan_standing` is the one place that says where a plan stands, from the
