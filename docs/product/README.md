@@ -36,6 +36,8 @@ These words mean one thing each, in every spec, page and decision record of the 
 | **plan challenge** | The lead engineer's critical reading of a plan before the owner is asked to approve it. | The plan review, which is the owner's own. |
 | **accepted risk** | A real problem in a plan that an approver chose not to have handled. Until the approver does, it is a proposed risk. | A finding that was put off, which is fixed later. |
 | **harm line** | The one line that says what goes wrong for whom if a case is not handled. | The finding's evidence. |
+| **scoped check** | The code review and QA after a small fix: they read the fix and what it touches, and sign off again only the criteria it touches. | The full check, which reads the whole PR. |
+| **carried over** | A criterion QA signed off at an earlier commit and does not sign off again, because a small fix did not touch it. | A criterion that was never signed off. |
 | **plan promise** | One numbered thing a plan says the build will do, change or answer. | A criterion, which the spec holds. |
 | **proof table** | The last section of a spec: for each criterion, how a tester causes the case and what is then seen. | The tests themselves. |
 | **self-check** | The engineer's written check of its own change before pushing it. | The lead engineer's review. |
