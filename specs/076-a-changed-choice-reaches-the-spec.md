@@ -57,8 +57,9 @@ edits a spec by hand.
   does not finish. (issue #291, done when 4)
 - **AC7** A spec changed this way asks for the spec approval and then the plan approval again, and
   the earlier plan approval no longer counts. (spec 068 AC10)
-- **AC8** A plan step changes the spec only for a changed choice or a dropped part, and one that
-  changes it for any other reason does not finish. (failure case)
+- **AC8** A plan step changes the spec only for what an approver asked or answered, or for a
+  dropped part, and names each criterion it changes; one that changes it for any other reason does
+  not finish. (failure case)
 - **AC9** When the plan step cannot change the spec as the choice needs, it changes neither plan nor
   spec and says what it needs from the owner. (failure case)
 
@@ -79,5 +80,5 @@ edits a spec by hand.
 | AC5 | `/revise-plan` and a run that says nothing about criteria | "The plan does not say which criteria the change affects. Run the step again." |
 | AC6 | `/revise-plan` changing a choice that AC3 of the spec depends on | AC3 and its proof row are changed in the PR |
 | AC7 | The same | The PR asks for `/approve-spec`, then `/approve-plan` |
-| AC8 | Have a plan step edit a criterion with no changed choice and no drop | "The plan step may only change plans, but it changed specs/NNN.md." |
+| AC8 | Have a plan step edit a criterion that no approver asked about | "The plan step may only change plans, but it changed specs/NNN.md." |
 | AC9 | `/revise-plan` asking for something the spec rules out of scope | "This needs the spec's scope changed, so nothing was changed." and what to do |

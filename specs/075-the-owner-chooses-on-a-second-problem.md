@@ -8,7 +8,7 @@
 - **Plan review:** needed
 - **Source:** issue #291 and the owner's answers of 2026-12-29 and 2026-12-30. The second of three
   specs of that issue; spec 071 is the first, spec 076 the third. Amends spec 046 AC4 and AC5 and
-  spec 071 AC6 and AC8.
+  spec 071 AC6 and AC8, and lets the plan step change a spec for a drop.
 
 ## Goal
 
@@ -63,9 +63,9 @@ what happens to that part with the costs in front of them.
 - **AC3** An approver's `/run-next` or `/revise-plan` that answers a part question always runs the
   plan step that applies it, and at the limit on rounds it allows one more challenge. (issue #291;
   failure case)
-- **AC4** An approver can answer "others first": the engineer then answers the other findings, the
-  second problem needs no answer and stays open with the same question, and until it is answered no
-  plan approval counts and the tests do not start. (owner, 2026-12-30; amends spec 046 AC4 and AC5)
+- **AC4** While its question is open the second problem needs no answer from the engineer, who
+  cannot dispute it or propose it as a risk; no plan approval counts and the tests do not start. An
+  approver can answer "others first", and the engineer then answers the other findings. (owner, 2026-12-30; amends spec 046 AC4 and AC5)
 - **AC5** An answer from anyone else changes nothing and gets one reply that says why, and an
   approver's answer that names no option or two options changes nothing and gets the same question
   again. (failure case)
