@@ -17,7 +17,13 @@ from vidhi.core.rules import RulesError, resolve_rule, resolve_rules
 from vidhi.core.version_places import HARNESS_REPOSITORY, USES
 from vidhi.services.box_step import fixed_values
 from vidhi.services.github_settings import OLD_CHECK, github_checks, required_on_github
-from vidhi.services.images import age_warnings, missing_images, uses_harness_workflows
+from vidhi.services.images import (
+    IMAGE_NOTE,
+    age_warnings,
+    another_image,
+    missing_images,
+    uses_harness_workflows,
+)
 from vidhi.services.label_settings import label_check
 from vidhi.services.metrics_settings import metrics_checks
 from vidhi.services.team_box import BoxError
@@ -85,19 +91,22 @@ def _container_problems(root: Path, project: Project) -> list[str]:
     return problems
 
 
-def _site_notes(root: Path) -> list[str]:
-    """A note when the team's commands on GitHub could reach no website."""
+def _container_notes(root: Path) -> list[str]:
+    """What the owner should know about the container, without failing the check."""
     try:
         project = load_project(root)
     except ProjectConfigError:
         return []
-    if project.allowed_sites or not uses_harness_workflows(root):
+    if not uses_harness_workflows(root):
         return []
-    return [
-        f"Note: {SETTINGS_FILE.as_posix()} lists no websites under [network] allowed, so the "
-        "team's commands on GitHub reach none. Run the setup command (harness-init) to add the "
-        "package sites."
-    ]
+    notes = [IMAGE_NOTE] if another_image(project) else []
+    if not project.allowed_sites:
+        notes.append(
+            f"Note: {SETTINGS_FILE.as_posix()} lists no websites under [network] allowed, so the "
+            "team's commands on GitHub reach none. Run the setup command (harness-init) to add "
+            "the package sites."
+        )
+    return notes
 
 
 def _plugin_pin(root: Path, version: str) -> list[str]:
@@ -220,7 +229,7 @@ def diagnose(  # noqa: PLR0913
             f"vidhi {project.vidhi_version} everywhere: plugin pin, workflows and settings; rules "
             f"resolve for {len(project.role_writes)} roles."
         )
-    for note in _unused_settings(root) + _site_notes(root):
+    for note in _unused_settings(root) + _container_notes(root):
         outcome.say(note)
     outcome.lines.extend(_age_warnings(root))
     required: frozenset[str] = frozenset()

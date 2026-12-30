@@ -141,6 +141,12 @@ def _has_marker(folder: Path) -> bool:
     )
 
 
+def has_node_project(root: Path) -> bool:
+    """Whether the top folder or one below holds a JavaScript or TypeScript project."""
+    markers = ("package.json", "tsconfig.json")
+    return any((folder / name).is_file() for folder in (root, *_folders(root)) for name in markers)
+
+
 def _stacks_in(folder: Path) -> list[str]:
     """The languages and frameworks a folder's files point to."""
     stacks: list[str] = []

@@ -303,7 +303,7 @@ allowed = ["pypi.org", "files.pythonhosted.org"]
 
 `harness-init` suggests the package sites of the project's languages that are not listed yet, and
 writes them on your yes: `pypi.org` and `files.pythonhosted.org` for Python, and
-`registry.npmjs.org` for TypeScript.
+`registry.npmjs.org` for JavaScript and TypeScript.
 
 To add a website, put its host name in `allowed`, such as `"proxy.golang.org"`: a whole name, with
 no `https://`, path or wildcard. Only https is let through. The list is read from the default

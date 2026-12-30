@@ -15,7 +15,7 @@ from vidhi.core.images import ImageName, parse_image, suggested_image
 from vidhi.core.project import Runner, load_project
 from vidhi.core.release_notes import must_do
 from vidhi.services.doctor import check_project, diagnose
-from vidhi.services.images import missing_images
+from vidhi.services.images import IMAGE_NOTE, missing_images
 
 ROOT = Path(__file__).resolve().parents[1]
 RULES = ROOT / "rules"
@@ -630,3 +630,10 @@ def test_setup_offers_a_default_image_when_every_kind_has_its_own(repo: Path) ->
     assert code == 0, out
     assert any(prompt.startswith("Test image (") for prompt in script.prompts)
     assert load_project(repo).test_image == f"python:3.13@{NEW}"
+
+
+def test_setup_says_when_a_kind_of_test_has_another_image(repo: Path) -> None:
+    """The team's commands do not run in that one."""
+    _, out = _setup(repo, Script({}))
+
+    assert IMAGE_NOTE in out

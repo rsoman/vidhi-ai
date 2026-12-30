@@ -5,8 +5,11 @@ import subprocess
 import tomllib
 from pathlib import Path
 
+import pytest
+
 from tests.ghfake import FakeGh
 from vidhi.cli.setup import run
+from vidhi.services.images import IMAGE_NOTE
 
 ROOT = Path(__file__).resolve().parents[1]
 PYTHON = ["pypi.org", "files.pythonhosted.org"]
@@ -213,3 +216,29 @@ def test_a_list_over_several_lines_names_the_sites_to_add_by_hand(tmp_path: Path
     assert allowed(tmp_path) == ["example.org"]
     by_hand = "Add these to [network] allowed in .harness/project.toml by hand: "
     assert by_hand + ", ".join(PYTHON) in out
+
+
+@pytest.mark.parametrize("marker", ["package.json", "web/tsconfig.json"])
+def test_a_typescript_project_without_react_gets_the_npm_site(tmp_path: Path, marker: str) -> None:
+    """Its packages come from there, whatever rules it loads."""
+    (tmp_path / marker).parent.mkdir(exist_ok=True)
+    (tmp_path / marker).write_text("{}", encoding="utf-8")
+
+    code, out = setup(tmp_path, Script())
+
+    assert code == 0, out
+    assert allowed(tmp_path) == [*PYTHON, NODE]
+    data = tomllib.loads(settings(tmp_path).read_text(encoding="utf-8"))
+    assert data["rules"]["stack"] == ["python"]
+
+
+@pytest.mark.parametrize(("marker", "told"), [("package.json", True), ("notes.txt", False)])
+def test_setup_in_two_languages_says_the_default_image_must_hold_both(
+    tmp_path: Path, marker: str, told: bool
+) -> None:
+    """Only the default image runs the team's commands."""
+    (tmp_path / marker).write_text("{}", encoding="utf-8")
+
+    _, out = setup(tmp_path, Script())
+
+    assert (IMAGE_NOTE in out) is told, out

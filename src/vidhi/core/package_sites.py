@@ -3,6 +3,8 @@
 PACKAGE_SITES = {
     "python": ("pypi.org", "files.pythonhosted.org"),
     "typescript-react": ("registry.npmjs.org",),
+    # Any JavaScript or TypeScript project, whatever rules it loads.
+    "node": ("registry.npmjs.org",),
 }
 
 

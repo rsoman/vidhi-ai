@@ -18,8 +18,8 @@ from vidhi.core.project import (
     load_project,
 )
 from vidhi.core.toml_text import Setting
-from vidhi.services.images import LookUp, write_setting
-from vidhi.services.setup_files import SetupError
+from vidhi.services.images import IMAGE_NOTE, LookUp, another_image, write_setting
+from vidhi.services.setup_files import SetupError, has_node_project
 
 NONE = "none"
 
@@ -88,11 +88,17 @@ class ImageSetup:
         for number, service in enumerate(services):
             self._update(service.image, Setting("runners.services", "image", "", number))
         self._install_commands(project, installs)
-        self._package_sites(project)
+        languages = project.stack
+        if has_node_project(self._root):
+            languages += ("node",)
+        self._package_sites(project, languages)
+        both = "python" in languages and bool({"node", "typescript-react"} & set(languages))
+        if both or another_image(load_project(self._root)):
+            self._asker.out.write(IMAGE_NOTE + "\n")
 
-    def _package_sites(self, project: Project) -> None:
+    def _package_sites(self, project: Project, languages: tuple[str, ...]) -> None:
         """Offer to allow the package sites of the project's languages that are not listed."""
-        missing = missing_sites(project.stack, project.allowed_sites)
+        missing = missing_sites(languages, project.allowed_sites)
         if not missing:
             return
         question = f"Allow the team's commands to reach {', '.join(missing)}"

@@ -7,6 +7,7 @@ import pytest
 
 from vidhi.services.box_step import CLASH
 from vidhi.services.doctor import check_project, diagnose
+from vidhi.services.images import IMAGE_NOTE
 
 ROOT = Path(__file__).resolve().parents[1]
 RULES = ROOT / "rules"
@@ -142,3 +143,16 @@ def test_a_project_with_no_kinds_of_test_and_no_default_image_is_named(project: 
 
     assert len(problems) == 1
     assert "no default image" in problems[0]
+
+
+@pytest.mark.parametrize(("image", "notes"), [("node:24@sha256:" + "f" * 64, 1), (IMAGE, 0)])
+def test_a_kind_of_test_in_another_image_is_noted_without_failing(
+    project: Path, image: str, notes: int
+) -> None:
+    """The team's commands run in the default image only."""
+    change(project, image=IMAGE, more=kind("web/", "a", image))
+
+    code, lines = said(project)
+
+    assert code == 0, lines
+    assert lines.count(IMAGE_NOTE) == notes

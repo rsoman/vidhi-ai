@@ -22,6 +22,18 @@ from vidhi.core.version_places import USES
 LookUp = Callable[..., registry.Build]
 
 
+IMAGE_NOTE = (
+    "Note: the team's commands run in the default image ([tests] image) only, so it must hold "
+    "what every kind of test needs."
+)
+
+
+def another_image(project: Project) -> bool:
+    """Whether a kind of test names an image other than the default one."""
+    default = project.test_image
+    return bool(default) and any(runner.image not in ("", default) for runner in project.runners)
+
+
 def uses_harness_workflows(root: Path) -> bool:
     """Whether a workflow of the project calls the harness, so that steps can run on GitHub."""
     folder = root / ".github" / "workflows"

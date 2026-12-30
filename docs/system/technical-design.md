@@ -1003,7 +1003,8 @@ whose `uses: rsoman/vidhi-ai/...@ref` differs (named with the ref found), and ru
 every role and the always-on rules. In a project whose workflows call the harness it also names
 what would stop the team's container: no `[tests] image`, also with no kind of test (a kind with no
 image at all is already named by the image check), and one name with different fixed values in two
-kinds. It notes, without failing, an empty `[network] allowed`. The plugin pin is not asked of vidhi-ai's own repository
+kinds. It notes, without failing, an empty `[network] allowed` and a kind of test whose image is not the
+default one, since the team's commands run in the default only. The plugin pin is not asked of vidhi-ai's own repository
 (`repository = "rsoman/vidhi-ai"`), since the code under run is the plugin there. vidhi-ai's own
 `.harness/project.toml` has one test runner, for `tests/`, so the tests step can run a new test
 file there. Exit 1 with the
@@ -1058,8 +1059,10 @@ the guard's path checks) and outside a git repository; it works from the top fol
 printed). Then it prints the one-version-per-computer note, lists each template file as `add`,
 `merge into` or `keep`, prints each merged file whole, asks, writes, and runs
 `doctor.check_project`. With the images it offers the package sites (`core.package_sites`) of the
-project's languages that `[network] allowed` does not list, and writes them on a yes, or names them
-to add by hand when the list cannot be rewritten (such as one over several lines). Saying no to the files writes and checks nothing and goes on to the GitHub
+project's languages (the npm registry also for any `package.json` or `tsconfig.json`) that
+`[network] allowed` does not list, and writes them on a yes, or names them
+to add by hand when the list cannot be rewritten (such as one over several lines). It says the
+image note in a project with Python and JavaScript, or with such another image. Saying no to the files writes and checks nothing and goes on to the GitHub
 settings, when `.harness/project.toml` is there and readable (else it stops and says so), and it warns when the
 test guard's workflow is missing, because the branch rules require its check. Exit 0 done or
 declined, 1 a failed health check or a refused GitHub change, 2 usage or a missing answer.
