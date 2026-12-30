@@ -169,6 +169,8 @@ def test_the_engineer_is_told_to_check_a_revised_plan() -> None:
     text = (ROOT / "skills" / "plan" / "SKILL.md").read_text(encoding="utf-8")
     for words in ("## Self-check", "### What else uses this", "other forms"):
         assert words in text
+    # Nothing may tell the engineer to push before the self-check.
+    assert "revise the plan, push" not in text
 
 
 @given("a finished plan run that rejected P1 and P2")

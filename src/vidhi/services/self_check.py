@@ -1,5 +1,5 @@
-"""After a build or a fix: checks the engineer's self-check, and puts back the findings it leaves
-out, so that the next run deals with them again."""
+"""Checks the engineer's self-check: after a build or a fix, where the findings it leaves out are
+put back so the next run deals with them again, and after a change to a plan."""
 
 from collections.abc import Sequence
 from pathlib import Path
