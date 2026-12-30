@@ -56,7 +56,7 @@ On GitHub, do every read, search, comment, push, pull request and label with
    - A choice between two or more designs is never written into the question text. Add `"options"`,
      each `{"name": "...", "get": "...", "adds": "...", "risk": "...", "wrong": "..."}` (what the
      owner gets, what it adds, what can go wrong, when the recommendation would be wrong); they are
-     lettered a, b, c in order. The harness keeps a choice back until the lead engineer has judged
+     lettered a, b, c in order, and `recommended` is the letter. The harness keeps a choice back until the lead engineer has judged
      each option, so end the run after asking. A yes or no question has no options.
 6. The owner's comments since your last plan are questions or changes, the lines under a
    `/revise-plan` command included. Answer each one in a

@@ -21,6 +21,7 @@ from vidhi.core.steps import MAX_FIX_ROUNDS, UNTOLD_STEPS
 from vidhi.core.team_message import working
 from vidhi.core.test_files import kind_for
 from vidhi.services.check_scope import notice_for
+from vidhi.services.choices import choice_notice
 from vidhi.services.team_post import post_team
 from vidhi.services.test_dispute import disputes_of
 from vidhi.services.test_runner import CheckRun
@@ -223,7 +224,8 @@ def step_prompt(  # noqa: PLR0913, PLR0917
     or QA check is."""
     said = () if step in UNTOLD_STEPS else fix_instructions(context, comments)
     prompt = " ".join((f"/vidhi:{step} {pr}", *arguments, *said))
-    return prompt + notice_for(context, pr, step, comments, head)
+    notice = notice_for(context, pr, step, comments, head)
+    return prompt + notice + choice_notice(context, step, comments)
 
 
 def note_fix_used(context: PrContext[GitHub], pr: int, comments: list[Comment]) -> None:

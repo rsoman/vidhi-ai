@@ -24,6 +24,7 @@ from tests.test_plan_challenge import ANSWERS, PLAN, PLAN_TEXT, SPEC, _claude
 from vidhi.core.github import Comment, Issue
 from vidhi.core.parts import choices
 from vidhi.core.project import Project, load_project
+from vidhi.services.fix_loop import step_prompt
 from vidhi.services.owner_commands import apply_owner_commands
 from vidhi.services.pipeline_plan import pr_move
 from vidhi.services.questions import ask
@@ -616,3 +617,11 @@ def test_a_run_that_asked_has_read_the_part_answer() -> None:
     ]
     assert choices(asked[:1], project="ex", trusted=frozenset({BOT})).due
     assert not choices(asked, project="ex", trusted=frozenset({BOT})).due
+
+
+def test_the_challenge_is_handed_the_choices_in_plain_words(kept: Pr) -> None:
+    seen = context(kept.project, kept.github)
+    prompt = step_prompt("choice-challenge", 7, seen, (), kept.github.comments(7))
+    for text in ("Choice 1: Where are results stored?", "### Choice 1 option b", "A database"):
+        assert text in prompt
+    assert "what can go wrong: it grows" in prompt.lower()

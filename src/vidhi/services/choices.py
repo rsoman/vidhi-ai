@@ -5,7 +5,9 @@ from vidhi.core.constants import NEEDS_HUMAN_LABEL
 from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, GitHub
 from vidhi.core.outcome import Outcome
+from vidhi.core.parts import POINTS
 from vidhi.core.questions import Question, comment, next_number, numbered_from
+from vidhi.core.steps import CHOICE_CHALLENGE
 from vidhi.core.team_message import working, your_turn
 from vidhi.core.written_answers import answer, missing_answers
 from vidhi.services.team_post import post_team
@@ -31,6 +33,21 @@ def waiting_choices(context: PrContext[GitHub], comments: list[Comment]) -> list
         trusted=context.trusted,
         approvers=context.approvers,
     )
+
+
+def choice_notice(context: PrContext[GitHub], step: str, comments: list[Comment]) -> str:
+    """The waiting choices in plain words, for the step that judges them."""
+    if step != CHOICE_CHALLENGE:
+        return ""
+    questions = [q for one in waiting_choices(context, comments) for q in one.questions]
+    lines = ["", "", "The choices to judge:"]
+    for number, question in enumerate(questions, 1):
+        lines += ["", f"Choice {number}: {question.question}"]
+        lines += [f"Recommended: {question.recommended}, {question.why}"]
+        for letter, option in zip(LETTERS, question.options, strict=False):
+            lines += [f"### Choice {number} option {letter}: {option.get('name', '')}"]
+            lines += [f"- {title}: {option.get(key, '')}" for key, (title, _) in POINTS.items()]
+    return "\n".join(lines)
 
 
 def close_choice_challenge(
