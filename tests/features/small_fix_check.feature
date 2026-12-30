@@ -64,10 +64,11 @@ Feature: A small fix is checked on its changes only
     Then its prompt says "Full check: the fix answered no finding the harness recorded."
 
   @AC3
-  Scenario: The first review and QA of a build have nothing added
+  Scenario: The first review and QA of a build have nothing added, as before
     Given a PR built at c1 with no review yet
     When the review is about to start
     Then its prompt has no check scope
+    And its prompt is only "/vidhi:review 7"
 
   @AC4
   Scenario: A scoped check raises problems in the changed code and only bugs elsewhere
@@ -100,7 +101,7 @@ Feature: A small fix is checked on its changes only
     When the review is about to start
     Then its prompt says "Scoped check of the fix for R2, R3, commits c1 to c3."
 
-  @AC5
+  @AC3
   Scenario: A blocking fix that ended in an error is not hidden by a later small one
     Given a PR built at c1, reviewed and signed off by QA at c1
     And finding "R4" is blocking
@@ -130,9 +131,11 @@ Feature: A small fix is checked on its changes only
   @AC8
   Scenario: The command, the comment after the push and the gate say the same
     Given a committed Python file with a function that has no explanation
+    And a committed TypeScript file
+    And a committed Python file that Python cannot read
     When the engineer runs the early explanation check
     And the harness checks the same commit after the push
-    Then every line the command named is in the comment and in the gate's answer
+    Then the comment says what the command said, and the gate names the same places
 
   @AC9
   Scenario: The early explanation check posts nothing and changes no file

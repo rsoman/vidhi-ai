@@ -178,6 +178,12 @@ def prompt_does_not_say(world: World, words: str) -> None:
     assert words not in world.prompt, world.prompt
 
 
+@then(parsers.parse('its prompt is only "{words}"'))
+def prompt_only(world: World, words: str) -> None:
+    """Nothing was added to the skill's name and the PR."""
+    assert world.prompt == words, world.prompt
+
+
 @then("its prompt has no check scope")
 def no_scope(world: World) -> None:
     """Nothing about the size of the check is added."""
@@ -289,13 +295,20 @@ def does_not_say(world: World, words: str) -> None:
     assert words not in world.said, world.said
 
 
-@then("every line the command named is in the comment and in the gate's answer")
+@then("the comment says what the command said, and the gate names the same places")
 def same_lines(world: World) -> None:
-    """The three say the same."""
-    named = [line for line in world.said.splitlines() if line.startswith("No explanation")]
-    assert named, world.said
-    assert all(f"- {line}" in world.comment for line in named), world.comment
-    assert all(line in world.gate for line in named), world.gate
+    """The three say the same, and none says more."""
+    said = {
+        line
+        for line in world.said.splitlines()
+        if line.startswith(("No explanation", "Not checked"))
+    }
+    posted = {
+        line.removeprefix("- ") for line in world.comment.splitlines() if line.startswith("- ")
+    }
+    assert said, world.said
+    assert posted == said, (posted, said)
+    assert world.gate and set(world.gate) <= said, world.gate
 
 
 @then("the PR has no new comment and no file differs from before")
