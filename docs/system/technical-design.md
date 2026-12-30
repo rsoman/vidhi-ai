@@ -68,7 +68,8 @@ passes a gate.
 **Requirement interview and cross-spec check (spec 005, plan 005).** Both live only in the
 plugin's prompts: `skills/issue/SKILL.md`, `skills/spec/SKILL.md`, the product-owner role rule and
 agent. No code runs them. `/vidhi:issue` reads the project first, says what it knows and how many
-open decisions it sees, then asks one question at a time, each with a recommended answer, in an
+open decisions it sees, then asks, in the terminal one question at a time and on GitHub the independent ones together,
+each with a recommended answer, in an
 order where no question depends on an unanswered one, until nothing is open or the owner stops it.
 Questions that need something to look at become decisions for the design step. The issue keeps
 the decisions and what was left open in two optional fields of the project template's issue forms
@@ -812,6 +813,21 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   exits 0 when clean, 1 with things to fix, 2 when something was not judged. In the team's container
   it runs outside through the proxy, with the commits; `cli.box_client` looks for uncommitted work
   first. After the step, red lines are posted also when coverage fails, under their own heading.
+- Size of the check after a fix (spec 072): before a review or QA starts, `services.check_scope.notice_for`
+  reads the run records and the findings list and `core.check_scope.scope_of` decides. The check is
+  scoped when the latest fix runs since this step's last ok run answered findings (the run record's
+  `answered=` field, written for the `fix` step from the findings waiting when it started), none of
+  them blocks now, the step ran ok before at another commit, and the code was not built again. In
+  any other case it is full, with the reason as the line the report starts with, or nothing for the
+  first check of a build. `fix_loop.step_prompt` adds the notice after the owner's `/fix` words;
+  the review and QA skills say how to read and what to mark as carried over. Nothing checks that
+  the report starts with the line.
+- Early explanation check (spec 072): `harness-explanations check <pr>` calls
+  `services.explanations.unexplained_in_checkout`, the same function the comment after the push
+  uses, and posts nothing. Like the early check of the tests, it refuses work not committed
+  (`core.box_commands.EARLY_CHECKS`) and runs outside the container with the commits. Exit 0 clean,
+  1 with places named, 2 when it could not judge. The `implement` and `fix` skills tell the engineer
+  to run it before the push.
 - Red output (spec 049): `services.new_tests.show_red_output` keeps one comment per PR
   (`harness-red-output`, written again by `services.one_comment`) with the failing output of the new
   tests. It is written after `tests`, after a `triage` that pushed before the code was built, and
@@ -1238,7 +1254,9 @@ only while the variable `VIDHI_PIPELINE` is `on`.
     off an issue with `ai:pipeline`, `ai:queued` or `ai:running`, and takes `ready` off an
     interview issue. `accept` queues nothing with `interview` on, so only this job removes labels.
   - **Questions.** `run_step("issue", N)` with `--comments [--short] --draft <file>`. The product
-    owner posts one question, or writes the draft file in a temporary folder. A run that leaves
+    owner posts the questions that do not depend on each other in one comment (up to 8, numbered, each
+    with a recommended answer and an example answer line), reads the reply by number
+    and asks again only what was missing or unclear, or writes the draft file in a temporary folder. A run that leaves
     neither, or a draft that cannot be posted, is said on the issue.
   - **Draft.** After a run that ended well the harness checks the file and posts it as one comment
     (`vidhi.core.interview_draft`). A draft whose body misses a part of an issue is not shown.

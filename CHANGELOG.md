@@ -24,6 +24,14 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
      them, or the step stops.
   4. Run `harness-doctor`: it names what is missing.
 
+- **A small fix is checked on its changes only** (spec 072, issue #296). After a fix of
+  non-blocking findings, the code review and QA read the fix and what it touches. QA still runs
+  every test and carries over the criteria the fix did not touch. A fix of a blocking finding keeps
+  the full check, and each report says which check it was. The engineer also gets
+  `harness-explanations check <pr>`, which names code with no explanation before the push.
+
+  Upgrade: nothing to do.
+
 - **A broken new test is caught in the tests step** (spec 070, issue #295). The engineer runs the
   check of the new tests itself, with `harness-new-tests check`, and fixes what it names before the
   step ends. The test review also asks whether correct code would pass each new test.

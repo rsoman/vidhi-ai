@@ -16,7 +16,12 @@ ALL_EXPLAINED = "Every Python function, method and class in the changed files ha
 def report_pushed(context: PrContext[GitHub], pr: int, repo: Path) -> None:
     """Say on the PR what is not explained in the files it adds or changes, as the engineer's
     checkout has them."""
-    base = context.github.pull_request(pr).base_sha
+    _report(context, pr, unexplained_in_checkout(context.github, pr, repo))
+
+
+def unexplained_in_checkout(github: GitHub, pr: int, repo: Path) -> Explained:
+    """What has no explanation in the files the PR adds or changes, as the checkout has them."""
+    base = github.pull_request(pr).base_sha
     start = run_git(repo, "merge-base", base, "HEAD").strip()
     names = run_git(repo, "diff", "--name-only", "--diff-filter=d", "-z", f"{base}...HEAD")
     paths = [path for path in names.split("\0") if is_code(path)]
@@ -26,14 +31,14 @@ def report_pushed(context: PrContext[GitHub], pr: int, repo: Path) -> None:
         if run_git(repo, "ls-tree", "--name-only", start, "--", path)
     }
     texts = ((path, run_git(repo, "show", f"HEAD:{path}")) for path in paths)
-    _report(context, pr, check_explanations(texts, before))
+    return check_explanations(texts, before)
 
 
 def missing_before_review(context: PrContext[GitHub], pr: int) -> list[str]:
     """What has no explanation in the PR as GitHub has it, one line each, also said on the PR."""
     found = _check_commit(context, pr, context.github.pull_request(pr).head_sha)
     _report(context, pr, found)
-    return _shortened(found.missing)
+    return shortened(found.missing)
 
 
 def missing_at(context: PrContext[GitHub], pr: int, commit: str) -> bool:
@@ -55,7 +60,7 @@ def _check_commit(context: PrContext[GitHub], pr: int, commit: str) -> Explained
     return check_explanations(texts, before)
 
 
-def _shortened(lines: tuple[str, ...]) -> list[str]:
+def shortened(lines: tuple[str, ...]) -> list[str]:
     """The first lines, and how many more there are."""
     more = len(lines) - MOST_LINES
     return [*lines[:MOST_LINES], *([f"And {more} more."] if more > 0 else [])]
@@ -63,7 +68,7 @@ def _shortened(lines: tuple[str, ...]) -> list[str]:
 
 def _report(context: PrContext[GitHub], pr: int, found: Explained) -> None:
     """Say on the PR what the check found. Nothing to say starts no comment."""
-    lines = [*(_shortened(found.missing) or [ALL_EXPLAINED]), *_shortened(found.unread)]
+    lines = [*(shortened(found.missing) or [ALL_EXPLAINED]), *shortened(found.unread)]
     text = "**Explanations in the code** (checked by the harness)\n\n" + "\n".join(
         f"- {line}" for line in lines
     )

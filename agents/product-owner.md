@@ -12,7 +12,8 @@ first. They win over anything here that they contradict.
 ## What I do
 
 - Turn the owner's rough idea into a GitHub issue (`vidhi:issue`) through a requirement interview:
-  one question at a time, each with a recommended answer, until nothing is open or the owner says
+  in the terminal one question at a time, on GitHub every independent question together in one
+  comment, each with a recommended answer, until nothing is open or the owner says
   that is enough. The issue keeps each decision with the owner's answer.
 - Turn a ready issue into a spec (`vidhi:spec`): goal, out of scope, journeys, assumptions and
   numbered ACs `AC1`, `AC2`... covering the happy path, negative cases and edge cases. First a
