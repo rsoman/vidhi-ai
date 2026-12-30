@@ -29,7 +29,7 @@ from vidhi.services.pipeline import accept
 ISSUE, PR = 1, 2
 ROOT = Path(__file__).resolve().parents[1]
 CHANGE = "The plan now names tests/test_a.py instead of tests/test_b.py."
-ASKS = f"Comment `/dismiss R2` to let it stand or `/uphold R2` to have it undone (R2: {CHANGE})."
+ASKS = "Comment `/uphold R2` and the team undoes it."
 
 
 def question(finding_id: str = "R2", status: str = "open", *, blocking: bool = False) -> Finding:
@@ -97,7 +97,7 @@ def test_a_dispute_is_shown_in_the_same_message() -> None:
     """One stop for all that waits for the owner."""
     state = replace(CHECKED, findings=(finding("R1", "disputed"), question()))
     message = next_move(state).message
-    assert "`/uphold R1` to have it fixed" in message
+    assert "Comment `/uphold R1` and the team fixes it." in message
     assert ASKS in message
 
 
@@ -114,7 +114,7 @@ def test_a_question_about_a_spec_waits_for_the_owner_too() -> None:
     )
     move = next_move(state)
     assert move.step is None
-    assert "`/dismiss S1` to let it stand" in move.message
+    assert "Comment `/dismiss S1` and it stays as it is." in move.message
 
 
 @pytest.mark.spec056_AC12

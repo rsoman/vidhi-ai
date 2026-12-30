@@ -63,8 +63,9 @@ On GitHub, do every read, search, comment, push, pull request and label with
    that could have prevented it: `spec` when the spec itself is wrong or silent, else `plan`. For
    `spec`, `root_line` is the line there, such as `specs/012-name.md:31`; without it the step is
    recorded as unknown. Never set `bug`.
-   Add `plain` to each finding: what a person who has never seen this change can read, used for the
+   Add `plain` to each finding: what a person who has never seen this change can read. It is what the owner reads when the finding needs a decision, and it is used for the
    issue if the finding is put off. It is an object with `title`, `in_short`, `what_happens`,
    `why_it_matters`, `what_should_happen` and `done_when`, each one or two plain sentences, with no
-   code names and every term explained.
+   code names and every term explained. Give `what_happens` with one example: the input or the
+   events, and what the person then sees.
 8. You change no file (`git status` shows nothing), rule on no dispute and post no owner command.

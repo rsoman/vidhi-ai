@@ -13,6 +13,7 @@ from vidhi.core.ledger import Finding, Ledger, LedgerError, save_ledger
 from vidhi.core.outcome import Outcome
 from vidhi.core.owner import is_approver_comment, not_approver_reason
 from vidhi.core.plan_record import answered_comments
+from vidhi.core.team_message import your_turn
 from vidhi.core.written_answers import answer
 from vidhi.services.owner_commands import (
     apply_owner_commands,
@@ -21,6 +22,7 @@ from vidhi.services.owner_commands import (
     require_owner,
 )
 from vidhi.services.plan_refusal import plan_of
+from vidhi.services.team_post import post_team
 
 
 def mark_security(
@@ -57,7 +59,7 @@ def post_risk_list(context: PrContext[GitHub], pr: int, *, since: int) -> None:
         f.id: next(filter(None, (answer(text, f"Risk {f.id}") for text in texts)), "")
         for f in offered
     }
-    github.create_comment(pr, risks.risk_list(project.id, offered, views))
+    post_team(github, pr, your_turn(risks.risk_list(project.id, offered, views)))
 
 
 def accept_listed(
@@ -111,9 +113,7 @@ def reply_to_ignored_approvals(
             comment, context.approvers
         )
         if ignored and comment.id not in answered:
-            context.github.create_comment(
-                pr,
-                f"`{APPROVE_PLAN.word}` from {comment.author} was ignored: "
-                f"{not_approver_reason(comment)}.\n"
-                f"<!-- harness-command v1 project={project} comment={comment.id} -->",
-            )
+            reason = f"`{APPROVE_PLAN.word}` from {comment.author} was ignored: "
+            marker = f"<!-- harness-command v1 project={project} comment={comment.id} -->"
+            text = f"{reason}{not_approver_reason(comment)}.\n{marker}"
+            post_team(context.github, pr, your_turn(text))

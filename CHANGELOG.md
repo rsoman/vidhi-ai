@@ -41,6 +41,17 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
   Upgrade: nothing to do. Once a PR has a risk, an older installed harness cannot read its findings,
   so update every computer that works on the project.
 
+- **Every team message says what was found and what to do** (spec 074, issue #292). Each message to
+  the owner starts with `Your turn.`, `The team is working. Do nothing.` or `Done.`. A problem the
+  owner must decide is explained in plain words with an example and says what `/uphold` and
+  `/dismiss` each do, and no text is cut in the middle of a sentence. A stop no longer pastes the
+  team's whole last answer. The status comment lists the spec, plan, tests and code, and says
+  `Done.` after the merge.
+
+  Upgrade: add the `push` trigger of `project-template/.github/workflows/vidhi-pipeline.yml` to
+  the project's own `vidhi-pipeline.yml` (change `main` to the default branch), or the status
+  stays on its last text after the merge.
+
 - **A broken new test is caught in the tests step** (spec 070, issue #295). The engineer runs the
   check of the new tests itself, with `harness-new-tests check`, and fixes what it names before the
   step ends. The test review also asks whether correct code would pass each new test.

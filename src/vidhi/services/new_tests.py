@@ -10,6 +10,7 @@ from vidhi.core.github import GitHub
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import Project
 from vidhi.core.red_output import red_output
+from vidhi.core.team_message import working
 from vidhi.services.ac_coverage import check_pr_files
 from vidhi.services.one_comment import keep_comment
 from vidhi.services.red_check import RedResult, red_check
@@ -35,17 +36,19 @@ def check_new_tests(context: PrContext[GitHub], pr: int, repo: Path) -> Outcome:
     github = context.github
     base = github.pull_request(pr).base_sha
     verdict = judge_new_tests(repo, context.project, base)
-    github.create_comment(pr, verdict.coverage.message)
+    github.create_comment(pr, working(verdict.coverage.message))
     _show_failures(context, pr, verdict.red)
     lines = "\n".join(f"- {problem}" for problem in verdict.red.problems)
     if not verdict.coverage.passed:
         # Both are named at once, so one more run can put all of it right.
         if not verdict.red.passed:
-            github.create_comment(pr, f"The new tests also need fixing:\n\n{lines}")
+            github.create_comment(pr, working(f"The new tests also need fixing:\n\n{lines}"))
         return _failed(verdict.coverage.message)
     if verdict.red.passed:
         return Outcome()
-    github.create_comment(pr, f"Red check failed. Fix these before `/review-tests`:\n\n{lines}")
+    github.create_comment(
+        pr, working(f"Red check failed. Fix these before `/review-tests`:\n\n{lines}")
+    )
     return _failed(f"Red check failed:\n{lines}")
 
 

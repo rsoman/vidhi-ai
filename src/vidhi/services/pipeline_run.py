@@ -20,17 +20,26 @@ from vidhi.core.ledger import LedgerError
 from vidhi.core.next_step import Stop, for_pipeline, team_asks, unreadable
 from vidhi.core.outcome import Outcome
 from vidhi.core.pipeline import Move
-from vidhi.core.status_comment import running_text, stopped_text, waiting_text
-from vidhi.services.issue_prs import hand_back
+from vidhi.core.status_comment import stopped_text, waiting_text
+from vidhi.core.team_message import your_turn
 from vidhi.services.pipeline import queue
 from vidhi.services.pipeline_plan import plan_feature
 from vidhi.services.pipeline_refusal import refused_work
-from vidhi.services.pipeline_status import show_closed, show_waiting, tell_waiting
-from vidhi.services.questions import example_answer
+from vidhi.services.pipeline_status import (
+    hand_back_quietly,
+    interrupt,
+    pick,
+    show_closed,
+    show_running,
+    tell_waiting,
+)
+from vidhi.services.questions import example_answer, question_text
 from vidhi.services.run_start import title_for
 from vidhi.services.run_step import ClaudeRun, run_step
 from vidhi.services.sign_in import run_sign_in
 from vidhi.services.status_comment import comment_url, open_pr, show
+from vidhi.services.stop_links import message_with_links
+from vidhi.services.team_post import post_team
 
 # The most runs that follow one another without the owner doing anything: a last backstop against
 # a loop that spends the subscription.
@@ -70,7 +79,7 @@ def claim(  # noqa: PLR0913
     running = github.labeled_issues(RUNNING_LABEL)
     if not enabled or github.labeled_issues(HALTED_LABEL):
         return _stand_down(context, running, log)
-    issue = _pick(context, running, feature)
+    issue = pick(context, running, feature)
     if issue is None:
         return _nothing_to_take(context, running, feature, dispatch, log)
     problem = run_sign_in(environment()).problem
@@ -79,7 +88,7 @@ def claim(  # noqa: PLR0913
             # It holds the only slot, so it is stopped; /run-next starts it again.
             _stop(context, feature, None, Move(None, Stop((), problem)), dispatch, log=log)
         else:
-            github.create_comment(issue.number, problem)
+            post_team(context.github, issue.number, your_turn(problem))
         return _nothing(f"Feature {issue.number}: {problem}", log)
     github.add_labels(issue.number, [RUNNING_LABEL])
     github.remove_label(issue.number, QUEUED_LABEL)
@@ -93,8 +102,14 @@ def claim(  # noqa: PLR0913
         _stop(context, issue.number, None, Move(None, stop), dispatch, log=log, stopped=True)
         raise
     if plan.dropped:
-        github.create_comment(issue.number, plan.move.message)
-        show(context, issue.number, None, stopped_text(), log)
+        comment = post_team(context.github, issue.number, plan.move.message)
+        show(
+            context,
+            issue.number,
+            None,
+            stopped_text(comment_url(context, issue.number, comment)),
+            log,
+        )
         _release(context, issue.number, dispatch)
         return _nothing(f"Feature {issue.number}: its PR is closed; dropped.", log)
     pr = plan.pr.number if plan.pr else None
@@ -110,8 +125,7 @@ def claim(  # noqa: PLR0913
     ref = plan.pr.head_ref if plan.pr else ""
     taken = Claim(feature=issue.number, pr=pr, step=move.step, ref=ref, hops=hops)
     taken.outcome.say(f"Feature {issue.number}: running {move.step}.")
-    show(context, issue.number, pr, running_text(move.step, run_url), taken.outcome)
-    show_waiting(context, issue.number, taken.outcome)
+    show_running(context, issue.number, pr, move.step, run_url, taken.outcome)
     return taken
 
 
@@ -134,7 +148,7 @@ def _nothing_to_take(
 def _stand_down(context: PrContext[PipelineGitHub], running: list[Issue], log: Outcome) -> Claim:
     """Free every running feature, because the pipeline is off or halted."""
     for issue in running:
-        _interrupt(context, issue.number, log)
+        interrupt(context, issue.number, log)
     return _nothing("The pipeline is off or halted; nothing runs.", log)
 
 
@@ -155,37 +169,6 @@ def _nothing(reason: str, log: Outcome) -> Claim:
     return empty
 
 
-def _interrupt(context: PrContext[PipelineGitHub], number: int, log: Outcome) -> None:
-    """Free a running feature because the pipeline is off or halted, and say so on its issue."""
-    github = context.github
-    switch = "Set the variable `VIDHI_PIPELINE` to `on` in the repository's settings, if it is off."
-    stop = Stop((switch,), "The pipeline was switched off or halted while this was running.")
-    place = open_pr(context, number) or number
-    comment = github.create_comment(place, for_pipeline(stop))
-    show(context, number, None, stopped_text(comment_url(context, place, comment)), log)
-    github.add_labels(number, [NEEDS_HUMAN_LABEL])
-    github.remove_label(number, RUNNING_LABEL)
-    _hand_back(context, number)
-
-
-def _hand_back(context: PrContext[PipelineGitHub], number: int) -> None:
-    """Hand the feature's PRs back to the automatic review, as far as GitHub allows."""
-    try:
-        hand_back(context, number)
-    except GitHubError:
-        # The feature must still be freed, or the queue waits for it for ever.
-        return
-
-
-def _pick(context: PrContext[PipelineGitHub], running: list[Issue], feature: int) -> Issue | None:
-    """The issue to work on: the named running feature, else the next one waiting if none runs."""
-    if feature:
-        return next((issue for issue in running if issue.number == feature), None)
-    if running:
-        return None
-    return next(iter(queue(context)), None)
-
-
 def run_claimed(
     context: PrContext[PipelineGitHub], run: ClaudeRun[Claude], taken: Claim, *, dispatch: Dispatch
 ) -> Outcome:
@@ -196,10 +179,10 @@ def run_claimed(
     if outcome.code and refused_work(run):
         github.add_labels(number, [HALTED_LABEL])
         github.remove_label(number, RUNNING_LABEL)
-        _hand_back(context, number)
+        hand_back_quietly(context, number)
         action = kind_given(environment()).next_step
         why = f"Claude refused the {taken.step} step, so the pipeline is halted for every issue."
-        comment = github.create_comment(target, for_pipeline(Stop((action,), why)))
+        comment = post_team(context.github, target, for_pipeline(Stop((action,), why)))
         url = comment_url(context, target, comment)
         show(context, number, taken.pr, stopped_text(url), outcome)
         return outcome
@@ -208,12 +191,29 @@ def run_claimed(
         labels = github.issue(number).labels
         if taken.pr:
             labels = (*labels, *github.pull_request(taken.pr).labels)
-        asked = team_asks(labels, why, lambda: example_answer(context, taken.pr, number))
+        asked = _asks(context, labels, why, taken.pr, number)
         stop = asked or Stop((), f"The {taken.step} step stopped. {why}")
         _stop(context, number, taken.pr, Move(None, stop), dispatch, log=outcome)
         return outcome
     _carry_on(context, taken, dispatch, outcome)
     return outcome
+
+
+def _asks(
+    context: PrContext[PipelineGitHub],
+    labels: tuple[str, ...],
+    last: str,
+    pr: int | None,
+    number: int,
+) -> Stop | None:
+    """The stop the team asked for with a label, with its questions and the link to its run."""
+    return team_asks(
+        labels,
+        last,
+        lambda: example_answer(context, pr, number),
+        lambda: question_text(context, pr, number),
+        context.run_url,
+    )
 
 
 def _carry_on(
@@ -230,7 +230,7 @@ def _carry_on(
     plan = plan_feature(context, issue, fresh=False)
     pr = plan.pr.number if plan.pr else None
     labels = (*issue.labels, *(plan.pr.labels if plan.pr else ()))
-    asked = team_asks(labels, last, lambda: example_answer(context, pr, number))
+    asked = _asks(context, labels, last, pr, number)
     if plan.dropped:
         show(context, number, taken.pr, stopped_text(), outcome)
         _release(context, number, dispatch)
@@ -239,7 +239,9 @@ def _carry_on(
     elif plan.move.step:
         dispatch(number, taken.hops + 1)
     else:
-        _stop(context, number, pr, plan.move.with_last(last), dispatch, log=outcome)
+        _stop(
+            context, number, pr, plan.move.with_last(last, context.run_url), dispatch, log=outcome
+        )
 
 
 # Exempt from the argument limit: a stop needs the feature, its PR, what to say and where to log.
@@ -257,12 +259,14 @@ def _stop(  # noqa: PLR0913
     did not finish, so the status does not say the team waits at a gate."""
     github = context.github
     place = pr or open_pr(context, number) or number
-    comment = github.create_comment(place, move.message)
+    message = message_with_links(context, move.stop, place) if move.stop else move.message
+    comment = post_team(context.github, place, message)
     url = comment_url(context, place, comment)
-    show(context, number, pr, stopped_text(url) if stopped else waiting_text(url), log)
+    text = stopped_text(url) if stopped else waiting_text(url)
+    show(context, number, pr, text, log, waiting=not stopped)
     if not move.ready:
         github.add_labels(number, [NEEDS_HUMAN_LABEL])
-        _hand_back(context, number)
+        hand_back_quietly(context, number)
     _release(context, number, dispatch)
 
 

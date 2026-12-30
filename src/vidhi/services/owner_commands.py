@@ -34,10 +34,12 @@ from vidhi.core.root_steps import BY_REVIEWER, parse_root
 from vidhi.core.run_record import read_run_records
 from vidhi.core.spec_pr import given_up
 from vidhi.core.steps import PLAN_CHALLENGE
+from vidhi.core.team_message import working, your_turn
 from vidhi.services.defer_finding import defer_reply
 from vidhi.services.fix_loop import check_regression, matches_resolved
 from vidhi.services.ledger_load import load_ledger as load_ledger
 from vidhi.services.root_commands import latest_roots, root_reply
+from vidhi.services.team_post import post_team
 
 # Moves only the owner may make: deciding a dispute. Agents run with HARNESS_ROLE.
 OWNER_MOVES = frozenset({"upheld", "dismissed"})
@@ -72,7 +74,7 @@ def add_findings(
             repeat = None if planned else matches_resolved(ledger, finding)
             if repeat:
                 github.add_labels(pr, [STUCK_LABEL])
-                github.create_comment(pr, f"Loop stopped: {repeat}")
+                post_team(context.github, pr, your_turn(f"Loop stopped: {repeat}"))
                 return Outcome(code=1)
             admitted = admit(finding, round_number=round_number, changed=changed)
             ledger = ledger.add(replace(admitted, round=round_number, root_set_by=BY_REVIEWER))
@@ -197,7 +199,7 @@ def apply_owner_commands(context: PrContext[GitHub], *, pr: int, defer: bool = T
                 f"Owner commands not applied: could not save the findings record: {error}"
             )
     for reply in replies:
-        github.create_comment(pr, reply)
+        post_team(context.github, pr, working(reply))
     outcome = Outcome()
     sync_disputed_label(github, pr, ledger, outcome)
     return outcome

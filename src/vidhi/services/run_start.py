@@ -14,10 +14,12 @@ from vidhi.core.ledger import LedgerError
 from vidhi.core.outcome import Outcome
 from vidhi.core.run_record import read_run_records
 from vidhi.core.status_comment import run_title_text, stopped_text
+from vidhi.core.team_message import your_turn
 from vidhi.services.issue_prs import hand_back
 from vidhi.services.pipeline import queue
 from vidhi.services.pipeline_plan import look_ahead
 from vidhi.services.status_comment import comment_url, open_pr, show
+from vidhi.services.team_post import post_team
 
 # Starts a run of the project's pipeline file with these inputs.
 Send = Callable[[dict[str, str]], None]
@@ -107,7 +109,7 @@ def _refused(
         if RUNNING_LABEL in issue.labels:
             _free(context, issue.number)
         place = open_pr(context, issue.number) or issue.number
-        comment = context.github.create_comment(place, message)
+        comment = post_team(context.github, place, your_turn(message))
         url = comment_url(context, place, comment)
         show(context, issue.number, None, stopped_text(url), log)
     except GitHubError as failed:

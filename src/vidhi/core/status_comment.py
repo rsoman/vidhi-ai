@@ -3,6 +3,7 @@
 from vidhi.core.github import Comment
 from vidhi.core.markers import read_markers
 from vidhi.core.steps import NEXT_AFTER, STEP_NAMES
+from vidhi.core.team_message import DONE, WORKING, YOUR_TURN
 
 HEADING = "**Team status**"
 
@@ -54,21 +55,26 @@ def running_text(step: str, run_url: str) -> str:
     link = f" ([run]({run_url}))" if run_url else ""
     follows = NEXT_AFTER.get(step, "")
     after = f"\nNext: {follows}" if follows else ""
-    return f"{HEADING}\n\nNow: {STEP_NAMES[step]}{link}{after}"
+    return f"{WORKING}\n\n{HEADING}\n\nNow: {STEP_NAMES[step]}{link}{after}"
 
 
 def waiting_text(url: str) -> str:
     """The team waits for the owner; url is the message that says what to do."""
-    return f"{HEADING}\n\nWaiting for you. [See what to do]({url})"
+    return f"{YOUR_TURN}\n\n[See what to do]({url})\n\n{HEADING}"
 
 
 def behind_text(number: int | None) -> str:
     """The feature waits its turn, behind the named one when there is one."""
     where = f"behind #{number}" if number else "for its turn"
-    return f"{HEADING}\n\nWaiting {where}."
+    return f"{WORKING}\n\n{HEADING}\n\nWaiting {where}."
 
 
 def stopped_text(url: str = "") -> str:
     """No step runs; url is the message that says why, when there is one."""
-    why = f" [Why]({url})" if url else ""
-    return f"{HEADING}\n\nStopped.{why}"
+    what = f"[See what to do]({url})" if url else "Reopen the issue or PR to go on."
+    return f"{YOUR_TURN}\n\n{what}\n\n{HEADING}"
+
+
+def done_text() -> str:
+    """The ticket is merged and nothing asks the owner to act."""
+    return f"{DONE}\n\n{HEADING}"

@@ -18,8 +18,10 @@ from vidhi.core.owner import is_approver_comment
 from vidhi.core.project import Project, Runner
 from vidhi.core.round_limit import fix_unused
 from vidhi.core.steps import MAX_FIX_ROUNDS, UNTOLD_STEPS
+from vidhi.core.team_message import working
 from vidhi.core.test_files import kind_for
 from vidhi.services.check_scope import notice_for
+from vidhi.services.team_post import post_team
 from vidhi.services.test_dispute import disputes_of
 from vidhi.services.test_runner import CheckRun
 from vidhi.services.test_settings import SettingsForTestsError, settings_for_tests
@@ -231,10 +233,13 @@ def note_fix_used(context: PrContext[GitHub], pr: int, comments: list[Comment]) 
     if comment is None or not fix_instructions(context, comments):
         return
     project = context.project.id
-    context.github.create_comment(
+    post_team(
+        context.github,
         pr,
-        f"The team got what you wrote with `{FIX.word}`.\n"
-        f"<!-- harness-fix-said v1 project={project} comment={comment.id} -->",
+        working(
+            f"The team got what you wrote with `{FIX.word}`.\n"
+            f"<!-- harness-fix-said v1 project={project} comment={comment.id} -->"
+        ),
     )
 
 

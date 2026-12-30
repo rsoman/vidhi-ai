@@ -16,3 +16,5 @@ class PrContext[G: GitHub]:
     github: G
     approvers: frozenset[str]
     trusted: frozenset[str]
+    # The web address of the run that is going on, "" when there is none.
+    run_url: str = ""

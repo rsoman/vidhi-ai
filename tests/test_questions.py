@@ -64,7 +64,7 @@ def test_two_questions_are_one_comment_with_numbers_recommendations_and_an_examp
 ) -> None:
     assert asks(context, SAVE, LIMIT).code == 0
     assert bodies(hub) == [
-        "The team has questions for you.\n\n"
+        "Your turn.\n\nThe team has questions for you.\n\n"
         "1. Can a lesson be saved twice?\n"
         "   Recommended: `yes`, It is simpler.\n"
         "2. What is the limit? a) 10 b) 20\n"

@@ -238,7 +238,7 @@ def test_a_changed_word_stops_with_the_old_and_the_new_text(
     push(hub, "h2", {**FIRST, 3: "The greeting has the owner's login."})
     reviewed(hub, 2)
     assert move(context).message == (
-        "What you do now\n\n"
+        "Your turn.\n\nWhat you do now\n\n"
         f"{AGAIN}\n\n"
         "Why: AC3 changed after your approval.\n"
         "- Before: The greeting has the owner's name.\n"

@@ -7,6 +7,8 @@ from vidhi.core.github import Comment, GitHub
 from vidhi.core.markers import read_markers
 from vidhi.core.owner import is_approver_comment
 from vidhi.core.screens import screens_check
+from vidhi.core.team_message import your_turn
+from vidhi.services.team_post import post_team
 
 
 def reply_to_empty_approvals(
@@ -30,10 +32,13 @@ def reply_to_empty_approvals(
             why = "no design had been posted when it was written"
         else:
             continue
-        context.github.create_comment(
+        post_team(
+            context.github,
             pr,
-            f"`{APPROVE_DESIGN.word}` from {comment.author} counts for nothing: {why}.\n"
-            f"<!-- harness-command v1 project={project} comment={comment.id} -->",
+            your_turn(
+                f"`{APPROVE_DESIGN.word}` from {comment.author} counts for nothing: {why}.\n"
+                f"<!-- harness-command v1 project={project} comment={comment.id} -->"
+            ),
         )
 
 

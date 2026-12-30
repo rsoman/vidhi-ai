@@ -56,7 +56,7 @@ def _refusal(project: Project, github: FakeGitHub) -> str:
 def _replies(github: FakeGitHub) -> list[str]:
     """The first line of each reply about an early approval."""
     return [
-        comment.body.splitlines()[0]
+        comment.body.splitlines()[2]
         for comment in github.comments(7)
         if "Your approval came before" in comment.body
     ]

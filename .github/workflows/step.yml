@@ -119,6 +119,48 @@ jobs:
           VIDHI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: uvx --from "$RUNNER_TEMP/vidhi" harness-pipeline accept
 
+  # A push to the default branch: shows each PR it merged, and the issues they close, as done.
+  # No Claude work. It runs with the pipeline off too, so a merged ticket never keeps "Your turn."
+  # It only changes a status comment that is already there.
+  merged:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: vidhi-pipeline-accept-${{ github.repository }}
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: rsoman/vidhi-ai
+          ref: ${{ inputs.vidhi_ref }}
+          path: vidhi-harness
+          persist-credentials: false
+      - name: Move vidhi out of the workspace
+        run: mv vidhi-harness "$RUNNER_TEMP/vidhi"
+      - uses: astral-sh/setup-uv@v7
+      - name: Agent App token
+        id: token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ inputs.agent_app_id }}
+          private-key: ${{ secrets.VIDHI_AGENT_KEY }}
+          permission-contents: read
+          permission-pull-requests: write
+          permission-issues: write
+      - name: Show merged PRs as done
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          VIDHI_AGENT_SLUG: ${{ steps.token.outputs.app-slug }}
+          HARNESS_OWNER: ${{ inputs.approvers }}
+          VIDHI_PIPELINE: ${{ inputs.pipeline }}
+          VIDHI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: uvx --from "$RUNNER_TEMP/vidhi" harness-pipeline merged
+
   # One step, only in a run the pipeline started and named. One run at a time per project; the others wait their turn and none is dropped.
   # A dispatched run also comes here while the pipeline is off, to release what was running.
   run:
