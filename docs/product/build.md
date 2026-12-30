@@ -87,6 +87,9 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | BUILD-74 | On a second problem in one part of a plan, the owner is asked to redesign, drop or accept before the engineer changes that part, and may have the other findings fixed first. | [spec 075 AC1 to AC6](../../specs/075-the-owner-chooses-on-a-second-problem.md#acceptance-criteria) | planned |
 | BUILD-75 | Every choice the plan step puts to the owner shows the four points of each option, challenged by the lead engineer before the owner chooses. | [spec 075 AC7 to AC9](../../specs/075-the-owner-chooses-on-a-second-problem.md#acceptance-criteria) | planned |
 | BUILD-76 | A changed choice reaches the spec as well as the plan with no edit by the owner, and both are approved again. | [spec 075 AC10 to AC12](../../specs/075-the-owner-chooses-on-a-second-problem.md#acceptance-criteria) | planned |
+| BUILD-74 | On a second problem in one part of a plan, the owner is asked to redesign, drop or accept before the engineer changes that part, and may have the other findings fixed first. | [spec 075 AC1 to AC11](../../specs/075-the-owner-chooses-on-a-second-problem.md#acceptance-criteria) | planned |
+| BUILD-75 | Every choice the plan step puts to the owner shows the four points of each option, challenged by the lead engineer before the owner chooses. | [spec 076 AC1 to AC4](../../specs/076-a-changed-choice-reaches-the-spec.md#acceptance-criteria) | planned |
+| BUILD-76 | A changed choice reaches the spec as well as the plan with no edit by the owner, and both are approved again. | [spec 076 AC5 to AC9](../../specs/076-a-changed-choice-reaches-the-spec.md#acceptance-criteria) | planned |
 
 ## History
 
