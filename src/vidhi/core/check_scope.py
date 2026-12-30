@@ -54,21 +54,18 @@ def scope_of(step: str, records: list[Marker], ledger: Ledger, head: str) -> Sco
     since = records[ok[-1] + 1 :] if ok else records
     start = str(records[ok[-1]].fields.get("head", "")) if ok else ""
     fixes = [r for r in since if r.fields["step"] == "fix"]
-    if not fixes:
-        unchanged = bool(ok) and start == head
-        return _full(UNCHANGED if unchanged else "")
-    answered = _answered_in(fixes)
-    if any(
-        r.fields["step"] == "implement" and _ended_well(r) for r in since[since.index(fixes[0]) :]
-    ):
+    if head and start == head:
+        return _full(UNCHANGED)
+    if not fixes or _rebuilt_after_a_check(records, ok[-1] if ok else -1):
         return _full("")
+    answered = _answered_in(fixes)
     if not any(_ended_well(r) for r in fixes):
         return _full("")
     blocking = [i for i in answered if _is_blocking(ledger, i)]
     if blocking:
         names = ", ".join(blocking)
         return _full(f"Full check: {names} {'is' if len(blocking) == 1 else 'are'} blocking.")
-    if not ok or start in ("", "none"):
+    if start in ("", "none"):
         return _full(NEVER_CHECKED[step])
     if not answered:
         return _full(NO_FINDING)
@@ -112,6 +109,14 @@ def _qa_reading(scope: Scope) -> str:
         "from the commit its own earlier row names. A criterion whose earlier sign-off did not "
         "pass is checked in full and named."
     )
+
+
+def _rebuilt_after_a_check(records: list[Marker], last_ok: int) -> bool:
+    """Whether the code was built again after a review or QA looked at it, since this step last
+    ended well."""
+    checked = [i for i, r in enumerate(records) if r.fields["step"] in REPORTS and _ended_well(r)]
+    built = [i for i, r in enumerate(records) if r.fields["step"] == "implement" and _ended_well(r)]
+    return any(i > last_ok and any(c < i for c in checked) for i in built)
 
 
 def _full(line: str) -> Scope:
