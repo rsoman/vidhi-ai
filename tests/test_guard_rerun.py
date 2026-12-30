@@ -63,7 +63,8 @@ def test_a_project_without_the_guard_is_told_the_permission_is_recorded() -> Non
     github.contents.clear()
     assert _rerun(github, FakeRuns(), comment) == 0
     assert github.stored[-1].body == (
-        "Recorded. This project does not run the test guard, so there is no check to repeat."
+        "The team is working. Do nothing.\n\nRecorded. This project does not run the test guard, "
+        "so there is no check to repeat."
     )
 
 

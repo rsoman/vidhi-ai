@@ -236,7 +236,7 @@ def writes_again(world: World, number: int) -> None:
 def status_changes(world: World, issue: int, pr: int, status: str) -> None:
     """The pipeline changes the status text."""
     url = "https://github.com/acme/example/issues/3"
-    text = waiting_text(url) if status == "Waiting for you" else stopped_text(url)
+    text = waiting_text(url) if status == "Your turn." else stopped_text()
     show(world.context, issue, pr, text, world.log)
 
 

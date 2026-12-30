@@ -74,6 +74,11 @@ class PrState:
         wanted = set(ids)
         return named(f for f in self.findings if f.id in wanted)
 
+    def picked(self, ids: Iterable[str]) -> tuple[Finding, ...]:
+        """These findings, as they are in the list."""
+        wanted = set(ids)
+        return tuple(f for f in self.findings if f.id in wanted)
+
     def last_index(self, *steps: str) -> int:
         """Where in the records the latest finished run of any of these steps is, -1 if none."""
         found = [
@@ -123,6 +128,11 @@ class Move:
         """What the pipeline tells the owner, "" while there is a step to run."""
         return for_pipeline(self.stop) if self.stop else ""
 
-    def with_last(self, last: str) -> "Move":
-        """The same move. A quiet stop also shows the team's last message."""
-        return replace(self, stop=self.stop.because(last)) if self.quiet and self.stop else self
+    def with_last(self, last: str, run_url: str = "") -> "Move":
+        """The same move. A quiet stop also shows the team's last message in whole sentences, and
+        the run it came from when that is known."""
+        if not (self.quiet and self.stop):
+            return self
+        return replace(
+            self, stop=replace(self.stop, run_url=run_url or self.stop.run_url).heard(last)
+        )

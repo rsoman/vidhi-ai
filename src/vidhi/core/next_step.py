@@ -4,14 +4,16 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from typing import Literal
 
-from vidhi.core.commands import DEFER, DISMISS, FIX, RUN_NEXT
+from vidhi.core.commands import DISMISS, FIX, RUN_NEXT
 from vidhi.core.constants import NEEDS_HUMAN_LABEL, STUCK_LABEL
 from vidhi.core.ledger import Finding
-from vidhi.core.steps import PLAN_CHALLENGE
+from vidhi.core.problem_text import explain, in_sentences, title_of
+from vidhi.core.team_message import YOUR_TURN
 
 HEADING = "What you do now"
-# A finding is shown on one line that is no longer than this.
-FINDING_LENGTH = 150
+# The most characters of a comment that the problems may fill, so that GitHub keeps the comment.
+MOST_TEXT = 60_000
+NO_REASON = "The team stopped and gave no reason."
 
 
 @dataclass(frozen=True)
@@ -28,6 +30,13 @@ class Stop:
     answer: str = ""
     # What such an answer looks like, such as "1 yes, 2 b".
     example: str = ""
+    # The problems the owner rules on, each explained under the actions.
+    problems: tuple[Finding, ...] = ()
+    # Where the findings list and the run of the team are, when known.
+    findings_url: str = ""
+    run_url: str = ""
+    # "dismiss" when the only way past a problem is the comment that goes on without it.
+    way: str = ""
 
     def __post_init__(self) -> None:
         """Refuse a stop that leaves the owner with nothing to do."""
@@ -37,6 +46,16 @@ class Stop:
     def because(self, more: str) -> "Stop":
         """The same stop with more words in its reason."""
         return replace(self, why=f"{self.why}\n\n{more}".strip()) if more else self
+
+    def heard(self, last: str) -> "Stop":
+        """The same stop with the team's last message as the reason, in whole sentences, or the
+        words that say the team gave none."""
+        text, cut = in_sentences(last)
+        run = f" Its run: {self.run_url}" if self.run_url else ""
+        if not text:
+            return self.because(f"{NO_REASON}{run}")
+        more = f" The whole message is in the run: {self.run_url}" if cut and self.run_url else ""
+        return self.because(f"{text}{more}")
 
 
 def unreadable(error: Exception) -> Stop:
@@ -48,15 +67,23 @@ def unreadable(error: Exception) -> Stop:
     return Stop((action,), f"The findings list could not be read: {error}")
 
 
-def team_asks(labels: Iterable[str], last: str, example: Callable[[], str]) -> Stop | None:
-    """The stop the team asked for with a label, or None. last is the team's last message, and
-    example gives an answer to its open questions."""
+def team_asks(
+    labels: Iterable[str],
+    last: str,
+    example: Callable[[], str],
+    questions: Callable[[], str] = lambda: "",
+    run_url: str = "",
+) -> Stop | None:
+    """The stop the team asked for with a label, or None. last is the team's last message,
+    example gives an answer to its open questions and questions their text."""
     if STUCK_LABEL in labels:
         action = f"Comment `{FIX.word}` to allow one more round, or close this to end the work."
         why = "The same problem keeps coming back."
-        return Stop((action,), why, then="itself").because(last)
+        return Stop((action,), why, then="itself")
     if NEEDS_HUMAN_LABEL in labels:
-        return Stop((), last, answer="Answer the team's questions", example=example())
+        asked = Stop((), "", answer="Answer the team's questions", example=example())
+        asked = replace(asked, run_url=run_url)
+        return asked.because(questions()) if questions() else asked.heard(last)
     return None
 
 
@@ -81,7 +108,7 @@ def for_computer(stop: Stop, number: int) -> str:
 
 
 def named(findings: Iterable[Finding]) -> str:
-    """Each finding on a line of its own, with its id and what is wrong."""
+    """Each finding on a line of its own, with its id and its title."""
     return "\n".join(f"- {one_line(finding)}" for finding in findings)
 
 
@@ -90,25 +117,42 @@ def dismiss(finding_id: str) -> str:
     return f"Comment `{DISMISS.word} {finding_id}` to close it."
 
 
-def way_out(finding: Finding) -> str:
-    """The comment that moves one finding out of the way."""
-    if finding.step == PLAN_CHALLENGE:
-        return dismiss(finding.id)
-    return f"Comment `{DEFER.word} {finding.id}` to put it off."
-
-
 def one_line(finding: Finding) -> str:
-    """The finding's id and what is wrong, cut when it is long."""
-    text = " ".join(finding.evidence.split())
-    if len(text) > FINDING_LENGTH:
-        text = text[: FINDING_LENGTH - 3].rstrip() + "..."
-    return f"{finding.id}: {text}"
+    """The finding's id and its title, which is its first sentence when it has none."""
+    return f"{finding.id}: {title_of(finding)}"
 
 
 def _message(stop: Stop, last: list[str]) -> str:
-    """The heading, the actions in the order to do them, and the reason."""
+    """The state line, the heading, the actions in the order to do them, the problems and the
+    reason."""
     actions = [*stop.actions, *(last if stop.then == "run-next" else [])]
     if len(actions) > 1:
         actions = [f"{number}. {action}" for number, action in enumerate(actions, 1)]
     why = f"\n\nWhy: {stop.why}" if stop.why else ""
-    return f"{HEADING}\n\n" + "\n".join(actions) + why
+    head = f"{YOUR_TURN}\n\n{HEADING}\n\n" + "\n".join(actions)
+    return head + _problems(stop, len(head) + len(why)) + why
+
+
+def _problems(stop: Stop, used: int) -> str:
+    """The problems, each explained while the comment stays small enough, and then the others by
+    their id and title."""
+    if not stop.problems:
+        return ""
+    shown: list[str] = []
+    for number, problem in enumerate(stop.problems):
+        block = explain(problem, stop.findings_url, stop.way)
+        after = stop.problems[number + 1 :]
+        # What the names of the problems after this one will need, and the line about them.
+        names = sum(len(one_line(other)) + 4 for other in after) + 200
+        if shown and used + len(block) + names > MOST_TEXT:
+            break
+        shown.append(block)
+        used += len(block) + 2
+    text = "\n\n".join(shown)
+    others = stop.problems[len(shown) :]
+    if others:
+        names = "\n".join(f"- {one_line(other)}" for other in others)
+        text += f"\n\n{names}\n\nThe others are in the findings list" + (
+            f": {stop.findings_url}." if stop.findings_url else "."
+        )
+    return f"\n\nProblems to decide:\n\n{text}"

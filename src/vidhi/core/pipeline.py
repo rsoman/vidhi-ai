@@ -5,12 +5,11 @@ from vidhi.core.commands import (
     APPROVE_DESIGN,
     APPROVE_PLAN,
     APPROVE_SPEC,
-    DISMISS,
     REVISE_PLAN,
     RUN_NEXT,
     WALKTHROUGH,
 )
-from vidhi.core.next_step import Stop, named, one_line, way_out
+from vidhi.core.next_step import Stop, named
 from vidhi.core.pipeline_state import Move, PrState
 from vidhi.core.pipeline_stops import gate, rulings, still_open, stuck
 from vidhi.core.pipeline_trigger import READY, Trigger, is_gate_comment, read_trigger
@@ -71,11 +70,10 @@ def _open_spec_findings(state: PrState) -> Move | None:
             f"once more:\n{named(found)}"
         )
         return gate(Stop((), why))
-    actions = tuple(
-        f"Comment `{DISMISS.word} {f.id}` to go on without it ({one_line(f)})." for f in found
-    )
     needs = "\n".join(f"- {f.id} needs: {f.reply or 'an answer from the team'}" for f in found)
-    return gate(Stop(actions, f"The team tried twice and could not close it.\n{needs}", "itself"))
+    why = f"The team tried twice and could not close it.\n{needs}"
+    action = "Go on without each problem below, with the comment under it."
+    return gate(Stop((action,), why, "itself", problems=tuple(found), way="dismiss"))
 
 
 def _approvals(state: PrState, fresh: bool) -> Move | None:
@@ -144,8 +142,8 @@ def _triage(state: PrState, fresh: bool) -> Move:
     """Run triage, unless the latest findings were already triaged."""
     answered = state.last_index("triage") > state.last_index(*FINDING_STEPS)
     if answered and not fresh:
-        found = state.named(state.build_findings("open"))
-        return gate(Stop((), f"Findings are still open after triage:\n{found}"))
+        found = state.picked(state.build_findings("open"))
+        return gate(Stop((), "Findings are still open after triage.", problems=found))
     return Move("triage")
 
 
@@ -179,9 +177,8 @@ def _plan_first(state: PrState, _fresh: bool) -> Move | None:
         return Move(PLAN_CHALLENGE)
     if state.plan_unclosed:
         action = f"Comment `{REVISE_PLAN.word}` to have the engineer answer the open findings."
-        why = f"The plan still has open findings:\n{state.named(state.plan_unclosed)}"
-        found = [f for f in state.findings if f.id in state.plan_unclosed]
-        return gate(Stop((action, *map(way_out, found)), why, then="itself"))
+        found = state.picked(state.plan_unclosed)
+        return gate(Stop((action,), "The plan still has open findings.", "itself", problems=found))
     action = (
         "Read the plan and the lead engineer's challenge of it, then comment "
         f"`{APPROVE_PLAN.word}` to approve the plan."
@@ -206,9 +203,8 @@ def _freeze_tests(state: PrState, fresh: bool) -> Move | None:
         return stuck(why, state.unclosed(), review=True)
     changed_since = state.last_index("triage", "fix") > state.last_index(check)
     if state.ran_here(check) and not changed_since and not fresh:
-        found = state.named(state.build_findings("open", "accepted", "upheld"))
-        why = f"The {check} step did not accept the tests."
-        return gate(Stop((), f"{why} Still open:\n{found}" if found else why))
+        found = state.picked(state.build_findings("open", "accepted", "upheld"))
+        return gate(Stop((), f"The {check} step did not accept the tests.", problems=found))
     return Move(check)
 
 

@@ -118,6 +118,8 @@ def test_claim_hands_the_step_to_the_workflow(
         if request.url.path.endswith("/issues/1/events"):
             ready = {"event": "labeled", "label": {"name": "ready"}, "actor": {"login": "owner"}}
             return httpx.Response(200, json=[ready])
+        if request.method == "GET" and request.url.path.endswith("/issues/1"):
+            return httpx.Response(200, json=ISSUE_ONLY[0])
         if request.method == "GET":
             return httpx.Response(200, json=[])
         return httpx.Response(200, json={"id": 9})

@@ -139,7 +139,7 @@ def asking(hub: Hub, number: int) -> list[str]:
 
 def actions(message: str) -> list[str]:
     """The lines of the message that say what to do, without their numbers."""
-    block = message.split("\n\n")[1]
+    block = message.split("\n\n")[2]
     return [re.sub(r"^\d+\. ", "", line) for line in block.splitlines()]
 
 
@@ -343,7 +343,7 @@ def test_each_stop_of_a_run_asks_once_and_says_what_to_do(
     cause(hub, context)
     asked = [*asking(hub, ISSUE), *asking(hub, PR)]
     assert len(asked) == 1
-    assert asked[0].startswith(f"{HEADING}\n\n")
+    assert asked[0].startswith(f"Your turn.\n\n{HEADING}\n\n")
     assert asking(hub, RUNS[cause]) == asked
     others = [c.body for n in (ISSUE, PR) for c in hub.comments(n) if c.author == BOT]
     others = [body for body in others if body not in asked]
@@ -355,7 +355,7 @@ def test_each_stop_of_a_run_asks_once_and_says_what_to_do(
 def test_each_stop_of_a_pr_says_what_to_do(name: str) -> None:
     move = next_move(STATES[name])
     assert move.step is None
-    assert move.message.startswith(f"{HEADING}\n\n")
+    assert move.message.startswith(f"Your turn.\n\n{HEADING}\n\n")
     assert all(line.endswith(".") for line in actions(move.message))
 
 
@@ -491,10 +491,9 @@ def test_the_spec_approval_is_one_sentence_with_the_comment() -> None:
 def test_two_disputes_are_two_numbered_sentences_and_need_no_run_next() -> None:
     findings = (finding("R1", "disputed"), finding("R3", "disputed"))
     message = next_move(replace(CHECKED, findings=findings)).message
-    lines = message.split("\n\n")[1].splitlines()
-    assert [line[:2] for line in lines] == ["1.", "2."]
-    assert "`/uphold R1`" in lines[0] and "`/dismiss R1`" in lines[0]
-    assert "`/uphold R3`" in lines[1] and "`/dismiss R3`" in lines[1]
+    first, second = message.split("**R3")
+    assert "`/uphold R1`" in first and "`/dismiss R1`" in first
+    assert "`/uphold R3`" in second and "`/dismiss R3`" in second
     assert "/run-next" not in message
 
 
@@ -502,7 +501,8 @@ def test_two_disputes_are_two_numbered_sentences_and_need_no_run_next() -> None:
 def test_a_stop_that_does_not_carry_on_by_itself_ends_with_run_next() -> None:
     message = for_pipeline(Stop(("Do this.",), "Because."))
     assert message == (
-        "What you do now\n\n1. Do this.\n2. Comment `/run-next` to carry on.\n\nWhy: Because."
+        "Your turn.\n\nWhat you do now\n\n1. Do this.\n2. Comment `/run-next` to carry on.\n\n"
+        "Why: Because."
     )
 
 
@@ -638,8 +638,8 @@ def test_a_finding_is_named_with_what_is_wrong_on_one_line() -> None:
         replace(state, findings=(replace(finding("R2", "accepted"), evidence=long),))
     ).message
     line = next(line for line in message.splitlines() if "R2: " in line)
-    assert "R2: The limit is missing. It was asked for in AC2." in line
-    assert len(line.split("R2: ")[1]) <= 150
+    assert "R2: The limit is missing" in line
+    assert "..." not in message
 
 
 @pytest.mark.spec053_AC10
@@ -756,5 +756,6 @@ def test_the_text_for_the_computer_has_no_way_on_when_the_work_is_done() -> None
     stop = Stop(("Press **Merge pull request**.",), "All steps are done.", then="nothing")
     for text in (for_computer(stop, PR), for_pipeline(stop)):
         assert text == (
-            "What you do now\n\nPress **Merge pull request**.\n\nWhy: All steps are done."
+            "Your turn.\n\nWhat you do now\n\nPress **Merge pull request**.\n\n"
+            "Why: All steps are done."
         )

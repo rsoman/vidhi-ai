@@ -307,7 +307,7 @@ def test_one_comment_says_what_is_missing_and_how_to_carry_on(
     step(context, Team(text="I could not open the PR."), [])
     told = [c.body for c in hub.comments(ISSUE) if "did not finish" in c.body]
     assert told == [
-        f"What you do now\n\n{RESTART}\n\nWhy: The spec step stopped. "
+        f"Your turn.\n\nWhat you do now\n\n{RESTART}\n\nWhy: The spec step stopped. "
         "The spec step did not finish: no PR closes issue 1.\n"
         "The team's last message:\nI could not open the PR."
     ]
@@ -405,7 +405,7 @@ def test_a_build_that_pushed_nothing_shows_the_last_message(
     assert team.calls == ["/vidhi:implement 2"]
     last = hub.comments(PR)[-1].body
     assert "The implement step pushed nothing." in last
-    assert "The team's last message:\nThe tests need a new library." in last
+    assert "The team's last message: The tests need a new library." in last
 
 
 @pytest.mark.spec051_AC7
@@ -481,6 +481,6 @@ def test_a_step_that_asks_for_the_owner_shows_its_last_message(
 
     step(context, Team(ask, text="I asked one question."), [])
     last = hub.comments(ISSUE)[-1].body
-    assert last.startswith("What you do now\n\nAnswer the team's questions")
+    assert last.startswith("Your turn.\n\nWhat you do now\n\nAnswer the team's questions")
     assert "I asked one question." in last
     assert "in one comment that starts with `/run-next`." in last

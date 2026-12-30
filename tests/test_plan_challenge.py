@@ -212,13 +212,13 @@ def test_the_third_challenge_with_an_open_finding_stops() -> None:
     state = replace(READ, records=three, plan_to_answer=("P1",), findings=(plan_finding(),))
     stopped = next_move(state)
     assert stopped.step is None
-    assert stopped.message == (
-        "What you do now\n\n1. Comment `/fix` to allow one more round, or close the PR to end the "
-        "work.\n2. Comment `/revise-plan` to have the engineer answer the findings.\n"
-        "3. Comment `/dismiss P1` to close it.\n\n"
-        "Why: The plan was challenged as often as it may. Still open:\n"
-        f"- P1: {plan_finding().evidence}"
+    assert stopped.message.startswith(
+        "Your turn.\n\nWhat you do now\n\n1. Comment `/fix` to allow one more round, or close the "
+        "PR to end the work.\n2. Comment `/revise-plan` to have the engineer answer the "
+        "findings.\n3. Or rule on each problem below, with one of the comments under it."
     )
+    assert "Comment `/dismiss P1` and the plan goes on without it." in stopped.message
+    assert "Why: The plan was challenged as often as it may. Still open: 1." in stopped.message
     assert next_move(replace(state, unused_fix=frozenset({"plan-challenge"}))).step == "plan"
     assert next_move(replace(state, records=three[:2])).step == "plan"
 
@@ -561,7 +561,7 @@ def test_the_pipeline_answers_an_early_approval_at_once(
     hub.create_comment(2, APPROVE, "owner")
     context = PrContext(load_project(example_repo), hub, frozenset({"owner"}), frozenset({BOT}))
     accepted = accept(context, Trigger("gate", 2, hub.comments(2)[-1], on_pr=True))
-    replies = [c.body.splitlines()[0] for c in hub.comments(2) if "does not count" in c.body]
+    replies = [c.body.splitlines()[2] for c in hub.comments(2) if "does not count" in c.body]
     assert replies == ([reply] if reply else [])
     assert accepted.queued is queued
 

@@ -5,7 +5,9 @@ from vidhi.core.github import GitHub
 from vidhi.core.spec_approval import counting_approvals, too_early
 from vidhi.core.spec_pr import SPEC_REVIEW, open_findings
 from vidhi.core.step_approval import step_runs
+from vidhi.core.team_message import your_turn
 from vidhi.services.owner_commands import load_ledger
+from vidhi.services.team_post import post_team
 
 
 def answer_early_approvals(context: PrContext[GitHub], *, pr: int) -> None:
@@ -28,4 +30,4 @@ def answer_early_approvals(context: PrContext[GitHub], *, pr: int) -> None:
         # Later approvals were given for a reviewed spec, so they stand.
         if first is None or approval.id < first:
             marker = f"<!-- harness-command v1 project={project.id} comment={approval.id} -->"
-            context.github.create_comment(pr, f"{too_early(open_ids)}\n{marker}")
+            post_team(context.github, pr, your_turn(f"{too_early(open_ids)}\n{marker}"))

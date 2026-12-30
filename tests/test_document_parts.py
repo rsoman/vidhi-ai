@@ -237,7 +237,8 @@ def test_a_walkthrough_that_misses_a_part_does_not_count(git_repo: Path) -> None
     assert outcome.code == 1
     message = 'The walkthrough does not count: "Tests" is missing.'
     message += " Comment `/walkthrough` to try again."
-    assert [c.body for c in github.stored if c.body.startswith("The walkthrough does")] == [message]
+    told = [c.body for c in github.stored if "The walkthrough does not count" in c.body]
+    assert told == [f"Your turn.\n\n{message}"]
 
 
 def test_revise_plan_works_after_a_first_plan_was_refused(git_repo: Path) -> None:

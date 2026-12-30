@@ -406,7 +406,10 @@ run it again to finish. `harness-doctor --github` fails while a label is missing
 | `ai:architecture-review` | The report of an architecture review | the harness |
 
 While the pipeline works on a feature, the issue and its PR each show one **Team status**
-comment: the step that runs, or that the team waits for you. The list of runs under **Actions**
+comment that starts with who is to act (`Your turn.`, `The team is working. Do nothing.` or
+`Done.`), then the step that runs and where the spec, plan, tests and code stand. It says `Done.`
+after the merge, which needs the `push` trigger in `vidhi-pipeline.yml` (change `main` there to
+the project's default branch). The list of runs under **Actions**
 names each run after the issue and the step.
 
 By hand: **Issues > Labels > New label**, once for each label above.

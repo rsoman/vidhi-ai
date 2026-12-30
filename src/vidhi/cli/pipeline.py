@@ -47,6 +47,7 @@ from vidhi.services.interview import run_interview
 from vidhi.services.interview_failed import report_failed
 from vidhi.services.onboarding import run_onboarding
 from vidhi.services.pipeline import accept
+from vidhi.services.pipeline_merged import mark_merged
 from vidhi.services.pipeline_run import Claim, Dispatch, abort, claim, run_claimed
 from vidhi.services.run_start import next_title, send_run, start_run
 
@@ -72,7 +73,8 @@ def _app_context() -> PrContext[PipelineClient]:
     """_context with the concrete client, for the interview, which also reads one comment by id."""
     project = load_project(Path.cwd())
     take_workflow_approvers(project)
-    return PrContext(project, _client("GH_TOKEN"), approvers(project), trusted_accounts(project))
+    people = (approvers(project), trusted_accounts(project))
+    return PrContext(project, _client("GH_TOKEN"), *people, _run_url())
 
 
 def _send(inputs: dict[str, str]) -> None:
@@ -253,6 +255,11 @@ def _cmd_dispatch(args: argparse.Namespace) -> Outcome:
     return Outcome()
 
 
+def _cmd_merged(_args: argparse.Namespace) -> Outcome:
+    """`merged`: show the PRs that a push to the default branch merged as done."""
+    return mark_merged(_app_context(), environment()["GITHUB_SHA"])
+
+
 def _cmd_abort(args: argparse.Namespace) -> Outcome:
     """`abort`: release a feature whose run job failed or was cancelled."""
     return abort(_context(), args.feature, dispatch=_dispatch(), why=args.why)
@@ -266,6 +273,7 @@ def main() -> None:
         "run": _cmd_run,
         "dispatch": _cmd_dispatch,
         "abort": _cmd_abort,
+        "merged": _cmd_merged,
         "interview": _cmd_interview,
         "interview-failed": _cmd_interview_failed,
         "onboard": _cmd_onboard,

@@ -93,19 +93,19 @@ Feature: The status comment shows a ticket's total runs, time, turns and estimat
   Scenario: The line stays while the status changes and after the merge
     Given PR 12 closes issue 3
     When a run of 60 seconds, 10 turns and a cost of 0.10 ends on 12
-    And the status of 3 and 12 changes to "Waiting for you"
+    And the status of 3 and 12 changes to "Your turn."
     Then 3 shows "1 run, 1 min 0 s, 10 turns, estimated cost $0.10"
-    And the status comment on 12 says "Waiting for you"
+    And the status comment on 12 says "Your turn."
     And 12 shows "1 run, 1 min 0 s, 10 turns, estimated cost $0.10"
-    When the status of 3 and 12 changes to "Stopped"
-    Then the status comment on 3 says "Stopped"
+    When the status of 3 and 12 changes to "Reopen the issue or PR to go on."
+    Then the status comment on 3 says "Reopen the issue or PR to go on."
     And 3 shows "1 run, 1 min 0 s, 10 turns, estimated cost $0.10"
     When PR 12 is merged
     And a run of 60 seconds, 10 turns and a cost of 0.10 ends on 12
     Then 3 shows "2 runs, 2 min 0 s, 20 turns, estimated cost $0.20"
     And 12 shows "2 runs, 2 min 0 s, 20 turns, estimated cost $0.20"
-    And the status comment on 3 says "Stopped"
-    And the status comment on 12 says "Stopped"
+    And the status comment on 3 says "Reopen the issue or PR to go on."
+    And the status comment on 12 says "Reopen the issue or PR to go on."
 
   @AC8
   Scenario: Costs are added exactly and rounded once

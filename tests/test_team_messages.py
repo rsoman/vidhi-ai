@@ -65,10 +65,10 @@ def test_every_kind_of_message_starts_with_one_of_three_lines() -> None:
 
 @pytest.mark.spec074_AC1
 def test_the_status_texts_start_with_a_state() -> None:
-    assert first_line(running_text("review", "")).endswith(WORKING)
-    assert first_line(behind_text(3)).endswith(WORKING)
-    assert first_line(waiting_text(LINK)).endswith(YOUR_TURN)
-    assert first_line(stopped_text(LINK)).endswith(YOUR_TURN)
+    assert first_line(running_text("review", "")) == WORKING
+    assert first_line(behind_text(3)) == WORKING
+    assert first_line(waiting_text(LINK)) == YOUR_TURN
+    assert first_line(stopped_text(LINK)) == YOUR_TURN
 
 
 @pytest.mark.spec074_AC1
@@ -103,6 +103,8 @@ def test_every_comment_the_harness_posts_is_a_team_message_or_listed() -> None:
         ("one_comment.py", "keep_comment"),
         ("page_status.py", "run_page_status"),
         ("plan.py", "pin_approved_plan"),
+        ("plan_refusal.py", "refuse_plan"),
+        ("questions.py", "_keep_count"),
         ("plan_challenge.py", "close_challenge"),
         ("review.py", "post_fork_note"),
         ("review.py", "review_on_github"),
@@ -122,7 +124,8 @@ def test_every_comment_the_harness_posts_is_a_team_message_or_listed() -> None:
                 continue
             for call in ast.walk(function):
                 if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute):
-                    if call.func.attr == "create_comment":
+                    named = call.func.attr == "create_comment"
+                    if named:
                         found.add((path.name, function.name))
     assert sorted(found - listed) == []
 
@@ -154,7 +157,7 @@ def test_the_command_lines_follow_the_kind_of_problem() -> None:
     owner = explain(explained("R4", "open", owner_decides=True))
     assert "Comment `/dismiss R4` and it stays as it is." in owner
     assert "Comment `/uphold R4` and the team undoes it." in owner
-    plan = explain(replace(explained("P1", "open"), step="plan-challenge"))
+    plan = explain(replace(explained("R1", "open"), id="P1", step="plan-challenge"))
     assert "Comment `/dismiss P1` and the plan goes on without it." in plan
     assert "/uphold" not in plan
     open_one = explain(explained("R5", "accepted"))
@@ -163,7 +166,9 @@ def test_the_command_lines_follow_the_kind_of_problem() -> None:
 
 @pytest.mark.spec074_AC3
 def test_a_stop_shows_each_problem_explained_with_its_commands() -> None:
-    message = for_pipeline(Stop(("Comment `/fix` to allow one more round.",), problems=(explained(),)))
+    message = for_pipeline(
+        Stop(("Comment `/fix` to allow one more round.",), problems=(explained(),))
+    )
     assert message.index("Saving twice loses the first save") > message.index("/fix")
     assert "Comment `/uphold R3` and the team fixes it." in message
 
@@ -237,13 +242,13 @@ def test_a_quiet_stop_shows_the_last_answer_in_whole_sentences_or_says_there_is_
 @pytest.mark.spec074_AC8
 def test_too_many_problems_are_named_when_they_do_not_fit_one_comment() -> None:
     words = PlainWords(**{name: "x" * 290 + "." for name in PlainWords.__dataclass_fields__})
-    many = tuple(replace(explained(f"R{n}"), plain=words) for n in range(1, 41))
+    many = tuple(replace(explained(f"R{n}"), plain=words) for n in range(1, 81))
     message = for_pipeline(Stop(("Comment `/fix`.",), problems=many, findings_url=LINK))
     assert len(message) < 60_500
     assert "R1: " in message
-    assert f"R40: {words.title}" in message
+    assert f"R80: {words.title}" in message
     assert f"The others are in the findings list: {LINK}" in message
-    assert message.count("What happens:") < 40
+    assert message.count("What happens:") < 80
 
 
 PLAN_WAITS = replace(APPROVED, plan_approved=False, plan_challenged=True)
@@ -300,7 +305,7 @@ def test_a_merge_makes_the_status_done_on_the_pr_and_its_issue(
     mark_merged(context, "sha9")
     for number in (1, 2):
         shown = status(hub, number)
-        assert first_line(shown.splitlines()[2]) == DONE
+        assert first_line(shown) == DONE
         assert "Code: done" in shown
         assert "Comment" not in shown
     assert "3 runs, 5 min 0 s, 20 turns" in status(hub, 2)
@@ -329,7 +334,7 @@ def test_a_dead_run_asks_the_owner_to_start_it_again(hub: Hub, context: PrContex
     claim(context, 0, hops=0, dispatch=nothing)
     abort(context, 1, dispatch=nothing)
     shown = status(hub, 2)
-    assert shown.splitlines()[2].startswith(YOUR_TURN) or YOUR_TURN in shown.splitlines()[2]
+    assert first_line(shown) == YOUR_TURN
     assert "Now:" not in shown
 
 
@@ -357,7 +362,7 @@ def test_a_phase_that_cannot_be_read_is_named_and_not_guessed(
     claim(context, 0, hops=0, dispatch=nothing)
     shown = status(hub, 2)
     assert "Now:" in shown
-    assert "Not known: Tests, because records unreadable." in shown
+    assert "Not known: Tests, Code, because records unreadable." in shown
     assert "Tests: done" not in shown
 
 

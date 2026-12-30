@@ -192,7 +192,7 @@ def test_a_stop_is_shown_on_the_issue_and_the_pr_with_a_link(
     shown = status(hub, 2)
     assert status(hub, 1) == shown
     message = next(c for c in hub.comments(2) if "What you do now" in c.body and c.body != shown)
-    assert "Waiting for you" in shown
+    assert shown.startswith("Your turn.")
     assert f"https://github.com/acme/example/issues/2#issuecomment-{message.id}" in shown
 
 
@@ -244,7 +244,7 @@ def test_a_dead_run_is_shown_as_stopped(hub: Hub, context: PrContext[Hub]) -> No
     claim(context, 0, hops=0, dispatch=nothing)
     abort(context, 1, dispatch=nothing)
     shown = status(hub, 2)
-    assert "Stopped" in shown
+    assert shown.startswith("Your turn.")
     assert "Now:" not in shown
 
 
@@ -253,7 +253,7 @@ def test_switching_the_pipeline_off_shows_stopped(hub: Hub, context: PrContext[H
     reviewing(hub)
     claim(context, 0, hops=0, dispatch=nothing)
     claim(context, 1, hops=0, dispatch=nothing, enabled=False)
-    assert "Stopped" in status(hub, 2)
+    assert status(hub, 2).startswith("Your turn.")
 
 
 @pytest.mark.spec057_AC8
@@ -329,7 +329,7 @@ def test_the_clean_up_says_why_a_run_did_not_start(hub: Hub, context: PrContext[
     reviewing(hub)
     abort(context, 1, dispatch=nothing, why="GitHub answered 403")
     assert "could not start the next run: GitHub answered 403" in said(hub, 2)
-    assert "Stopped" in status(hub, 2)
+    assert status(hub, 2).startswith("Your turn.")
 
 
 @pytest.mark.spec057_AC1
@@ -390,4 +390,4 @@ def test_a_feature_closed_between_steps_is_shown_as_stopped(
     claim(context, 0, hops=0, dispatch=nothing)
     hub.issues[1] = replace(hub.issues[1], state="closed")
     claim(context, 1, hops=1, dispatch=nothing)
-    assert "Stopped" in status(hub, 1)
+    assert status(hub, 1).startswith("Your turn.")

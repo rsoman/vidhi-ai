@@ -181,6 +181,14 @@ class PipelineGitHub(IssueReader, Protocol):
     """What the pipeline needs: the issues, and the PRs that close them."""
 
 
+class MergeReader(PipelineGitHub, Protocol):
+    """What showing a merged ticket as done needs: the merged PRs of a commit."""
+
+    def merged_pulls(self, sha: str) -> list[int]:
+        """The numbers of the merged PRs that a commit of the default branch came from."""
+        ...
+
+
 @dataclass(frozen=True)
 class WorkflowRun:
     """One GitHub Actions workflow run: its id, and whether it is queued, in_progress or

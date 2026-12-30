@@ -9,7 +9,8 @@ from vidhi.core.outcome import Outcome
 from vidhi.core.steps import ISSUE_STEPS, STARTING_STEPS
 from vidhi.services.issue_prs import issue_prs
 from vidhi.services.pipeline_plan import first_move, pr_move
-from vidhi.services.questions import example_answer
+from vidhi.services.questions import example_answer, question_text
+from vidhi.services.team_post import post_team
 
 
 def tell_owner(
@@ -28,7 +29,7 @@ def tell_owner(
             return
         target = pr.number if pr else issue.number
         message = for_computer(stop, target)
-        context.github.create_comment(target, message)
+        post_team(context.github, target, message)
     except GitHubError as error:
         outcome.warn(f"Could not say on GitHub what comes next: {error}")
         return
@@ -66,7 +67,12 @@ def _next_stop(
     failed = "\n".join(line.text for line in outcome.lines if line.error) if outcome.code else ""
     labels = (*issue.labels, *(pr.labels if pr else ()))
     places = (pr.number if pr else None, issue.number)
-    stop = team_asks(labels, outcome.last_message, lambda: example_answer(context, *places))
+    stop = team_asks(
+        labels,
+        outcome.last_message,
+        lambda: example_answer(context, *places),
+        lambda: question_text(context, *places),
+    )
     if stop is None:
         try:
             move = pr_move(context, issue, pr, fresh=False) if pr else first_move(context, issue)

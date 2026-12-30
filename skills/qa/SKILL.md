@@ -33,10 +33,11 @@ On GitHub, do every read, search, comment, push, pull request and label with
    not touch it. Use it for that only, never to save work.
    Leave the tree
    clean (`git status` shows nothing).
-   Add `plain` to each finding: what a person who has never seen this change can read, used for the
+   Add `plain` to each finding: what a person who has never seen this change can read. It is what the owner reads when the finding needs a decision, and it is used for the
    issue if the finding is put off. It is an object with `title`, `in_short`, `what_happens`,
    `why_it_matters`, `what_should_happen` and `done_when`, each one or two plain sentences, with no
-   code names and every term explained.
+   code names and every term explained. Give `what_happens` with one example: the input or the
+   events, and what the person then sees.
 
 Before you finish, say for each finding that was not closed when you started whether it is fixed
 now, also when the owner fixed it by hand: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger check

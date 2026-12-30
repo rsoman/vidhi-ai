@@ -8,6 +8,8 @@ from vidhi.core.github import GitHub, TeamGitHub
 from vidhi.core.markers import read_markers
 from vidhi.core.outcome import Outcome
 from vidhi.core.team_github import text_refusal
+from vidhi.core.team_message import your_turn
+from vidhi.services.team_post import post_team
 
 
 def report(github: TeamGitHub, project: str, pr: int, reason: str) -> Outcome:
@@ -25,7 +27,7 @@ def report(github: TeamGitHub, project: str, pr: int, reason: str) -> Outcome:
         outcome.warn(refusal)
         return outcome
     marker = f"<!-- harness-plan-problem v1 project={project} reason={quote(words, safe='')} -->"
-    github.create_comment(pr, f"The approved plan is wrong: {words}\n{marker}")
+    post_team(github, pr, your_turn(f"The approved plan is wrong: {words}\n{marker}"))
     outcome.say("The report is on the PR. Stop now; the owner decides.")
     return outcome
 

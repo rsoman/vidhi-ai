@@ -26,10 +26,12 @@ from vidhi.core.reviewed import work_began_at
 from vidhi.core.run_record import read_run_records
 from vidhi.core.step_approval import first_finished
 from vidhi.core.steps import PLAN_CHALLENGE
+from vidhi.core.team_message import working, your_turn
 from vidhi.services.design_comments import unanswered_approvals
 from vidhi.services.owner_commands import load_ledger
 from vidhi.services.plan_files import plan_paths, same_as_now
 from vidhi.services.plan_refusal import PLANS_FOLDER, missing_parts, refuse_plan
+from vidhi.services.team_post import post_team
 
 REOPENS = (
     f"Your `{REVISE_PLAN.word}` reopens the approved plan. The engineer revises it. If the text "
@@ -80,9 +82,8 @@ def reply_to_early_approvals(
         # A plan with parts missing is refused also when nobody has to approve it.
         reason = early_approval(comment, then, now) if reviewed else then.incomplete
         if reason:
-            context.github.create_comment(
-                pr, f"{reason}\n{_answered_marker(context.project.id, comment)}"
-            )
+            marker = _answered_marker(context.project.id, comment)
+            post_team(context.github, pr, your_turn(f"{reason}\n{marker}"))
             answered.add(comment.id)
     return answered
 
@@ -100,12 +101,12 @@ def reply_to_empty_plan_approvals(
         if current_standing(context, pr=pr, comments=up_to_it).incomplete:
             continue
         if first is None or comment.id < first:
-            context.github.create_comment(
-                pr,
+            text = (
                 f"`{APPROVE_PLAN.word}` from {comment.author} counts for nothing: no plan had "
                 f"been written when it was posted.\n"
-                f"<!-- harness-command v1 project={project} comment={comment.id} -->",
+                f"<!-- harness-command v1 project={project} comment={comment.id} -->"
             )
+            post_team(context.github, pr, your_turn(text))
 
 
 def waiting_revisions(context: PrContext[GitHub], comments: list[Comment]) -> Revisions:
@@ -125,7 +126,7 @@ def reply_to_refused_revisions(
     revisions = waiting_revisions(context, comments)
     for comment, reply in revisions.refused:
         marker = _answered_marker(context.project.id, comment)
-        context.github.create_comment(pr, f"{reply}\n{marker}")
+        post_team(context.github, pr, your_turn(f"{reply}\n{marker}"))
     return revisions
 
 
@@ -164,9 +165,8 @@ def mark_revisions_answered(
         return
     names = ", ".join(sorted({comment.author for comment in waiting}))
     markers = "\n".join(_answered_marker(context.project.id, comment) for comment in waiting)
-    context.github.create_comment(
-        pr, f"The plan answers `{REVISE_PLAN.word}` from {names}.\n{markers}"
-    )
+    text = f"The plan answers `{REVISE_PLAN.word}` from {names}.\n{markers}"
+    post_team(context.github, pr, working(text))
 
 
 def _answered_marker(project: str, comment: Comment) -> str:
@@ -209,9 +209,8 @@ def announce_reopening(context: PrContext[GitHub], *, pr: int) -> None:
     }
     for request in waiting:
         if request.id not in said:
-            context.github.create_comment(
-                pr, f"{REOPENS}\n<!-- harness-reopen v1 project={project} comment={request.id} -->"
-            )
+            marker = f"<!-- harness-reopen v1 project={project} comment={request.id} -->"
+            post_team(context.github, pr, working(f"{REOPENS}\n{marker}"))
 
 
 def check_plan(context: PrContext[GitHub], pr: int, repo: Path, *, before: str) -> Outcome:

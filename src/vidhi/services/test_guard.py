@@ -25,6 +25,8 @@ from vidhi.core.paths import matches
 from vidhi.core.project import Project
 from vidhi.core.run_record import read_run_records
 from vidhi.core.steps import FREEZE_STEPS
+from vidhi.core.team_message import working, your_turn
+from vidhi.services.team_post import post_team
 from vidhi.services.test_dispute import disputes_of
 
 # The project's test guard caller file, whose latest run an allow comment re-runs.
@@ -230,12 +232,12 @@ def rerun_for_comment(  # noqa: PLR0913
         return outcome
     run = runs.latest_run(GUARD_CALLER, pull.head_sha)
     if run is None and _has_no_guard(github, pull):
-        github.create_comment(pr, NO_GUARD)
+        post_team(github, pr, working(NO_GUARD))
         outcome.say(NO_GUARD)
         return outcome
     problem = _rerun_latest(runs, run, pull.head_sha)
     if problem:
-        github.create_comment(pr, _could_not_rerun(command[0], problem))
+        post_team(github, pr, your_turn(_could_not_rerun(command[0], problem)))
         outcome.say(f"Could not run the test guard again: {problem}")
         return outcome
     outcome.say(f"Asked GitHub to run the test guard again on {pull.head_sha[:7]}.")

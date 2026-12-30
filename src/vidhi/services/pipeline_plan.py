@@ -101,7 +101,7 @@ def pr_move(
         action = "Review this PR yourself, then press **Merge pull request** or **Close**."
         why = "This PR changes .harness/ or .claude/, so the team does not work on it."
         return Move(None, Stop((action,), why, then="nothing"))
-    state = _state(context, issue, pr)
+    state = read_state(context, issue, pr)
     move = next_move(state, fresh=fresh)
     if move.step == "review" and conflicts(context, pr.number):
         return Move(UPDATE)
@@ -176,7 +176,7 @@ def _bug_move(
     return Move("bug-repro")
 
 
-def _state(context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest) -> PrState:
+def read_state(context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest) -> PrState:
     """Read from GitHub what choosing the next step needs."""
     github, project, approvers = context.github, context.project, context.approvers
     bug = "bug" in issue.labels or "bug" in pr.labels
