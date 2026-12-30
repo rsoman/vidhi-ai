@@ -28,6 +28,7 @@ from vidhi.core.markers import read_markers
 from vidhi.core.outcome import Outcome
 from vidhi.core.owner import is_approver_comment, not_approver_reason
 from vidhi.core.project import Project
+from vidhi.core.risks import only_approver, propose
 from vidhi.core.root_line import with_root_line
 from vidhi.core.root_steps import BY_REVIEWER, parse_root
 from vidhi.core.run_record import read_run_records
@@ -105,9 +106,23 @@ def move_finding(
     ledger = load_ledger(github, project, pr)
     checked = False
     try:
+        finding = ledger.get(move.finding_id)
+        if move.status == "proposed":
+            _may_propose(context, role)
+            save_ledger(
+                github,
+                pr=pr,
+                ledger=propose(ledger, move.finding_id, move.harm),
+                project=project.id,
+            )
+            return Outcome()
+        closes = move.status == "dismissed" or (
+            move.status == "resolved" and role != "lead-engineer"
+        )
+        if finding.status == "proposed" and role and closes:
+            raise LedgerError(only_approver(move.finding_id))
         if move.status in OWNER_MOVES:
             require_owner(github, move.status, role=role, approvers=context.approvers)
-        finding = ledger.get(move.finding_id)
         if role == "engineer" and move.status == "resolved" and finding.step == PLAN_CHALLENGE:
             raise LedgerError(f"The lead engineer closes {move.finding_id} in the next challenge")
         if move.status == "resolved" and finding.bug:
@@ -127,6 +142,14 @@ def move_finding(
     outcome = Outcome()
     sync_disputed_label(github, pr, ledger, outcome)
     return outcome
+
+
+def _may_propose(context: PrContext[GitHub], role: str | None) -> None:
+    """Refuse a proposal from anyone but the engineer or an approver."""
+    if role is None:
+        require_owner(context.github, "proposed", role=role, approvers=context.approvers)
+    elif role != "engineer":
+        raise LedgerError(f"Only the engineer proposes a risk, not {role}")
 
 
 def apply_owner_commands(context: PrContext[GitHub], *, pr: int, defer: bool = True) -> Outcome:
@@ -275,7 +298,7 @@ def _ruling_reply(
     if not is_approver_comment(comment, known.approvers):
         return ledger, (
             f"Ignored `{command}` from {comment.author} ({not_approver_reason(comment)}): "
-            "only an approver can rule on a disputed finding."
+            "only an approver can rule on a disputed finding or a risk."
         )
     if not ruling.ids:
         return (
@@ -305,7 +328,8 @@ def _ruling_reply(
                     reason=ruling.reason,
                     given_up=finding_id in known.given_up,
                 )
-                lines.append(f"- {finding_id}: {before[finding_id]}, now {ruling.status}.")
+                was = "proposed risk" if before[finding_id] == "proposed" else before[finding_id]
+                lines.append(f"- {finding_id}: {was}, now {ruling.status}.")
             except LedgerError as error:
                 lines.append(f"- {finding_id}: changed nothing. {error}")
     return ledger, f"Ruling by {comment.author}:\n" + "\n".join(lines)

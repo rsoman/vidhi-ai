@@ -147,6 +147,8 @@ def judgements(
     words count.
     """
     found = [status for status in (*finding.history, finding.status) if status in OWNER_STATUSES]
+    if finding.is_accepted_risk:
+        found = ["accepted risk" if status == "dismissed" else status for status in found]
     verdict = ""
     blocked = False
     for comment in comments:

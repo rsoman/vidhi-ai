@@ -29,7 +29,8 @@ from vidhi.core.steps import PLAN_CHALLENGE
 from vidhi.services.design_comments import unanswered_approvals
 from vidhi.services.owner_commands import load_ledger
 from vidhi.services.plan_files import plan_paths, same_as_now
-from vidhi.services.plan_refusal import PLANS_FOLDER, missing_parts, refuse_plan
+from vidhi.services.plan_refusal import PLANS_FOLDER, missing_parts, plan_of, refuse_plan
+from vidhi.services.risks import accept_listed, reply_to_ignored_approvals, risk_problems
 
 REOPENS = (
     f"Your `{REVISE_PLAN.word}` reopens the approved plan. The engineer revises it. If the text "
@@ -141,6 +142,7 @@ def refused_plan_comment(context: PrContext[GitHub], pr: int, comment: Comment) 
         return False
     if is_command(comment.body, APPROVE_PLAN.word):
         try:
+            reply_to_ignored_approvals(context, pr=pr, comments=comments)
             pin_approved_plan(context, pr=pr, comments=comments)
             comments = context.github.comments(pr)
             early = reply_to_early_approvals(context, pr=pr, comments=comments)
@@ -181,6 +183,7 @@ def pin_approved_plan(context: PrContext[GitHub], *, pr: int, comments: list[Com
     state = current_standing(context, pr=pr, comments=comments)
     if state.record or not state.approved or state.version is None or state.approval is None:
         return
+    accepted = accept_listed(context, pr, comments, approval=state.approval.id)
     head = context.github.pull_request(pr).head_sha
     paths = sorted(plan_paths(context.github, pr, head))
     text = pin_text(
@@ -191,6 +194,8 @@ def pin_approved_plan(context: PrContext[GitHub], *, pr: int, comments: list[Com
         head=head,
         paths=paths,
     )
+    if accepted:
+        text += f"\n\nAccepted as risks: {', '.join(accepted)}."
     context.github.create_comment(pr, text)
 
 
@@ -228,6 +233,8 @@ def check_plan(context: PrContext[GitHub], pr: int, repo: Path, *, before: str) 
     for spec in specs:
         problems += _test_list_problems(repo, spec)
     findings = load_ledger(github, context.project, pr).findings
+    for spec in specs:
+        problems += risk_problems(repo, spec, findings)
     revised = [path for path in changed if path] + _revised_by_unfinished_run(context, pr, repo)
     problems += _answer_problems(findings, revised=bool(revised))
     # A plan nobody touched keeps the shape it was approved in.
@@ -272,15 +279,13 @@ def _answer_problems(findings: tuple[Finding, ...], *, revised: bool) -> list[st
 
 def _test_list_problems(repo: Path, spec: str) -> list[str]:
     """What is wrong with the test list of this spec's plan."""
-    found = SPEC_FILE.match(spec)
-    number = found.group(1) if found else ""
-    plans = sorted((repo / PLANS_FOLDER).glob(f"{number}-*.md"))
-    if not plans or not (repo / spec).is_file():
+    path = plan_of(repo, spec)
+    if path is None or not (repo / spec).is_file():
         return [f"There is no plan for {spec} in {PLANS_FOLDER}."]
-    plan = plans[0].read_text(encoding="utf-8")
+    plan = path.read_text(encoding="utf-8")
     problems = promise_problems(plan)
     missing = acs_without_test((repo / spec).read_text(encoding="utf-8"), plan)
     if missing:
         names = ", ".join(f"AC{n}" for n in missing)
-        problems.append(f"{plans[0].name} has no planned test: {names}.")
+        problems.append(f"{path.name} has no planned test: {names}.")
     return problems
