@@ -548,8 +548,11 @@ and the pipeline switched on (see "The pipeline on GitHub"):
    `--short`.
 2. Put the `interview` label on it. The product owner comments the possible duplicates, what it
    already knows and its first question.
-3. Answer each question in a comment. Each answer starts one run, which comments the next question,
-   or the decisions and the draft at the end.
+3. The product owner asks the questions that do not depend on each other together, up to 8 in one
+   comment, each with a recommended answer. Answer them in one comment by number, for example
+   `1 yes, 2 b, 3 yes`. The reply starts one run, which asks again what you left out or did not make
+   clear, then asks the questions that your answers opened, or comments the decisions and the draft
+   at the end.
 4. Comment `/create` once the draft is shown. The interview issue is updated: it gets the draft's
    title, body, labels and milestone, and a comment keeps what it said before. Further requirements
    from the same line open new issues. A `/create` before the draft only gets a reply saying the
