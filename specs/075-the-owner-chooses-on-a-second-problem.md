@@ -1,6 +1,6 @@
 # 075: On a second problem in one part, the owner chooses
 
-- **Status:** draft
+- **Status:** approved (owner); built (issue #291)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #291)
 - **Technical plan:** `docs/plans/075-the-owner-chooses-on-a-second-problem.md` (written by the

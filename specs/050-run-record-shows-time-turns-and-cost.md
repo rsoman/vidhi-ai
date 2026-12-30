@@ -1,6 +1,6 @@
 # 050: Each run record shows time, turns and estimated cost
 
-- **Status:** draft
+- **Status:** approved (owner); built (issue #181)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #181)
 - **Technical plan:** `docs/plans/050-run-record-shows-time-turns-and-cost.md` (written by the

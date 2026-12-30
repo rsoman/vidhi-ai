@@ -3,7 +3,7 @@
 The current description of the system, in engineer voice. ADRs record why; this folder records
 what is there now. Each PR that changes code, workflows or the plugin updates the page it touches.
 
-**Status today (2026-12-24):** built through spec 059. v0.2.0 is released and `main` holds the
+**Status today (2026-12-30):** built through spec 076. v0.2.0 is released and `main` holds the
 unreleased 0.3.0. Still planned: issues from a requirements document (spec 015). Much of the GitHub
 side has not yet run in a second project; each section says what is unverified.
 

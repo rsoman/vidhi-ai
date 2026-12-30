@@ -1,6 +1,6 @@
 # 067: The status comment shows a ticket's total runs, time, turns and estimated cost
 
-- **Status:** draft
+- **Status:** approved (owner); built (issue #214)
 - **Owner:** Claude-generated
 - **Phase:** issue #214
 - **Technical plan:** `docs/plans/067-a-ticket-shows-its-totals.md` (written by the engineer after

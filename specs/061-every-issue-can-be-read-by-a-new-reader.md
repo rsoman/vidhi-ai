@@ -1,6 +1,6 @@
 # 061: Every issue can be read by someone who saw none of the discussion
 
-- **Status:** draft
+- **Status:** approved (owner); built (issue #241)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #241)
 - **Technical plan:** `docs/plans/061-every-issue-can-be-read-by-a-new-reader.md` (written by the

@@ -1,6 +1,6 @@
 # 066: The team's commands run in a container, with a list of allowed websites
 
-- **Status:** draft
+- **Status:** approved (owner); built (issue #221)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #221)
 - **Technical plan:** `docs/plans/066-team-commands-run-in-a-box.md` (written by the engineer after

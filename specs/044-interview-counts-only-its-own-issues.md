@@ -1,6 +1,6 @@
 # 044: Count the interview's tokens only on the issues it created
 
-- **Status:** draft
+- **Status:** approved (owner); built (issue #164)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #164)
 - **Technical plan:** `docs/plans/044-interview-counts-only-its-own-issues.md` (written by the

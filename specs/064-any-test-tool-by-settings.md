@@ -1,6 +1,6 @@
 # 064: A project can use any test tool by setting it up
 
-- **Status:** draft
+- **Status:** approved (owner); built (issue #265)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #265)
 - **Technical plan:** `docs/plans/064-any-test-tool-by-settings.md` (written by the engineer after the

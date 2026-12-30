@@ -1,6 +1,6 @@
 # 068: A plan approval holds, and every plan stop has a way out
 
-- **Status:** draft
+- **Status:** approved (owner); built (issue #287)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #287)
 - **Technical plan:** `docs/plans/068-an-approval-holds-and-every-stop-has-a-way-out.md`

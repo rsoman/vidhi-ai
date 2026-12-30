@@ -1,6 +1,6 @@
 # 060: Run on a Claude subscription or an API key
 
-- **Status:** draft
+- **Status:** approved (owner); built (issue #244)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #244)
 - **Technical plan:** `docs/plans/060-api-key-or-subscription.md` (written by the engineer after the

@@ -1,6 +1,6 @@
 # 070: A broken new test is caught in the tests step
 
-- **Status:** draft
+- **Status:** approved (owner); built (issue #295)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #295)
 - **Technical plan:** `docs/plans/070-a-broken-new-test-is-caught-in-the-tests-step.md` (written by

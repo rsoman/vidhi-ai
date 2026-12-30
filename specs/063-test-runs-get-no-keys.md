@@ -1,6 +1,6 @@
 # 063: The tests the harness runs get no keys
 
-- **Status:** draft
+- **Status:** approved (owner); built (issue #218)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #218)
 - **Technical plan:** `docs/plans/063-test-runs-get-no-keys.md` (written by the engineer after the
