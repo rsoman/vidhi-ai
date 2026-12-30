@@ -15,12 +15,15 @@ from vidhi.core.plain_words import PlainWords, read_plain_words
 from vidhi.core.root_steps import BY_APPROVER, BY_REVIEWER, ROOT_STEPS, clean_root_step
 from vidhi.core.steps import FINDING_LETTERS, PLAN_CHALLENGE
 
-Status = Literal["open", "accepted", "deferred", "disputed", "upheld", "dismissed", "resolved"]
+Status = Literal[
+    "open", "accepted", "proposed", "deferred", "disputed", "upheld", "dismissed", "resolved"
+]
 
 # Allowed status moves. Statuses missing on the left are final.
 MOVES: dict[str, frozenset[str]] = {
     "open": frozenset({"accepted", "disputed"}),
     "disputed": frozenset({"upheld", "dismissed"}),
+    "proposed": frozenset(),
     "accepted": frozenset({"resolved"}),
     "upheld": frozenset({"resolved"}),
 }
@@ -136,6 +139,8 @@ class Finding:
     status: Status = "open"
     reply: str = ""
     note: str = ""
+    # What goes wrong for whom if a case offered as a risk is not handled.
+    harm: str = ""
     # Earlier statuses, oldest first, so the metrics can tell an upheld-then-resolved finding from
     # one resolved without a dispute.
     history: tuple[str, ...] = ()
@@ -215,6 +220,7 @@ FIELD_TYPES: dict[str, tuple[type, ...]] = {
     "status": (str,),
     "reply": (str,),
     "note": (str,),
+    "harm": (str,),
     "history": (tuple,),
     "root_step": (str,),
     "root_set_by": (str,),
@@ -380,6 +386,14 @@ class Ledger:
             history=(*finding.history, finding.status),
         )
         return Ledger(tuple(moved if item.id == finding_id else item for item in self.findings))
+
+    def propose(self, finding_id: str, harm: str) -> "Ledger":
+        """A new list in which the finding is offered to the owner as a risk."""
+        raise NotImplementedError
+
+    def mark_security(self, finding_id: str) -> "Ledger":
+        """A new list in which the finding is about security."""
+        raise NotImplementedError
 
     def defer(self, finding_id: str, *, by: str, issue: int) -> "Ledger":
         """A new list in which the owner put the finding off, with the issue that keeps it."""
