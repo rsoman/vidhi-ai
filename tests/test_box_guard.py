@@ -537,8 +537,8 @@ def test_the_roles_rules_let_a_step_write_its_temporary_and_awaited_files(
 
 @pytest.mark.AC13
 @pytest.mark.usefixtures("own_temporary_folder", "service")
-def test_a_secret_file_in_the_temporary_folder_is_still_refused(box: Path) -> None:
-    """The rules for secret files stay on top."""
+def test_a_secret_file_in_the_temporary_folder_is_still_not_read(box: Path) -> None:
+    """The rules for reading secret files stay on top."""
     code, _, why = before(box, "c1", file_path=str(box.parent / "team" / ".env"))
     assert code == 2
     assert "secret" in why
