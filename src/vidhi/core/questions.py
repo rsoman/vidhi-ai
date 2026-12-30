@@ -29,6 +29,8 @@ class Question:
     question: str
     recommended: str
     why: str = ""
+    # The designs to pick between, each with its four points. A yes or no question has none.
+    options: tuple[dict[str, str], ...] = ()
 
     def text(self) -> str:
         """The question as the owner reads it."""
@@ -49,7 +51,7 @@ def new_questions(text: str) -> list[Question]:
     for number, item in enumerate(cast(list[object], given), 1):
         fields = cast(dict[str, object], item) if isinstance(item, dict) else {}
         words = {name: _one_line(fields.get(name)) for name in ("question", "recommended", "why")}
-        question = Question(number, **words)
+        question = Question(number, **words, options=_options(fields.get("options")))
         problem = _problem(question)
         if problem:
             problems.append(f"Question {number} {problem}.")
@@ -57,6 +59,13 @@ def new_questions(text: str) -> list[Question]:
     if problems:
         raise QuestionError("\n".join(problems))
     return found
+
+
+def _options(value: object) -> tuple[dict[str, str], ...]:
+    """Each option with its words on one line."""
+    given = cast(list[object], value) if isinstance(value, list) else []
+    found = [cast(dict[str, object], item) for item in given if isinstance(item, dict)]
+    return tuple({str(key): _one_line(words) for key, words in item.items()} for item in found)
 
 
 def _one_line(value: object) -> str:

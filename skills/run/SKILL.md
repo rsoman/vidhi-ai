@@ -20,7 +20,7 @@ in a terminal with `harness-step issue "<rough line>"` (through the setup guide'
 3. Issue with no PR: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-step spec <issue>`. A bug (labelled
    `bug`): `bug`, then `bug-repro`, which opens the PR; then `bug-check`.
 4. PR: pick the next step from the pipeline (`spec-review` and `spec-answer` on a spec PR, then
-   `plan`, `plan-challenge`, `tests`, `review-tests`, `triage`, `implement`, `review`, `triage`, `fix`, `qa`, `triage`, `fix`, `page-status`; `qa` waits
+   `plan`, `choice-challenge` when the plan step asked a choice, `plan-challenge`, `tests`, `review-tests`, `triage`, `implement`, `review`, `triage`, `fix`, `qa`, `triage`, `fix`, `page-status`; `qa` waits
    until the review has nothing open; `spec-answer` runs once more for a spec finding that is still
    `accepted`) and run it with `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-step <step> <pr>`. Repeat until a gate.
 5. After each step the harness posts "What you do now" on GitHub and prints it, when it is the

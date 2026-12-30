@@ -24,6 +24,15 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
      them, or the step stops.
   4. Run `harness-doctor`: it names what is missing.
 
+- **A choice shows what each option costs, and a changed choice reaches the spec** (spec 076,
+  issue #291). A choice of the plan step shows, for each option, what you get, what it adds, what
+  can go wrong and when the recommendation would be wrong, with the lead engineer's view of each
+  (one extra team run for each time choices are asked). After `/revise-plan`, or after your answer,
+  the plan step says which criteria are affected and changes the spec and its product page itself;
+  then you approve the spec and the plan again.
+
+  Upgrade: nothing to change. A yes or no question looks as before.
+
 - **On a second problem in one part of a plan, you choose** (spec 075, issue #291). The challenge
   says which part each new finding is in. On a second problem you get one question with redesign,
   drop and accept, each with what you get, what it adds, what can go wrong and when the

@@ -33,6 +33,7 @@ from vidhi.services.owner_commands import load_ledger
 from vidhi.services.part_plan import files_of_a_drop, part_problems
 from vidhi.services.plan_files import plan_paths, same_as_now
 from vidhi.services.plan_refusal import PLANS_FOLDER, missing_parts, plan_of, refuse_plan
+from vidhi.services.plan_work import revision_reply
 from vidhi.services.risks import accept_listed, before_approval, risk_problems
 from vidhi.services.self_check import plan_check_gaps
 from vidhi.services.team_post import post_team
@@ -168,9 +169,8 @@ def mark_revisions_answered(
     """Record that the plan run which just finished answered these requests."""
     if not waiting:
         return
-    names = ", ".join(sorted({comment.author for comment in waiting}))
     markers = "\n".join(_answered_marker(context.project.id, comment) for comment in waiting)
-    text = f"The plan answers `{REVISE_PLAN.word}` from {names}.\n{markers}"
+    text = f"{revision_reply(context, pr, waiting, REVISE_PLAN.word)}\n{markers}"
     post_team(context.github, pr, working(text))
 
 

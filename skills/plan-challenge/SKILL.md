@@ -24,6 +24,9 @@ On GitHub, do every read, search, comment, push, pull request and label with
      approach and what it would cost.
    - Does each numbered promise serve the spec, and would its planned test fail if the promise were
      broken? Is anything the spec asks for missing?
+   - Does each approach say what you get, what it adds, what can go wrong and when the
+     recommendation would be wrong, and does each of those hold? Raise a finding that names the
+     missing or wrong one.
    - Can the flow be followed? Is a trade-off or a likely future change missing? Does the design
      give each part one job, or does it repeat logic or block being extended? Raise a finding when
      the flow cannot be followed, a trade-off or likely change is missing, or the design repeats

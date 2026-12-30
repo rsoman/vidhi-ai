@@ -56,6 +56,11 @@ class PrState:
     part_due: bool = False
     part_dropping: bool = False
     part_answered: int = 0
+    # Choices kept back for their challenge, an answer no plan run has read, and a spec change
+    # that no finished plan run has closed.
+    choices_waiting: bool = False
+    answer_due: bool = False
+    plan_work_open: bool = False
 
     def ok_runs(self, step: str) -> list[Marker]:
         """The runs of a step that finished, oldest first; a failed run counts as not done."""

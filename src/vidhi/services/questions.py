@@ -1,5 +1,6 @@
 """Asks the owner the team's questions, and strikes out the ones that are answered."""
 
+from vidhi.core.choices import point_problems
 from vidhi.core.constants import NEEDS_HUMAN_LABEL
 from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, GitHub
@@ -17,6 +18,7 @@ from vidhi.core.questions import (
     strike_out,
 )
 from vidhi.core.team_message import your_turn
+from vidhi.services.choices import keep_back
 from vidhi.services.parts import part_numbers
 from vidhi.services.team_post import post_team
 
@@ -30,6 +32,19 @@ def ask(context: PrContext[GitHub], number: int, *, step: str, text: str) -> Out
         outcome.code = 1
         outcome.warn(str(error))
         return outcome
+    if step == "plan":
+        problems = point_problems(new)
+        if problems:
+            outcome.code = 1
+            outcome.warn("\n".join(problems))
+            return outcome
+        choices = [question for question in new if question.options]
+        new = [question for question in new if not question.options]
+        if choices:
+            keep_back(context, number, choices)
+            outcome.say("The choices are challenged before the owner is asked. End the run now.")
+            if not new:
+                return outcome
     asked = _asked(context, number)
     bodies = [c.body for c in asked]
     questions = [*open_questions(bodies), *numbered_from(new, next_number(bodies))]

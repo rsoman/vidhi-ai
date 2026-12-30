@@ -14,8 +14,9 @@ The flow, step by step, with a diagram (a Mermaid block). A small change may lea
 
 ## Approaches
 
-Each way considered, with what speaks for it and against it, and how it can fail. When there is only one sensible way,
-say so and why; do not make up another.
+Each way considered, with what speaks for it and against it, and four things: what you get, what it
+adds, what can go wrong, and when the recommendation would be wrong. When there is only one sensible
+way, say so and why; do not make up another.
 
 ## The choice
 

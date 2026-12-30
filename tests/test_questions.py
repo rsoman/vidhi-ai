@@ -169,10 +169,12 @@ def test_questions_about_the_plan_are_on_the_pr_and_so_is_the_example(
     hub.add_labels(PR, ["owner:ai"])
     asks(context, SAVE)
     answered(context, ISSUE, [1])
-    ask(context, PR, step="plan", text=json.dumps([LIMIT]))
+    # A plan question may no longer name an option by its letter alone.
+    limit = {"question": "What is the limit?", "recommended": "20"}
+    ask(context, PR, step="plan", text=json.dumps([limit]))
     outcome = Outcome()
     tell_owner(context, "plan", PR, outcome)
-    assert "for example 1 b." in outcome.stdout
+    assert "for example 1 20." in outcome.stdout
 
 
 @pytest.mark.spec053_AC5

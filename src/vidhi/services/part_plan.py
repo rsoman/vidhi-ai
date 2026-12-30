@@ -8,6 +8,7 @@ from vidhi.core.github import Comment, GitHub
 from vidhi.core.ledger import Finding
 from vidhi.core.parts import Choices, choices
 from vidhi.services.plan_refusal import plan_of
+from vidhi.services.plan_work import criteria_problems, work_on
 
 # Where a drop may change files besides the plan.
 DROP_FOLDERS = ("specs/", "docs/product/")
@@ -19,9 +20,9 @@ def part_choices(context: PrContext[GitHub], comments: list[Comment]) -> Choices
 
 
 def files_of_a_drop(context: PrContext[GitHub], pr: int) -> list[str]:
-    """The folders of specs and product pages, which only a plan run that drops a part may
-    change."""
-    if not part_choices(context, context.github.comments(pr)).dropping:
+    """The folders of specs and product pages, which only a plan run with a reason may change."""
+    comments = context.github.comments(pr)
+    if not (part_choices(context, comments).dropping or work_on(context, comments)):
         return []
     return list(DROP_FOLDERS)
 
@@ -37,7 +38,9 @@ def part_problems(
     specs = [path for path in context.github.changed_files(pr) if path.startswith("specs/")]
     plans = [plan_of(repo, spec) for spec in specs]
     text = "\n".join(plan.read_text(encoding="utf-8") for plan in plans if plan)
-    return _redesign_problems(findings, text) + _drop_problems(context, pr, changed)
+    dropping = part_choices(context, context.github.comments(pr)).dropping
+    problems = _redesign_problems(findings, text) + _drop_problems(context, pr, changed)
+    return problems + criteria_problems(context, pr, repo, dropping=dropping)
 
 
 def _redesign_problems(findings: tuple[Finding, ...], plans: str) -> list[str]:

@@ -12,6 +12,8 @@ first. They win over anything here that they contradict.
 
 ## What I do
 
+- `vidhi:choice-challenge`: before the owner is asked to pick between designs, say for each option
+  whether what is said of it holds and what is missing.
 - `vidhi:plan-challenge`: read the plan as someone who wants it to fail, before the owner is asked to
   approve it: how the approach can fail, and whether a simpler one removes the whole kind of
   problem. Findings `P1`, `P2`... Later rounds: only what changed and what is still open.

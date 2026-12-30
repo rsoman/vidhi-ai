@@ -26,6 +26,8 @@ On GitHub, do every read, search, comment, push, pull request and label with
    empty.
    - "Approaches": what speaks for and against each. Weigh the simplest way that removes the whole
      kind of problem. When there is only one sensible way, say so and why; make no other up.
+     Each approach says four things: what you get, what it adds, what can go wrong, and when the
+     recommendation would be wrong.
    - "Design": say whether each part has one job, whether any logic is repeated, and how it can be
      extended without rewriting it.
    - "What could break it": each future change that would make the design fail or need a rewrite,
@@ -47,9 +49,14 @@ On GitHub, do every read, search, comment, push, pull request and label with
      and below it, such as `1 yes, 3 b`. Strike out each question that is answered: `uvx --from
      "${CLAUDE_PLUGIN_ROOT}" harness-questions answered <pr> <number> <number>`.
    - Ask with `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-questions ask <pr> --step plan <<'EOF'`,
-     followed by a JSON list and `EOF`: `[{"question": "Which one? a) ... b) ...", "recommended": "b",
-     "why": "..."}]`. `recommended` is the short answer the owner can type. The ones still open are
-     asked again with the numbers they had, also when your list is empty. Then stop.
+     followed by a JSON list and `EOF`: `[{"question": "...?", "recommended": "...", "why": "..."}]`.
+     `recommended` is the short answer the owner can type. The ones still open are asked again with
+     the numbers they had, also when your list is empty. Then stop.
+   - A choice between two or more designs is never written into the question text. Add `"options"`,
+     each `{"name": "...", "get": "...", "adds": "...", "risk": "...", "wrong": "..."}` (what the
+     owner gets, what it adds, what can go wrong, when the recommendation would be wrong); they are
+     lettered a, b, c in order. The harness keeps a choice back until the lead engineer has judged
+     each option, so end the run after asking. A yes or no question has no options.
 6. The owner's comments since your last plan are questions or changes, the lines under a
    `/revise-plan` command included. Answer each one in a
    reply, revise the plan where the answer changes it, and say what changed. Round after round,
@@ -82,7 +89,15 @@ On GitHub, do every read, search, comment, push, pull request and label with
    - When the choice cannot be carried out (dropping the part would leave nothing to build), change
      neither plan nor spec and run `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger hold <pr>
      <id> --reply "<what you need from the owner>"`.
-8. Self-check, when you changed the plan for a finding, before you push. A rejected finding or one
+8. **A change that reaches the spec.** When an approver asked for a change (`/revise-plan`) or
+   answered a question of yours, and after a `drop` or a `redesign`, post a comment with the heading
+   `### Criteria affected` and under it the criteria the change affects, such as `AC3, AC5`, or
+   `none`. Change every criterion you name, with its proof row and a product page in
+   `docs/product/`; only such a run may write them. A criterion you change and do not name, or name
+   and do not change, fails the step. When the spec cannot be changed as needed (its scope would
+   have to change), change neither plan nor spec and write `not possible: ` with what you need from
+   the owner. A changed criterion asks for the spec approval and then the plan approval again.
+9. Self-check, when you changed the plan for a finding, before you push. A rejected finding or one
    offered as a risk needs none. Post one comment:
 
    ## Self-check
@@ -100,6 +115,6 @@ On GitHub, do every read, search, comment, push, pull request and label with
    A form that still fails is fixed in the plan now, before the push. The step is not finished
    without this comment. When the harness says the self-check leaves something out, post the whole
    comment again, with every heading, even if the plan needs no further change.
-9. Commit `Plan: <spec>`, push, and comment a short summary with a link to the plan. Say that the
+10. Commit `Plan: <spec>`, push, and comment a short summary with a link to the plan. Say that the
    owner can ask questions. When the spec needs a plan review, say that the lead engineer reads the
    plan next and that the harness asks for the approval after that; do not ask for it yourself. Never write the approval command itself.

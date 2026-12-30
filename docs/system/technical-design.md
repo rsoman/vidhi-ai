@@ -244,6 +244,22 @@ of the JSON when empty, so other lists read as before. The checks are in `vidhi.
 - **Limits:** the harness trusts the lead engineer's `second_of`. An older installed harness cannot
   read the findings of a PR that has `part_call`. Not run on GitHub with a real model yet.
 
+### Choices, and a changed choice that reaches the spec (spec 076, plan 076)
+
+- **Asking:** a plan question with `options` is a choice. Each option needs `get`, `adds`, `risk`
+  and `wrong`. `services.choices` keeps it in a hidden `harness-choices` line and does not number it.
+  A recommended letter without options is refused.
+- **Challenge:** while a choice is kept, `choice-challenge` (lead engineer, writes no file) is the
+  only planning step. It needs one `### Choice N option x` heading for each option; then the
+  questions are posted with the four points and that view. An unfinished run asks nothing. An
+  approver's `/revise-plan`, or `/run-next` with words, throws the kept choice away.
+- **Writing the spec:** a plan run with a reason (a revision, an answer, a dropped part) posts a
+  hidden `harness-plan-work` line with the commit it starts from, and may write `specs/` and
+  `docs/product/`. `services.plan_work` compares each criterion with that commit and with the
+  `### Criteria affected` comment. A changed criterion posts `harness-plan-lapse`: earlier plan
+  approvals stop counting, and only one written after the next spec approval counts.
+
+
 ### The plan challenge (spec 046, plan 046)
 
 `vidhi.core.plan_standing.plan_standing` is the one place that says where a plan stands, from the
