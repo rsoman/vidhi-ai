@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 from vidhi.adapters.git import run_git
+from vidhi.core.ac_coverage import SPEC_FILE
 from vidhi.core.commands import REVISE_PLAN
 from vidhi.core.context import PrContext
 from vidhi.core.document_parts import plan_problems
@@ -72,3 +73,11 @@ def missing_parts(repo: Path, changed: list[str]) -> list[str]:
     # The file is named only when more than one plan has something missing.
     several = len({path for path, _ in found}) > 1
     return [f"{path}: {problem}" if several else problem for path, problem in found]
+
+
+def plan_of(repo: Path, spec: str) -> Path | None:
+    """The plan file of this spec, or None when there is none."""
+    found = SPEC_FILE.match(spec)
+    number = found.group(1) if found else ""
+    plans = sorted((repo / PLANS_FOLDER).glob(f"{number}-*.md"))
+    return plans[0] if plans else None

@@ -45,6 +45,8 @@ class PrState:
     plan_challenged: bool = False
     plan_to_answer: tuple[str, ...] = ()
     plan_unclosed: tuple[str, ...] = ()
+    # The plan findings offered to the owner as risks.
+    plan_risks: tuple[str, ...] = ()
     # Whether the latest plan misses parts, so it has to be completed first.
     plan_incomplete: bool = False
 

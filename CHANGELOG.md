@@ -16,6 +16,15 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
   Upgrade: nothing to do.
 
+- **A harmless plan problem can be accepted as a risk** (spec 071, issue #291). The engineer may
+  offer a plan finding as a risk, with one line that says what goes wrong. The plan lists it, the
+  lead engineer says whether that line is honest, and the harness posts the list. Your
+  `/approve-plan` accepts the listed risks and `/uphold <id>` has one handled. Security findings are
+  never offered, and later reviews do not raise an accepted case again.
+
+  Upgrade: nothing to do. Once a PR has a risk, an older installed harness cannot read its findings,
+  so update every computer that works on the project.
+
 - **Every team message says what was found and what to do** (spec 074, issue #292). Each message to
   the owner starts with `Your turn.`, `The team is working. Do nothing.` or `Done.`. A problem the
   owner must decide is explained in plain words with an example and says what `/uphold` and

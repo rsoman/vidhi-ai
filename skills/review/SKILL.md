@@ -57,6 +57,10 @@ beyond the findings it names, do a full check instead and start with the line th
 that. "Check scope: full" gives the reason as the line to start with. A prompt with no check scope
 is a full check as before.
 
+A finding with `harm` and status `dismissed` in `harness-ledger show <pr>` is an accepted risk:
+the owner chose not to have that case handled. Raise nothing for the same case. A wider or different
+case is still a finding, and so is anything about security.
+
 Before you finish, say for each finding that was not closed when you started whether it is fixed
 now, also when the owner fixed it by hand: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger check
 <pr> <id> fixed` or `... check <pr> <id> not-fixed`. A bug is `fixed` only with `--fix <sha> --test

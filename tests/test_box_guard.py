@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -515,3 +516,29 @@ def test_the_guard_runs_no_git_on_the_clone(
     monkeypatch.setenv("VIDHI_APPROVED_PLAN", "a" * 40)
     code, _, why = before(box, "c1", "Bash", command="git push origin HEAD")
     assert (code, ran) == (0, []), why
+
+
+@pytest.fixture
+def own_temporary_folder(box: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The hook runs with Claude Code's own temporary folder, as in a real step."""
+    monkeypatch.setattr(tempfile, "tempdir", str(box.parent / "claude-temp"))
+
+
+@pytest.mark.AC13
+@pytest.mark.usefixtures("own_temporary_folder", "service")
+@pytest.mark.parametrize("place", ["team/note.txt", "answer/draft.json"])
+def test_the_roles_rules_let_a_step_write_its_temporary_and_awaited_files(
+    box: Path, place: str
+) -> None:
+    """The team is told to use the one, and the harness waits for the other."""
+    code, _, why = before(box, "c1", "Write", file_path=str(box.parent / place))
+    assert code == 0, why
+
+
+@pytest.mark.AC13
+@pytest.mark.usefixtures("own_temporary_folder", "service")
+def test_a_secret_file_in_the_temporary_folder_is_still_not_read(box: Path) -> None:
+    """The rules for reading secret files stay on top."""
+    code, _, why = before(box, "c1", file_path=str(box.parent / "team" / ".env"))
+    assert code == 2
+    assert "secret" in why

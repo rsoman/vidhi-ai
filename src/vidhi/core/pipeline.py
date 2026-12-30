@@ -184,6 +184,8 @@ def _plan_first(state: PrState, _fresh: bool) -> Move | None:
         f"`{APPROVE_PLAN.word}` to approve the plan."
     )
     why = "The plan is ready for you."
+    if state.plan_risks:
+        why += " Read the list of proposed risks too: your approval accepts them."
     if state.plan_changed:
         why = f"The plan changed since you approved it. {why}"
     return gate(Stop((action,), why, then="itself"))

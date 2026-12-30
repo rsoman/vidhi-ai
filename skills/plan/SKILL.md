@@ -62,6 +62,12 @@ On GitHub, do every read, search, comment, push, pull request and label with
      An `accepted` or `upheld` one is back because the last revision did not solve it: only revise.
    - It is wrong: `... move <pr> <id> disputed --reply "..."` with evidence from the spec, the code,
      a test or an ADR. The owner then rules on it.
+   - It is real but not worth handling: offer it as a risk, `... harness-ledger move <pr> <id>
+     proposed --harm "..."`, with one line of at most 150 characters that says what goes wrong for
+     whom. A security finding cannot be a risk. The owner decides, never you.
+   - The plan lists every proposed and accepted risk under `## Accepted risks`, one line each:
+     `- P1: <the harm line, word for word>`. The step fails when one is missing or worded
+     differently.
    The lead engineer closes them in the next challenge; you do not.
 8. Commit `Plan: <spec>`, push, and comment a short summary with a link to the plan. Say that the
    owner can ask questions. When the spec needs a plan review, say that the lead engineer reads the
