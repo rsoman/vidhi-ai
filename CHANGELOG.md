@@ -8,6 +8,22 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **Breaking: the team's commands run in a container** (spec 066, issue #221). On GitHub, every
+  command a team member runs, and every program it starts, runs in a container that holds no key or
+  token and reaches only the project's services and the websites the project lists. Web fetch and
+  web search are refused. Without Docker or a default image a step does not start. On your own
+  computer nothing changes.
+
+  Upgrade: do this in one PR with the move, and merge it before the next step on GitHub.
+  1. Name a default image in `[tests] image` that holds what every kind of test needs. A project
+     that tests in two languages needs one image with both, because the team's commands run in it.
+  2. List the websites the commands may reach in `[network] allowed`, such as where your packages
+     come from. `harness-init` of this version suggests the package sites of your languages. Without
+     a list no website is reached.
+  3. Where two kinds of test give one name different fixed values, give it the same value in all of
+     them, or the step stops.
+  4. Run `harness-doctor`: it names what is missing.
+
 - **A small fix is checked on its changes only** (spec 072, issue #296). After a fix of
   non-blocking findings, the code review and QA read the fix and what it touches. QA still runs
   every test and carries over the criteria the fix did not touch. A fix of a blocking finding keeps
@@ -57,8 +73,8 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
   Upgrade: nothing to do.
 
 - **Tests can use a database and other services** (spec 065, issue #266). A kind of test names its
-  services, and the harness starts them fresh for each test file on GitHub. Services work only in
-  the harness's own checks on GitHub: the team's own test runs do not have them until issue #221.
+  services, and the harness starts them fresh for each test file on GitHub. The team's own commands
+  reach them too (see the first item).
 
   Upgrade: nothing to do unless your tests need a service. Then add `[[runners.services]]` (see
   the setup guide) and run `harness-init` to write its digest.
@@ -82,8 +98,7 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
   **Breaking, on GitHub:** tests now run in throwaway containers with no network. A test that needs
   the network, a service that is not named in the settings, or past commits does not work there. A browser
-  test works when the image holds the browser and the test starts everything it opens. The team's
-  own commands can still read the keys until issue #221.
+  test works when the image holds the browser and the test starts everything it opens.
 
   Upgrade: name a test image, or the steps that run tests stop and `harness-doctor` fails.
   1. Run `harness-move` of this version in the project (see "One command moves a project" below).

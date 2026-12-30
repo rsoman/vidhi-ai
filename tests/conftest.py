@@ -81,6 +81,15 @@ def issue_body(notes: str) -> str:
     return "\n\n".join([*parts, f"## Technical notes\n\n{notes}"])
 
 
+def name_default_image(root: Path) -> None:
+    """Give a project copied from the template the default image that setup writes."""
+    path = root / ".harness" / "project.toml"
+    text = path.read_text(encoding="utf-8")
+    assert "[tests]\n" in text
+    image = "python:3.13@sha256:" + "f" * 64
+    path.write_text(text.replace("[tests]\n", f'[tests]\nimage = "{image}"\n'), encoding="utf-8")
+
+
 def write_settings(root: Path, extra: str = "") -> None:
     """Write the example settings into root/.harness/project.toml, with extra TOML appended (for
     example one more [[runners]] entry)."""

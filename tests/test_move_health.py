@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.conftest import name_default_image
 from vidhi.services import move
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 @pytest.mark.spec013_AC5
 def test_the_running_version_is_checked_here(tmp_path: Path) -> None:
     shutil.copytree(ROOT / "project-template", tmp_path, dirs_exist_ok=True)
+    name_default_image(tmp_path)
     code, text = move.health_check(tmp_path, "0.2.0", running="0.2.0", rules_dir=ROOT / "rules")
     assert (code, text) == (0, "The health check passed.")
 

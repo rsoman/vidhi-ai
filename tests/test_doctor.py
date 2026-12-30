@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.conftest import name_default_image
 from vidhi.services.doctor import check_project, diagnose
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,6 +22,7 @@ RULES = ROOT / "rules"
 def project(tmp_path: Path) -> Path:
     """A project made from project-template/, on vidhi 0.2.0."""
     shutil.copytree(ROOT / "project-template", tmp_path, dirs_exist_ok=True)
+    name_default_image(tmp_path)
     return tmp_path
 
 
@@ -31,6 +33,15 @@ def _check(root: Path, running: str = "0.2.0") -> list[str]:
 
 def test_the_project_template_passes(project: Path) -> None:
     assert _check(project) == []
+
+
+def test_the_bare_template_still_lacks_only_the_default_image(tmp_path: Path) -> None:
+    """Setup writes the image, so the template itself names none."""
+    shutil.copytree(ROOT / "project-template", tmp_path, dirs_exist_ok=True)
+
+    (problem,) = _check(tmp_path)
+
+    assert "no default image" in problem
 
 
 def test_a_workflow_on_another_version_is_named_with_its_version(project: Path) -> None:

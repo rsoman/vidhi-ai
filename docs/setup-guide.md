@@ -254,8 +254,8 @@ ready = ["pg_isready", "-h", "127.0.0.1"]
 - Each service may use 4 GB of memory and 512 processes. Two services cannot use the same port.
 - Services are read from the default branch. A service image needs a digest, as a test image does.
 - On your own computer the harness starts no service: run the database yourself.
-- The team's own commands, run while it writes code, have no services until
-  [issue #221](https://github.com/rsoman/vidhi-ai/issues/221) is done.
+- The team's own commands, run while it writes code on GitHub, reach the services at `localhost`
+  too. The services reach no website.
 
 ### Name the test image
 
@@ -300,6 +300,18 @@ websites the commands may reach, such as where its packages come from:
 [network]
 allowed = ["pypi.org", "files.pythonhosted.org"]
 ```
+
+`harness-init` suggests the package sites of the project's languages that are not listed yet, and
+writes them on your yes: `pypi.org` and `files.pythonhosted.org` for Python, and
+`registry.npmjs.org` for JavaScript and TypeScript.
+
+To add a website, put its host name in `allowed`, such as `"proxy.golang.org"`: a whole name, with
+no `https://`, path or wildcard. Only https is let through. The list is read from the default
+branch, so it counts once it is merged.
+
+The image must hold what every kind of test needs, and two kinds of test that give one name
+different fixed values stop the step. `harness-doctor` names a missing default image and such
+values, and notes an empty list.
 
 Without the image or Docker a step does not start. Only listed websites can be reached, so a
 missing one makes the install fail; the step's run record names it.

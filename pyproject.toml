@@ -93,6 +93,8 @@ max-complexity = 10
 # tokens to clients with mocked transports (S106). pytest passes fixtures by name, so a test
 # with many fixtures has many positional arguments that no call site ever lists (PLR0917).
 "tests/**" = ["S101", "S106", "S603", "S607", "PLR0913", "PLR0917"]
+# The checks with the real Claude Code are tests too.
+"checks/**" = ["S101", "S106", "S603", "S607"]
 # The fake gh answers one request per branch, like a small router; splitting it would hide the
 # list of endpoints it fakes.
 "tests/ghfake.py" = ["C901", "PLR0912"]
@@ -101,7 +103,7 @@ max-complexity = 10
 "src/vidhi/release.py" = ["T20"]
 
 [tool.pyright]
-include = ["src", "tests"]
+include = ["src", "tests", "checks"]
 pythonVersion = "3.12"
 typeCheckingMode = "standard"
 strict = ["src"]

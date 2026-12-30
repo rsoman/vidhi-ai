@@ -15,7 +15,7 @@ from vidhi.core.images import ImageName, parse_image, suggested_image
 from vidhi.core.project import Runner, load_project
 from vidhi.core.release_notes import must_do
 from vidhi.services.doctor import check_project, diagnose
-from vidhi.services.images import missing_images
+from vidhi.services.images import IMAGE_NOTE, missing_images
 
 ROOT = Path(__file__).resolve().parents[1]
 RULES = ROOT / "rules"
@@ -613,3 +613,27 @@ def test_setup_writes_a_service_digest_beside_a_kind_with_no_service(repo: Path)
     _, out = _setup(repo, Script({"postgres:16 has no digest": "y"}))
 
     assert f'image = "postgres:16@{NEW}"' in path.read_text(encoding="utf-8"), out
+
+
+def test_setup_offers_a_default_image_when_every_kind_has_its_own(repo: Path) -> None:
+    """The team's commands need it, and the health check setup runs asks for it."""
+    path = repo / ".harness" / "project.toml"
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    kept = "".join(line for line in lines if not line.startswith("image = "))
+    path.write_text(
+        kept.replace("\n[[runners]]\n", f'\n[[runners]]\nimage = "node:24@{NEW}"\n'), "utf-8"
+    )
+    script = Script({})
+
+    code, out = _setup(repo, script)
+
+    assert code == 0, out
+    assert any(prompt.startswith("Test image (") for prompt in script.prompts)
+    assert load_project(repo).test_image == f"python:3.13@{NEW}"
+
+
+def test_setup_says_when_a_kind_of_test_has_another_image(repo: Path) -> None:
+    """The team's commands do not run in that one."""
+    _, out = _setup(repo, Script({}))
+
+    assert IMAGE_NOTE in out
