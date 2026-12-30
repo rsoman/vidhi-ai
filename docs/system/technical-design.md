@@ -216,6 +216,10 @@ accepted risk is a `dismissed` finding with a harm line and no security mark.
 - Only an approver closes a proposed risk (`/approve-plan`, `/dismiss`, `/uphold`); the lead
   engineer may mark it `resolved`. An accepted risk still counts in root step totals, and
   `harness-export` labels it "accepted risk".
+- **Self-check of a revised plan:** when a plan run changed the plan, `check_plan` asks for a team
+  comment with "What else uses this" and one heading per finding the engineer had to answer and left
+  `accepted` or `upheld`, posted since the last finished plan run
+  (`services.self_check.plan_check_gaps`).
 
 ### The plan challenge (spec 046, plan 046)
 

@@ -20,7 +20,8 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
   offer a plan finding as a risk, with one line that says what goes wrong. The plan lists it, the
   lead engineer says whether that line is honest, and the harness posts the list. Your
   `/approve-plan` accepts the listed risks and `/uphold <id>` has one handled. Security findings are
-  never offered, and later reviews do not raise an accepted case again.
+  never offered, and later reviews do not raise an accepted case again. A plan changed for a finding
+  also needs the engineer's self-check before the step is finished.
 
   Upgrade: nothing to do. Once a PR has a risk, an older installed harness cannot read its findings,
   so update every computer that works on the project.

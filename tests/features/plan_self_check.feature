@@ -47,3 +47,39 @@ Feature: The engineer checks a revised plan before pushing it
     Given a finished plan run that handled and checked P1 and P2
     When the next plan run changes the plan and checks nothing
     Then the plan step finishes
+
+  @AC12
+  Scenario: A finding the lead engineer read again and left open needs a new self-check
+    Given a finished plan run that handled and checked P1 and P2
+    And the lead engineer challenged the plan again
+    When the next plan run changes the plan and checks nothing
+    Then the plan step does not finish and the PR says "It has to cover P1, P2."
+
+  @AC12
+  Scenario: A rejected finding that the approver upheld needs a self-check
+    Given a finished plan run that rejected P1 and P2
+    And the approver upheld P1
+    When the next plan run changes the plan and checks nothing
+    Then the plan step does not finish and the PR says "It has to cover P1."
+
+  @AC11
+  Scenario: Only the findings the plan was changed for need a heading
+    When the plan step accepts P1, rejects P2 and checks P1
+    Then the plan step finishes
+
+  @AC11
+  Scenario: A finding offered as a risk needs no self-check
+    When the plan step offers P1 and P2 as risks and lists them
+    Then the plan step finishes
+
+  @AC12
+  Scenario: A self-check written by someone outside the team does not count
+    Given someone outside the team posted a self-check for P1 and P2
+    When the plan step handles P1 and P2 and checks nothing
+    Then the plan step does not finish and the PR says "It has to cover P1, P2."
+
+  @AC11
+  Scenario: The self-check of a run that did not finish still counts
+    Given a plan run that checked P1 and P2 and also changed the code
+    When the next plan run changes nothing and checks nothing
+    Then the plan step finishes

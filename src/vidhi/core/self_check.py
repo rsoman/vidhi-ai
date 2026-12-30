@@ -17,7 +17,9 @@ class Gaps:
     message: str = ""
 
 
-def self_check_gaps(texts: Sequence[str], fixed: Sequence[str]) -> Gaps:
+def self_check_gaps(
+    texts: Sequence[str], fixed: Sequence[str], *, work: str = "pushed code", what: str = ""
+) -> Gaps:
     """What is missing in the most complete self-check among these comments. One that does not say
     what else uses the change covers no finding."""
     headings = [USES, *fixed]
@@ -27,12 +29,13 @@ def self_check_gaps(texts: Sequence[str], fixed: Sequence[str]) -> Gaps:
     ids = [heading for heading in missing if heading != USES]
     problems: list[str] = []
     if missing == headings:
-        problems = ["The step pushed code with no self-check."]
+        problems = [f"The step {work} with no self-check."]
         if ids:
             problems.append(f"It has to cover {', '.join(ids)}.")
     else:
         if USES in missing:
-            problems.append("The self-check does not say what else uses the changed code.")
+            used = what or "the changed code"
+            problems.append(f"The self-check does not say what else uses {used}.")
         if ids:
             problems.append(f"The self-check does not cover {', '.join(ids)}.")
     uncovered = fixed if USES in missing else ids

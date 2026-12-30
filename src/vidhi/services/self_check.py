@@ -1,13 +1,15 @@
 """After a build or a fix: checks the engineer's self-check, and puts back the findings it leaves
 out, so that the next run deals with them again."""
 
+from collections.abc import Sequence
 from pathlib import Path
 
 from vidhi.adapters.git import commit_id
 from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, GitHub
-from vidhi.core.ledger import Ledger, save_ledger
+from vidhi.core.ledger import Finding, Ledger, save_ledger
 from vidhi.core.outcome import Outcome
+from vidhi.core.plan_standing import PlanStanding
 from vidhi.core.reviewed import work_began_at
 from vidhi.core.run_record import read_run_records
 from vidhi.core.self_check import self_check_gaps
@@ -40,11 +42,7 @@ def check_self_check(
         return None
     ledger = load_ledger(context.github, context.project, pr)
     fixed = _fixed(before.findings, ledger)
-    texts = [
-        comment.body
-        for comment in context.github.comments(pr)
-        if comment.id > before.last_comment and comment.author in context.trusted
-    ]
+    texts = _team_texts(context, pr, since=before.last_comment)
     gaps = self_check_gaps(texts, fixed)
     if gaps.uncovered:
         _put_back(context, pr, ledger, before.findings, gaps.uncovered)
@@ -55,6 +53,30 @@ def check_self_check(
     outcome = Outcome(code=1)
     outcome.warn(gaps.message)
     return outcome
+
+
+def plan_check_gaps(
+    context: PrContext[GitHub], pr: int, *, findings: Sequence[Finding], standing: PlanStanding
+) -> str:
+    """What the self-check of a changed plan leaves out, or "". It covers the findings the plan
+    was changed for and is posted since the last finished plan run."""
+    handled = [
+        f.id for f in findings if f.id in standing.to_answer and f.status in ("accepted", "upheld")
+    ]
+    if not handled:
+        return ""
+    since = standing.version.id if standing.version else 0
+    texts = _team_texts(context, pr, since=since)
+    return self_check_gaps(texts, handled, work="changed the plan", what="the change").message
+
+
+def _team_texts(context: PrContext[GitHub], pr: int, *, since: int) -> list[str]:
+    """The comments the team posted after this one."""
+    return [
+        comment.body
+        for comment in context.github.comments(pr)
+        if comment.id > since and comment.author in context.trusted
+    ]
 
 
 def _fixed(before: Ledger, now: Ledger) -> list[str]:

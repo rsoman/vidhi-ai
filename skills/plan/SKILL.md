@@ -69,6 +69,23 @@ On GitHub, do every read, search, comment, push, pull request and label with
      `- P1: <the harm line, word for word>`. The step fails when one is missing or worded
      differently.
    The lead engineer closes them in the next challenge; you do not.
-8. Commit `Plan: <spec>`, push, and comment a short summary with a link to the plan. Say that the
+8. Self-check, when you changed the plan for a finding, before you push. A rejected finding or one
+   offered as a risk needs none. Post one comment:
+
+   ## Self-check
+
+   ### What else uses this
+
+   Each other part of the plan that uses what you changed, and what you did to make sure it still
+   holds. Nothing uses it? Say how you looked.
+
+   ### P1
+
+   One heading per finding you changed the plan for, with its id: the other forms of its example that
+   you tried on the revised plan, and what happened with each.
+
+   A form that still fails is fixed in the plan now, before the push. The step is not finished
+   without this comment.
+9. Commit `Plan: <spec>`, push, and comment a short summary with a link to the plan. Say that the
    owner can ask questions. When the spec needs a plan review, say that the lead engineer reads the
    plan next and that the harness asks for the approval after that; do not ask for it yourself. Never write the approval command itself.
