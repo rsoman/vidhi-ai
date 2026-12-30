@@ -213,8 +213,10 @@ def step_prompt(
     context: PrContext[GitHub],
     arguments: tuple[str, ...],
     comments: list[Comment],
+    head: str = "",
 ) -> str:
     """The step's skill with its arguments, and what the owner wrote with /fix."""
+    _ = head
     said = () if step in UNTOLD_STEPS else fix_instructions(context, comments)
     return " ".join((f"/vidhi:{step} {pr}", *arguments, *said))
 

@@ -29,6 +29,11 @@ def report_pushed(context: PrContext[GitHub], pr: int, repo: Path) -> None:
     _report(context, pr, check_explanations(texts, before))
 
 
+def unexplained_in_checkout(github: GitHub, pr: int, repo: Path) -> Explained:
+    """What has no explanation in the files the PR adds or changes, as the checkout has them."""
+    raise NotImplementedError
+
+
 def missing_before_review(context: PrContext[GitHub], pr: int) -> list[str]:
     """What has no explanation in the PR as GitHub has it, one line each, also said on the PR."""
     found = _check_commit(context, pr, context.github.pull_request(pr).head_sha)
