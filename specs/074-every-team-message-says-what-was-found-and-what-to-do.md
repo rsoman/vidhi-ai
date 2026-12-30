@@ -1,9 +1,9 @@
-# 072: Every team message says what was found and what to do
+# 074: Every team message says what was found and what to do
 
 - **Status:** draft
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #292)
-- **Technical plan:** `docs/plans/072-every-team-message-says-what-was-found-and-what-to-do.md`
+- **Technical plan:** `docs/plans/074-every-team-message-says-what-was-found-and-what-to-do.md`
   (written by the engineer after the ACs are approved)
 - **Plan review:** needed
 - **Source:** issue #292 and the owner's points of 2026-12-29 (retrospective of #214). Amends spec
