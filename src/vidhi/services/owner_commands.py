@@ -89,6 +89,7 @@ class FindingMove:
     reply: str
     fix_sha: str | None = None
     test_path: str | None = None
+    harm: str = ""
 
 
 def move_finding(
