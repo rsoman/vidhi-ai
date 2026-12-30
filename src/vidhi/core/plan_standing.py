@@ -35,6 +35,8 @@ class PlanStanding:
     approval: Comment | None = None
     ignored: tuple[str, ...] = ()
     challenged: bool = False
+    # The plan findings offered to the owner as risks.
+    risks: tuple[str, ...] = ()
     # The plan findings that are not closed, and those of them the engineer has to answer now.
     unclosed: tuple[str, ...] = ()
     to_answer: tuple[str, ...] = ()
