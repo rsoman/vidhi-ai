@@ -20,6 +20,7 @@ from vidhi.core.round_limit import fix_unused
 from vidhi.core.steps import MAX_FIX_ROUNDS, UNTOLD_STEPS
 from vidhi.core.team_message import working
 from vidhi.core.test_files import kind_for
+from vidhi.services.check_scope import notice_for
 from vidhi.services.team_post import post_team
 from vidhi.services.test_dispute import disputes_of
 from vidhi.services.test_runner import CheckRun
@@ -209,16 +210,20 @@ def fix_instructions(context: PrContext[GitHub], comments: list[Comment]) -> tup
     return (f"\nThe owner wrote with {FIX.word}:\n{text}",) if text else ()
 
 
-def step_prompt(
+# Exempt from the argument limit: each is a separate fact about the step that is about to run.
+def step_prompt(  # noqa: PLR0913, PLR0917
     step: str,
     pr: int,
     context: PrContext[GitHub],
     arguments: tuple[str, ...],
     comments: list[Comment],
+    head: str = "",
 ) -> str:
-    """The step's skill with its arguments, and what the owner wrote with /fix."""
+    """The step's skill with its arguments, what the owner wrote with /fix, and how big a review
+    or QA check is."""
     said = () if step in UNTOLD_STEPS else fix_instructions(context, comments)
-    return " ".join((f"/vidhi:{step} {pr}", *arguments, *said))
+    prompt = " ".join((f"/vidhi:{step} {pr}", *arguments, *said))
+    return prompt + notice_for(context, pr, step, comments, head)
 
 
 def note_fix_used(context: PrContext[GitHub], pr: int, comments: list[Comment]) -> None:

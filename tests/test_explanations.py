@@ -268,3 +268,12 @@ def test_what_only_the_default_branch_changed_is_not_named(project: Project) -> 
     github.contents["fork:a.py"] = fork
     github.contents["base000:a.py"] = "def old():\n    return 2\n"
     assert _refusal(project, github, "review") == ""
+
+
+def test_the_command_and_the_comment_shorten_a_long_list_the_same_way() -> None:
+    """Both use one function, so a long list reads alike in both places."""
+    from vidhi.services.explanations import MOST_LINES, shortened
+
+    lines = tuple(f"line {n}" for n in range(MOST_LINES + 3))
+    assert shortened(lines)[-1] == "And 3 more."
+    assert len(shortened(lines)) == MOST_LINES + 1

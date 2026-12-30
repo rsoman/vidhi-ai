@@ -8,6 +8,14 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ### What changed
 
+- **A small fix is checked on its changes only** (spec 072, issue #296). After a fix of
+  non-blocking findings, the code review and QA read the fix and what it touches. QA still runs
+  every test and carries over the criteria the fix did not touch. A fix of a blocking finding keeps
+  the full check, and each report says which check it was. The engineer also gets
+  `harness-explanations check <pr>`, which names code with no explanation before the push.
+
+  Upgrade: nothing to do.
+
 - **Every team message says what was found and what to do** (spec 074, issue #292). Each message to
   the owner starts with `Your turn.`, `The team is working. Do nothing.` or `Done.`. A problem the
   owner must decide is explained in plain words with an example and says what `/uphold` and

@@ -39,6 +39,9 @@ On GitHub, do every read, search, comment, push, pull request and label with
 
    A problem you find is fixed now, with a test, before the push. The step is not finished without
    this comment.
+   Then: commit your work, then run `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-explanations check <pr>`
+   before you push. It names each place with no explanation: add what it names, commit and run it
+   again. It reads committed work only, and posts nothing.
 6. Push, then resolve each finding you fixed, so that the ledger never calls a fix done that is not on
    the PR. A bug finding: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger move <pr> <id> resolved
    --fix <sha> --test <path>`; the harness runs the test on both commits. Any other: the same
