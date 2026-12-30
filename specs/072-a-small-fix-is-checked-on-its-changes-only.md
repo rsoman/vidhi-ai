@@ -110,6 +110,8 @@ pushed, so it needs no run of its own.
 
 ## Decisions
 
+- The early explanation check shows the first 200 places and says how many more there are, as the
+  comment after the push does, so the two always read alike.
 - The spec stays whole at 13 criteria: both halves are the two "done when" lines of issue #296, and
   the owner chose one PR per ticket (2026-12-29) and one PR for spec, plan and code (2026-12-30).
 - A small fix is decided by the findings it answers, not by its size. The issue says "a fix for a
