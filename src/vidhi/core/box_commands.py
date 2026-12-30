@@ -22,12 +22,17 @@ PROGRAMS: dict[str, tuple[str, tuple[str, ...]]] = {
     "harness-questions": ("vidhi.cli.questions", ("ask", "answered")),
     "harness-test-dispute": ("vidhi.cli.test_dispute", ()),
     "harness-new-tests": ("vidhi.cli.new_tests", ("check",)),
+    "harness-explanations": ("vidhi.cli.explanations", ("check",)),
     "harness-architecture-review": ("vidhi.cli.architecture_review", ("draft",)),
 }
+# The engineer's own checks, which judge committed work only.
+EARLY_CHECKS = {("harness-new-tests", "check"), ("harness-explanations", "check")}
 # Commands that read the team's commits, and commands that read a text from standard input.
-NEEDS_COMMITS = {("harness-github", "push"), ("harness-new-tests", "check")} | {
-    ("harness-ledger", name) for name in ("add", "move", "check")
-}
+NEEDS_COMMITS = {
+    ("harness-github", "push"),
+    ("harness-new-tests", "check"),
+    ("harness-explanations", "check"),
+} | {("harness-ledger", name) for name in ("add", "move", "check")}
 TAKES_INPUT = {
     ("harness-github", name)
     for name in ("comment", "edit-comment", "review-comment", "open", "describe", "plan-problem")

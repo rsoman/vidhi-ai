@@ -46,6 +46,9 @@ On GitHub, do every read, search, comment, push, pull request and label with
 
    A problem you find is fixed now, with a test, before the push. The step is not finished without
    this comment.
+   Then: commit your work, then run `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-explanations check <pr>`
+   before you push. It names each place with no explanation: add what it names, commit and run it
+   again. It reads committed work only, and posts nothing.
 8. Over about 400 changed lines with no reason given: post a proposed stacked split, do not mark
    ready. Otherwise push and mark the PR ready with `uvx --from "${CLAUDE_PLUGIN_ROOT}"
    harness-ledger ready <pr>`; it refuses while a dispute is open, then report that and stop.

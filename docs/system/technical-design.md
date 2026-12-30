@@ -813,6 +813,21 @@ From vaikhari-ai PR 64 (gates, red check, walkthrough check), plus the approver 
   exits 0 when clean, 1 with things to fix, 2 when something was not judged. In the team's container
   it runs outside through the proxy, with the commits; `cli.box_client` looks for uncommitted work
   first. After the step, red lines are posted also when coverage fails, under their own heading.
+- Size of the check after a fix (spec 072): before a review or QA starts, `services.check_scope.notice_for`
+  reads the run records and the findings list and `core.check_scope.scope_of` decides. The check is
+  scoped when the latest fix runs since this step's last ok run answered findings (the run record's
+  `answered=` field, written for the `fix` step from the findings waiting when it started), none of
+  them blocks now, the step ran ok before at another commit, and the code was not built again. In
+  any other case it is full, with the reason as the line the report starts with, or nothing for the
+  first check of a build. `fix_loop.step_prompt` adds the notice after the owner's `/fix` words;
+  the review and QA skills say how to read and what to mark as carried over. Nothing checks that
+  the report starts with the line.
+- Early explanation check (spec 072): `harness-explanations check <pr>` calls
+  `services.explanations.unexplained_in_checkout`, the same function the comment after the push
+  uses, and posts nothing. Like the early check of the tests, it refuses work not committed
+  (`core.box_commands.EARLY_CHECKS`) and runs outside the container with the commits. Exit 0 clean,
+  1 with places named, 2 when it could not judge. The `implement` and `fix` skills tell the engineer
+  to run it before the push.
 - Red output (spec 049): `services.new_tests.show_red_output` keeps one comment per PR
   (`harness-red-output`, written again by `services.one_comment`) with the failing output of the new
   tests. It is written after `tests`, after a `triage` that pushed before the code was built, and

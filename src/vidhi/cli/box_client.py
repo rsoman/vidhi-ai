@@ -15,6 +15,7 @@ from vidhi.cli.output import fail
 from vidhi.config.env import door_socket
 from vidhi.core.box_commands import (
     BUNDLE_SENT_LIMIT,
+    EARLY_CHECKS,
     NEEDS_COMMITS,
     BoxCall,
     command_key,
@@ -34,7 +35,7 @@ def main() -> None:
     try:
         branch, head, bundle = "", "", b""
         # The harness's copy holds only commits, so work not committed is looked for here.
-        if command_key(program, args) == ("harness-new-tests", "check"):
+        if command_key(program, args) in EARLY_CHECKS:
             left = uncommitted_files(Path.cwd())
             if left:
                 fail(not_committed(left), 1)
