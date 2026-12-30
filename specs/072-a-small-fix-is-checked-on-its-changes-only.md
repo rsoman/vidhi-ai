@@ -17,9 +17,13 @@ pushed, so it needs no run of its own.
 
 ## Words this spec adds
 
-- **Small fix:** a fix run whose findings were all non-blocking when it started.
+- **Blocking finding:** a finding that keeps the PR from being ready, as the review or QA marked it or
+  as the owner made it so with the `block` comment.
+- **Small fix:** a fix run whose findings were all non-blocking when it started. A fix that answers
+  even one blocking finding is not small.
 - **Scoped check:** the code review and QA of a small fix. They read the changes the fix made and the
-  code those changes affect, and sign off again only the criteria that this touches.
+  code those changes affect (what calls them, what they call and the tests of them), and sign off
+  again only the criteria that this touches.
 - **Full check:** the code review and QA as they are today, over the whole PR.
 - **Carried over:** a criterion that QA signed off at an earlier commit of the PR and does not sign
   off again, because the fix did not touch it.
@@ -29,7 +33,7 @@ pushed, so it needs no run of its own.
 ## Out of scope
 
 - Fixes of the plan, the tests or the spec. They keep the checks they have.
-- A way for the owner to ask for a full check of a small fix. The re-review label stays as it is.
+- A way for the owner to ask for a full check of a small fix. The label that asks for another review stays as it is.
 - Running fewer automated tests. Every test still runs.
 - A limit on how large a small fix may be. The size of the fix does not matter, only the findings it
   answers.
@@ -62,19 +66,21 @@ pushed, so it needs no run of its own.
 ## Acceptance criteria
 
 - **AC1** After a small fix, the code review reads only the changes of the fix and the code they
-  affect, and says in its report that it was a scoped check, naming the findings and the commits.
+  affect, and says in its report that it was a scoped check, naming the findings and the commits. What is new for the review is the code the changes
+  affect and the report line; reading only the newer commits is the rule today.
   (issue #296, what should happen 1; narrows spec 002 AC16)
 - **AC2** After a small fix, QA runs every automated test, probes only where the fix changed code,
   signs off each criterion that the changes or the code they affect touch, and marks every other
   criterion as carried over with the commit of its earlier sign-off. (issue #296, what should
   happen 1 and technical notes; narrows spec 002 AC15)
-- **AC3** After a fix that answers any blocking finding, or when a criterion has no passing
-  sign-off from an earlier commit of the PR, the review and QA are full checks, and each report
-  names why. (issue #296, not included; edge case)
+- **AC3** After a fix that answers any blocking finding, also when it answers small ones too, the
+  review and QA are full checks, and each report names the finding. When a criterion has no
+  passing sign-off from an earlier commit of the PR, QA is a full check and names that criterion.
+  (issue #296, not included; edge case)
 - **AC4** A problem found by a scoped check in the changed lines or the code they affect is a
   finding as usual, and the PR is not ready until it is fixed or put off by the owner. A problem
   elsewhere in the PR is raised only when it is a real bug or a security hole. (spec 002 AC16;
-  spec 055 AC1)
+  spec 055 AC1, AC4, AC5)
 - **AC5** Two small fixes in a row: the scoped check of the second reads everything changed since
   the commit where the check of the first ended. (boundary)
 - **AC6** When a scoped check sees that the fix reaches beyond what its findings name, the reader
@@ -85,14 +91,16 @@ pushed, so it needs no run of its own.
   not read. (issue #296, what should happen 2; spec 049 AC2, AC3)
 - **AC8** For the same files, the early explanation check and the check after the push name the same
   places. (issue #296, done when 2)
-- **AC9** The early explanation check posts nothing and changes no file. When it finds nothing, it
+- **AC9** The early explanation check posts nothing and changes no file. When it cannot read a changed file,
+  it says which and why, and the engineer goes on. When it finds nothing, it
   says "Every Python function, method and class in the changed files has an explanation."
   (spec 049 AC2; boundary)
 - **AC10** The check after the push stays: code with no explanation still stops the review and
   sends the engineer back once, also when the early explanation check was never run. (spec 056 AC4;
   negative case)
 - **AC11** The engineer gets the early explanation check on the owner's computer, on GitHub and
-  where the team's commands run closed off from the machine. (spec 066 AC7)
+  where the team's commands run closed off from the machine, as spec 070 AC8 does for its early
+  check. (spec 066 AC7)
 - **AC12** The engineer runs the early explanation check before each push of the build and fix
   steps and adds what it names. Not testable by a scenario: it depends on what the AI chooses to
   do. (issue #296, what should happen 2)
