@@ -16,6 +16,15 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
   Upgrade: nothing to do.
 
+- **A harmless plan problem can be accepted as a risk** (spec 071, issue #291). The engineer may
+  offer a plan finding as a risk, with one line that says what goes wrong. The plan lists it, the
+  lead engineer says whether that line is honest, and the harness posts the list. Your
+  `/approve-plan` accepts the listed risks and `/uphold <id>` has one handled. Security findings are
+  never offered, and later reviews do not raise an accepted case again.
+
+  Upgrade: nothing to do. Once a PR has a risk, an older installed harness cannot read its findings,
+  so update every computer that works on the project.
+
 - **A broken new test is caught in the tests step** (spec 070, issue #295). The engineer runs the
   check of the new tests itself, with `harness-new-tests check`, and fixes what it names before the
   step ends. The test review also asks whether correct code would pass each new test.
