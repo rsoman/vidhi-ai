@@ -38,11 +38,19 @@ On GitHub, do every read, search, comment, push, pull request and label with
 
    The simpler approach, or why there is none.
 
-   The step fails without both headings and an answer under each.
+   For each finding with status `proposed` (the engineer offers it as a risk), add a heading
+   `### Risk <id>`: say whether you agree with its harm line, and when you do not, what the worse
+   harm is. When it is really about security, mark it, which puts it back to be handled:
+   `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger security <pr> <id>`. When the revised plan can
+   no longer meet the case, move it to `resolved`.
+
+   The step fails without both headings and an answer under each, and under each `Risk` heading.
 5. Every problem you see is a finding, `P1`, `P2`... (go on from the highest number used), with a
    confidence. `rule` names what it is about, `promise 3` or `AC2`; `file` is the plan. Say what goes
    wrong and what would show it. Only real problems: the engineer has to answer each one, and
-   another way to write the same thing is not one.
+   another way to write the same thing is not one. A finding with `harm` and status `dismissed` is
+   an accepted risk: raise nothing for the same case. A wider or different case is a new problem,
+   and so is anything about security, which you mark with `"security": true`.
 6. Round 2 and later (an earlier `plan-challenge` run record with `outcome=ok` exists): look at
    only what changed since the commit in the newest one's `head`
    (`git diff <head>..HEAD -- docs/plans/`), and at the findings still open. For each `accepted` or
@@ -51,7 +59,7 @@ On GitHub, do every read, search, comment, push, pull request and label with
    leave it and say in the comment what is missing. Do not raise it again.
 7. Last, hand the new findings to `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger add <pr>` as a
    JSON list on stdin (id, step, round, blocking, confidence, rule, file, line_start, line_end,
-   evidence, root_step, root_line, plain). Each has `"step": "plan-challenge"`. `root_step` is the earliest step
+   evidence, root_step, root_line, plain). Each has `"step": "plan-challenge"`, and `"security": true` when it is about security. `root_step` is the earliest step
    that could have prevented it: `spec` when the spec itself is wrong or silent, else `plan`. For
    `spec`, `root_line` is the line there, such as `specs/012-name.md:31`; without it the step is
    recorded as unknown. Never set `bug`.

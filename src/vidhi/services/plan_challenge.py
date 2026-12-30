@@ -9,8 +9,11 @@ from vidhi.core.github import GitHub
 from vidhi.core.ledger import Ledger, parse_ruling, save_ledger
 from vidhi.core.outcome import Outcome
 from vidhi.core.owner import is_approver_comment
+from vidhi.core.risks import mark_security
+from vidhi.core.steps import PLAN_CHALLENGE
 from vidhi.services.answer_check import CHALLENGE_QUESTIONS, check_answers
 from vidhi.services.owner_commands import load_ledger
+from vidhi.services.risks import post_risk_list
 from vidhi.services.update_branch import Merge
 
 
@@ -36,8 +39,10 @@ def close_challenge(
     PR. None when Claude did not finish, so there was nothing to check."""
     checked = None
     if finished:
-        checked = check_answers(context, pr, CHALLENGE_QUESTIONS, last_comment=before.last_comment)
+        questions = {**CHALLENGE_QUESTIONS, **_risk_questions(context, pr)}
+        checked = check_answers(context, pr, questions, last_comment=before.last_comment)
     if checked and not checked.code:
+        post_risk_list(context, pr, since=before.last_comment)
         return checked
     now = load_ledger(context.github, context.project, pr)
     restored = _with_rulings(context, pr, before, now)
@@ -49,6 +54,18 @@ def close_challenge(
     return checked
 
 
+def _risk_questions(context: PrContext[GitHub], pr: int) -> dict[str, str]:
+    """A heading the challenge must answer for each proposed risk."""
+    findings = load_ledger(context.github, context.project, pr).findings
+    return {
+        f"Risk {f.id}": (
+            f"The plan challenge does not say whether it agrees with the harm line of {f.id}."
+        )
+        for f in findings
+        if f.status == "proposed"
+    }
+
+
 def _with_rulings(context: PrContext[GitHub], pr: int, before: Before, now: Ledger) -> Ledger:
     """The findings as they were before the challenge, keeping what the owner ruled meanwhile."""
     ruled: set[str] = set()
@@ -58,6 +75,12 @@ def _with_rulings(context: PrContext[GitHub], pr: int, before: Before, now: Ledg
         if ruling and later and is_approver_comment(comment, context.approvers):
             ruled.update(ruling.ids)
     current = {finding.id: finding for finding in now.findings}
-    return Ledger(
+    kept = Ledger(
         tuple(current.get(f.id, f) if f.id in ruled else f for f in before.findings.findings)
     )
+    # A security mark stays: without it the finding could be accepted as a risk.
+    marked = {f.id for f in now.findings if f.security and f.step == PLAN_CHALLENGE}
+    for finding in kept.findings:
+        if finding.id in marked and not finding.security:
+            kept = mark_security(kept, finding.id)
+    return kept

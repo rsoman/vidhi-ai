@@ -15,13 +15,16 @@ from vidhi.core.plain_words import PlainWords, read_plain_words
 from vidhi.core.root_steps import BY_APPROVER, BY_REVIEWER, ROOT_STEPS, clean_root_step
 from vidhi.core.steps import FINDING_LETTERS, PLAN_CHALLENGE
 
-Status = Literal["open", "accepted", "deferred", "disputed", "upheld", "dismissed", "resolved"]
+Status = Literal[
+    "open", "accepted", "proposed", "deferred", "disputed", "upheld", "dismissed", "resolved"
+]
 
 # Allowed status moves. Statuses missing on the left are final.
 MOVES: dict[str, frozenset[str]] = {
-    "open": frozenset({"accepted", "disputed"}),
+    "open": frozenset({"accepted", "disputed", "proposed"}),
     "disputed": frozenset({"upheld", "dismissed"}),
-    "accepted": frozenset({"resolved"}),
+    "proposed": frozenset({"open", "upheld", "dismissed", "resolved"}),
+    "accepted": frozenset({"resolved", "proposed"}),
     "upheld": frozenset({"resolved"}),
 }
 # The owner's command that makes a finding blocking, as the first words of a comment: "block R3" .
@@ -136,6 +139,8 @@ class Finding:
     status: Status = "open"
     reply: str = ""
     note: str = ""
+    # What goes wrong for whom if a case offered as a risk is not handled.
+    harm: str = ""
     # Earlier statuses, oldest first, so the metrics can tell an upheld-then-resolved finding from
     # one resolved without a dispute.
     history: tuple[str, ...] = ()
@@ -152,12 +157,25 @@ class Finding:
     # What anyone can read about it, for the issue made if it is put off.
     plain: PlainWords | None = None
 
+    def __post_init__(self) -> None:
+        """Drop the harm line once the finding is no longer a risk, offered or accepted."""
+        if self.status not in ("proposed", "dismissed"):
+            object.__setattr__(self, "harm", "")
+
     def as_data(self) -> dict[str, Any]:
         """The finding as JSON data. Empty plain words are left out."""
         data = asdict(self)
         if self.plain is None:
             del data["plain"]
+        # Left out when empty, so that an older version can still read a list without risks.
+        if not self.harm:
+            del data["harm"]
         return data
+
+    @property
+    def is_accepted_risk(self) -> bool:
+        """Whether an approver accepted it as a risk that is not handled."""
+        return self.status == "dismissed" and bool(self.harm) and not self.security
 
     @property
     def asks_owner(self) -> bool:
@@ -215,6 +233,7 @@ FIELD_TYPES: dict[str, tuple[type, ...]] = {
     "status": (str,),
     "reply": (str,),
     "note": (str,),
+    "harm": (str,),
     "history": (tuple,),
     "root_step": (str,),
     "root_set_by": (str,),
@@ -269,6 +288,8 @@ def _check_types(finding: Finding) -> None:
     if any(not isinstance(item, str) for item in history):
         raise LedgerError(f"{finding.id}: history must list statuses as text")
     _check_path(finding)
+    if finding.status == "proposed" and not finding.harm:
+        raise LedgerError(f"{finding.id}: a proposed risk needs its harm line")
     if finding.root_step not in ROOT_STEPS or finding.root_set_by not in (BY_REVIEWER, BY_APPROVER):
         raise LedgerError(f"{finding.id}: root step or who set it is not one of the allowed values")
     if finding.round < 1:
@@ -400,7 +421,7 @@ class Ledger:
         finding = self.get(finding_id)
         if finding.status in CLOSED:
             raise LedgerError(f"{finding_id} is {finding.status} already")
-        if finding.asks_owner:
+        if finding.asks_owner or finding.status == "proposed":
             raise LedgerError(f"Only the owner decides {finding_id}. Leave it as it is")
         checked = replace(finding, checks=finding.checks + 1)
         if not fixed:
@@ -448,7 +469,7 @@ class Ledger:
         if closes or finding.asks_owner:
             history = (*finding.history, finding.status)
             moved = replace(finding, status=cast(Status, status), history=history)
-        elif finding.status != "disputed":
+        elif finding.status not in ("disputed", "proposed"):
             raise LedgerError(
                 f"It is {finding.status}, not disputed, and only disputed findings can be ruled "
                 "on. To change the team's decision on it, open a new issue."

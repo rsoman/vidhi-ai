@@ -49,6 +49,7 @@ from vidhi.services.plan import (
 from vidhi.services.plan_challenge import Before, close_challenge
 from vidhi.services.plan_problem import reported_problem
 from vidhi.services.plan_refusal import note_half_plan, plan_files_differ
+from vidhi.services.risks import reply_to_ignored_approvals
 from vidhi.services.self_check import before_code, check_self_check
 from vidhi.services.spec_standing import note_late_approval, note_spec_approval, spec_standing
 from vidhi.services.step_result import Ended, before_result, check_result
@@ -73,6 +74,7 @@ def pass_gates(gate: GateInput) -> str | None:
         comments = gate.context.github.comments(gate.pr)
         reply_to_early_approvals(gate.context, pr=gate.pr, comments=comments)
         reply_to_refused_revisions(gate.context, pr=gate.pr, comments=comments)
+        reply_to_ignored_approvals(gate.context, pr=gate.pr, comments=comments)
     if gate.step == PLAN_STEP:
         announce_reopening(gate.context, pr=gate.pr)
     if gate.step in ISSUE_STEPS:

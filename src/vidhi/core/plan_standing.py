@@ -13,6 +13,13 @@ from vidhi.core.next_step import dismiss
 from vidhi.core.owner import is_approver_comment
 from vidhi.core.plan_gate import INCOMPLETE_KIND, PLAN_STEP, plan_state, revision_requests
 from vidhi.core.plan_record import PlanRecord, answered_comments, plan_records
+from vidhi.core.risks import (
+    list_entry,
+    listed_entries,
+    mixed_approval,
+    not_shown,
+    upholds_too,
+)
 from vidhi.core.run_record import read_run_records
 from vidhi.core.step_approval import step_runs
 from vidhi.core.steps import PLAN_CHALLENGE
@@ -35,6 +42,10 @@ class PlanStanding:
     approval: Comment | None = None
     ignored: tuple[str, ...] = ()
     challenged: bool = False
+    # The plan findings offered to the owner as risks.
+    risks: tuple[str, ...] = ()
+    # Those of them that were in no risk list when the approval was given, or are in none now.
+    unshown: tuple[str, ...] = ()
     # The plan findings that are not closed, and those of them the engineer has to answer now.
     unclosed: tuple[str, ...] = ()
     to_answer: tuple[str, ...] = ()
@@ -59,7 +70,8 @@ class PlanStanding:
     @property
     def approved(self) -> bool:
         """Whether the plan was challenged, has no open finding and was then approved."""
-        return self.approval is not None and self.challenged and not self.unclosed
+        read = self.challenged and not self.unclosed and not self.unshown
+        return self.approval is not None and read
 
 
 # Exempt from the argument limit: each is a separate fact about the PR or who counts on it.
@@ -90,7 +102,12 @@ def plan_standing(  # noqa: PLR0913
         approvers=approvers,
         after=max(last_challenge, *rulings.values(), 0),
     )
-    unclosed = [f for f in ours if f.status not in CLOSED]
+    # A proposed risk is not open: the owner decides it with the approval, once it is listed.
+    risks = [f.id for f in ours if f.status == "proposed"]
+    shown = listed_entries(comments, project=project, trusted=trusted)
+    listed = {f.id for f in ours if f.status == "proposed" and list_entry(f) in shown}
+    unclosed = [f for f in ours if f.status not in (*CLOSED, "proposed")]
+    waiting = [f for f in ours if f.status not in CLOSED]
     last_plan = state.version.id if state.version else 0
     records = plan_records(comments, project=project, trusted=trusted)
     held = next((r for r in reversed(records) if same(r.head, r.files)), None)
@@ -110,12 +127,15 @@ def plan_standing(  # noqa: PLR0913
         approval=None if incomplete else approval,
         incomplete=incomplete,
         ignored=state.ignored,
-        challenged=read,
+        challenged=read and not set(risks) - listed,
+        risks=tuple(risks),
+        unshown=_unshown(comments, ours, approval, project=project, trusted=trusted),
         unclosed=tuple(f.id for f in unclosed),
         to_answer=tuple(
             f.id
-            for f in unclosed
+            for f in waiting
             if f.status != "disputed"
+            and not (f.status == "proposed" and f.id in listed)
             and last_plan < max(last_challenge, rulings.get(f.id, 0) if f.status == "upheld" else 0)
         ),
         rulings=rulings,
@@ -124,6 +144,21 @@ def plan_standing(  # noqa: PLR0913
         accepted=frozenset(r.approval for r in records),
         revising=bool(_waiting(comments, project, trusted, approvers)),
     )
+
+
+def _unshown(
+    comments: list[Comment],
+    findings: list[Finding],
+    approval: Comment | None,
+    *,
+    project: str,
+    trusted: frozenset[str],
+) -> tuple[str, ...]:
+    """The proposed risks that were in no list before the approval, or are in none yet."""
+    before = approval.id if approval else None
+    shown = listed_entries(comments, project=project, trusted=trusted, before=before)
+    offered = [f for f in findings if f.status == "proposed"]
+    return tuple(f.id for f in offered if list_entry(f) not in shown)
 
 
 def _waiting(
@@ -170,7 +205,7 @@ def _new_approval(
             continue
         if not is_command(comment.body, APPROVE_PLAN.word):
             continue
-        if not is_approver_comment(comment, approvers):
+        if not is_approver_comment(comment, approvers) or upholds_too(comment.body):
             continue
         if first_plan is None or comment.id < first_plan:
             continue
@@ -211,6 +246,11 @@ def _rulings(comments: list[Comment], ids: set[str], approvers: frozenset[str]) 
 def early_approval(comment: Comment, at_the_time: PlanStanding, now: PlanStanding) -> str | None:
     """Why this approval did not count when it was written, or None. at_the_time is the standing
     from the comments up to this one."""
+    if upholds_too(comment.body):
+        return mixed_approval()
+    # A risk that was never shown is the reason given before any other.
+    if at_the_time.unshown:
+        return not_shown(at_the_time.unshown)
     if at_the_time.incomplete:
         return at_the_time.incomplete
     if at_the_time.version is None:

@@ -47,6 +47,10 @@ In a scoped check, too: Run every automated test (step 3). Mark each criterion i
 again as "Carried over from <commit>", with the commit the prompt names, or the one its own earlier
 row names. A criterion whose earlier sign-off did not pass is checked in full and named.
 
+A finding with `harm` and status `dismissed` in `harness-ledger show <pr>` is an accepted risk:
+the owner chose not to have that case handled. Raise nothing for the same case. A wider or different
+case is still a finding, and so is anything about security.
+
 Before you finish, say for each finding that was not closed when you started whether it is fixed
 now, also when the owner fixed it by hand: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger check
 <pr> <id> fixed` or `... check <pr> <id> not-fixed`. A bug is `fixed` only with `--fix <sha> --test
