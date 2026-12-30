@@ -26,10 +26,9 @@ from tests.test_plan_challenge import ANSWERS, PLAN_TEXT, _plan_run, _revise
 from tests.test_plan_standing import plan_finding
 from vidhi.cli import ledger as ledger_cli
 from vidhi.core.box_commands import BoxCall, command_refusal
+from vidhi.core.github import Issue
 from vidhi.core.ledger import Finding, Ledger, save_ledger
-from vidhi.core.pipeline import PrState, next_move
 from vidhi.core.project import Project, load_project
-from vidhi.core.run_record import read_run_records
 from vidhi.services.check_findings import check_finding
 from vidhi.services.export import judgements
 from vidhi.services.metrics_roots import root_counts
@@ -40,7 +39,7 @@ from vidhi.services.owner_commands import (
     mark_ready,
     move_finding,
 )
-from vidhi.services.plan import current_standing
+from vidhi.services.pipeline_plan import pr_move
 from vidhi.services.risks import mark_security
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -367,21 +366,9 @@ def waits_for_approval(world: World) -> None:
 
 @when("the pipeline decides what comes next", target_fixture="move")
 def decides(world: World) -> object:
-    github = world.github
-    plan = current_standing(context(world.project, github), pr=7, comments=github.comments(7))
-    runs = read_run_records(github.comments(7), project="example", trusted=frozenset({BOT}))
-    state = PrState(
-        spec_approved=True,
-        head=github.head_sha,
-        plan_posted=True,
-        plan_challenged=plan.challenged,
-        plan_to_answer=plan.to_answer,
-        plan_unclosed=plan.unclosed,
-        plan_risks=plan.risks,
-        records=runs,
-        findings=world.ledger().findings,
-    )
-    return next_move(state)
+    pr = world.github.pull_request(7)
+    seen = context(world.project, world.github)
+    return pr_move(seen, Issue(7, (), "open"), pr, fresh=False, tell=False)
 
 
 @then("it asks to approve the plan and says there are proposed risks")
@@ -486,10 +473,16 @@ def still_proposed(world: World) -> None:
 def uphold_then_approve(world: World) -> None:
     world.github.post_as(OWNER, "/uphold P1")
     apply_owner_commands(context(world.project, world.github), pr=7)
-    push(world.github, "c2", "a plan that handles P1")
-    assert challenge(world, "### Risk P2\n\nI agree.\n") == 0
-    world.github.post_as(OWNER, APPROVE)
-    step("tests", world.project, world.github, ok=False)
+    world.commits += 1
+    push(world.github, f"c{world.commits}", "a plan that handles P1")
+    world.github.post_as(BOT, record("plan", world.github.head_sha))
+
+    def work() -> None:
+        world.move("resolved", role="lead-engineer")
+        world.github.create_comment(7, f"{ANSWERS}\n### Risk P2\n\nI agree.\n")
+
+    assert step("plan-challenge", world.project, world.github, during=work) == 0
+    approves(world, APPROVE)
 
 
 @when(parsers.parse('an approver comments "{command}"'))
