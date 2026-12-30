@@ -1,6 +1,6 @@
 # 073: The interview on GitHub asks its questions together
 
-- **Status:** draft
+- **Status:** approved (owner, 2026-12-30; built, plan 073)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #293)
 - **Technical plan:** `docs/plans/073-the-interview-asks-its-questions-together.md` (written by the
