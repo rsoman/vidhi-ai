@@ -118,7 +118,7 @@ pushed, so it needs no run of its own.
 | AC6 | Read the instructions of the review and QA | They say to widen to a full check, and to say so, when the fix reaches beyond its findings |
 | AC7 | Change a file with a new function with no explanation and a file in another language, then run the early explanation check | "No explanation: `name` in <file>, line <n>. Add one line that says what it does." and "Not checked: <file> (only Python is checked)." |
 | AC8 | Run the early explanation check, save the same work and let the harness check it after the push | The same lines in both |
-| AC9 | Run it on work with a missing explanation, then on work with none | No new comment on the PR and no changed file; for clean work, "Every Python function, method and class in the changed files has an explanation." |
+| AC9 | Run it on work with a missing explanation, on a file Python cannot read, then on work with none | No new comment on the PR and no changed file; "Not checked: <file> (Python cannot read it)."; for clean work, "Every Python function, method and class in the changed files has an explanation." |
 | AC10 | End a fix with a function with no explanation and no early check run | The harness names it on the PR, the review waits and the engineer is sent back once |
 | AC11 | Run the early explanation check in each of the three places | The same lines in each |
 | AC12 | Read the instructions of the build and fix steps | They say to run the early explanation check before each push and to add what it names |
