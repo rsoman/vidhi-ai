@@ -1736,7 +1736,9 @@ mounted in the container.
   A file the harness waits for may be written. A path through `/proc`, starting with `~`, or with
   unseen characters at its ends is refused, and so is a search pattern that could leave its folder.
 - The role's rules are asked about the path as given and about where it ends, so a link cannot
-  rename a secret file.
+  rename a secret file. They take the step's temporary folder and the awaited file as places the
+  role may write (`Project.outside_writes`, set by the hook), because the hook's own temporary
+  folder is Claude Code's.
 - Tools are named one by one. `WebFetch`, `WebSearch`, a helper in its own worktree, a watch of a
   network address and any unnamed tool are refused.
 - When the container cannot be frozen or released, or the list cannot be read, the folder gets a

@@ -22,12 +22,18 @@ from vidhi.config.env import (
     settings_folder,
 )
 from vidhi.core.constants import CONFLICTS_VARIABLE, GUARD_SIGN_VARIABLE
-from vidhi.core.guard import also_writes, decide
+from vidhi.core.guard import also_outside, also_writes, decide
 from vidhi.core.project import ProjectConfigError, load_project
 from vidhi.core.rules import RulesError, resolve_rule
 from vidhi.core.run_record import vidhi_version
 from vidhi.services import plan_lock
-from vidhi.services.box_guard import BOX_VARIABLE, call_ended, check_call, guard_failed
+from vidhi.services.box_guard import (
+    BOX_VARIABLE,
+    call_ended,
+    check_call,
+    guard_failed,
+    writable_places,
+)
 
 # Claude Code hook exit codes: 0 lets the call through, 2 blocks it (1 would not block).
 ALLOW = 0
@@ -71,6 +77,8 @@ def run_hook(
     )
 
     box = environment().get(BOX_VARIABLE)
+    if box:
+        project = also_outside(project, writable_places(Path(box)))
 
     def rules(given: dict[str, Any]) -> str | None:
         """Why the role's rules refuse the call with these inputs, or None."""
