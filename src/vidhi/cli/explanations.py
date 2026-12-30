@@ -14,7 +14,7 @@ from vidhi.core.github import GitHubError
 from vidhi.core.new_tests_report import not_committed
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import ProjectConfigError, load_project
-from vidhi.services.explanations import ALL_EXPLAINED, unexplained_in_checkout
+from vidhi.services.explanations import ALL_EXPLAINED, shortened, unexplained_in_checkout
 
 CANNOT_READ = (ProjectConfigError, MissingTokenError, GitHubError)
 COULD_NOT = "The explanations could not be checked: {reason}"
@@ -50,7 +50,7 @@ def _check(repo: Path, pr: int) -> tuple[str, int]:
     except ValueError:
         return COULD_NOT.format(reason=f"the base commit {base[:7]} is not in this clone."), 2
     found = unexplained_in_checkout(github, pr, repo)
-    lines = [*(found.missing or (ALL_EXPLAINED,)), *found.unread]
+    lines = [*(shortened(found.missing) or [ALL_EXPLAINED]), *shortened(found.unread)]
     return "\n".join(lines), 1 if found.missing else 0
 
 

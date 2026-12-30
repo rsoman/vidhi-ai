@@ -4,9 +4,9 @@ from dataclasses import replace
 from pathlib import Path
 
 from tests.test_pipeline_moves import finding
-from vidhi.core.check_scope import answered_by, fix_fields
+from vidhi.core.check_scope import NEVER_CHECKED, UNCHANGED, answered_by, fix_fields, scope_of
 from vidhi.core.ledger import Finding, Ledger
-from vidhi.core.markers import read_markers
+from vidhi.core.markers import Marker, read_markers
 from vidhi.core.project import load_project
 from vidhi.core.run_record import Usage, format_record
 
@@ -58,3 +58,33 @@ def test_the_record_writes_the_extra_fields_and_they_are_read_back(example_repo:
     )
     marker = read_markers(record, kind="run", project=project.id)[0]
     assert marker.fields["answered"] == "R2,D1"
+
+
+def _run(step: str, head: str, outcome: str = "ok", **more: str) -> Marker:
+    """One run record."""
+    return Marker("run", "ex", {"step": step, "head": head, "outcome": outcome, **more})
+
+
+def _line(step: str, records: list[Marker], head: str) -> str:
+    """What the report of the next check starts with."""
+    return scope_of(step, records, Ledger(), head).line
+
+
+def test_a_rebuild_after_a_check_is_a_full_check() -> None:
+    """A build between the last check and the fix is more than a fix to read."""
+    records = [_run("implement", "c1"), _run("review", "c1")]
+    records += [_run("implement", "c2"), _run("fix", "c3", answered="R2")]
+    assert _line("review", records, "c4") == ""
+
+
+def test_a_fix_that_moved_nothing_is_a_full_check() -> None:
+    """The PR is where the last check left it."""
+    records = [_run("implement", "c1"), _run("review", "c1"), _run("fix", "c1", answered="R2")]
+    assert _line("review", records, "c1") == UNCHANGED
+
+
+def test_a_check_with_no_known_commit_is_a_full_check() -> None:
+    """A record with no commit, or the word none, gives nothing to read from."""
+    for start in ("none", ""):
+        records = [_run("implement", "c1"), _run("review", start), _run("fix", "c1", answered="R2")]
+        assert _line("review", records, "c2") == NEVER_CHECKED["review"]
