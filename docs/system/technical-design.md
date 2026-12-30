@@ -68,7 +68,8 @@ passes a gate.
 **Requirement interview and cross-spec check (spec 005, plan 005).** Both live only in the
 plugin's prompts: `skills/issue/SKILL.md`, `skills/spec/SKILL.md`, the product-owner role rule and
 agent. No code runs them. `/vidhi:issue` reads the project first, says what it knows and how many
-open decisions it sees, then asks one question at a time, each with a recommended answer, in an
+open decisions it sees, then asks, in the terminal one question at a time and on GitHub the independent ones together,
+each with a recommended answer, in an
 order where no question depends on an unanswered one, until nothing is open or the owner stops it.
 Questions that need something to look at become decisions for the design step. The issue keeps
 the decisions and what was left open in two optional fields of the project template's issue forms

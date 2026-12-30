@@ -80,9 +80,8 @@ check on a questions file, as the spec step already has.
 - A model puts more than 8 questions in a comment, or a dependent one. Likely over many runs, known
   from every prompt-only rule here. Handled by the owner's check on real runs; if it happens twice,
   option B.
-- An owner answers in free words ("go with all your suggestions"). Not an error: the skill says to
-  take a clear statement that covers every question as answering them all. Spec AC4 asks again only
-  for no answer or one that is none of the choices.
+- An owner answers in free words ("go with all your suggestions"). Spec AC4 treats an answer that is
+  none of a question's choices as unclear, so it is asked again; an `all yes` shortcut is out of scope.
 
 ## Promises
 

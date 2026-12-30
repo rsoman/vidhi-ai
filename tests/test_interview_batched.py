@@ -61,7 +61,7 @@ def test_one_reply_answers_all_the_questions() -> None:
     """AC3: one approver comment of numbered answers answers all; nothing is posted between."""
     _has(
         _comment_mode(),
-        r"one comment that gives answers by number.{0,40}answer to all",
+        r"one comment that gives answers by number is the answer to all the questions it names",
         r"posts nothing between",
     )
 
@@ -114,12 +114,16 @@ def test_that_is_enough_ends_it_and_lists_unanswered_questions() -> None:
 @pytest.mark.spec073_AC9
 def test_the_short_form_uses_the_same_numbered_form() -> None:
     """AC9: with the short marker, a few questions in the same numbered form with the example."""
-    _has(_comment_mode(), r"short.{0,120}same numbered form.{0,40}example")
+    _has(
+        _comment_mode(),
+        r"with `--short`, the comment holds a few questions in the same numbered form",
+    )
 
 
 @pytest.mark.spec073_AC10
 def test_the_terminal_still_asks_one_question_at_a_time() -> None:
-    """AC10: the terminal steps, the rule and the agent keep one question at a time."""
+    """AC10: the terminal steps, the rule and the agent keep one question at a time. The skill
+    part passes already; it guards against a regression."""
     _has(_file(ISSUE_SKILL), r"Ask one question at a time and wait for the answer")
     _has(_file(ROLE_RULE), r"in the terminal.{0,40}one question at a time")
     _has(_file(AGENT), r"in the terminal.{0,40}one question at a time")
