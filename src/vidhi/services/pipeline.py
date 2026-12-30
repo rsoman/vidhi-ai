@@ -22,6 +22,7 @@ from vidhi.core.outcome import Outcome
 from vidhi.core.owner import is_approver_comment, not_approver_reason
 from vidhi.core.pipeline import READY, Trigger
 from vidhi.core.status_comment import behind_text
+from vidhi.core.team_message import after_state, starts_with_state, working, your_turn
 from vidhi.services.issue_prs import moved_message
 from vidhi.services.owner_commands import apply_owner_commands, load_ledger
 from vidhi.services.pipeline_plan import plan_feature
@@ -29,6 +30,7 @@ from vidhi.services.plan import refused_plan_comment
 from vidhi.services.sign_in import run_sign_in
 from vidhi.services.spec_standing import note_spec_approval
 from vidhi.services.status_comment import show
+from vidhi.services.team_post import post_team
 from vidhi.services.test_dispute import nothing_disputed
 
 # Marks the harness's "queued" comment; {project} is the project's id.
@@ -84,11 +86,8 @@ def _accept_ready(context: PrContext[PipelineGitHub], trigger: Trigger) -> Accep
         outcome.say(f"Issue {issue.number} is still in its interview.")
         return Accepted(outcome)
     if login not in context.approvers:
-        github.create_comment(
-            issue.number,
-            f"The ready label from {login} started nothing: only an approver can start the "
-            "pipeline.",
-        )
+        text = f"The ready label from {login} started nothing: only an approver may."
+        post_team(context.github, issue.number, your_turn(text))
         return Accepted(outcome)
     return _enqueue(context, issue)
 
@@ -179,17 +178,18 @@ def _accept_next(
         return _reply(context, number, why or f"{lead}{NOT_STARTED}{by_hand}")
     counts = " It counts for the next run that starts." if fixing else ""
     if RUNNING_LABEL in issue.labels:
-        return _reply(context, number, f"{lead}Feature {issue.number} is already running.{counts}")
+        text = f"{lead}Feature {issue.number} is already running.{counts}"
+        return _reply(context, number, working(text))
     if QUEUED_LABEL in issue.labels and _queued_at(context, issue):
         message = f"{lead}Feature {issue.number} is already waiting its turn.{counts}"
-        waiting = _reply(context, number, message)
+        waiting = _reply(context, number, working(message))
         # Say it waits, so that a queue nothing is working starts again.
         return Accepted(waiting.outcome, queued=True)
     refused = _apply_commands(context, issue)
     if refused.code:
         return _not_applied(context, number, refused)
     plan = plan_feature(context, issue, fresh=True)
-    message = f"{lead.strip()}\n\n{plan.move.message}" if fixing else plan.move.message
+    message = after_state(plan.move.message, lead.strip()) if fixing else plan.move.message
     if plan.dropped:
         return _reply(context, number, message)
     if not plan.move.step:
@@ -224,7 +224,8 @@ def _apply_commands(context: PrContext[PipelineGitHub], issue: Issue) -> Outcome
 
 def _reply(context: PrContext[PipelineGitHub], number: int, message: str) -> Accepted:
     """Answer on the issue or PR and start nothing."""
-    context.github.create_comment(number, message)
+    state = message if starts_with_state(message) else your_turn(message)
+    post_team(context.github, number, state)
     outcome = Outcome()
     outcome.say(message)
     return Accepted(outcome)
@@ -255,14 +256,16 @@ def _enqueue(context: PrContext[PipelineGitHub], issue: Issue) -> Accepted:
     github.add_labels(number, [PIPELINE_LABEL, QUEUED_LABEL])
     running = [other.number for other in github.labeled_issues(RUNNING_LABEL)]
     halted = [other.number for other in github.labeled_issues(HALTED_LABEL)]
+    state = working
     if halted:
-        note = f"Queued. The pipeline is halted; see #{halted[0]}."
+        note = f"Queued. The pipeline is halted; see #{halted[0]}, which says what to do."
+        state = your_turn
     elif running:
         note = f"Queued behind #{running[0]}."
     else:
         note = "Queued; it starts next."
     marker = QUEUED_MARKER.format(project=context.project.id)
-    github.create_comment(number, f"{note}\n{marker}")
+    post_team(context.github, number, state(f"{note}\n{marker}"))
     show(context, number, None, behind_text(running[0] if running else None), outcome)
     outcome.say(f"Feature {number}: {note}")
     return Accepted(outcome, queued=True)

@@ -36,6 +36,11 @@ class Hub:
     next_id: int = 100
     # Issues no approver ever labelled ready.
     unapproved: set[int] = field(default_factory=set[int])
+    # The merged PRs of each commit of the default branch.
+    merged: dict[str, list[int]] = field(default_factory=dict[str, list[int]])
+
+    def merged_pulls(self, sha: str) -> list[int]:
+        return self.merged.get(sha, [])
 
     def queued(self, number: int) -> None:
         """Put a feature in the queue as accept does: the labels and the harness's marker."""

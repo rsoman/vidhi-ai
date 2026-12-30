@@ -5,6 +5,7 @@ from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, GitHub
 from vidhi.core.outcome import Outcome
 from vidhi.core.paths import matches
+from vidhi.core.team_message import your_turn
 from vidhi.core.test_dispute import Standing, dispute_comment, dispute_standing, read_disputed
 
 
@@ -22,7 +23,7 @@ def raise_dispute(context: PrContext[GitHub], pr: int, text: str) -> Outcome:
         outcome.code = 1
         outcome.warn(f"Not a test file of this project: {', '.join(wrong)}")
         return outcome
-    context.github.create_comment(pr, dispute_comment(tests, project=context.project.id))
+    context.github.create_comment(pr, your_turn(dispute_comment(tests, project=context.project.id)))
     outcome.say("The dispute is on the PR. Stop now; the owner decides.")
     return outcome
 

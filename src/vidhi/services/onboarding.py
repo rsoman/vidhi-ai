@@ -8,9 +8,11 @@ from vidhi.core.context import PrContext
 from vidhi.core.github import InterviewGitHub
 from vidhi.core.onboarding import Move, next_onboarding_move
 from vidhi.core.outcome import Outcome
+from vidhi.core.team_message import your_turn
 from vidhi.services.interview import StepRunner
 from vidhi.services.run_step import ClaudeRun, run_step
 from vidhi.services.sign_in import run_sign_in
+from vidhi.services.team_post import post_team
 
 
 def run_onboarding(
@@ -38,7 +40,7 @@ def run_onboarding(
         return outcome
     problem = run_sign_in(environment()).problem
     if problem:
-        github.create_comment(issue, problem)
+        post_team(context.github, issue, your_turn(problem))
         outcome = Outcome()
         outcome.say(f"Issue {issue}: {problem}")
         return outcome

@@ -16,6 +16,13 @@ class PipelineClient(IssueClient):
         path = f"/repos/{self.repository}/actions/workflows/{workflow}/dispatches"
         self._send("POST", path, {"ref": ref, "inputs": inputs})
 
+    def merged_pulls(self, sha: str) -> list[int]:
+        """The numbers of the merged PRs that this commit of the default branch came from."""
+        found = cast(
+            list[dict[str, Any]], self.get(f"/repos/{self.repository}/commits/{sha}/pulls")
+        )
+        return [int(item["number"]) for item in found if item.get("merged_at")]
+
     def comment(self, comment_id: int) -> Comment:
         """One comment by its id, with its author's login ("" for a deleted account)."""
         item = cast(

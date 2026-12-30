@@ -1244,6 +1244,26 @@ only while the variable `VIDHI_PIPELINE` is `on`.
   comment marked `harness-status` on the issue and one on the PR, changes only its own, and logs a
   refusal without stopping the step. The words are in `vidhi.core.status_comment`, the step names
   in `vidhi.core.steps`.
+- **Team messages** (spec 074): every comment the harness posts to the owner starts with one of
+  three lines, `Your turn.`, `The team is working. Do nothing.` or `Done.`
+  (`vidhi.core.team_message`). `vidhi.services.team_post.post_team` is the one writer and raises
+  for a message with no state; a test lists every `create_comment` in `services/` and fails for
+  one that is neither a team message nor on its list of run records, reports and notes. A `Stop`
+  holds actions, the problems the owner rules on, a reason and the links to the findings list and
+  the run. `vidhi.core.problem_text.explain` writes one problem (title, what happens, why it
+  matters, what the team proposes, and a line for each command that rules on it) from the
+  finding's plain words, and `in_sentences` is the only place a text is shortened: after a whole
+  sentence, never with "...". `next_step._message` adds problems while the comment stays under
+  60,000 characters and names the others. The team's last message is shown only through
+  `Stop.heard`, in whole sentences, or as "The team stopped and gave no reason."
+- **Phase list and merge** (spec 074): `vidhi.services.status_comment.show` adds the phase lines
+  of `vidhi.core.phases.phase_lines`, computed from the `PrState` that `pipeline_plan.read_state`
+  reads (about six extra reads per status write); a state that cannot be read gives "Not known:
+  ..." and nothing is guessed. The pipeline caller also starts on a push to the default branch;
+  the `merged` job of `step.yml` runs `harness-pipeline merged`, which finds the merged PRs of the
+  commit (`PipelineClient.merged_pulls`) and shows the status comments that already exist on each
+  PR and the issues it closes as `Done.`. It creates no comment, so a PR the team never worked on
+  gets none. This is unverified on a real merge until the next release.
 - **Ticket totals** (spec 067): every run record is posted by
   `vidhi.services.ticket_totals.post_run_record` (team step, product page step, plugin failure,
   terminal interview, failed interview job; a test fails on a writer that posts without it). Nothing

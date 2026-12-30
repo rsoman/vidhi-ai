@@ -13,9 +13,11 @@ from vidhi.core.github import Comment, PipelineGitHub
 from vidhi.core.markers import read_markers
 from vidhi.core.outcome import Outcome
 from vidhi.core.owner import is_approver_comment, not_approver_reason
+from vidhi.core.team_message import working, your_turn
 from vidhi.services.review import use_default_branch_settings
 from vidhi.services.run_step import ClaudeRun, run_step
 from vidhi.services.sign_in import run_sign_in
+from vidhi.services.team_post import post_team
 
 UNFINISHED = (
     f"The walkthrough did not finish. Comment `{WALKTHROUGH.word}` to try again. "
@@ -45,12 +47,12 @@ def ask_walkthrough(
     has to wait."""
     refusal = _refusal(context, number, author=author, enabled=enabled, on_pr=on_pr)
     if refusal:
-        context.github.create_comment(number, refusal)
+        post_team(context.github, number, your_turn(refusal))
         outcome = Outcome()
         outcome.say(refusal)
         return Asked(outcome)
     if context.github.labeled_issues(RUNNING_LABEL):
-        context.github.create_comment(number, RUNNING)
+        post_team(context.github, number, working(RUNNING))
     return Asked(start=True)
 
 
@@ -88,7 +90,7 @@ def take_default_branch_settings(repo: Path, ref: str) -> None:
 
 def report_blocked(context: PrContext[PipelineGitHub], pr: int, problems: list[str]) -> None:
     """Say on the PR why the walkthrough cannot run in this project."""
-    context.github.create_comment(pr, f"{NOT_STARTED} {' '.join(problems)}")
+    post_team(context.github, pr, your_turn(f"{NOT_STARTED} {' '.join(problems)}"))
 
 
 def run_walkthrough(context: PrContext[PipelineGitHub], pr: int, run: ClaudeRun[Claude]) -> Outcome:
@@ -119,4 +121,4 @@ def _posted(context: PrContext[PipelineGitHub], pr: int, *, after: int, head: st
 
 def report_unfinished(context: PrContext[PipelineGitHub], pr: int) -> None:
     """Say on the PR that the walkthrough did not finish."""
-    context.github.create_comment(pr, UNFINISHED)
+    post_team(context.github, pr, your_turn(UNFINISHED))

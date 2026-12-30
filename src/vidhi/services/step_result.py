@@ -16,10 +16,12 @@ from vidhi.core.step_result import (
     what_is_missing,
     without_added,
 )
+from vidhi.core.team_message import your_turn
 from vidhi.services.claude_run import Box
 from vidhi.services.gates import GateInput
 from vidhi.services.owner_commands import load_ledger
 from vidhi.services.plan_challenge import Before
+from vidhi.services.team_post import post_team
 
 
 @dataclass(frozen=True)
@@ -65,7 +67,7 @@ def check_result(
         missing += " " + WORK_ON.format(branch=branch)
     # The owner asked for the walkthrough on the PR, so the reason it does not count goes there.
     if missing.startswith(WALKTHROUGH_REFUSED):
-        github.create_comment(gate.pr, missing)
+        post_team(gate.context.github, gate.pr, your_turn(missing))
     outcome = Outcome(code=1)
     outcome.warn(missing)
     outcome.warn(ended.last_message)

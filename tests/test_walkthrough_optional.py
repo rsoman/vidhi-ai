@@ -20,6 +20,7 @@ from vidhi.core.guard import decide
 from vidhi.core.pipeline import next_move
 from vidhi.core.pipeline_trigger import read_trigger
 from vidhi.core.project import Project, load_project
+from vidhi.core.team_message import WORKING, YOUR_TURN
 from vidhi.services.ask_walkthrough import (
     ask_walkthrough,
     report_blocked,
@@ -111,7 +112,7 @@ def test_a_running_step_is_waited_for_with_one_reply(example: Project) -> None:
     hub.add_labels(1, [RUNNING_LABEL])
     asked = ask_walkthrough(_context(example, hub), 2, author=OWNER, enabled=True)
     assert asked.start
-    assert [c.body for c in hub.comments(2)] == [RUNNING]
+    assert [c.body for c in hub.comments(2)] == [f"{WORKING}\n\n{RUNNING}"]
 
 
 @pytest.mark.spec054_AC6
@@ -167,7 +168,7 @@ def test_the_walkthrough_runs_at_any_point_and_changes_no_label(example: Project
     labels = (hub.labels(1), hub.labels(2))
     assert _run(example, hub, posts=True) == 0
     assert (hub.labels(1), hub.labels(2)) == labels
-    assert not any(c.body == UNFINISHED for c in hub.comments(2))
+    assert not any(UNFINISHED in c.body for c in hub.comments(2))
 
 
 @pytest.mark.spec054_AC7
@@ -175,7 +176,9 @@ def test_a_walkthrough_that_posts_nothing_says_so_once(example: Project) -> None
     hub = _hub()
     labels = hub.labels(2)
     assert _run(example, hub, posts=False) == 0
-    assert [c.body for c in hub.comments(2) if c.body == UNFINISHED] == [UNFINISHED]
+    assert [c.body for c in hub.comments(2) if UNFINISHED in c.body] == [
+        f"{YOUR_TURN}\n\n{UNFINISHED}"
+    ]
     assert hub.labels(2) == labels
 
 
@@ -183,7 +186,7 @@ def test_a_walkthrough_that_posts_nothing_says_so_once(example: Project) -> None
 def test_a_run_github_cut_off_says_so_too(example: Project) -> None:
     hub = _hub()
     report_unfinished(_context(example, hub), 2)
-    assert [c.body for c in hub.comments(2)] == [UNFINISHED]
+    assert [c.body for c in hub.comments(2)] == [f"{YOUR_TURN}\n\n{UNFINISHED}"]
 
 
 @pytest.mark.spec054_AC4
@@ -301,7 +304,9 @@ def test_a_project_that_cannot_run_says_why_on_the_pr(example: Project) -> None:
     hub = _hub()
     report_blocked(_context(example, hub), 2, ["The settings name another version."])
     (reply,) = hub.comments(2)
-    assert reply.body == "The walkthrough did not start: The settings name another version."
+    assert reply.body == (
+        f"{YOUR_TURN}\n\nThe walkthrough did not start: The settings name another version."
+    )
 
 
 @pytest.mark.spec054_AC6

@@ -33,6 +33,7 @@ from vidhi.services.run_step import ClaudeRun, run_step
 
 ROOT = Path(__file__).resolve().parent.parent
 DISMISS_P1 = "Comment `/dismiss P1` to close it."
+STOP_DISMISS_P1 = "Comment `/dismiss P1` and the plan goes on without it."
 
 
 @pytest.fixture
@@ -88,7 +89,7 @@ def test_the_round_limit_stop_names_every_way_out() -> None:
         findings=(plan_finding(),),
     )
     message = next_move(state).message
-    for command in ("`/fix`", "`/revise-plan`", DISMISS_P1):
+    for command in ("`/fix`", "`/revise-plan`", STOP_DISMISS_P1):
         assert command in message
 
 
@@ -104,7 +105,7 @@ def test_the_open_findings_stop_names_every_way_out() -> None:
     )
     message = next_move(state).message
     assert "`/revise-plan`" in message
-    assert DISMISS_P1 in message
+    assert STOP_DISMISS_P1 in message
 
 
 @pytest.mark.spec068_AC5
@@ -225,7 +226,7 @@ def _fix(context_: PrContext[Hub], hub: Hub, author: str = "owner", *, enabled: 
 @pytest.mark.parametrize(
     ("labels", "author", "enabled", "why"),
     [
-        ((), "owner", True, "Comment `/uphold R3` to have it fixed"),
+        ((), "owner", True, "Comment `/uphold R3` and the team fixes it."),
         (("ai:running",), "owner", True, "is already running"),
         ((), "mallory", True, "ignored"),
         ((), "owner", False, "The pipeline is off"),

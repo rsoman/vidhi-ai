@@ -16,6 +16,7 @@ from vidhi.cli import ac_coverage as cli
 from vidhi.core.ac_coverage import CoverageResult
 from vidhi.core.context import PrContext
 from vidhi.core.project import Project, load_project
+from vidhi.core.team_message import without_state
 from vidhi.services import ac_coverage
 from vidhi.services.run_step import ClaudeRun, run_step
 
@@ -146,7 +147,7 @@ def test_tests_step_checks_coverage_before_the_red_check(repo: Path, base: str) 
     _write(repo, "backend/tests/test_streak.py", "def test_it():\n    assert True\n")
     _commit(repo, "Red: spec 007")
     code, github = _tests_step(repo, base)
-    bodies = [c.body for c in github.stored]
+    bodies = [without_state(c.body) for c in github.stored]
     coverage = [i for i, b in enumerate(bodies) if b.startswith("AC coverage for spec 007")]
     red = [i for i, b in enumerate(bodies) if b.startswith("Red check failed")]
     assert code == 1

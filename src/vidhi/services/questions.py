@@ -16,6 +16,8 @@ from vidhi.core.questions import (
     open_questions,
     strike_out,
 )
+from vidhi.core.team_message import your_turn
+from vidhi.services.team_post import post_team
 
 
 def ask(context: PrContext[GitHub], number: int, *, step: str, text: str) -> Outcome:
@@ -38,11 +40,19 @@ def ask(context: PrContext[GitHub], number: int, *, step: str, text: str) -> Out
         # The label first: with it the team waits for the owner, whatever happens after.
         context.github.add_labels(number, [NEEDS_HUMAN_LABEL])
     body = comment(questions, new=len(new), step=step, project=context.project.id)
-    context.github.create_comment(number, body)
+    if questions:
+        post_team(context.github, number, your_turn(body))
+    else:
+        _keep_count(context, number, body)
     if questions:
         numbers = ", ".join(str(question.number) for question in questions)
         outcome.say(f"Asked the owner: {numbers}. End the run now and wait for the answers.")
     return outcome
+
+
+def _keep_count(context: PrContext[GitHub], number: int, body: str) -> None:
+    """Record how many questions were asked, in a comment that has no words for the owner."""
+    context.github.create_comment(number, body)
 
 
 def answered(context: PrContext[GitHub], number: int, numbers: list[int]) -> Outcome:
@@ -72,6 +82,16 @@ def example_answer(context: PrContext[GitHub], *places: int | None) -> str:
         found = open_questions(c.body for c in _asked(context, number)) if number else []
         if found:
             return example(found)
+    return ""
+
+
+def question_text(context: PrContext[GitHub], *places: int | None) -> str:
+    """The open questions, numbered as they were asked, from the first of these issues or PRs that
+    has any, or ""."""
+    for number in places:
+        found = open_questions(c.body for c in _asked(context, number)) if number else []
+        if found:
+            return "\n".join(question.text() for question in found)
     return ""
 
 

@@ -560,6 +560,14 @@ class CommentStore(Protocol):
         ...
 
 
+def ledger_comment_id(store: CommentStore, *, pr: int, project: str) -> int | None:
+    """The id of the PR's findings list comment for this project, or None when there is none."""
+    for comment_id, text in store.list_comments(pr):
+        if read_ledger(text, project=project) is not None:
+            return comment_id
+    return None
+
+
 def save_ledger(store: CommentStore, *, pr: int, ledger: Ledger, project: str) -> None:
     """Update the PR's ledger comment for this project, or create it once if there is none."""
     body = ledger.to_comment(project)
