@@ -53,14 +53,15 @@ pushed, so it needs no run of its own.
 
 ## Assumptions
 
-- A finding is blocking or not as the ledger of findings says at the start of the fix run, and the
-  owner's `block` command counts.
+- A finding is blocking or not as the ledger of findings says when the review or QA starts, so an
+  owner's `block` comment after the fix counts.
 - A fix answers the findings that are waiting for the engineer when its run starts.
 - The first review and the first QA of a PR are always full checks.
 - Two small fixes in a row are each checked from the commit where the last check ended, so no
   change goes unread.
-- The early explanation check judges the files the engineer changed, as they are on disk, whether or
-  not they are saved to git yet.
+- The early explanation check judges committed work only, as the early check of spec 070 does, so it
+  works the same where the team's commands run closed off from the machine. The engineer commits
+  before it and pushes after it.
 - The feature needs no new setting, input or access.
 
 ## Acceptance criteria
@@ -104,9 +105,13 @@ pushed, so it needs no run of its own.
 - **AC12** The engineer runs the early explanation check before each push of the build and fix
   steps and adds what it names. Not testable by a scenario: it depends on what the AI chooses to
   do. (issue #296, what should happen 2)
+- **AC13** While a change to the project's files is not committed, the early explanation check
+  reads nothing and names each such file, to be committed or removed. (spec 070 AC6; boundary)
 
 ## Decisions
 
+- The spec stays whole at 13 criteria: both halves are the two "done when" lines of issue #296, and
+  the owner chose one PR per ticket (2026-12-29) and one PR for spec, plan and code (2026-12-30).
 - A small fix is decided by the findings it answers, not by its size. The issue says "a fix for a
   minor fault"; the ledger of findings is the one record that tells a minor fault from a blocking
   one. The owner confirms this at the AC gate.
@@ -130,3 +135,4 @@ pushed, so it needs no run of its own.
 | AC10 | End a fix with a function with no explanation and no early check run | The harness names it on the PR, the review waits and the engineer is sent back once |
 | AC11 | Run the early explanation check in each of the three places | The same lines in each |
 | AC12 | Read the instructions of the build and fix steps | They say to run the early explanation check before each push and to add what it names |
+| AC13 | Change one file and add another without committing them, then run the early explanation check | "Commit or remove these first, then check again:" and both files; nothing is read |
