@@ -43,6 +43,10 @@ What the harness reads, all of it already on the PR:
 - **What the fix answered.** New: the fix's run record gets `answered=R2,D1`, the findings that
   were waiting for the engineer when it started (accepted or upheld, not plan findings), the same
   set the pipeline sends to `fix` today.
+- **Every fix since the last check.** The answered findings of all fix runs since the latest ok run
+  of this step are joined, also those of a fix run that ended in an error. One blocking finding
+  among them, or none answered at all, makes the check full. A fix that failed and was retried
+  therefore cannot hide a blocking fix behind a later small one.
 - **Whether any is blocking.** Read from the findings record when the review or QA starts, so the
   owner's `block` comment after the fix counts (spec assumption).
 - **Where the last check ended.** The head commit of the latest ok run of the same step. That is the
@@ -74,6 +78,13 @@ flowchart LR
 ```
 
 ## Approaches
+
+### A0. Why a record field and not the findings record
+
+The findings record also moves, as statuses and a history, but it does not say which fix run
+moved a finding, and a fix by hand moves it the same way. The run record says exactly which run
+had which findings waiting, so the field stays. The cost is that records written before the
+upgrade have none, which gives a full check, as today.
 
 ### A. Who decides small or scoped
 
@@ -123,7 +134,7 @@ Each part has one job.
   posts. Its finding part moves into `unexplained_in_checkout`, which the post and the new command
   both call. That is why the two cannot drift (AC8).
 - `cli/explanations.py`: `harness-explanations check <pr>`. Uncommitted files stop it first
-  (reusing the wording of the tests' early check, AC13), then the verdict, exit 0 clean, 1 named
+  (the wording of `core/new_tests_report.not_committed`, AC13), then the verdict, exit 0 clean, 1 named
   places, 2 could not be judged.
 - `core/box_commands.py`: the command is run outside the container, with commits sent (AC11).
 
@@ -163,11 +174,11 @@ fakes and real git for the new command.
 | AC2 | The same for QA: prompt says to run every automated test, sign off touched criteria and carry the rest over with the `from` commit |
 | AC3 | An answered finding that is blocking, or a blocking one among small ones, gives "Full check: R4 is blocking."; QA with no earlier run gives "Full check: QA has not signed off this PR before." |
 | AC4 | Plain tests that the skills tell the reader to raise a problem in the changed lines as a finding, and elsewhere only a real bug or a security hole |
-| AC5 | Two fix records in a row: the second notice starts at the head of the first check |
+| AC5 | Two fix records in a row: the second notice starts at the head of the first check. A first check that ended in an error has no ok head, so the second is full. A re-review at the same head is full. A blocking fix followed by a failed run and a small fix is full |
 | AC6 | Not testable by a scenario. Plain tests check that the skills hold the instruction to widen |
 | AC7 | A new function with no explanation and a file in another language: both lines of the contract below |
-| AC8 | The command and the check after the push give the same lines for one commit |
-| AC9 | No comment on the fake PR, no file changed; a file Python cannot read gives "Not checked: ... (Python cannot read it)."; clean work gives the sentence |
+| AC8 | The command, the check the harness posts after the push and the gate before the review (which reads the PR through GitHub) give the same lines for one commit |
+| AC9 | No comment on the fake PR, no file changed; a file Python cannot read gives "Not checked: ... (Python cannot read it)."; clean work gives the sentence; a base commit missing from the clone gives exit 2 with the reason |
 | AC10 | With the command never run, the existing gate still sends the engineer back |
 | AC11 | The command is on the list of outside commands, needs commits, and runs through the harness stand-in with the same lines |
 | AC12 | Not testable by a scenario. Plain tests check that the build and fix skills hold the instruction |
@@ -206,7 +217,7 @@ One PR with the spec and the plan.
 | Part | Change |
 |---|---|
 | `core/check_scope.py`, `services/check_scope.py` | The decision and the notice |
-| `core/run_record.py`, `services/run_step.py`, `services/fix_loop.py` | The record field and the prompt notice. `run_step.py` is near its line limit, so the new work sits in the new modules |
+| `core/run_record.py`, `services/run_step.py`, `services/fix_loop.py` | The record field and the prompt notice. `run_record.py` (296 lines) and `run_step.py` (295) are near the 300 line limit, so `format_record` gets one general `extra` list of marker fields, and the field's own text is written in `core/check_scope.py`. The notice is added in `step_prompt` next to the owner's `/fix` words; the walkthrough and update steps get none |
 | `services/explanations.py`, `cli/explanations.py`, `pyproject.toml`, `core/box_commands.py` | The early explanation check |
 | `skills/review/SKILL.md`, `skills/qa/SKILL.md` | What to do with each notice |
 | `skills/implement/SKILL.md`, `skills/fix/SKILL.md` | Run the early explanation check before the push |
