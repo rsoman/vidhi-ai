@@ -12,6 +12,17 @@ Feature: A harmless plan problem can be accepted as a risk
     Then P1 is a proposed risk with that harm
 
   @AC1
+  Scenario: A finding the engineer agreed to fix can still be offered, with a harm line of 150 characters
+    Given P1 was agreed to be fixed
+    When the engineer proposes P1 with 150 characters
+    Then P1 is a proposed risk
+
+  @AC1
+  Scenario: An approver offers a risk by hand
+    When the owner proposes P1 with a short harm
+    Then P1 is a proposed risk
+
+  @AC1
   Scenario Outline: A proposal that breaks a rule is refused with the reason
     Given <case>
     When the engineer proposes P1 with <harm>
@@ -26,6 +37,8 @@ Feature: A harmless plan problem can be accepted as a risk
       | nothing else             | an owner command  | a command only an approver gives        |
       | P1 is about security     | a short harm      | it is marked as about security          |
       | P1 was upheld            | a short harm      | it was upheld                           |
+      | P1 is disputed           | a short harm      | it is disputed                          |
+      | P1 is resolved           | a short harm      | it is resolved                          |
 
   @AC1
   Scenario: A review finding cannot be offered as a risk
@@ -49,6 +62,18 @@ Feature: A harmless plan problem can be accepted as a risk
       | nothing            | does not finish | The plan does not list the risk P1 with its harm line |
       | other words        | does not finish | The plan does not list the risk P1 with its harm line |
       | a line for P9 too  | does not finish | P9 under "Accepted risks", but it is not a risk     |
+
+  @AC2
+  Scenario Outline: The plan keeps an accepted risk listed, and may keep a fixed one
+    Given P1 is <state>
+    When a plan run changes the plan and lists <list>
+    Then the plan step <ends> and the PR says "<message>"
+
+    Examples:
+      | state            | list          | ends            | message                                               |
+      | an accepted risk | nothing       | does not finish | The plan does not list the risk P1 with its harm line |
+      | an accepted risk | other words   | does not finish | The plan does not list the risk P1 with its harm line |
+      | a fixed risk     | the harm line | finishes        |                                                       |
 
   @AC3
   Scenario: A challenge that says nothing about a proposed risk is not finished
@@ -83,6 +108,14 @@ Feature: A harmless plan problem can be accepted as a risk
     Then it asks to approve the plan and says there are proposed risks
 
   @AC5
+  Scenario: No risk list without a finished challenge and a proposed risk
+    When the lead engineer challenges the plan and agrees with the harm line of P1
+    Then the PR shows no risk list
+    Given P1 is a proposed risk
+    When a challenge of a changed plan does not finish
+    Then the PR shows no risk list
+
+  @AC5
   Scenario Outline: A plan run that proposes and then fails is run again
     When a plan run proposes P1, <pushes> and does not finish
     Then the plan step is what comes next and "/approve-plan" does not start the tests
@@ -108,6 +141,38 @@ Feature: A harmless plan problem can be accepted as a risk
     And P1 is still a proposed risk
 
   @AC6
+  Scenario: The next challenge lists both, and then the approval accepts both
+    Given P1 is a proposed risk in a risk list
+    And P2 became a proposed risk after the list
+    When the lead engineer reads the plan again and agrees with both
+    Then the latest risk list holds P1 and P2
+    When an approver comments "/approve-plan" and the tests step starts
+    Then the PR says "Accepted as risks: P1, P2."
+
+  @AC6
+  Scenario: An unlisted risk is the reason given, before any other
+    Given P1 is a proposed risk in a risk list
+    And P2 became a proposed risk after the list
+    And the plan finding P3 is open
+    When an approver comments "/approve-plan" and the tests step starts
+    Then the PR says "the risk P2 was not in the list you were shown"
+    And the PR does not say "while plan findings are open"
+
+  @AC6
+  Scenario: An approval before any list does not count
+    Given P1 is a proposed risk
+    When an approver comments "/approve-plan" and the tests step starts
+    Then the PR says "the risk P1 was not in the list you were shown"
+    And P1 is still a proposed risk
+
+  @AC6
+  Scenario: A run that stopped after closing the risks is put right by the next one
+    Given P1 is a proposed risk in a risk list
+    And an approval closed P1 but was not recorded
+    When the tests step starts
+    Then one comment records the approval and says "Accepted as risks: P1."
+
+  @AC6
   Scenario: A listed risk that was upheld since is not named as accepted
     Given P1 is a proposed risk in a risk list
     And P2 is a proposed risk in the same list
@@ -131,6 +196,7 @@ Feature: A harmless plan problem can be accepted as a risk
     When an approver comments "/uphold P1"
     Then the plan step is what comes next
     And proposing P1 again is refused
+    And "/approve-plan" does not start the tests
 
   @AC8
   Scenario Outline: The team cannot accept a risk
