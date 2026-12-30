@@ -3,6 +3,8 @@
 uv run harness-ledger show <pr>
 uv run harness-ledger add <pr> < findings.json      (reviewer, QA)
 uv run harness-ledger move <pr> <id> <status> [--reply TEXT] [--fix SHA --test PATH]
+uv run harness-ledger move <pr> <id> proposed --harm TEXT   (a plan finding offered as a risk)
+uv run harness-ledger security <pr> <id>            (lead engineer: it cannot be a risk)
 uv run harness-ledger check <pr> <id> fixed|not-fixed [--fix SHA --test PATH]   (reviewer, QA)
 uv run harness-ledger commands <pr>                 (applies block, /uphold, /dismiss, /defer)
 uv run harness-ledger ready <pr> [--label]          (refused while a dispute is open)
@@ -31,6 +33,7 @@ from vidhi.services.owner_commands import (
     mark_ready,
     move_finding,
 )
+from vidhi.services.risks import mark_security
 
 
 def _run(args: argparse.Namespace, project: Project, github: GitHub, root: Path) -> Outcome:
@@ -62,13 +65,18 @@ def _run(args: argparse.Namespace, project: Project, github: GitHub, root: Path)
             repo=root,
             role=run_role(),
         )
+    elif args.command == "security":
+        context = PrContext(project, github, approvers(project), trusted=frozenset())
+        outcome = mark_security(context, args.pr, args.finding_id, role=run_role())
     elif args.command == "ready":
         outcome = mark_ready(github, project, pr=args.pr, label=args.label)
     else:
         # Moving a finding never reads the trusted accounts, so they are not looked up here.
         outcome = move_finding(
             PrContext(project, github, approvers=approvers(project), trusted=frozenset()),
-            FindingMove(args.finding_id, args.status, args.reply, args.fix, args.test),
+            FindingMove(
+                args.finding_id, args.status, args.reply, args.fix, args.test, harm=args.harm
+            ),
             pr=args.pr,
             repo=root,
             role=run_role(),
@@ -89,8 +97,12 @@ def main() -> None:
     move.add_argument("finding_id")
     move.add_argument("status")
     move.add_argument("--reply", default="")
+    move.add_argument("--harm", default="")
     move.add_argument("--fix")
     move.add_argument("--test")
+    security = commands.add_parser("security")
+    security.add_argument("pr", type=int)
+    security.add_argument("finding_id")
     check = commands.add_parser("check")
     check.add_argument("pr", type=int)
     check.add_argument("finding_id")

@@ -41,6 +41,10 @@ On GitHub, do every read, search, comment, push, pull request and label with
    `why_it_matters`, `what_should_happen` and `done_when`, each one or two plain sentences, with no
    code names and every term explained.
 
+A finding with `harm` and status `dismissed` in `harness-ledger show <pr>` is an accepted risk:
+the owner chose not to have that case handled. Raise nothing for the same case. A wider or different
+case is still a finding, and so is anything about security.
+
 Before you finish, say for each finding that was not closed when you started whether it is fixed
 now, also when the owner fixed it by hand: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger check
 <pr> <id> fixed` or `... check <pr> <id> not-fixed`. A bug is `fixed` only with `--fix <sha> --test

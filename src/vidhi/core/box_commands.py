@@ -17,7 +17,7 @@ PROGRAMS: dict[str, tuple[str, tuple[str, ...]]] = {
             *("push", "open", "describe", "label", "plan-problem"),
         ),
     ),
-    "harness-ledger": ("vidhi.cli.ledger", ("show", "add", "move", "check", "ready")),
+    "harness-ledger": ("vidhi.cli.ledger", ("show", "add", "move", "check", "ready", "security")),
     "harness-issue": ("vidhi.cli.issue", ("create",)),
     "harness-questions": ("vidhi.cli.questions", ("ask", "answered")),
     "harness-test-dispute": ("vidhi.cli.test_dispute", ()),

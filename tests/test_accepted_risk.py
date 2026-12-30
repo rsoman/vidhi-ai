@@ -22,7 +22,7 @@ from tests.plan_fakes import (
     refusal,
     step,
 )
-from tests.test_plan_challenge import ANSWERS, PLAN_TEXT, _plan_run, _revise
+from tests.test_plan_challenge import ANSWERS, _plan_run, _revise
 from tests.test_plan_standing import plan_finding
 from vidhi.cli import ledger as ledger_cli
 from vidhi.core.box_commands import BoxCall, command_refusal
@@ -81,7 +81,9 @@ class World:
         kept.update({f.id: f for f in findings})
         save_ledger(self.github, pr=7, ledger=Ledger(tuple(kept.values())), project="example")
 
-    def move(self, status: str, finding_id: str = "P1", role: str | None = "engineer", **more: str) -> None:
+    def move(
+        self, status: str, finding_id: str = "P1", role: str | None = "engineer", **more: str
+    ) -> None:
         """Move a finding as this role, and keep what was said."""
         move = FindingMove(finding_id, status, "because", harm=more.get("harm", ""))
         self._keep(move_finding(context(self.project, self.github), move, pr=7, role=role))
@@ -285,7 +287,11 @@ def fixed_risk(world: World) -> None:
     target_fixture="planned",
 )
 def later_plan_run(world: World, git_repo: Path, listing: str) -> tuple[FakeGitHub, int]:
-    lines = {"nothing": "", "other words": "- P1: something else\n", "the harm line": f"- P1: {HARM}\n"}
+    lines = {
+        "nothing": "",
+        "other words": "- P1: something else\n",
+        "the harm line": f"- P1: {HARM}\n",
+    }
 
     def work(_: object) -> None:
         with (git_repo / PLAN).open("a", encoding="utf-8") as plan:
@@ -295,7 +301,11 @@ def later_plan_run(world: World, git_repo: Path, listing: str) -> tuple[FakeGitH
     return _plan_run(git_repo, (world.finding(),), work)
 
 
-@then(parsers.re(r'the plan step (?P<ends>finishes|does not finish) and the PR says "(?P<message>.*)"'))
+@then(
+    parsers.re(
+        r'the plan step (?P<ends>finishes|does not finish) and the PR says "(?P<message>.*)"'
+    )
+)
 def plan_ends(planned: tuple[FakeGitHub, int], ends: str, message: str) -> None:
     github, code = planned
     assert code == (0 if ends == "finishes" else 1)
@@ -368,14 +378,17 @@ def waits_for_approval(world: World) -> None:
 def decides(world: World) -> object:
     pr = world.github.pull_request(7)
     seen = context(world.project, world.github)
-    return pr_move(seen, Issue(7, (), "open"), pr, fresh=False, tell=False)
+    # The fake has every call the state needs, though not all of the pipeline's.
+    return pr_move(seen, Issue(7, (), "open"), pr, fresh=False, tell=False)  # type: ignore[arg-type]
 
 
 @then("it asks to approve the plan and says there are proposed risks")
 def asks(move: object, world: World) -> None:
     assert APPROVE in move.message  # type: ignore[attr-defined]
     assert "proposed risks" in move.message  # type: ignore[attr-defined]
-    assert refusal("plan-challenge", world.github, world.project).startswith("The lead engineer has already read")
+    assert refusal("plan-challenge", world.github, world.project).startswith(
+        "The lead engineer has already read"
+    )
 
 
 @then("the PR shows no risk list")
@@ -608,7 +621,9 @@ def test_the_engineer_is_told_how_to_propose_a_risk() -> None:
 
 
 def test_the_container_may_mark_a_finding_as_about_security() -> None:
-    assert command_refusal(BoxCall("harness-ledger", ("security", "7", "P1"), "", "", "", b"")) == ""
+    assert (
+        command_refusal(BoxCall("harness-ledger", ("security", "7", "P1"), "", "", "", b"")) == ""
+    )
 
 
 @pytest.mark.parametrize(

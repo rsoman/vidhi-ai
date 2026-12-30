@@ -11,6 +11,7 @@ from vidhi.core.outcome import Outcome
 from vidhi.core.owner import is_approver_comment
 from vidhi.services.answer_check import CHALLENGE_QUESTIONS, check_answers
 from vidhi.services.owner_commands import load_ledger
+from vidhi.services.risks import post_risk_list
 from vidhi.services.update_branch import Merge
 
 
@@ -36,8 +37,10 @@ def close_challenge(
     PR. None when Claude did not finish, so there was nothing to check."""
     checked = None
     if finished:
-        checked = check_answers(context, pr, CHALLENGE_QUESTIONS, last_comment=before.last_comment)
+        questions = {**CHALLENGE_QUESTIONS, **_risk_questions(context, pr)}
+        checked = check_answers(context, pr, questions, last_comment=before.last_comment)
     if checked and not checked.code:
+        post_risk_list(context, pr, since=before.last_comment)
         return checked
     now = load_ledger(context.github, context.project, pr)
     restored = _with_rulings(context, pr, before, now)
@@ -47,6 +50,18 @@ def close_challenge(
     reasons = [line.text for line in checked.lines] if checked else []
     context.github.create_comment(pr, " ".join([note, *reasons]))
     return checked
+
+
+def _risk_questions(context: PrContext[GitHub], pr: int) -> dict[str, str]:
+    """A heading the challenge must answer for each proposed risk."""
+    findings = load_ledger(context.github, context.project, pr).findings
+    return {
+        f"Risk {f.id}": (
+            f"The plan challenge does not say whether it agrees with the harm line of {f.id}."
+        )
+        for f in findings
+        if f.status == "proposed"
+    }
 
 
 def _with_rulings(context: PrContext[GitHub], pr: int, before: Before, now: Ledger) -> Ledger:

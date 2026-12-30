@@ -21,10 +21,10 @@ Status = Literal[
 
 # Allowed status moves. Statuses missing on the left are final.
 MOVES: dict[str, frozenset[str]] = {
-    "open": frozenset({"accepted", "disputed"}),
+    "open": frozenset({"accepted", "disputed", "proposed"}),
     "disputed": frozenset({"upheld", "dismissed"}),
-    "proposed": frozenset(),
-    "accepted": frozenset({"resolved"}),
+    "proposed": frozenset({"open", "upheld", "dismissed", "resolved"}),
+    "accepted": frozenset({"resolved", "proposed"}),
     "upheld": frozenset({"resolved"}),
 }
 # The owner's command that makes a finding blocking, as the first words of a comment: "block R3" .
@@ -162,7 +162,15 @@ class Finding:
         data = asdict(self)
         if self.plain is None:
             del data["plain"]
+        # Left out when empty, so that an older version can still read a list without risks.
+        if not self.harm:
+            del data["harm"]
         return data
+
+    @property
+    def is_accepted_risk(self) -> bool:
+        """Whether an approver accepted it as a risk that is not handled."""
+        return self.status == "dismissed" and bool(self.harm) and not self.security
 
     @property
     def asks_owner(self) -> bool:
@@ -275,6 +283,8 @@ def _check_types(finding: Finding) -> None:
     if any(not isinstance(item, str) for item in history):
         raise LedgerError(f"{finding.id}: history must list statuses as text")
     _check_path(finding)
+    if finding.status == "proposed" and not finding.harm:
+        raise LedgerError(f"{finding.id}: a proposed risk needs its harm line")
     if finding.root_step not in ROOT_STEPS or finding.root_set_by not in (BY_REVIEWER, BY_APPROVER):
         raise LedgerError(f"{finding.id}: root step or who set it is not one of the allowed values")
     if finding.round < 1:
@@ -387,14 +397,6 @@ class Ledger:
         )
         return Ledger(tuple(moved if item.id == finding_id else item for item in self.findings))
 
-    def propose(self, finding_id: str, harm: str) -> "Ledger":
-        """A new list in which the finding is offered to the owner as a risk."""
-        raise NotImplementedError
-
-    def mark_security(self, finding_id: str) -> "Ledger":
-        """A new list in which the finding is about security."""
-        raise NotImplementedError
-
     def defer(self, finding_id: str, *, by: str, issue: int) -> "Ledger":
         """A new list in which the owner put the finding off, with the issue that keeps it."""
         finding = self.get(finding_id)
@@ -414,7 +416,7 @@ class Ledger:
         finding = self.get(finding_id)
         if finding.status in CLOSED:
             raise LedgerError(f"{finding_id} is {finding.status} already")
-        if finding.asks_owner:
+        if finding.asks_owner or finding.status == "proposed":
             raise LedgerError(f"Only the owner decides {finding_id}. Leave it as it is")
         checked = replace(finding, checks=finding.checks + 1)
         if not fixed:
@@ -462,7 +464,7 @@ class Ledger:
         if closes or finding.asks_owner:
             history = (*finding.history, finding.status)
             moved = replace(finding, status=cast(Status, status), history=history)
-        elif finding.status != "disputed":
+        elif finding.status not in ("disputed", "proposed"):
             raise LedgerError(
                 f"It is {finding.status}, not disputed, and only disputed findings can be ruled "
                 "on. To change the team's decision on it, open a new issue."

@@ -12,9 +12,14 @@ def missing_answers(texts: Sequence[str], headings: Sequence[str]) -> list[str]:
 
 def _answered(text: str, heading: str) -> bool:
     """Whether the text has this heading with words under it, up to the next heading."""
+    return bool(answer(text, heading))
+
+
+def answer(text: str, heading: str) -> str:
+    """The words under this heading, up to the next heading, or ""."""
     pattern = rf"^#+[ \t]+{re.escape(heading)}[ \t]*\r?$(.*?)(?=^#+[ \t]|\Z)"
     section = re.search(pattern, text, re.MULTILINE | re.DOTALL | re.IGNORECASE)
     if section is None:
-        return False
+        return ""
     # A hidden line is not an answer.
-    return bool(re.sub(r"<!--.*?-->", "", section.group(1), flags=re.DOTALL).strip())
+    return re.sub(r"<!--.*?-->", "", section.group(1), flags=re.DOTALL).strip()
