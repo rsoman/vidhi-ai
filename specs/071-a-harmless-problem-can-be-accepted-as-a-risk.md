@@ -1,6 +1,6 @@
 # 071: A harmless plan problem can be accepted as a risk
 
-- **Status:** draft
+- **Status:** approved (owner); built (issue #291)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #291)
 - **Technical plan:** `docs/plans/071-a-harmless-problem-can-be-accepted-as-a-risk.md` (written by

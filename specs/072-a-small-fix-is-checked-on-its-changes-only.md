@@ -1,6 +1,6 @@
 # 072: A small fix is checked on its changes only
 
-- **Status:** draft
+- **Status:** approved (owner); built (issue #296)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #296)
 - **Technical plan:** `docs/plans/072-a-small-fix-is-checked-on-its-changes-only.md` (written by

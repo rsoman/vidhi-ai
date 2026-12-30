@@ -1,6 +1,6 @@
 # 062: Plans and walkthroughs explain the design, not the files
 
-- **Status:** draft
+- **Status:** approved (owner); built (issue #251)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #251)
 - **Technical plan:** `docs/plans/062-plans-and-walkthroughs-explain-the-design.md` (written by the

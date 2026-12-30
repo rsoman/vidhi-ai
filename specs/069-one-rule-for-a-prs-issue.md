@@ -1,6 +1,6 @@
 # 069: One rule decides which issue a pull request belongs to
 
-- **Status:** draft
+- **Status:** approved (owner); built (issue #294)
 - **Owner:** Claude-generated
 - **Phase:** issue #294
 - **Technical plan:** `docs/plans/069-one-rule-for-a-prs-issue.md` (written by the engineer after the

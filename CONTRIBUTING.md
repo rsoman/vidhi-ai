@@ -45,6 +45,10 @@ New technology needs an [architecture decision record](docs/adr/README.md) first
 are in [`CLAUDE.md`](CLAUDE.md) and [`rules/`](rules/): they apply to people as well as to Claude.
 Code is kept simple, with a short plain docstring on every function and class.
 
+## Releasing a version
+
+Maintainers follow [`docs/releasing.md`](docs/releasing.md).
+
 ## Things to know
 
 - No pull request here gets an AI review on its own. Ask for a review in a comment on the pull

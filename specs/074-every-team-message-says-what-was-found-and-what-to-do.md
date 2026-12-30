@@ -1,6 +1,6 @@
 # 074: Every team message says what was found and what to do
 
-- **Status:** draft
+- **Status:** approved (owner); built (issue #292)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #292)
 - **Technical plan:** `docs/plans/074-every-team-message-says-what-was-found-and-what-to-do.md`

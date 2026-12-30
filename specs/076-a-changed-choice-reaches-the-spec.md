@@ -1,6 +1,6 @@
 # 076: Choices show what they cost, and a changed choice reaches the spec
 
-- **Status:** draft
+- **Status:** approved (owner); built (issue #291)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #291)
 - **Technical plan:** `docs/plans/076-a-changed-choice-reaches-the-spec.md` (written by the engineer

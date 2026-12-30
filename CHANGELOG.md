@@ -6,7 +6,44 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ## 0.3.0 (not released yet)
 
+A trial release, like 0.2.0. Expect a 0.3.1 with fixes from real use.
+
+### Known limits
+
+- **The team container has not run a real step on GitHub.** Running the team's commands in a
+  container (the first item under "What changed") is checked in CI with the real Claude Code, a real
+  container and a stand-in model. No step has run through it with a real sign-in and model. It was
+  left out for lack of time. Watch your first step on GitHub.
+- **Much of the pipeline added in this version has not run for real.** The choices on a second
+  problem, accepted risks and the check of a small fix on its changes only are tested in code, and
+  not in a full ticket on GitHub.
+- **No architecture review run by hand on GitHub has finished successfully.**
+- **The API key sign-in has not been tried with a real key.**
+- **No second project uses the harness yet**, so `harness-move` has not moved a real project and
+  much of the GitHub side has not run in one.
+- **On your own computer the team's commands do not run in a container.**
+- **Windows is only partly checked.** CI runs a few tests there.
+- One harness version per computer (issue #28).
+
 ### What changed
+
+- **The owner sees what a ticket has taken** (spec 067, issue #214). The status comment on an issue
+  and its PRs has one line with the number of runs, their time, turns and estimated cost.
+
+  Upgrade: nothing to do.
+
+- **A plan approval holds, and every plan stop has a way out** (spec 068, issue #287). You approve a
+  plan again only when its text changes. Each stop before the tests names the comments that move the
+  work on, `/dismiss <id>` closes a plan finding, and text below `/fix` reaches the next step. The
+  tests step cannot change an approved plan.
+
+  Upgrade: nothing to do.
+
+- **The interview on GitHub asks its questions together** (spec 073, issue #293). One comment holds
+  up to 8 numbered questions, each with a recommended answer, and you answer them in one reply, such
+  as `1 yes, 2 b, 3 yes`. The interview in the terminal still asks one at a time.
+
+  Upgrade: nothing to do.
 
 - **Breaking: the team's commands run in a container** (spec 066, issue #221). On GitHub, every
   command a team member runs, and every program it starts, runs in a container that holds no key or

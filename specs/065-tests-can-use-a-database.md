@@ -1,6 +1,6 @@
 # 065: A project's tests can use a database and other services
 
-- **Status:** draft
+- **Status:** approved (owner); built (issue #266)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #266)
 - **Technical plan:** `docs/plans/065-tests-can-use-a-database.md` (written by the engineer after the

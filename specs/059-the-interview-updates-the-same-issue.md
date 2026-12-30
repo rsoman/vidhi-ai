@@ -1,6 +1,6 @@
 # 059: The GitHub interview updates the same issue
 
-- **Status:** draft
+- **Status:** approved (owner); built (issue #215)
 - **Owner:** Claude-generated
 - **Phase:** v0.3.0 (milestone 2 on GitHub, issue #215)
 - **Technical plan:** `docs/plans/059-the-interview-updates-the-same-issue.md` (written by the

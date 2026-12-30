@@ -15,8 +15,8 @@ or extends the generic rules where it needs to.
   `main`, so parts of it, such as `harness-move` and the plan challenge, are not in v0.2.0.
 - **Known risk in v0.2.0:** a `.mcp.json` file in a branch can start a program that sees a team
   run's secrets. It is fixed on `main`.
-- **Open on `main`:** tests written by the team run with the Claude and GitHub tokens in reach
-  ([#218](https://github.com/rsoman/vidhi-ai/issues/218)).
+- **Not yet run for real on `main`:** the team's commands run in a container on GitHub, checked so
+  far only with a stand-in model. See the known limits in the changelog.
 - **Not yet tried:** no second project uses the harness yet, much of the GitHub side has not run
   in one, and no architecture review on GitHub has finished successfully. The first project will be
   Vaikhari.
