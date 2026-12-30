@@ -984,7 +984,10 @@ where `CLAUDE_PLUGIN_ROOT` may be unset.
 are reported alone; otherwise every problem is listed at once: no `vidhi_version`, a doctor of
 another version, the plugin pin in `.claude/settings.json` missing or at another ref, each workflow
 whose `uses: rsoman/vidhi-ai/...@ref` differs (named with the ref found), and rule conflicts for
-every role and the always-on rules. The plugin pin is not asked of vidhi-ai's own repository
+every role and the always-on rules. In a project whose workflows call the harness it also names
+what would stop the team's container: no `[tests] image`, also with no kind of test (a kind with no
+image at all is already named by the image check), and one name with different fixed values in two
+kinds. It notes, without failing, an empty `[network] allowed`. The plugin pin is not asked of vidhi-ai's own repository
 (`repository = "rsoman/vidhi-ai"`), since the code under run is the plugin there. vidhi-ai's own
 `.harness/project.toml` has one test runner, for `tests/`, so the tests step can run a new test
 file there. Exit 1 with the
@@ -1038,7 +1041,9 @@ the guard's path checks) and outside a git repository; it works from the top fol
 `--no-input` stops before writing when one is missing (a found default counts as an answer and is
 printed). Then it prints the one-version-per-computer note, lists each template file as `add`,
 `merge into` or `keep`, prints each merged file whole, asks, writes, and runs
-`doctor.check_project`. Saying no to the files writes and checks nothing and goes on to the GitHub
+`doctor.check_project`. With the images it offers the package sites (`core.package_sites`) of the
+project's languages that `[network] allowed` does not list, and writes them on a yes, or names them
+to add by hand when the list cannot be rewritten (such as one over several lines). Saying no to the files writes and checks nothing and goes on to the GitHub
 settings, when `.harness/project.toml` is there and readable (else it stops and says so), and it warns when the
 test guard's workflow is missing, because the branch rules require its check. Exit 0 done or
 declined, 1 a failed health check or a refused GitHub change, 2 usage or a missing answer.
@@ -1592,8 +1597,8 @@ branch, read through the GitHub API from the repository `GITHUB_REPOSITORY` name
 digest (`[tests] image`, or the runner's own `image`), that docker answers and that each image can
 be fetched and holds git. If not, the step stops and says why.
 
-Until issue #221 the team's shell holds the keys and can call docker itself; this protects what the
-harness starts.
+This protects what the harness starts. The team's own commands run in a container of their own on
+GitHub (see "The team's container").
 
 **Images** (`core.images`, `services.images`): `adapters.registry` asks an image's registry for the
 digest of a tag and the day a build was made, signing in without a name when asked to.
@@ -1690,7 +1695,9 @@ mounted in the container.
   A file the harness waits for may be written. A path through `/proc`, starting with `~`, or with
   unseen characters at its ends is refused, and so is a search pattern that could leave its folder.
 - The role's rules are asked about the path as given and about where it ends, so a link cannot
-  rename a secret file.
+  rename a secret file. They take the step's temporary folder and the awaited file as places the
+  role may write (`Project.outside_writes`, set by the hook), because the hook's own temporary
+  folder is Claude Code's.
 - Tools are named one by one. `WebFetch`, `WebSearch`, a helper in its own worktree, a watch of a
   network address and any unnamed tool are refused.
 - When the container cannot be frozen or released, or the list cannot be read, the folder gets a
@@ -1705,6 +1712,14 @@ start. Inside, `adapters.box_supervise` says on its error output that the comman
 everything the command started when the wrapper goes away. The folder a command ended in goes back
 to Claude Code only when it lies in the clone or the team's folder. A command that cannot be run
 leaves the `broken` mark, and nothing ever runs outside.
+
+**The automated check** (`checks/`, the `team-container` job of `ci.yml`, `uv run pytest checks`).
+The real Claude Code of the version the workflows install runs one step with a stand-in model
+against the real guard and a real container: the commands find no made-up key and reach only the
+listed website (stood in for by the check), and the file tools are tried on every permitted place,
+on places outside, through links, and while a command swaps a link. Docker's events show that each
+judged call froze the container. It needs Docker, uv and Claude Code, so the ordinary test run does
+not collect it.
 
 A retry of an issue step on GitHub starts the team's clone on the branch an earlier run pushed: the
 for a spec the latest `spec-` branch a trusted comment names after "Its work is on the branch", for

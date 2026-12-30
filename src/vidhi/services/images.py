@@ -22,12 +22,17 @@ from vidhi.core.version_places import USES
 LookUp = Callable[..., registry.Build]
 
 
+def uses_harness_workflows(root: Path) -> bool:
+    """Whether a workflow of the project calls the harness, so that steps can run on GitHub."""
+    folder = root / ".github" / "workflows"
+    workflows = [*folder.glob("*.yml"), *folder.glob("*.yaml")] if folder.is_dir() else []
+    return any(USES.search(path.read_text(encoding="utf-8")) for path in workflows)
+
+
 def missing_images(root: Path, project: Project) -> list[str]:
     """A problem for each kind of test with no pinned image, in a project whose tests the
     harness runs on GitHub."""
-    folder = root / ".github" / "workflows"
-    workflows = [*folder.glob("*.yml"), *folder.glob("*.yaml")] if folder.is_dir() else []
-    if not any(USES.search(path.read_text(encoding="utf-8")) for path in workflows):
+    if not uses_harness_workflows(root):
         return []
     missing = [prefix for prefix, image in images_by_runner(project) if "@sha256:" not in image]
     services = [image for image in service_images(project) if "@sha256:" not in image]

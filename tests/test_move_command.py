@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from tests.conftest import name_default_image
 from vidhi.adapters.github_cli import GhResult
 from vidhi.cli.move import run
 from vidhi.services.doctor import check_project
@@ -64,6 +65,7 @@ class Doctor:
 def project(tmp_path: Path) -> Path:
     """A project made from project-template/, on vidhi 0.2.0."""
     shutil.copytree(ROOT / "project-template", tmp_path, dirs_exist_ok=True)
+    name_default_image(tmp_path)
     return tmp_path
 
 

@@ -25,6 +25,24 @@ jobs:
       - run: uv run lint-imports
       - run: uv run pytest --cov=vidhi --cov-fail-under=80
 
+  # A team step with the real Claude Code, the version the workflows install, a stand-in model, the
+  # real guard and a real container. No sign-in and no secrets.
+  team-container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+      - name: Install Claude Code
+        run: npm install --global @anthropic-ai/claude-code@2.1.358
+      - run: uv sync --locked
+      - run: uv run pytest checks --tb=short
+
   # What behaves differently on Windows: the lines of the shared interview account, and stopping
   # a test run.
   windows-account:

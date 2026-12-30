@@ -1,4 +1,4 @@
-"""The part of harness-init that names the test images and install commands."""
+"""The part of harness-init that names the test images, install commands and package sites."""
 
 import json
 import shlex
@@ -9,6 +9,7 @@ from typing import Protocol, TextIO
 
 from vidhi.adapters import registry
 from vidhi.core.images import NO_DIGEST_FOUND, parse_image, suggested_image
+from vidhi.core.package_sites import missing_sites
 from vidhi.core.project import (
     IMAGE_NAME,
     SETTINGS_FILE,
@@ -62,7 +63,7 @@ def check_image_answers(root: Path, image: str | None, installs: list[str]) -> N
 
 
 class ImageSetup:
-    """Fills in the images and install commands of a project's settings."""
+    """Fills in the images, install commands and allowed websites of a project's settings."""
 
     def __init__(self, asker: Questions, root: Path, look_up: LookUp | None, *, yes: bool):
         """Hold what the questions need."""
@@ -87,6 +88,27 @@ class ImageSetup:
         for number, service in enumerate(services):
             self._update(service.image, Setting("runners.services", "image", "", number))
         self._install_commands(project, installs)
+        self._package_sites(project)
+
+    def _package_sites(self, project: Project) -> None:
+        """Offer to allow the package sites of the project's languages that are not listed."""
+        missing = missing_sites(project.stack, project.allowed_sites)
+        if not missing:
+            return
+        question = f"Allow the team's commands to reach {', '.join(missing)}"
+        if not self._asker.confirm(question, self._yes):
+            return
+        listed = [*project.allowed_sites, *missing]
+        try:
+            write_setting(self._root, Setting("network", "allowed", listed))
+        except ValueError:
+            # Such as a list written over several lines, which is not rewritten.
+            self._asker.out.write(
+                f"Add these to [network] allowed in {SETTINGS_FILE.as_posix()} by hand: "
+                f"{', '.join(missing)}\n"
+            )
+            return
+        self._asker.out.write(f"Set allowed in {SETTINGS_FILE.as_posix()}.\n")
 
     def _separate_images(self, project: Project) -> None:
         """Give a kind of test its own image when the first kind's image cannot run it."""
@@ -107,9 +129,6 @@ class ImageSetup:
         current = project.test_image
         if current and (given is None or given == parse_image(current).shown):
             self._update(current, Setting("tests", "image", ""))
-            return
-        every_one_has_its_own = bool(project.runners) and all(r.image for r in project.runners)
-        if not current and given is None and every_one_has_its_own:
             return
         # Only the kinds of test with no image of their own run in this one.
         sharing = tuple(runner for runner in project.runners if not runner.image)

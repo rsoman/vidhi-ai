@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.conftest import name_default_image
 from tests.ghfake import (
     ADMIN_BYPASS,
     FakeGh,
@@ -30,6 +31,7 @@ RULES = ROOT / "rules"
 def project(tmp_path: Path) -> Path:
     """A project from the template, on GitHub as acme/shop."""
     shutil.copytree(ROOT / "project-template", tmp_path, dirs_exist_ok=True)
+    name_default_image(tmp_path)
     settings = tmp_path / ".harness" / "project.toml"
     text = settings.read_text("utf-8")
     text = text.replace('"<short-project-id>"', '"shop"').replace('"<owner>/<repo>"', '"acme/shop"')

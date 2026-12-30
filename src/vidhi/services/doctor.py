@@ -15,10 +15,12 @@ from vidhi.core.outcome import Line, Outcome
 from vidhi.core.project import SETTINGS_FILE, Project, ProjectConfigError, load_project
 from vidhi.core.rules import RulesError, resolve_rule, resolve_rules
 from vidhi.core.version_places import HARNESS_REPOSITORY, USES
+from vidhi.services.box_step import fixed_values
 from vidhi.services.github_settings import OLD_CHECK, github_checks, required_on_github
-from vidhi.services.images import age_warnings, missing_images
+from vidhi.services.images import age_warnings, missing_images, uses_harness_workflows
 from vidhi.services.label_settings import label_check
 from vidhi.services.metrics_settings import metrics_checks
+from vidhi.services.team_box import BoxError
 
 # The plugin's marketplace name and its repository.
 MARKETPLACE = "vidhi"
@@ -60,7 +62,42 @@ def check_project(root: Path, *, generic_dir: Path | None, running_version: str)
     problems += _rule_problems(project, generic_dir)
     problems += _empty_lists(project)
     problems += missing_images(root, project)
+    problems += _container_problems(root, project)
     return problems
+
+
+def _container_problems(root: Path, project: Project) -> list[str]:
+    """What would stop a step on GitHub from getting the container for the team's commands."""
+    if not uses_harness_workflows(root):
+        return []
+    problems: list[str] = []
+    runners = project.runners
+    # A kind of test with no image at all is already named by the check of the images.
+    if not project.test_image and all(runner.image for runner in runners):
+        problems.append(
+            f"{SETTINGS_FILE.as_posix()} names no default image: set [tests] image. The team's "
+            "commands on GitHub run in it."
+        )
+    try:
+        fixed_values(runners)
+    except BoxError as error:
+        problems.append(str(error))
+    return problems
+
+
+def _site_notes(root: Path) -> list[str]:
+    """A note when the team's commands on GitHub could reach no website."""
+    try:
+        project = load_project(root)
+    except ProjectConfigError:
+        return []
+    if project.allowed_sites or not uses_harness_workflows(root):
+        return []
+    return [
+        f"Note: {SETTINGS_FILE.as_posix()} lists no websites under [network] allowed, so the "
+        "team's commands on GitHub reach none. Run the setup command (harness-init) to add the "
+        "package sites."
+    ]
 
 
 def _plugin_pin(root: Path, version: str) -> list[str]:
@@ -183,7 +220,7 @@ def diagnose(  # noqa: PLR0913
             f"vidhi {project.vidhi_version} everywhere: plugin pin, workflows and settings; rules "
             f"resolve for {len(project.role_writes)} roles."
         )
-    for note in _unused_settings(root):
+    for note in _unused_settings(root) + _site_notes(root):
         outcome.say(note)
     outcome.lines.extend(_age_warnings(root))
     required: frozenset[str] = frozenset()

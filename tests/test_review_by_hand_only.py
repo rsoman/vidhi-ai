@@ -10,7 +10,7 @@ from vidhi.cli import architecture_review as command
 from vidhi.core.project import load_project
 from vidhi.services.doctor import diagnose
 
-from .conftest import write_settings
+from .conftest import name_default_image, write_settings
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW = ROOT / ".github" / "workflows" / "architecture.yml"
@@ -61,6 +61,7 @@ def test_the_raise_job_is_still_there() -> None:
 @pytest.mark.spec033_AC5
 def test_an_old_reminder_setting_is_ignored_and_named(tmp_path: Path) -> None:
     shutil.copytree(ROOT / "project-template", tmp_path, dirs_exist_ok=True)
+    name_default_image(tmp_path)
     settings = tmp_path / ".harness" / "project.toml"
     text = settings.read_text(encoding="utf-8")
     settings.write_text(text + "\n[architecture-review]\nremind_after = 4\n", encoding="utf-8")
