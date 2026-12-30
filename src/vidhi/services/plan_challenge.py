@@ -9,6 +9,8 @@ from vidhi.core.github import GitHub
 from vidhi.core.ledger import Ledger, parse_ruling, save_ledger
 from vidhi.core.outcome import Outcome
 from vidhi.core.owner import is_approver_comment
+from vidhi.core.risks import mark_security
+from vidhi.core.steps import PLAN_CHALLENGE
 from vidhi.services.answer_check import CHALLENGE_QUESTIONS, check_answers
 from vidhi.services.owner_commands import load_ledger
 from vidhi.services.risks import post_risk_list
@@ -73,6 +75,12 @@ def _with_rulings(context: PrContext[GitHub], pr: int, before: Before, now: Ledg
         if ruling and later and is_approver_comment(comment, context.approvers):
             ruled.update(ruling.ids)
     current = {finding.id: finding for finding in now.findings}
-    return Ledger(
+    kept = Ledger(
         tuple(current.get(f.id, f) if f.id in ruled else f for f in before.findings.findings)
     )
+    # A security mark stays: without it the finding could be accepted as a risk.
+    marked = {f.id for f in now.findings if f.security and f.step == PLAN_CHALLENGE}
+    for finding in kept.findings:
+        if finding.id in marked and not finding.security:
+            kept = mark_security(kept, finding.id)
+    return kept

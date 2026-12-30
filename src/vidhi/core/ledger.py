@@ -157,6 +157,11 @@ class Finding:
     # What anyone can read about it, for the issue made if it is put off.
     plain: PlainWords | None = None
 
+    def __post_init__(self) -> None:
+        """Drop the harm line once the finding is no longer a risk, offered or accepted."""
+        if self.status not in ("proposed", "dismissed"):
+            object.__setattr__(self, "harm", "")
+
     def as_data(self) -> dict[str, Any]:
         """The finding as JSON data. Empty plain words are left out."""
         data = asdict(self)

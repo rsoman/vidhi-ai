@@ -30,7 +30,7 @@ from vidhi.services.design_comments import unanswered_approvals
 from vidhi.services.owner_commands import load_ledger
 from vidhi.services.plan_files import plan_paths, same_as_now
 from vidhi.services.plan_refusal import PLANS_FOLDER, missing_parts, plan_of, refuse_plan
-from vidhi.services.risks import accept_listed, reply_to_ignored_approvals, risk_problems
+from vidhi.services.risks import accept_listed, before_approval, risk_problems
 
 REOPENS = (
     f"Your `{REVISE_PLAN.word}` reopens the approved plan. The engineer revises it. If the text "
@@ -142,7 +142,7 @@ def refused_plan_comment(context: PrContext[GitHub], pr: int, comment: Comment) 
         return False
     if is_command(comment.body, APPROVE_PLAN.word):
         try:
-            reply_to_ignored_approvals(context, pr=pr, comments=comments)
+            comments = before_approval(context, pr=pr)
             pin_approved_plan(context, pr=pr, comments=comments)
             comments = context.github.comments(pr)
             early = reply_to_early_approvals(context, pr=pr, comments=comments)

@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.fakes import BOT
 from tests.plan_fakes import (
     APPROVE,
     CHALLENGED,
@@ -14,7 +15,8 @@ from tests.plan_fakes import (
     bodies,
     context,
     plan_pr,
-    refusal,
+    push,
+    record,
     step,
 )
 from tests.test_accepted_risk import HARM, World, challenge, listed, proposed
@@ -34,7 +36,7 @@ def world(example_repo: Path) -> World:
 def approve(world: World, text: str = APPROVE) -> None:
     """Comment as the approver and let the tests step look at it."""
     world.github.post_as(OWNER, text)
-    refusal("tests", world.github, world.project)
+    step("tests", world.project, world.github, ok=False)
 
 
 @pytest.mark.parametrize(
@@ -96,6 +98,8 @@ def test_a_security_mark_reopens_an_accepted_risk(world: World) -> None:
 
 def test_an_unfinished_challenge_keeps_the_security_mark(world: World) -> None:
     listed(world, proposed())
+    push(world.github, "c9", "a changed plan")
+    world.github.post_as(BOT, record("plan", "c9"))
     step(
         "plan-challenge",
         world.project,

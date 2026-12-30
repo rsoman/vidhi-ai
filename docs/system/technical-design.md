@@ -200,14 +200,18 @@ accepted risk is a `dismissed` finding with a harm line and no security mark.
   approver, from `open` or `accepted`. Refused for a security finding, a finding once upheld, and a
   harm line that is empty, over 150 characters, more than one line, or holds a hidden line or an
   owner command. `harness-ledger security <pr> <id>` (lead engineer or approver) marks a finding as
-  about security and reopens a proposed one.
+  about security and reopens a proposed or accepted one. The harm line is dropped whenever a
+  finding leaves `proposed` for anything but `dismissed`, and `add` refuses a finding that arrives as
+  a risk.
 - **Plan and challenge:** `check_plan` fails when a plan's "Accepted risks" section misses a risk,
   words its harm line differently or names a finding that is not a risk. A finished challenge needs
   a `### Risk <id>` answer for each proposed risk, then posts the risk list with a hidden
   `harness-risks` line. A proposed risk in no list means the plan does not count as challenged.
 - **Approval:** a listed proposed risk does not count as open. `pin_approved_plan` closes the risks
   that the list before the approval showed and names them in the pin comment. An approval older
-  than the list that shows a risk does not count. While a risk is proposed, `/approve-plan` from
+  than the list that shows a risk does not count. The list records each id with a short print of its
+  harm line, so a changed line needs a new list. An approval comment with `/uphold` on a later line
+  does not count, and rulings still waiting are applied before a plan is pinned. While a risk is proposed, `/approve-plan` from
   anyone but an approver gets one reply.
 - Only an approver closes a proposed risk (`/approve-plan`, `/dismiss`, `/uphold`); the lead
   engineer may mark it `resolved`. An accepted risk still counts in root step totals, and

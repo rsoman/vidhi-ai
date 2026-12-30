@@ -3,6 +3,7 @@ with one line that says what goes wrong. Holds the harm line, the plan's list an
 comment.
 """
 
+import hashlib
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import replace
@@ -35,7 +36,7 @@ def harm_refusal(harm: str) -> str:
     """Why this harm line cannot be used, or ""."""
     if not harm.strip():
         return "the harm line is empty"
-    if "\n" in harm.strip() or "\r" in harm.strip():
+    if len(harm.strip().splitlines()) > 1:
         return "the harm line is more than one line"
     if len(harm.strip()) > MAX_HARM:
         return f"the harm line is longer than {MAX_HARM} characters"
@@ -70,12 +71,15 @@ def _not_offerable(finding: Finding) -> str:
 
 
 def mark_security(ledger: Ledger, finding_id: str) -> Ledger:
-    """A new list in which the finding is about security, so it is no longer offered as a risk."""
+    """A new list in which the finding is about security, so it is not offered or accepted as a
+    risk."""
     finding = ledger.get(finding_id)
     if finding.step != PLAN_CHALLENGE:
         raise LedgerError(f"{finding_id} is not a plan finding")
-    if finding.status == "proposed":
-        finding = replace(finding, status="open", history=(*finding.history, "proposed"))
+    if finding.status == "proposed" or finding.is_accepted_risk:
+        # An accepted risk is reopened as if the approval had not happened.
+        passed = finding.history if finding.is_accepted_risk else (*finding.history, "proposed")
+        finding = replace(finding, status="open", harm="", history=passed)
     return _with(ledger, replace(finding, security=True))
 
 
@@ -105,7 +109,12 @@ def plan_risk_problems(plan_text: str, findings: Iterable[Finding]) -> list[str]
     return problems
 
 
-def listed_ids(
+def list_entry(finding: Finding) -> str:
+    """How a risk list names a risk: its id, and a short print of the harm line it showed."""
+    return f"{finding.id}:{hashlib.sha256(finding.harm.encode()).hexdigest()[:8]}"
+
+
+def listed_entries(
     comments: list[Comment], *, project: str, trusted: frozenset[str], before: int | None = None
 ) -> frozenset[str]:
     """The risks in the latest risk list, or in the latest one posted before this comment."""
@@ -126,13 +135,29 @@ def risk_list(project: str, risks: list[Finding], views: Mapping[str, str]) -> s
         lines.append(f"- {finding.id}: {finding.harm}")
         lines.append("  The lead engineer: " + view.replace("\n", "\n  "))
     handled = ", ".join(f"`{UPHOLD.word} {f.id}`" for f in risks)
-    ids = ",".join(f.id for f in risks)
+    ids = ",".join(list_entry(f) for f in risks)
+    several = ", ".join(f.id for f in risks[:2])
     lines += [
         "",
         f"`{APPROVE_PLAN.word}` accepts them all. To have one handled, comment {handled}.",
+        f"For more than one, write one command: `{UPHOLD.word} {several}`. Put each command in "
+        "its own comment.",
         f"<!-- harness-{LIST_KIND} v1 project={project} ids={ids} -->",
     ]
     return "\n".join(lines)
+
+
+def upholds_too(body: str) -> bool:
+    """Whether an approval comment also asks to have a finding handled, on a line below."""
+    return any(line.strip().startswith(f"{UPHOLD.word} ") for line in body.splitlines()[1:])
+
+
+def mixed_approval() -> str:
+    """The reply to an approval that holds another command."""
+    return (
+        f"This approval does not count: the comment also holds `{UPHOLD.word}`. Comment each "
+        "command on its own."
+    )
 
 
 def not_shown(ids: Iterable[str]) -> str:

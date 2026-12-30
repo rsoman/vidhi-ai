@@ -409,7 +409,8 @@ def reads_again(world: World) -> None:
 @then("the latest risk list holds P1 and P2")
 def holds_both(world: World) -> None:
     latest = [c.body for c in world.github.comments(7) if "harness-risks" in c.body][-1]
-    assert "ids=P1,P2" in latest
+    assert "ids=P1:" in latest
+    assert ",P2:" in latest
 
 
 @given("the plan finding P3 is open")
