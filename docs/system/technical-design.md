@@ -1233,7 +1233,9 @@ only while the variable `VIDHI_PIPELINE` is `on`.
     off an issue with `ai:pipeline`, `ai:queued` or `ai:running`, and takes `ready` off an
     interview issue. `accept` queues nothing with `interview` on, so only this job removes labels.
   - **Questions.** `run_step("issue", N)` with `--comments [--short] --draft <file>`. The product
-    owner posts one question, or writes the draft file in a temporary folder. A run that leaves
+    owner posts the questions that do not depend on each other in one comment (up to 8, numbered, each
+    with a recommended answer and an example answer line), reads the reply by number
+    and asks again only what was missing or unclear, or writes the draft file in a temporary folder. A run that leaves
     neither, or a draft that cannot be posted, is said on the issue.
   - **Draft.** After a run that ended well the harness checks the file and posts it as one comment
     (`vidhi.core.interview_draft`). A draft whose body misses a part of an issue is not shown.
