@@ -41,7 +41,8 @@ On GitHub, do every read, search, comment, push, pull request and label with
    `## Tests`, give every AC and every promise a line (`- AC1: ...`, `- Promise 3: ...`, or
    `- AC1, Promise 3: ...`) with its test, or with the reason why no test is possible. The step
    fails when one is missing.
-4. Write no tests and no code: change nothing outside `docs/plans/`. The step fails if you do.
+4. Write no tests and no code: change nothing outside `docs/plans/`, except the spec and product
+   pages in the case step 8 describes. The step fails if you do.
 5. Something only the owner can answer, such as a new architecture decision (ADR)? The harness
    numbers the questions, posts them and labels the PR `ai:needs-human`; never write them in a
    comment yourself.
@@ -90,13 +91,13 @@ On GitHub, do every read, search, comment, push, pull request and label with
      neither plan nor spec and run `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger hold <pr>
      <id> --reply "<what you need from the owner>"`.
 8. **A change that reaches the spec.** When an approver asked for a change (`/revise-plan`) or
-   answered a question of yours, and after a `drop` or a `redesign`, post a comment with the heading
+   answered a question of yours, a question about a part included (whatever was chosen), post a comment with the heading
    `### Criteria affected` and under it the criteria the change affects, such as `AC3, AC5`, or
    `none`. Change every criterion you name, with its proof row and a product page in
    `docs/product/`; only such a run may write them. A criterion you change and do not name, or name
    and do not change, fails the step. When the spec cannot be changed as needed (its scope would
    have to change), change neither plan nor spec and write `not possible: ` with what you need from
-   the owner. A changed criterion asks for the spec approval and then the plan approval again.
+   the owner; the harness then waits for them. Never change whether the spec needs a plan review. A changed criterion asks for the spec approval and then the plan approval again.
 9. Self-check, when you changed the plan for a finding, before you push. A rejected finding or one
    offered as a risk needs none. Post one comment:
 

@@ -257,7 +257,12 @@ of the JSON when empty, so other lists read as before. The checks are in `vidhi.
   hidden `harness-plan-work` line with the commit it starts from, and may write `specs/` and
   `docs/product/`. `services.plan_work` compares each criterion with that commit and with the
   `### Criteria affected` comment. A changed criterion posts `harness-plan-lapse`: earlier plan
-  approvals stop counting, and only one written after the next spec approval counts.
+  approvals stop counting, and both approvals are asked again, also when a later run put the
+  criterion back.
+- **Runs that are no plan:** a run that asked a choice, or could not make a change on a PR with no
+  plan yet, is recorded with outcome `asked`, so nothing treats it as a written plan. It may change
+  only plans. "not possible" adds `ai:needs-human`, so the old plan is not built unasked.
+- **Open choice:** a choice that waits for an answer blocks the plan approval and the tests.
 
 
 ### The plan challenge (spec 046, plan 046)

@@ -13,7 +13,7 @@ Longer text goes on standard input.
    `harness-step`, which sets the role and the guard. Then read
    `${CLAUDE_PLUGIN_ROOT}/agents/lead-engineer.md` and act as the lead-engineer.
 2. Read the approved spec, the comments on the PR and the code the options touch. The choices are
-   in the newest comment with a hidden `harness-choices` line: its `data` is base64 JSON, a list of
+   in the newest comment with a hidden `harness-choices` line (it holds every choice that waits): its `data` is base64 JSON, a list of
    questions, each with `options` in the order a, b, c. Number the choices from 1.
 3. Post one comment with a heading for every option, exactly `### Choice 1 option a`. Under it say,
    in one or two plain sentences, whether its four points hold (what you get, what it adds, what can

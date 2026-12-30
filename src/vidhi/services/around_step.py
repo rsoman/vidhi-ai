@@ -36,7 +36,6 @@ from vidhi.services.gates import GateInput, gate_refusal
 from vidhi.services.issue_prs import issue_prs
 from vidhi.services.new_tests import check_new_tests, show_red_output
 from vidhi.services.owner_commands import load_ledger
-from vidhi.services.part_plan import files_of_a_drop, part_choices
 from vidhi.services.plan import (
     announce_reopening,
     check_plan,
@@ -49,11 +48,11 @@ from vidhi.services.plan import (
     reply_to_refused_revisions,
     waiting_revisions,
 )
-from vidhi.services.plan_asking import check_asking
+from vidhi.services.plan_asking import asked_choices, check_asking, open_for_spec_change
 from vidhi.services.plan_challenge import Before, close_challenge
 from vidhi.services.plan_problem import reported_problem
 from vidhi.services.plan_refusal import note_half_plan, plan_files_differ
-from vidhi.services.plan_work import note_changed_criteria, start_work
+from vidhi.services.plan_work import ask_for_what_is_needed, note_changed_criteria, nothing_to_plan
 from vidhi.services.risks import reply_to_ignored_approvals
 from vidhi.services.self_check import before_code, check_self_check
 from vidhi.services.spec_gate import changing_spec
@@ -92,7 +91,7 @@ def pass_gates(gate: GateInput) -> str | None:
     if (
         changes
         and gate.step not in SPEC_STEPS
-        and not (gate.step == PLAN_STEP and changing_spec(gate))
+        and not (gate.step in (PLAN_STEP, CHOICE_CHALLENGE) and changing_spec(gate))
     ):
         return for_computer(_approve_again(gate, changes), gate.pr)
     refusal = gate_refusal(gate)
@@ -144,7 +143,7 @@ def look_before(gate: GateInput, repo: Path | None, env: dict[str, str]) -> Befo
     if gate.step == UPDATE:
         return _start_update(gate, repo, env)
     _show_first_test(gate, repo)
-    _open_for_spec_change(gate, repo, env)
+    open_for_spec_change(gate, repo, env)
     last_comment = max((c.id for c in gate.comments), default=0)
     if gate.step == "tests":
         _lock_plan(gate, env)
@@ -175,18 +174,6 @@ def _start_update(gate: GateInput, repo: Path | None, env: dict[str, str]) -> Be
     merge = start_merge(gate.context, gate.pr, repo, env)
     env[CONFLICTS_VARIABLE] = "\n".join(merge.files)
     return Before(merge=merge)
-
-
-def _open_for_spec_change(gate: GateInput, repo: Path | None, env: dict[str, str]) -> None:
-    """Let a plan run with a reason to change the spec write it and the product pages."""
-    if gate.step != PLAN_STEP:
-        return
-    if repo:
-        dropping = part_choices(gate.context, gate.context.github.comments(gate.pr)).dropping
-        start_work(gate.context, gate.pr, repo, dropping=dropping)
-    opened = files_of_a_drop(gate.context, gate.pr)
-    if opened:
-        env[CONFLICTS_VARIABLE] = "\n".join(opened)
 
 
 def _show_first_test(gate: GateInput, repo: Path | None) -> None:
@@ -253,7 +240,8 @@ def _check_step(
             show_red_output(gate.context, gate.pr, repo)
         return None
     if gate.step == PLAN_STEP:
-        check = check_asking if _asked_choices(gate, before) else check_plan
+        asked = asked_choices(gate.context, gate.pr, since=before.last_comment)
+        check = check_asking if asked or nothing_to_plan(gate.context, gate.pr) else check_plan
         return check(gate.context, gate.pr, repo, before=before.commit)
     return None
 
@@ -273,12 +261,6 @@ def _note_criteria(gate: GateInput, repo: Path | None) -> None:
         note_changed_criteria(gate.context, gate.pr, repo)
 
 
-def _asked_choices(gate: GateInput, before: Before) -> bool:
-    """Whether this plan run kept choices back instead of finishing the plan."""
-    kept = waiting_choices(gate.context, gate.context.github.comments(gate.pr))
-    return any(one.comment > before.last_comment for one in kept)
-
-
 def _is_built(gate: GateInput) -> bool:
     """Whether the code was already written before this step."""
     context = gate.context
@@ -294,6 +276,7 @@ def answer_after(gate: GateInput, checked: Outcome | None) -> None:
     kept = waiting_choices(gate.context, gate.context.github.comments(gate.pr))
     # A run that only asked choices has not answered anything yet.
     if gate.step == PLAN_STEP and not kept:
+        ask_for_what_is_needed(gate.context, gate.pr)
         waiting = waiting_revisions(gate.context, gate.comments).waiting
         mark_revisions_answered(gate.context, pr=gate.pr, waiting=waiting)
     if gate.step == SPEC_REVIEW:

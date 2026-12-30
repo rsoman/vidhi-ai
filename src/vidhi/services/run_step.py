@@ -61,6 +61,7 @@ from vidhi.services.fix_loop import note_fix_used, step_prompt
 from vidhi.services.gates import GateInput, open_blocking_tests
 from vidhi.services.owner_commands import apply_owner_commands
 from vidhi.services.page_status import run_page_status
+from vidhi.services.plan_asking import ended_as
 from vidhi.services.plugin_record import post_record_without_plugin
 from vidhi.services.prepared_run import prepared_run
 from vidhi.services.sign_in import run_sign_in
@@ -163,7 +164,7 @@ def run_step(
     )
     checked = check_after(gate, run.repo, before, Ended(claude_ended == "ok", outcome.last_message))
     # Work that fails its checks is not done yet, so the run is not ok.
-    ended_as = "error" if checked and checked.code else claude_ended
+    how = ended_as(gate, since=before.last_comment, ended=claude_ended, checked=checked)
     record = format_record(
         project,
         role=STEP_ROLES[step],
@@ -173,8 +174,8 @@ def run_step(
         rules=step_rules_hash(project, role=STEP_ROLES[step], generic_dir=run.generic_dir),
         head=head,
         usage=replace(Usage.from_result(result), duration_s=seconds_between(started, ended)),
-        outcome=ended_as,
-        freeze=head if ended_as == "ok" and _freezes_tests(gate) else None,
+        outcome=how,
+        freeze=head if how == "ok" and _freezes_tests(gate) else None,
         details=details,
         ran_by=place.ran_by,
         sign_in=signed.kind,

@@ -1,5 +1,6 @@
 """A choice shows what each option costs, and a changed choice reaches the spec (spec 076)."""
 
+import base64
 import json
 from pathlib import Path
 from typing import Any
@@ -38,7 +39,7 @@ PAGE = "docs/product/greeting.md"
 TESTED_PLAN = PLAN_TEXT + "- AC3, Promise 1: keeps the greeting.\n"
 
 
-def option(name: str, **more: Any) -> dict[str, Any]:
+def option(name: str | None, **more: Any) -> dict[str, Any]:
     """One option with its four points, changed as asked."""
     full = {"name": name, **POINTS, **more}
     return {key: value for key, value in full.items() if value is not None}
@@ -302,3 +303,196 @@ def test_a_cut_off_change_can_be_run_again(revised: Repo) -> None:
     move = pr_move(seen, Issue(7, (), "open"), pr, fresh=False, tell=False)  # type: ignore[arg-type]
     assert move.step == "plan"
     assert revised.run(PAGE_CHANGE, said="AC3") == 0
+
+
+class Run(Repo):
+    """A repository where the plan step itself asks."""
+
+    def asking(self, *asked: Any, changes: tuple[tuple[str, str, str], ...] = ()) -> int:
+        """Run the plan step, which makes these changes and asks these questions."""
+
+        def work() -> None:
+            for change in changes:
+                self.change(*change)
+            seen = context(self.project, self.github)
+            for one in asked:
+                ask(seen, 7, step="plan", text=json.dumps(one))
+
+        seen = context(self.project, self.github)
+        claude = with_result(self.github, "plan", _claude(work))
+        return run_step("plan", 7, seen, ClaudeRun(claude, repo=self.repo)).code
+
+    def challenge(self, said: str) -> int:
+        """Run the choice challenge, which posts this."""
+
+        def work() -> None:
+            self.github.create_comment(7, said)
+
+        return step("choice-challenge", self.project, self.github, during=work)
+
+    def answers(self, body: str) -> None:
+        """Post the owner's comment and apply their commands."""
+        self.says(body)
+        apply_owner_commands(context(self.project, self.github), pr=7)
+
+    def move(self) -> Any:
+        """What the pipeline would do now."""
+        pr = self.github.pull_request(7)
+        seen = context(self.project, self.github)
+        return pr_move(seen, Issue(7, (), "open"), pr, fresh=False, tell=False)  # type: ignore[arg-type]
+
+
+@pytest.fixture
+def first(git_repo: Path) -> Run:
+    """A PR with an approved spec and no plan run yet."""
+    run = Run(git_repo)
+    run.github = plan_pr()
+    run.github.contents[SPEC] = SPEC_TEXT
+    return run
+
+
+@pytest.fixture
+def approved(git_repo: Path) -> Run:
+    """A PR with an approved plan."""
+    return Run(git_repo)
+
+
+def test_a_run_that_only_asks_is_no_plan(first: Run) -> None:
+    assert first.asking([CHOICE]) == 0
+    assert first.move().step == "choice-challenge"
+    assert first.challenge(views()) == 0
+    assert refusal("plan-challenge", first.github, first.project)
+    assert refusal("tests", first.github, first.project)
+    first.answers("/run-next 1 a")
+    assert first.move().step == "plan"
+
+
+@pytest.mark.parametrize("answer", ["/run-next a", "/run-next go with the file"])
+def test_an_answer_in_words_runs_the_plan_step(first: Run, answer: str) -> None:
+    assert first.asking([CHOICE]) == 0
+    assert first.challenge(views()) == 0
+    first.answers(answer)
+    assert first.move().step == "plan"
+
+
+def test_replacing_a_kept_choice_runs_the_plan_step(first: Run) -> None:
+    assert first.asking([CHOICE]) == 0
+    first.answers("/run-next use files")
+    assert first.move().step == "plan"
+
+
+def test_answering_another_question_keeps_the_choice(first: Run) -> None:
+    assert first.asking([question(recommended="Yes"), CHOICE]) == 0
+    first.answers("/run-next 1 yes")
+    assert first.move().step == "choice-challenge"
+
+
+def test_two_calls_give_one_list_of_choices(first: Run) -> None:
+    other = {**CHOICE, "question": "Which format?"}
+    assert first.asking([CHOICE], [other]) == 0
+    both = views() + "\n\n### Choice 2 option a\n\nOk.\n\n### Choice 2 option b\n\nOk."
+    last = [c.body for c in first.github.comments(7) if "harness-choices v1" in c.body][-1]
+    data = last.split("data=")[1].split()[0]
+    assert len(json.loads(base64.urlsafe_b64decode(data))) == 2
+    assert first.challenge(both) == 0
+
+
+def test_a_heading_may_name_the_option(first: Run) -> None:
+    assert first.asking([CHOICE]) == 0
+    said = views().replace("option a", "option a: A file")
+    assert first.challenge(said) == 0
+
+
+def test_an_asked_again_choice_keeps_its_points(pr: Pr) -> None:
+    assert pr.ask(CHOICE) == 0
+    assert pr.challenge(views()) == 0
+    assert pr.ask(question(recommended="Yes")) == 0
+    again = pr.github.comments(7)[-1].body
+    assert "a) A file" in again and "It holds, a." in again
+
+
+def test_a_choice_waiting_for_an_answer_blocks_approval_and_tests(approved: Run) -> None:
+    approved.answers("/revise-plan\nLook at storage.")
+    assert approved.asking([CHOICE]) == 0
+    assert approved.challenge(views()) == 0
+    approved.answers(APPROVE)
+    assert refusal("tests", approved.github, approved.project)
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        ["A file", "A database"],
+        {"a": "A file"},
+        [option("A file")],
+        [option("A file"), option(None)],
+    ],
+)
+def test_options_must_be_two_or_more_named_objects(pr: Pr, options: Any) -> None:
+    asked = {**question(), "options": options}
+    assert pr.ask(asked) == 1
+    assert "Where are results stored?" not in bodies(pr.github)
+
+
+@pytest.mark.parametrize("said", ["`none`", "**none**", "none: AC3 already says this."])
+def test_none_may_be_written_in_these_ways(revised: Repo, said: str) -> None:
+    assert revised.run(PLAN_CHANGE, said=said) == 0
+
+
+def test_a_restored_criterion_still_asks_for_the_spec(revised: Repo) -> None:
+    assert revised.run(SPEC_CHANGE, ok=False) != 0
+    back = (SPEC, "kept in a database", "kept in a file")
+    assert revised.run(back, PLAN_CHANGE, said="none") == 0
+    assert "/approve-spec" in refusal("tests", revised.github, revised.project)
+    pr = revised.github.pull_request(7)
+    seen = context(revised.project, revised.github)
+    move = pr_move(seen, Issue(7, (), "open"), pr, fresh=False, tell=False)  # type: ignore[arg-type]
+    assert "/approve-spec" in str(move)
+    revised.says("/approve-spec")
+    revised.says(APPROVE)
+    assert not refusal("tests", revised.github, revised.project)
+
+
+def test_not_possible_waits_for_the_owner(revised: Repo) -> None:
+    assert revised.run(said="not possible: this needs the spec's scope changed.") == 0
+    assert "ai:needs-human" in revised.github.labels
+
+
+def test_not_possible_must_say_what_is_needed(revised: Repo) -> None:
+    assert revised.run(said="not possible") == 1
+
+
+def test_not_possible_needs_no_plan(first: Run) -> None:
+    assert first.asking([CHOICE]) == 0
+    assert first.challenge(views()) == 0
+    first.answers("/run-next 1 a")
+    (first.repo / PLAN).unlink()
+    git(first.repo, "commit", "-qam", "No plan yet")
+    first.github.files = [SPEC]
+    assert first.run(said="not possible: the spec rules this out.") == 0
+    assert "ai:needs-human" in first.github.labels
+
+
+def test_the_plan_step_may_not_change_whether_review_is_needed(revised: Repo) -> None:
+    drop_review = (SPEC, "**Plan review:** needed", "**Plan review:** not needed")
+    assert revised.run(drop_review, SPEC_CHANGE, PAGE_CHANGE, said="AC3") == 1
+
+
+def test_a_run_that_asks_may_only_change_plans(approved: Run) -> None:
+    approved.answers("/revise-plan\nLook at storage.")
+    assert approved.asking([CHOICE], changes=(PAGE_CHANGE,)) == 1
+    assert "may only change plans" in bodies(approved.github)
+
+
+def test_words_with_no_open_question_owe_no_plan_run(approved: Run) -> None:
+    approved.answers("/run-next 3 retries please")
+    assert approved.move().step != "plan"
+
+
+@pytest.mark.parametrize(
+    "skill", ["skills/plan/SKILL.md", "skills/plan-challenge/SKILL.md", "templates/plan.md"]
+)
+def test_the_four_points_are_asked_of_each_approach(skill: str) -> None:
+    text = " ".join((Path(__file__).parent.parent / skill).read_text(encoding="utf-8").split())
+    for words in ("what you get", "what it adds", "what can go wrong", "would be wrong"):
+        assert words in text

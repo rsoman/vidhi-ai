@@ -33,7 +33,7 @@ from vidhi.services.owner_commands import (
     load_ledger,
     move_finding,
 )
-from vidhi.services.part_plan import files_of_a_drop
+from vidhi.services.part_plan import files_opened_for_the_spec
 from vidhi.services.parts import hold_finding
 from vidhi.services.pipeline_plan import pr_move
 from vidhi.services.questions import answered
@@ -526,9 +526,9 @@ def test_the_engineer_can_hold_from_the_container() -> None:
 @pytest.mark.parametrize("path", [SPEC, "specs/002-other.md", "docs/product/greeting.md"])
 def test_a_drop_run_may_write_specs_and_product_pages(asked: Pr, path: str) -> None:
     seen = context(asked.project, asked.github)
-    assert files_of_a_drop(seen, 7) == []
+    assert files_opened_for_the_spec(seen, 7) == []
     asked.says("/run-next 1 drop")
-    opened = also_writes(asked.project, "engineer", frozenset(files_of_a_drop(seen, 7)))
+    opened = also_writes(asked.project, "engineer", frozenset(files_opened_for_the_spec(seen, 7)))
     call = {"file_path": str(asked.project.root / path), "content": "x"}
     assert decide("engineer", "Write", call, opened).allowed
 
@@ -555,7 +555,7 @@ def test_a_bad_answer_after_a_hold_does_not_bring_the_old_answer_back(asked: Pr)
     seen = context(asked.project, asked.github)
     assert hold_finding(seen, 7, "P2", "Nothing is left to build.", role="engineer").code == 0
     asked.says("/run-next 1 maybe")
-    assert files_of_a_drop(seen, 7) == []
+    assert files_opened_for_the_spec(seen, 7) == []
     assert asked.finding().part_call.chosen == ""  # type: ignore[union-attr]
 
 

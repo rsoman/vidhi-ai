@@ -16,8 +16,11 @@ NOT_CHALLENGED = "The options were not challenged. Comment `/run-next` to try ag
 
 def keep_back(context: PrContext[GitHub], pr: int, choices: list[Question]) -> None:
     """Hold these choices on the PR until they are challenged."""
-    marker = kept_marker(context.project.id, choices)
-    post_team(context.github, pr, working(f"{CHALLENGING}\n{marker}"))
+    earlier = waiting_choices(context, context.github.comments(pr))
+    every = [question for one in earlier for question in one.questions] + choices
+    marker = kept_marker(context.project.id, every)
+    done = [_done(context.project.id, one.comment) for one in earlier]
+    post_team(context.github, pr, working("\n".join([CHALLENGING, marker, *done])))
 
 
 def waiting_choices(context: PrContext[GitHub], comments: list[Comment]) -> list[Kept]:
@@ -61,10 +64,12 @@ def close_choice_challenge(
     body = comment(numbered, new=len(numbered), step="plan", project=context.project.id)
     for question, said in zip(numbered, views, strict=True):
         body = body.replace(question.text(), shown(question, said))
-    done = "\n".join(
-        f"<!-- harness-choices-done v1 project={context.project.id} comment={one.comment} -->"
-        for one in kept
-    )
+    done = "\n".join(_done(context.project.id, one.comment) for one in kept)
     context.github.add_labels(pr, [NEEDS_HUMAN_LABEL])
     post_team(context.github, pr, your_turn(f"{body}\n{done}"))
     return Outcome()
+
+
+def _done(project: str, comment_id: int) -> str:
+    """The hidden line that says a kept list was dealt with."""
+    return f"<!-- harness-choices-done v1 project={project} comment={comment_id} -->"

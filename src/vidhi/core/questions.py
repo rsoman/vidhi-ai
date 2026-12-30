@@ -52,13 +52,25 @@ def new_questions(text: str) -> list[Question]:
         fields = cast(dict[str, object], item) if isinstance(item, dict) else {}
         words = {name: _one_line(fields.get(name)) for name in ("question", "recommended", "why")}
         question = Question(number, **words, options=_options(fields.get("options")))
-        problem = _problem(question)
+        problem = _problem(question) or _option_problem(fields.get("options"))
         if problem:
             problems.append(f"Question {number} {problem}.")
         found.append(question)
     if problems:
         raise QuestionError("\n".join(problems))
     return found
+
+
+def _option_problem(value: object) -> str:
+    """What is wrong with the options as they were handed over, "" when nothing is."""
+    if value is None or value == []:
+        return ""
+    given = cast(list[object], value) if isinstance(value, list) else []
+    objects = [cast(dict[str, object], o) for o in given if isinstance(o, dict)]
+    named = [o for o in objects if o.get("name")]
+    if len(given) >= 2 and len(named) == len(given):
+        return ""
+    return "needs two or more options, each with a name"
 
 
 def _options(value: object) -> tuple[dict[str, str], ...]:

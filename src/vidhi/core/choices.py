@@ -14,15 +14,13 @@ from vidhi.core.github import Comment
 from vidhi.core.markers import read_markers
 from vidhi.core.owner import is_approver_comment
 from vidhi.core.parts import POINTS
-from vidhi.core.questions import Question
+from vidhi.core.questions import Question, open_questions
 from vidhi.core.run_record import read_run_records
 from vidhi.core.spec_approval import counting_approvals
 
 LETTERS = "abcdefghij"
 # A recommended answer that names an option by its letter.
 LETTER = re.compile(r"(?:option )?[a-j]\)?", re.IGNORECASE)
-# A command with a numbered answer on it or on a line below.
-ANSWER = re.compile(rf"(?:{re.escape(RUN_NEXT.word)}\s+|^)\d+\b", re.MULTILINE)
 
 
 def point_problems(questions: Iterable[Question]) -> list[str]:
@@ -110,36 +108,70 @@ def _unpack(data: str) -> tuple[Question, ...]:
 
 
 def _replaces(body: str) -> bool:
-    """Whether a command asks the plan step to start the choices over."""
+    """Whether a command asks the plan step to start the choices over. A numbered answer is about
+    another question, because a kept choice has no number yet."""
     if is_command(body, REVISE_PLAN.word):
         return True
-    return is_command(body, RUN_NEXT.word) and body.strip() != RUN_NEXT.word
+    words = _words(body)
+    return bool(words) and not words[0].isdigit()
+
+
+def _words(body: str) -> str:
+    """What an approver wrote after /run-next, "" for any other comment."""
+    if not is_command(body, RUN_NEXT.word):
+        return ""
+    return body.strip()[len(RUN_NEXT.word) :].strip()
 
 
 def answer_owed(
     comments: list[Comment], *, project: str, trusted: frozenset[str], approvers: frozenset[str]
 ) -> bool:
-    """Whether an approver answered a question of the plan step and no plan run finished since."""
-    asked = next(
-        (
-            c.id
-            for c in comments
-            if c.author in trusted
-            for m in read_markers(c.body, kind="questions", project=project)
-            if m.fields["step"] == "plan" and m.fields["count"]
-        ),
-        None,
-    )
-    if asked is None:
-        return False
+    """Whether an approver wrote something after /run-next that a plan run must still read: an
+    answer to an open question of the plan step, or other words for a choice it asked."""
     ran = last_plan_run(comments, project=project, trusted=trusted)
+    mine = [c for c in comments if c.author in trusted]
+    asking = [c for c in mine if _asks_for_the_plan(c.body, project)]
+    kept = [c.id for c in mine if read_markers(c.body, kind="choices", project=project)]
+    if not (open_questions(c.body for c in asking) or any(i > ran for i in kept)):
+        return False
+    first = min([c.id for c in asking] + kept, default=0)
     return any(
-        c.id > max(asked, ran)
-        and is_approver_comment(c, approvers)
-        and is_command(c.body, RUN_NEXT.word)
-        and ANSWER.search(c.body)
+        c.id > max(first, ran) and is_approver_comment(c, approvers) and _words(c.body)
         for c in comments
     )
+
+
+def open_choice(comments: list[Comment], *, project: str, trusted: frozenset[str]) -> bool:
+    """Whether a choice of the plan step still waits for the owner's answer."""
+    bodies = [
+        c.body for c in comments if c.author in trusted and _asks_for_the_plan(c.body, project)
+    ]
+    return any(_block(question, bodies) for question in open_questions(bodies))
+
+
+def with_options(body: str, questions: Iterable[Question], bodies: list[str]) -> str:
+    """The comment with each question that is a choice shown with its options again."""
+    for question in questions:
+        block = _block(question, bodies)
+        if block and block not in body:
+            body = body.replace(question.text(), block)
+    return body
+
+
+def _block(question: Question, bodies: list[str]) -> str:
+    """The question as it was first shown with its options, "" when it is no choice."""
+    pattern = re.escape(question.text()) + r"(?:\n\n\*\*[a-j]\).*(?:\n- .*)+)+"
+    for body in bodies:
+        found = re.search(pattern, body.replace("\r\n", "\n"))
+        if found:
+            return found.group(0)
+    return ""
+
+
+def _asks_for_the_plan(body: str, project: str) -> bool:
+    """Whether a comment asks questions of the plan step."""
+    markers = read_markers(body, kind="questions", project=project)
+    return any(marker.fields["step"] == "plan" for marker in markers)
 
 
 def last_plan_run(comments: list[Comment], *, project: str, trusted: frozenset[str]) -> int:
@@ -171,19 +203,22 @@ def open_work(comments: list[Comment], *, project: str, trusted: frozenset[str])
     return None
 
 
+def plan_lapse(comments: list[Comment], *, project: str, trusted: frozenset[str]) -> int:
+    """The latest comment that says a criterion changed in a plan run, 0 when none does."""
+    found = [
+        c.id
+        for c in comments
+        if c.author in trusted and read_markers(c.body, kind="plan-lapse", project=project)
+    ]
+    return max(found, default=0)
+
+
 def lapsed_to(
     comments: list[Comment], *, project: str, trusted: frozenset[str], approvers: frozenset[str]
 ) -> int:
     """Plan approvals up to this comment no longer count, after a criterion changed. Only one
     written after the spec was approved again counts."""
-    lapse = max(
-        (
-            c.id
-            for c in comments
-            if c.author in trusted and read_markers(c.body, kind="plan-lapse", project=project)
-        ),
-        default=0,
-    )
+    lapse = plan_lapse(comments, project=project, trusted=trusted)
     if not lapse:
         return 0
     spec = counting_approvals(comments, project=project, trusted=trusted, approvers=approvers)

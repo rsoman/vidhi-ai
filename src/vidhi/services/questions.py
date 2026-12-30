@@ -1,6 +1,6 @@
 """Asks the owner the team's questions, and strikes out the ones that are answered."""
 
-from vidhi.core.choices import point_problems
+from vidhi.core.choices import point_problems, with_options
 from vidhi.core.constants import NEEDS_HUMAN_LABEL
 from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, GitHub
@@ -56,6 +56,7 @@ def ask(context: PrContext[GitHub], number: int, *, step: str, text: str) -> Out
         # The label first: with it the team waits for the owner, whatever happens after.
         context.github.add_labels(number, [NEEDS_HUMAN_LABEL])
     body = comment(questions, new=len(new), step=step, project=context.project.id)
+    body = with_options(body, questions, bodies)
     if questions:
         post_team(context.github, number, your_turn(body))
     else:

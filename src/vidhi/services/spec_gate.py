@@ -2,6 +2,7 @@
 spec, and no choice still waiting for its challenge.
 """
 
+from vidhi.core.choices import open_choice, plan_lapse
 from vidhi.core.commands import APPROVE_SPEC, is_command
 from vidhi.core.github import Comment
 from vidhi.core.owner import is_approver_comment, not_approver_reason
@@ -34,12 +35,14 @@ def spec_approved(gate: GateInput) -> str | None:
             f"An {APPROVE_SPEC.word} does not count until each is resolved or dismissed."
         )
     context = gate.context
-    if counting_approvals(
+    approvals = counting_approvals(
         gate.comments,
         project=context.project.id,
         trusted=context.trusted,
         approvers=context.approvers,
-    ):
+    )
+    lapse = 0 if gate.step == "plan" else _lapse(gate)
+    if any(approval.id > lapse for approval in approvals):
         return None
     ignored = "".join(
         f" (ignored {APPROVE_SPEC.word} from {c.author}: {_why_ignored(c, gate)})"
@@ -65,12 +68,17 @@ def changing_spec(gate: GateInput) -> bool:
 
 
 def no_choice_waiting(gate: GateInput) -> str | None:
-    """Wait while a choice is still to be challenged."""
+    """Wait while a choice is still to be challenged or answered."""
     if waiting_choices(gate.context, gate.comments):
         return (
             f"A choice on PR {gate.pr} is still to be challenged. Comment `/run-next`, or run "
             "the choice-challenge step."
         )
+    context = gate.context
+    if gate.step != "plan" and open_choice(
+        gate.comments, project=context.project.id, trusted=context.trusted
+    ):
+        return f"A choice on PR {gate.pr} waits for your answer."
     return None
 
 
@@ -79,3 +87,9 @@ def choice_waiting(gate: GateInput) -> str | None:
     if waiting_choices(gate.context, gate.comments):
         return None
     return f"No choice on PR {gate.pr} waits to be challenged."
+
+
+def _lapse(gate: GateInput) -> int:
+    """The comment that says a criterion changed, 0 when none does."""
+    context = gate.context
+    return plan_lapse(gate.comments, project=context.project.id, trusted=context.trusted)
