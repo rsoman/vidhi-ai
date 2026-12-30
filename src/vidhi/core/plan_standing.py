@@ -5,6 +5,7 @@ and whether an approval counts.
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
+from vidhi.core.choices import choice_pending, lapsed_to
 from vidhi.core.commands import APPROVE_PLAN, REVISE_PLAN, is_command
 from vidhi.core.github import Comment
 from vidhi.core.ledger import CLOSED, Finding, parse_ruling
@@ -118,8 +119,12 @@ def plan_standing(  # noqa: PLR0913
     last_plan = state.version.id if state.version else 0
     part = choices(comments, project=project, trusted=trusted)
     aside = held_findings(findings)
+    pending = choice_pending(comments, project=project, trusted=trusted, approvers=approvers)
     records = plan_records(comments, project=project, trusted=trusted)
-    held = next((r for r in reversed(records) if same(r.head, r.files)), None)
+    lapse = lapsed_to(comments, project=project, trusted=trusted, approvers=approvers)
+    held = next(
+        (r for r in reversed(records) if r.approval > lapse and same(r.head, r.files)), None
+    )
     read = held is not None or reads.read(finished[-1] if finished else None)
     edited = bool(records) or (bool(finished) and reads.untouched(finished[-1]))
     incomplete = (
@@ -128,11 +133,11 @@ def plan_standing(  # noqa: PLR0913
     if held:
         approval = next((c for c in comments if c.id == held.approval), held.comment)
     else:
-        after = max(part.plan_lapse, *rulings.values(), 0)
+        after = max(part.plan_lapse, lapse, *rulings.values(), 0)
         approval = _new_approval(comments, reads, after=after, approvers=approvers)
     return PlanStanding(
         version=state.version,
-        approval=None if incomplete else approval,
+        approval=None if incomplete or pending else approval,
         incomplete=incomplete,
         ignored=state.ignored,
         challenged=read and not set(risks) - listed,

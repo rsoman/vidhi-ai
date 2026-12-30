@@ -30,9 +30,10 @@ from vidhi.core.steps import PLAN_CHALLENGE
 from vidhi.core.team_message import working, your_turn
 from vidhi.services.design_comments import unanswered_approvals
 from vidhi.services.owner_commands import load_ledger
-from vidhi.services.part_plan import files_of_a_drop, part_problems
+from vidhi.services.part_plan import files_opened_for_the_spec, part_problems
 from vidhi.services.plan_files import plan_paths, same_as_now
 from vidhi.services.plan_refusal import PLANS_FOLDER, missing_parts, plan_of, refuse_plan
+from vidhi.services.plan_work import revision_reply
 from vidhi.services.risks import accept_listed, before_approval, risk_problems
 from vidhi.services.self_check import plan_check_gaps
 from vidhi.services.team_post import post_team
@@ -40,7 +41,7 @@ from vidhi.services.team_post import post_team
 REOPENS = (
     f"Your `{REVISE_PLAN.word}` reopens the approved plan. The engineer revises it. If the text "
     "changes, the lead engineer reads it again, you approve again, and any tests already pushed "
-    "are brought in line with it. If the text stays the same, your approval stands."
+    "are brought in line with it. If the plan and the criteria stay the same, your approval stands."
 )
 
 
@@ -168,9 +169,8 @@ def mark_revisions_answered(
     """Record that the plan run which just finished answered these requests."""
     if not waiting:
         return
-    names = ", ".join(sorted({comment.author for comment in waiting}))
     markers = "\n".join(_answered_marker(context.project.id, comment) for comment in waiting)
-    text = f"The plan answers `{REVISE_PLAN.word}` from {names}.\n{markers}"
+    text = f"{revision_reply(context, pr, waiting, REVISE_PLAN.word)}\n{markers}"
     post_team(context.github, pr, working(text))
 
 
@@ -225,7 +225,7 @@ def check_plan(context: PrContext[GitHub], pr: int, repo: Path, *, before: str) 
     """Check the plan step's changes, its test list and its answer to every plan finding."""
     github = context.github
     changed = run_git(repo, "diff", "--name-only", "-z", before).split("\0")
-    allowed = (PLANS_FOLDER, *files_of_a_drop(context, pr))
+    allowed = (PLANS_FOLDER, *files_opened_for_the_spec(context, pr))
     problems = [
         f"The plan step may only change plans, but it changed {path}."
         for path in changed
@@ -264,7 +264,7 @@ def _revised_by_unfinished_run(context: PrContext[GitHub], pr: int, repo: Path) 
     except ValueError:
         # The commit is gone, for example after a force push.
         return []
-    folders = (PLANS_FOLDER, *files_of_a_drop(context, pr))
+    folders = (PLANS_FOLDER, *files_opened_for_the_spec(context, pr))
     return run_git(repo, "diff", "--name-only", began, "--", *folders).split()
 
 

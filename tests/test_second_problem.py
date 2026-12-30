@@ -33,7 +33,7 @@ from vidhi.services.owner_commands import (
     load_ledger,
     move_finding,
 )
-from vidhi.services.part_plan import files_of_a_drop
+from vidhi.services.part_plan import files_opened_for_the_spec
 from vidhi.services.parts import hold_finding
 from vidhi.services.pipeline_plan import pr_move
 from vidhi.services.questions import answered
@@ -374,6 +374,11 @@ def _change(repo: Path, name: str, text: str) -> None:
     git(repo, "commit", "-qam", f"Change {name}")
 
 
+def _no_criteria_affected(pr: Pr) -> None:
+    """The plan step says that no criterion changes."""
+    pr.github.create_comment(7, "### Criteria affected\n\nnone")
+
+
 def _accept_both(pr: Pr, *ids: str) -> None:
     """The engineer says these findings are right."""
     for finding_id in ids:
@@ -384,17 +389,18 @@ def _accept_both(pr: Pr, *ids: str) -> None:
 
 
 @pytest.mark.parametrize("answer, code", [("1 drop", 0), ("1 redesign", 1)])
-def test_only_a_drop_lets_the_plan_step_change_the_spec(
+def test_only_a_drop_may_change_the_spec_and_name_no_criterion(
     git_repo: Path, answer: str, code: int
 ) -> None:
     def work(pr: Pr) -> None:
-        _change(git_repo, SPEC, "\nOne thing less.\n")
+        _change(git_repo, SPEC, "\n## Notes\n\nOne thing less.\n")
         _change(git_repo, PLAN, "\n## Redesigned parts\n\n- P2: read as a list.\n")
         _accept_both(pr, "P1", "P2")
+        _no_criteria_affected(pr)
 
     github, result = _plan_step(git_repo, answer, work)
     assert result == code
-    assert ("may only change plans" in bodies(github)) is bool(code)
+    assert ('says "none" for the criteria' in bodies(github)) is bool(code)
 
 
 def test_a_redesign_says_what_it_replaces(git_repo: Path) -> None:
@@ -410,6 +416,7 @@ def test_a_redesign_says_what_it_replaces(git_repo: Path) -> None:
 def test_others_first_answers_the_rest_only(git_repo: Path) -> None:
     def work(pr: Pr) -> None:
         _change(git_repo, PLAN, "\nRead as a list.\n")
+        _no_criteria_affected(pr)
 
     github, result = _plan_step(git_repo, "1 others first", work)
     assert result == 0
@@ -519,9 +526,9 @@ def test_the_engineer_can_hold_from_the_container() -> None:
 @pytest.mark.parametrize("path", [SPEC, "specs/002-other.md", "docs/product/greeting.md"])
 def test_a_drop_run_may_write_specs_and_product_pages(asked: Pr, path: str) -> None:
     seen = context(asked.project, asked.github)
-    assert files_of_a_drop(seen, 7) == []
+    assert files_opened_for_the_spec(seen, 7) == []
     asked.says("/run-next 1 drop")
-    opened = also_writes(asked.project, "engineer", frozenset(files_of_a_drop(seen, 7)))
+    opened = also_writes(asked.project, "engineer", frozenset(files_opened_for_the_spec(seen, 7)))
     call = {"file_path": str(asked.project.root / path), "content": "x"}
     assert decide("engineer", "Write", call, opened).allowed
 
@@ -548,7 +555,7 @@ def test_a_bad_answer_after_a_hold_does_not_bring_the_old_answer_back(asked: Pr)
     seen = context(asked.project, asked.github)
     assert hold_finding(seen, 7, "P2", "Nothing is left to build.", role="engineer").code == 0
     asked.says("/run-next 1 maybe")
-    assert files_of_a_drop(seen, 7) == []
+    assert files_opened_for_the_spec(seen, 7) == []
     assert asked.finding().part_call.chosen == ""  # type: ignore[union-attr]
 
 

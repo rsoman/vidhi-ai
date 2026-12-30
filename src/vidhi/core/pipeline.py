@@ -3,9 +3,7 @@
 from vidhi.core.commands import (
     ALLOW_TEST_CHANGE,
     APPROVE_DESIGN,
-    APPROVE_PLAN,
     APPROVE_SPEC,
-    REVISE_PLAN,
     RUN_NEXT,
     WALKTHROUGH,
 )
@@ -13,6 +11,7 @@ from vidhi.core.next_step import Stop, named
 from vidhi.core.pipeline_state import Move, PrState
 from vidhi.core.pipeline_stops import gate, rulings, still_open, stuck
 from vidhi.core.pipeline_trigger import READY, Trigger, is_gate_comment, read_trigger
+from vidhi.core.plan_moves import plan_first
 from vidhi.core.reviewed import looked_at, work_began_at
 from vidhi.core.spec_approval import approve_again
 from vidhi.core.spec_pr import (
@@ -25,7 +24,6 @@ from vidhi.core.spec_pr import (
 from vidhi.core.steps import (
     FINDING_STEPS,
     PAGE_STATUS,
-    PLAN_CHALLENGE,
 )
 
 __all__ = ["READY", "Move", "PrState", "Trigger", "is_gate_comment", "next_move", "read_trigger"]
@@ -84,8 +82,8 @@ def _approvals(state: PrState, fresh: bool) -> Move | None:
     move = _spec_review(state, fresh) or _open_spec_findings(state)
     if move:
         return move
-    # While a drop is under way the plan step is changing the spec, so it is not asked for yet.
-    if state.part_dropping:
+    # While the plan step is changing the spec, its approval is not asked for yet.
+    if state.part_dropping or state.plan_work_open:
         return rulings(waiting) if waiting else None
     if not state.bug and state.spec_changes:
         tested = bool(state.ok_runs("tests"))
@@ -161,67 +159,6 @@ def _producing(state: PrState, step: str, fresh: bool) -> Move | None:
     return None
 
 
-def _plan_first(state: PrState, _fresh: bool) -> Move | None:
-    """Before the tests, the plan is written and, unless the spec says not, challenged by the lead
-    engineer and approved by the owner."""
-    if state.bug or state.frozen() or state.ok_runs("tests"):
-        return None
-    if _plan_owed(state):
-        return Move("plan")
-    if not state.plan_review or state.plan_approved:
-        return None
-    if state.plan_to_answer and not state.part_asking:
-        if state.rounds_spent(PLAN_CHALLENGE, extra=1 + state.part_answered):
-            left = [f for f in state.unclosed() if f.id in state.plan_to_answer]
-            revise = f"Comment `{REVISE_PLAN.word}` to have the engineer answer the findings."
-            return stuck("The plan was challenged as often as it may.", left, also=(revise,))
-        return Move("plan")
-    waits = state.part_asking or _only_held(state)
-    if waits:
-        return _part_question(waits)
-    if not state.plan_challenged:
-        return Move(PLAN_CHALLENGE)
-    if state.plan_unclosed:
-        action = f"Comment `{REVISE_PLAN.word}` to have the engineer answer the open findings."
-        found = state.picked(state.plan_unclosed)
-        return gate(Stop((action,), "The plan still has open findings.", "itself", problems=found))
-    return _plan_to_approve(state)
-
-
-def _plan_to_approve(state: PrState) -> Move:
-    """A stop until the owner approves the plan."""
-    action = (
-        "Read the plan and the lead engineer's challenge of it, then comment "
-        f"`{APPROVE_PLAN.word}` to approve the plan."
-    )
-    why = "The plan is ready for you."
-    if state.plan_risks:
-        why += " Read the list of proposed risks too: your approval accepts them."
-    if state.plan_changed:
-        why = f"The plan changed since you approved it. {why}"
-    return gate(Stop((action,), why, then="itself"))
-
-
-def _plan_owed(state: PrState) -> bool:
-    """Whether the engineer has to write or change the plan before anyone reads it again."""
-    owed = state.revision_waiting or state.plan_incomplete or state.part_due
-    return not state.plan_posted or owed
-
-
-def _only_held(state: PrState) -> tuple[str, ...]:
-    """The findings left open, when every one of them waits for the owner's answer about a part."""
-    open_ids = set(state.plan_unclosed)
-    only = open_ids and open_ids <= set(state.part_held) and state.plan_challenged
-    return state.part_held if only else ()
-
-
-def _part_question(ids: tuple[str, ...]) -> Move:
-    """A stop until the owner answers the question about a part of the plan."""
-    action = f"Comment `{RUN_NEXT.word}` with the question's number and redesign, drop or accept."
-    why = f"A part of the plan keeps going wrong, and the question on {', '.join(ids)} is yours."
-    return gate(Stop((action,), why, then="itself"))
-
-
 def _freeze_tests(state: PrState, fresh: bool) -> Move | None:
     """Before any code, the tests are written, then reviewed until they are frozen."""
     if state.frozen():
@@ -284,7 +221,7 @@ def explain_first(missing: list[str], *, sent_back: bool, fresh: bool = False) -
 
 
 # The stages in order; the first one with something to say decides.
-STAGES = (_approvals, _test_dispute, _plan_first, _answer_findings, _freeze_tests, _build)
+STAGES = (_approvals, _test_dispute, plan_first, _answer_findings, _freeze_tests, _build)
 
 
 def next_move(state: PrState, fresh: bool = False) -> Move:

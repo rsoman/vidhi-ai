@@ -1,10 +1,10 @@
 """Where the spec, the plan, the tests and the code of a ticket stand."""
 
 from vidhi.core.pipeline_state import PrState
-from vidhi.core.steps import PAGE_STATUS, PLAN_CHALLENGE
+from vidhi.core.steps import CHOICE_CHALLENGE, PAGE_STATUS, PLAN_CHALLENGE
 
 SPEC_STEPS = {"issue", "spec", "spec-review", "spec-answer", "design"}
-PLAN_STEPS = {"plan", PLAN_CHALLENGE}
+PLAN_STEPS = {"plan", PLAN_CHALLENGE, CHOICE_CHALLENGE}
 TEST_STEPS = {"bug", "bug-repro", "bug-check", "tests", "review-tests"}
 CODE_STEPS = {"implement", "fix", "triage", "review", "qa", "update", PAGE_STATUS}
 NEEDS_APPROVAL = "needs your approval"

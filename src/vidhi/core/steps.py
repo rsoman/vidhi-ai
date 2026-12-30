@@ -3,6 +3,9 @@
 # The step in which the lead engineer looks for what is wrong with a plan.
 PLAN_CHALLENGE = "plan-challenge"
 
+# The step in which the lead engineer judges the options the owner is about to be asked about.
+CHOICE_CHALLENGE = "choice-challenge"
+
 # The step in which the harness itself marks product page rows as built, with no Claude run.
 PAGE_STATUS = "page-status"
 
@@ -18,6 +21,7 @@ STEP_ROLES = {
     "design": "designer",
     "plan": "engineer",
     PLAN_CHALLENGE: "lead-engineer",
+    CHOICE_CHALLENGE: "lead-engineer",
     "tests": "engineer",
     "review-tests": "lead-engineer",
     "implement": "engineer",
@@ -119,6 +123,7 @@ STEP_NAMES = {
     "design": "Design the screens",
     "plan": "Write the plan",
     PLAN_CHALLENGE: "Challenge the plan",
+    CHOICE_CHALLENGE: "Challenge the choices",
     "tests": "Write the tests",
     "review-tests": "Review the tests",
     "implement": "Write the code",
@@ -147,6 +152,7 @@ NEXT_AFTER = {
     "design": "your approval of the design",
     "plan": "Challenge the plan",
     PLAN_CHALLENGE: "your approval of the plan",
+    CHOICE_CHALLENGE: "your answers",
     "tests": "Review the tests",
     "review-tests": "Write the code",
     "implement": "Review the code",

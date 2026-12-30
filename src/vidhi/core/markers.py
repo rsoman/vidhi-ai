@@ -51,6 +51,13 @@ SCHEMAS: dict[str, dict[str, type]] = {
     "part": {"question": int, "finding": str},
     "part-answer": {"comment": int, "question": int, "finding": str, "option": str},
     "part-hold": {"question": int},
+    # Choices kept back for their challenge, and that they have been asked.
+    "choices": {"data": str},
+    "choices-done": {"comment": int},
+    "choices-failed": {},
+    # A plan run that may change the spec, and that a criterion did change.
+    "plan-work": {"commit": str},
+    "plan-lapse": {},
 }
 # Fields that may be missing (records written before they existed), but must be whole numbers
 # when present.

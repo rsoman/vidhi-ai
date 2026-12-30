@@ -712,7 +712,7 @@ review = "opus"
 review-tests = "opus"
 ```
 
-- A key is a step name: `issue`, `spec`, `design`, `plan`, `plan-challenge`, `tests`, `review-tests`, `implement`, `review`,
+- A key is a step name: `issue`, `spec`, `design`, `plan`, `choice-challenge`, `plan-challenge`, `tests`, `review-tests`, `implement`, `review`,
   `qa`, `triage`, `fix`, `bug`, `bug-repro`, `bug-check`, `page-status` or `walkthrough`. A value is any model name Claude Code
   accepts, such as `sonnet`, `opus`, `haiku` or a full model id.
 - `page-status` is run by the harness itself, so a model named for it has no effect.

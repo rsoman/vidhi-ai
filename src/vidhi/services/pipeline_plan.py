@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 from vidhi.core.bug_triage import RISK_QUESTION, risk_waiting
+from vidhi.core.choices import answer_owed, open_choice, plan_lapse
 from vidhi.core.commands import RUN_NEXT
 from vidhi.core.constants import (
     NEEDS_HUMAN_LABEL,
@@ -21,12 +22,15 @@ from vidhi.core.pipeline import Move, PrState, explain_first, next_move
 from vidhi.core.round_limit import LIMITED_STEPS, fix_unused
 from vidhi.core.run_record import read_run_records
 from vidhi.core.screens import screens_check
+from vidhi.core.spec_approval import counting_approvals
 from vidhi.core.spec_pr import is_spec_pr
 from vidhi.core.steps import EXPLAINED_FIRST, UPDATE
+from vidhi.services.choices import waiting_choices
 from vidhi.services.explanations import missing_at, missing_before_review
 from vidhi.services.issue_prs import issue_prs
 from vidhi.services.owner_commands import load_ledger, mark_ready
 from vidhi.services.plan import current_standing, plan_review_needed, waiting_revisions
+from vidhi.services.plan_work import work_on
 from vidhi.services.spec_standing import note_spec_approval, spec_standing
 from vidhi.services.test_dispute import disputes_of
 from vidhi.services.update_branch import conflicts
@@ -198,7 +202,7 @@ def read_state(context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest
         disputed_tests=tuple(f"{t.test} in {t.file}: {t.change}" for t in disputes.waiting),
         resume=disputes.resume,
         returned_rounds=disputes.returned,
-        spec_approved=spec.approved,
+        spec_approved=spec.approved and not spec_owed(context, comments),
         spec_changes=spec.changes,
         head=pr.head_sha,
         # A label someone else changed still blocks: the gates refuse it, so design is waited for.
@@ -221,6 +225,12 @@ def read_state(context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest
         part_due=part.due,
         part_dropping=part.dropping,
         part_answered=part.answered,
+        choices_waiting=bool(waiting_choices(context, comments)),
+        answer_due=answer_owed(
+            comments, project=project.id, trusted=context.trusted, approvers=approvers
+        ),
+        plan_work_open=work_on(context, comments) is not None,
+        choice_open=open_choice(comments, project=project.id, trusted=context.trusted),
         plan_review=not waiting or plan_review_needed(github, pr.number),
         revision_waiting=bool(waiting_revisions(context, comments).waiting),
         bug=bug,
@@ -240,3 +250,15 @@ def read_state(context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest
         ),
         spec_pr=not bug and is_spec_pr(github.changed_files(pr.number)),
     )
+
+
+def spec_owed(context: PrContext[PipelineGitHub], comments: list[Comment]) -> bool:
+    """Whether a criterion changed in a plan run and the spec was not approved since."""
+    project, trusted = context.project.id, context.trusted
+    lapse = plan_lapse(comments, project=project, trusted=trusted)
+    if not lapse or work_on(context, comments):
+        return False
+    approvals = counting_approvals(
+        comments, project=project, trusted=trusted, approvers=context.approvers
+    )
+    return not any(approval.id > lapse for approval in approvals)

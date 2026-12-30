@@ -17,7 +17,7 @@ def _answered(text: str, heading: str) -> bool:
 
 def answer(text: str, heading: str) -> str:
     """The words under this heading, up to the next heading, or ""."""
-    pattern = rf"^#+[ \t]+{re.escape(heading)}[ \t]*\r?$(.*?)(?=^#+[ \t]|\Z)"
+    pattern = rf"^#+[ \t]+{re.escape(heading)}(?::[^\n]*)?[ \t]*\r?$(.*?)(?=^#+[ \t]|\Z)"
     section = re.search(pattern, text, re.MULTILINE | re.DOTALL | re.IGNORECASE)
     if section is None:
         return ""
