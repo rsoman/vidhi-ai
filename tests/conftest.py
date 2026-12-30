@@ -199,6 +199,7 @@ def pytest_configure(config: pytest.Config) -> None:
             "057",
             "058",
             "059",
+            "073",
             "074",
         ):
             config.addinivalue_line(

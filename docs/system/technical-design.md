@@ -68,7 +68,8 @@ passes a gate.
 **Requirement interview and cross-spec check (spec 005, plan 005).** Both live only in the
 plugin's prompts: `skills/issue/SKILL.md`, `skills/spec/SKILL.md`, the product-owner role rule and
 agent. No code runs them. `/vidhi:issue` reads the project first, says what it knows and how many
-open decisions it sees, then asks one question at a time, each with a recommended answer, in an
+open decisions it sees, then asks, in the terminal one question at a time and on GitHub the independent ones together,
+each with a recommended answer, in an
 order where no question depends on an unanswered one, until nothing is open or the owner stops it.
 Questions that need something to look at become decisions for the design step. The issue keeps
 the decisions and what was left open in two optional fields of the project template's issue forms
@@ -1253,7 +1254,9 @@ only while the variable `VIDHI_PIPELINE` is `on`.
     off an issue with `ai:pipeline`, `ai:queued` or `ai:running`, and takes `ready` off an
     interview issue. `accept` queues nothing with `interview` on, so only this job removes labels.
   - **Questions.** `run_step("issue", N)` with `--comments [--short] --draft <file>`. The product
-    owner posts one question, or writes the draft file in a temporary folder. A run that leaves
+    owner posts the questions that do not depend on each other in one comment (up to 8, numbered, each
+    with a recommended answer and an example answer line), reads the reply by number
+    and asks again only what was missing or unclear, or writes the draft file in a temporary folder. A run that leaves
     neither, or a draft that cannot be posted, is said on the issue.
   - **Draft.** After a run that ended well the harness checks the file and posts it as one comment
     (`vidhi.core.interview_draft`). A draft whose body misses a part of an issue is not shown.
