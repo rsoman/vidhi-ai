@@ -40,6 +40,14 @@ def _run(step: str, project: Project, github: FakeGitHub, seen: list[str]) -> ob
     return run_step(step, 7, context, ClaudeRun(claude), commands=False)
 
 
+def _record(step: str) -> str:
+    """A run record at commit c1 that ended well."""
+    return (
+        f"<!-- harness-run v1 project=example role=engineer step={step} round=1 "
+        "outcome=ok head=c1 -->"
+    )
+
+
 def test_the_fix_step_records_the_findings_it_answers(project: Project) -> None:
     """The record holds the waiting findings, and the review after it reads them."""
     github = FakeGitHub(head_sha="c1")
@@ -56,7 +64,7 @@ def test_the_review_after_a_small_fix_gets_the_scoped_notice(project: Project) -
     waiting = finding("R2", "accepted", blocking=False)
     save_ledger(github, pr=7, ledger=Ledger((waiting,)), project=project.id)
     for step in ("implement", "review"):
-        _run(step, project, github, [])
+        github.post_as(BOT, _record(step))
     _run("fix", project, github, [])
     github.head_sha = "c2"
     seen: list[str] = []

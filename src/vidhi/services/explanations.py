@@ -16,7 +16,12 @@ ALL_EXPLAINED = "Every Python function, method and class in the changed files ha
 def report_pushed(context: PrContext[GitHub], pr: int, repo: Path) -> None:
     """Say on the PR what is not explained in the files it adds or changes, as the engineer's
     checkout has them."""
-    base = context.github.pull_request(pr).base_sha
+    _report(context, pr, unexplained_in_checkout(context.github, pr, repo))
+
+
+def unexplained_in_checkout(github: GitHub, pr: int, repo: Path) -> Explained:
+    """What has no explanation in the files the PR adds or changes, as the checkout has them."""
+    base = github.pull_request(pr).base_sha
     start = run_git(repo, "merge-base", base, "HEAD").strip()
     names = run_git(repo, "diff", "--name-only", "--diff-filter=d", "-z", f"{base}...HEAD")
     paths = [path for path in names.split("\0") if is_code(path)]
@@ -26,12 +31,7 @@ def report_pushed(context: PrContext[GitHub], pr: int, repo: Path) -> None:
         if run_git(repo, "ls-tree", "--name-only", start, "--", path)
     }
     texts = ((path, run_git(repo, "show", f"HEAD:{path}")) for path in paths)
-    _report(context, pr, check_explanations(texts, before))
-
-
-def unexplained_in_checkout(github: GitHub, pr: int, repo: Path) -> Explained:
-    """What has no explanation in the files the PR adds or changes, as the checkout has them."""
-    raise NotImplementedError
+    return check_explanations(texts, before)
 
 
 def missing_before_review(context: PrContext[GitHub], pr: int) -> list[str]:

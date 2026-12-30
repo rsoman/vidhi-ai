@@ -49,6 +49,7 @@ from vidhi.services.around_step import (
     look_before,
     pass_gates,
 )
+from vidhi.services.check_scope import record_fields
 from vidhi.services.claude_run import (
     ClaudeRun,
     explain_refused_model,
@@ -80,7 +81,6 @@ def run_step(
     cannot_start = _start_refusal(step, signed, project)
     if cannot_start:
         return _stop(outcome, *cannot_start)
-    role = STEP_ROLES[step]
     comments = github.comments(pr)
     earlier = read_run_records(comments, project=project.id, trusted=context.trusted)
     round_number = 1 + sum(1 for record in earlier if record.fields["step"] == step)
@@ -90,6 +90,7 @@ def run_step(
     if commands and step not in ISSUE_STEPS and not _apply_commands(context, pr, outcome):
         return outcome
     gate = GateInput(step, context, pr, comments, round_number, head)
+    answers = record_fields(context, pr, step)
     refusal = pass_gates(gate)
     if refusal:
         return _stop(outcome, 1, refusal)
@@ -97,7 +98,7 @@ def run_step(
         return run_page_status(context, pr, outcome, round_number=round_number)
 
     # Plugin skills are namespaced by the plugin's name, so the step's skill is /vidhi:<step>.
-    prompt = step_prompt(step, pr, context, run.arguments, comments)
+    prompt = step_prompt(step, pr, context, run.arguments, comments, head)
     model = project.model_for(step)
     command = claude_command(
         prompt, model=model.name, max_turns=project.caps.get(step), plugin_dir=plugin_dir
@@ -165,11 +166,11 @@ def run_step(
     ended_as = "error" if checked and checked.code else claude_ended
     record = format_record(
         project,
-        role=role,
+        role=STEP_ROLES[step],
         step=step,
         round_number=round_number,
         harness=harness_hash(project, step=step, generic_dir=run.generic_dir),
-        rules=step_rules_hash(project, role=role, generic_dir=run.generic_dir),
+        rules=step_rules_hash(project, role=STEP_ROLES[step], generic_dir=run.generic_dir),
         head=head,
         usage=replace(Usage.from_result(result), duration_s=seconds_between(started, ended)),
         outcome=ended_as,
@@ -178,6 +179,7 @@ def run_step(
         ran_by=place.ran_by,
         sign_in=signed.kind,
         fix=latest_fix(comments, context.approvers),
+        extra=answers,
     )
     post_run_record(context, pr, record, outcome)
     if claude_ended == "ok":

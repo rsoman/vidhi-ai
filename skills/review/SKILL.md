@@ -50,6 +50,12 @@ On GitHub, do every read, search, comment, push, pull request and label with
    `why_it_matters`, `what_should_happen` and `done_when`, each one or two plain sentences, with no
    code names and every term explained.
 
+Check scope: when the prompt ends with "Check scope: scoped", this is a check of a small fix. Start
+your summary with the line the prompt gives, and follow the reading it describes. When the fix reaches
+beyond the findings it names, do a full check instead and start with the line the prompt gives for
+that. "Check scope: full" gives the reason as the line to start with. A prompt with no check scope
+is a full check as before.
+
 Before you finish, say for each finding that was not closed when you started whether it is fixed
 now, also when the owner fixed it by hand: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger check
 <pr> <id> fixed` or `... check <pr> <id> not-fixed`. A bug is `fixed` only with `--fix <sha> --test

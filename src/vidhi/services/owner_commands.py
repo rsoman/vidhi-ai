@@ -35,19 +35,11 @@ from vidhi.core.spec_pr import given_up
 from vidhi.core.steps import PLAN_CHALLENGE
 from vidhi.services.defer_finding import defer_reply
 from vidhi.services.fix_loop import check_regression, matches_resolved
+from vidhi.services.ledger_load import load_ledger as load_ledger
 from vidhi.services.root_commands import latest_roots, root_reply
 
 # Moves only the owner may make: deciding a dispute. Agents run with HARNESS_ROLE.
 OWNER_MOVES = frozenset({"upheld", "dismissed"})
-
-
-def load_ledger(github: GitHub, project: Project, pr: int) -> Ledger:
-    """This project's findings list on the PR, or an empty one."""
-    for _, body in github.list_comments(pr):
-        ledger = Ledger.from_comment(body, project=project.id)
-        if ledger is not None:
-            return ledger
-    return Ledger()
 
 
 def add_findings(
