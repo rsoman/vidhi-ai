@@ -21,6 +21,8 @@ MAX_HARM = 150
 LIST_KIND = "risks"
 # The plan's list of risks: from its heading to the next heading, and one line of it.
 PLAN_LIST = re.compile(r"^##\s+Accepted risks\s*$(.*?)(?=^##\s|\Z)", re.MULTILINE | re.DOTALL)
+# The uphold command anywhere in a line, and not as part of a file path.
+UPHOLD_BELOW = re.compile(rf"(?<![\w/.-]){re.escape(UPHOLD.word)}\b")
 PLAN_LINE = re.compile(r"^[-*]\s+(P\d+):[ \t]*(.*?)\s*$", re.MULTILINE)
 
 
@@ -149,7 +151,7 @@ def risk_list(project: str, risks: list[Finding], views: Mapping[str, str]) -> s
 
 def upholds_too(body: str) -> bool:
     """Whether an approval comment also asks to have a finding handled, on a line below."""
-    return any(line.strip().startswith(f"{UPHOLD.word} ") for line in body.splitlines()[1:])
+    return any(UPHOLD_BELOW.search(line) for line in body.splitlines()[1:])
 
 
 def mixed_approval() -> str:

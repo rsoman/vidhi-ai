@@ -379,12 +379,15 @@ def mark_ready(github: GitHub, project: Project, *, pr: int, label: bool) -> Out
 def _how_to_close(ledger: Ledger, left: list[str]) -> str:
     """What closes these findings. A proposed risk cannot be put off."""
     offered = [i for i in left if ledger.get(i).status == "proposed"]
+    ways: list[str] = []
     if offered:
-        return (
+        ways.append(
             f"An approver accepts {', '.join(offered)} with {APPROVE_PLAN.word} or "
             f"{DISMISS.word} <id>."
         )
-    return f"Fix each, or an approver puts it off with {DEFER.word} <id>."
+    if len(offered) < len(left):
+        ways.append(f"Fix each other one, or an approver puts it off with {DEFER.word} <id>.")
+    return " ".join(ways)
 
 
 def refused(message: str) -> Outcome:
