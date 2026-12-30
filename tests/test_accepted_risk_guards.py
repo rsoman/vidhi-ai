@@ -21,7 +21,9 @@ from tests.plan_fakes import (
 )
 from tests.test_accepted_risk import HARM, World, challenge, listed, proposed
 from tests.test_plan_standing import plan_finding
+from vidhi.core.outcome import Outcome
 from vidhi.core.project import load_project
+from vidhi.services import risks
 from vidhi.services.owner_commands import add_findings, apply_owner_commands, mark_ready
 from vidhi.services.plan import refused_plan_comment
 
@@ -142,3 +144,30 @@ def test_the_list_says_how_to_have_several_handled(world: World) -> None:
 def test_a_challenge_that_marks_security_still_finishes(world: World) -> None:
     world.save(proposed())
     assert challenge(world, "### Risk P1\n\nIt is about security.\n") == 0
+
+
+@pytest.mark.parametrize("line", ["but /uphold P1", "/uphold\tP1"])
+def test_an_approval_naming_uphold_anywhere_below_does_not_count(world: World, line: str) -> None:
+    listed(world, proposed())
+    approve(world, f"{APPROVE}\n{line}")
+    assert world.finding().status == "proposed"
+
+
+def test_a_ruling_that_cannot_be_applied_stops_the_approval(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    listed(world, proposed())
+    world.github.post_as(OWNER, "/uphold P1")
+    world.github.post_as(OWNER, APPROVE)
+    monkeypatch.setattr(risks, "apply_owner_commands", lambda *_, **__: Outcome(code=1))
+    refused_plan_comment(context(world.project, world.github), 7, world.github.comments(7)[-1])
+    assert world.finding().status == "proposed"
+
+
+def test_the_ready_check_names_both_ways_when_both_are_left(world: World) -> None:
+    world.save(proposed(), plan_finding("P2"))
+    said = " ".join(
+        line.text for line in mark_ready(world.github, world.project, pr=7, label=False).lines
+    )
+    assert "/approve-plan" in said
+    assert "/defer" in said
