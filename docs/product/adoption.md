@@ -72,7 +72,7 @@ The project owner, who sets the harness up in the project, approves at the gates
 | ADOPT-51 | For a repository with code, the setup changes arrive as one pull request that holds nothing else of the owner's work. | [spec 078 AC8](../../specs/078-guided-setup-the-repository.md#acceptance-criteria) | built |
 | ADOPT-52 | For a private repository on a free plan the owner chooses what to do, and an unprotected repository the owner chose is a note in the health check, not a failure. | [spec 078 AC9, AC10](../../specs/078-guided-setup-the-repository.md#acceptance-criteria) | built |
 | ADOPT-53 | A new project is set up without choosing a tech stack, and the team's first steps run in it. | [spec 078 AC11, AC12](../../specs/078-guided-setup-the-repository.md#acceptance-criteria) | built |
-| ADOPT-54 | The guided setup creates the agent App with its permissions filled in, or reuses the one on the computer, keeps its key outside every repository, installs it and checks it. | [spec 079 AC1 to AC10](../../specs/079-guided-setup-the-agent-app.md#acceptance-criteria) | planned |
+| ADOPT-54 | The guided setup creates the agent App with its permissions filled in, or reuses the one on the computer, keeps its key outside every repository, installs it and checks it. | [spec 079 AC1 to AC10](../../specs/079-guided-setup-the-agent-app.md#acceptance-criteria) | built |
 
 ## History
 

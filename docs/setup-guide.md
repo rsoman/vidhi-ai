@@ -32,6 +32,11 @@ GitHub. Before anything is published it looks through every commit for keys and 
 only some kinds. It creates the repository (private unless you ask for public), and on a repository
 with code it brings the harness's files in a pull request that you merge.
 
+It also sets up your agent App (step 2 and step 3 below): GitHub opens with the App filled in, you
+click **Create**, and the key is saved in `.vidhi` in your home folder. On Windows, your home
+folder's own permissions protect that file. You can instead use an App you already have. It then
+asks you to install the App and checks its permissions.
+
 On a computer with nothing installed for the harness, open a terminal in your project's folder and
 paste one line. It installs `uv`, then starts the guided setup, which names any other tool that is
 missing and offers to set up the `vidhi` command.
