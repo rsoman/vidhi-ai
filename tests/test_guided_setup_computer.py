@@ -16,7 +16,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.mark.spec077_AC9
-def test_the_command_file_runs_the_computers_version(tmp_path: Path) -> None:
+def test_the_command_file_runs_the_computers_version(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Keeps uv from changing the real user's PATH.
+    monkeypatch.setattr(shutil, "which", lambda _: None)
     for system, name in (("Linux", "vidhi"), ("Windows", "vidhi.cmd")):
         computer = ThisComputer(home=tmp_path / system, system=system)
         assert not computer.has_launcher()
@@ -39,6 +43,20 @@ def test_a_saved_value_is_read_back_and_replaced(
     assert computer.variable("HARNESS_OWNER") == "ann, bo"
     profile = (tmp_path / ".bashrc").read_text("utf-8")
     assert profile.startswith("alias a=b\n") and profile.count("HARNESS_OWNER") == 1
+
+
+@pytest.mark.spec077_AC2
+def test_a_value_written_with_a_variable_is_read_with_it_filled_in(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SHELL", "/bin/bash")
+    monkeypatch.setenv("HOME", "/home/ann")
+    profile = tmp_path / ".bashrc"
+    profile.write_bytes(b'# caf\xe9\nexport VIDHI_AGENT_KEY_FILE="$HOME/team.pem"\n')
+    computer = ThisComputer(home=tmp_path, system="Linux")
+    assert computer.variable("VIDHI_AGENT_KEY_FILE") == "/home/ann/team.pem"
+    computer.set_variable("HARNESS_OWNER", "ann")
+    assert b"caf\xe9" in profile.read_bytes()
 
 
 @pytest.mark.spec077_AC6
