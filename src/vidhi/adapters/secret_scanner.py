@@ -72,12 +72,27 @@ def _scan(mode: tuple[str, ...], chunks: Iterable[str]) -> list[Hit]:
         # Results go to a file, so a long input and a long result cannot block each other.
         with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as errors:
             code = _feed(command, env, chunks, out, errors)
-            if code not in (CLEAN, FOUND):
+            out.seek(0)
+            hits, finished = _results(out)
+            # Exit code 1 also means a failure, so only a scan that says it finished is taken.
+            if not finished or code not in (CLEAN, FOUND) or (code == FOUND and not hits):
                 errors.seek(0)
                 said = errors.read().decode("utf-8", errors="replace").strip()
-                raise ScanFailed(f"The secret scan failed: {said[-500:]}")
-            out.seek(0)
-            return [_hit(line) for line in out if b'"finding"' in line]
+                raise ScanFailed(f"The secret scan did not finish: {said[-500:]}")
+            return hits
+
+
+def _results(out: IO[bytes]) -> tuple[list[Hit], bool]:
+    """The findings the scanner wrote, and whether it says it looked at everything."""
+    hits: list[Hit] = []
+    finished = False
+    for line in out:
+        record = cast(dict[str, Any], json.loads(line))
+        if "finding" in record:
+            hits.append(_hit(cast(dict[str, Any], record["finding"])))
+        elif "scan" in record:
+            finished = cast(dict[str, Any], record["scan"]).get("state") == "complete"
+    return hits, finished
 
 
 def _feed(
@@ -109,9 +124,8 @@ def _everything_rules(program: str) -> str:
     return text
 
 
-def _hit(line: bytes) -> Hit:
-    """One line of the scanner's output."""
-    finding = cast(dict[str, Any], json.loads(line)["finding"])
+def _hit(finding: dict[str, Any]) -> Hit:
+    """One finding of the scanner's output."""
     where = cast(dict[str, Any], finding.get("location") or {})
     about = cast(dict[str, Any], finding.get("attributes") or {})
     return Hit(

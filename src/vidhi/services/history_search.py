@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+import secrets
 import tempfile
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -13,8 +14,8 @@ from vidhi.core.secret_scan import SECRET_FILES
 
 SECRET_FILE = "file that usually holds secrets"  # noqa: S105 (a kind of finding)
 MESSAGE = "commit message"
-# Marks where a commit starts in the log. Git never prints this byte in a diff's own lines.
-START = "\x01"
+# Marks where a part of the text starts. The random end means nothing in a project can pose as it.
+START = f"\x01{secrets.token_hex(8)}:"
 
 
 @dataclass(frozen=True)
@@ -67,7 +68,7 @@ def _named_files(root: Path, revisions: tuple[str, ...]) -> Iterator[Finding]:
     for part in "".join(stream_git(root, *log, *revisions, "--")).split("\0"):
         name = part.lstrip("\n")
         if name.startswith(START):
-            commit, _, name = name[1:].partition("\n")
+            commit, _, name = name[len(START) :].partition("\n")
             commit, name = commit[:10], name.lstrip("\n")
         if name and SECRET_FILES.search(name):
             yield Finding(commit, name, 0, SECRET_FILE)
@@ -96,7 +97,7 @@ def _in_text(
         """The lines as the scanner reads them, noting where each part starts."""
         for number, line in enumerate(lines, 1):
             if line.startswith(START):
-                starts.append((number, line[1:]))
+                starts.append((number, line[len(START) :]))
                 yield "\n"
             else:
                 yield line + "\n"
