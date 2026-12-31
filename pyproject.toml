@@ -177,7 +177,6 @@ ignore_imports = [
     "vidhi.cli.pipeline -> vidhi.adapters.github_pipeline",
     "vidhi.cli.review -> vidhi.adapters.github_issues",
     "vidhi.cli.setup -> vidhi.adapters.github_cli",
-    "vidhi.cli.setup_images -> vidhi.adapters.registry",
     "vidhi.cli.step -> vidhi.adapters.app_token",
     "vidhi.cli.step -> vidhi.adapters.claude_cli",
     "vidhi.cli.step -> vidhi.adapters.claude_interactive",

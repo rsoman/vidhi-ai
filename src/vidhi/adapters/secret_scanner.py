@@ -1,6 +1,7 @@
 """Runs Betterleaks, the secret scanner, on text given to it. Nothing it finds is ever tried out
 or sent anywhere, and only where it was found is kept."""
 
+import functools
 import json
 import os
 import re
@@ -52,14 +53,21 @@ def _program() -> str | None:
     return shutil.which("betterleaks", path=sysconfig.get_path("scripts"))
 
 
+def _clean_environment() -> dict[str, str]:
+    """The computer's variables without the scanner's own settings."""
+    return {name: value for name, value in os.environ.items() if not name.startswith(OWN_SETTINGS)}
+
+
 def _scan(mode: tuple[str, ...], chunks: Iterable[str]) -> list[Hit]:
     """Feed the text to the scanner and read what it found."""
     program = _program()
     if program is None:
         raise ScanFailed("The secret scanner betterleaks is not installed: reinstall vidhi.")
-    env = {name: value for name, value in os.environ.items() if not name.startswith(OWN_SETTINGS)}
+    env = _clean_environment()
+    rules = _everything_rules(program)
     with tempfile.TemporaryDirectory(prefix="vidhi-scan-") as folder:
-        config = _everything_config(program, env, Path(folder))
+        config = Path(folder) / "rules.toml"
+        config.write_text(rules, encoding="utf-8")
         command = [program, *mode, *QUIET, *STRICT, "--config", str(config)]
         # Results go to a file, so a long input and a long result cannot block each other.
         with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as errors:
@@ -85,9 +93,11 @@ def _feed(
     return process.returncode
 
 
-def _everything_config(program: str, env: dict[str, str], folder: Path) -> Path:
+@functools.cache
+def _everything_rules(program: str) -> str:
     """The scanner's own rules, without its list of files it would skip (lock files, vendored
-    code and the like), because those are pushed too."""
+    code and the like), because those are pushed too. Read once, as they do not change."""
+    env = _clean_environment()
     shown = subprocess.run(  # noqa: S603 (the installed scanner, fixed arguments)
         [program, "config", "show"], env=env, capture_output=True, encoding="utf-8", check=False
     )
@@ -96,9 +106,7 @@ def _everything_config(program: str, env: dict[str, str], folder: Path) -> Path:
     )
     if shown.returncode != CLEAN or changed != 1:
         raise ScanFailed("The secret scanner's rules could not be read.")
-    path = folder / "rules.toml"
-    path.write_text(text, encoding="utf-8")
-    return path
+    return text
 
 
 def _hit(line: bytes) -> Hit:

@@ -19,6 +19,7 @@ from vidhi.core.project import (
 )
 from vidhi.services.guided_setup.pulls import open_setup_pull
 from vidhi.services.setup_files import SetupError, remote_repository
+from vidhi.services.setup_images import name_images
 
 # The values the computer keeps for the agent App and the approvers.
 KEY_FILE = "VIDHI_AGENT_KEY_FILE"
@@ -46,7 +47,7 @@ class Context:
     # The agent App's name, from its key, when it is installed on the repository.
     app_slug: Callable[[str, Mapping[str, str]], str]
     # Writes the test images into the settings; takes the default image's name or "none".
-    images: Callable[[Path, str], str]
+    images: Callable[[Path, str], str] = name_images
     # The address Git pushes to and copies from for a repository.
     remote_url: Callable[[str], str] = field(
         default=lambda repository: f"https://github.com/{repository}.git"

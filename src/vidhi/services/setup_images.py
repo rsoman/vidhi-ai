@@ -1,9 +1,11 @@
-"""The part of harness-init that names the test images, install commands and package sites."""
+"""Names the test images, install commands and package sites of a project's settings. It asks
+through the Questions it is given: harness-init passes the owner, the guided setup fixed answers."""
 
+import io
 import json
 import shlex
 import tomllib
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Protocol, TextIO
 
@@ -210,3 +212,26 @@ class ImageSetup:
             )
             return
         self._asker.out.write(f"Set {setting.key} in {SETTINGS_FILE.as_posix()}.\n")
+
+
+@dataclass
+class _Chosen:
+    """Answers with the image already chosen and every suggestion, so nothing waits."""
+
+    out: TextIO
+    no_input: bool = True
+
+    def text(self, label: str, flag: str, given: str | None, default: str | None) -> str:
+        """The chosen image for the image question, else the suggestion."""
+        return given or default or NONE
+
+    def confirm(self, prompt: str, yes: bool) -> bool:
+        """Yes: all of it is shown to the owner before anything is written."""
+        return True
+
+
+def name_images(root: Path, image: str) -> str:
+    """Write the test images, install commands and package sites, and return what was said."""
+    said = io.StringIO()
+    ImageSetup(_Chosen(said), root, None, yes=True).run(image, [])
+    return said.getvalue()

@@ -65,18 +65,19 @@ flowchart TD
 
 For finding secrets:
 
-**A. The harness's own patterns over `git log -p` (chosen).**
+**A. The harness's own patterns over `git log -p`.**
 - You get: no new tool, and the same patterns everywhere.
-- It adds: a history reader and a list of secret file names.
-- What can go wrong: a key of a kind not in the list is published. The command says the search is
-  partial.
+- What can go wrong: a key of a kind not in the list is published.
 - Wrong when: the project holds secrets of many vendors.
 
-**B. A scanning tool such as gitleaks.**
-- You get: far more kinds of secret.
-- It adds: a program to install and pin on every computer, and an ADR.
-- What can go wrong: false positives block first pushes; install fails on locked computers.
-- Wrong when: setup must work with nothing installed. You chose A on 31 December (spec 078 AC2).
+**B. Betterleaks, a scanning tool, reading what Git prints (chosen, ADR 0015).**
+- You get: far more kinds of secret, installed with vidhi, so nothing is installed by hand.
+- It adds: about 11 MB, a pinned dependency and more findings to confirm.
+- What can go wrong: its new versions change behaviour, so the version is pinned. It is still not
+  complete, and the command says so.
+- Wrong when: setup must run on a Linux without glibc.
+
+A was chosen first; on 31 December you chose a scanner.
 
 For the setup branch:
 
@@ -86,16 +87,19 @@ branch or be committed by mistake. The copy cannot do any of these. It costs one
 
 ## The choice
 
-A and C. Given up: the search misses kinds of secret it does not know, and the owner does not see the
-harness files in their own folder until they pull.
+B and C. Given up: the search still misses some secrets, and the owner does not see the harness
+files in their own folder until they pull.
 
 ## Design
 
 - **Starting point** (core): from plain facts (empty, has Git, has commits, remote address) to one of
   the cases. Pure.
-- **Secret search** (core for patterns and names, adapter for reading history, a service to join
-  them). The patterns stay in `core/secret_scan.py`; the check on a PR's lines keeps using them.
-- **Publish steps** and **setup branch** (services). The branch builder takes a list of file changes
+- **Secret search** (an adapter runs the scanner, a service joins its findings with the list of
+  secret file names). The patterns in `core/secret_scan.py` stay for the check on a PR's lines.
+- **Publish steps** and **setup branch** (services). The publish step keeps the questions and the
+  summary; the secret check and the publisher are their own classes. The pull request step has a
+  change builder and a publisher the same way. A yes counts for the files of a first commit and for
+  the commit the pull request is built on. The branch builder takes a list of file changes
   made by `plan_files`, so it does not care what the files are.
 - **GitHub** calls go through the existing `Gh` adapter; `git push` and the temporary copy go through
   the git adapter.
@@ -126,9 +130,10 @@ and the separate yes happen first, as for a new public one.
 ## Changes
 
 `core/starting_point.py`, `core/secret_scan.py` (file names that hold secrets), `adapters/git.py`
-(history, temporary copy, push), `services/guided_setup/` (publish and pull request steps),
+(history, temporary copy, push), `adapters/secret_scanner.py`, `services/guided_setup/` (publish and pull request steps),
 `services/github_settings.py` (notes for a plan refusal), `core/project.py` (`branch_rules`), the
-guide, `docs/system/`, product rows and the CHANGELOG. No new dependency.
+guide, `docs/system/`, product rows and the CHANGELOG. One new dependency, `betterleaks-cli`, pinned
+(ADR 0015).
 
 **Risk for you to accept:** in chat mode the owner's yes, the confirmations and the yes to "public"
 reach the program through Claude. The permission prompt is the second check, and with prompts turned

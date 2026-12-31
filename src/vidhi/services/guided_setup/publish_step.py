@@ -4,19 +4,14 @@ import re
 from collections.abc import Mapping
 from typing import Any, cast
 
-from vidhi.adapters.git_publish import GitFailed, git, push
+from vidhi.adapters.git_publish import GitFailed, git
 from vidhi.adapters.github_cli import reason
 from vidhi.core.guided_setup import DONE, Found, Question, State, StepFailed
 from vidhi.services.guided_setup.context import NOT_FOUND, Context
-from vidhi.services.history_search import (
-    Finding,
-    new_folder_tree,
-    search_history,
-    search_new_folder,
-)
+from vidhi.services.guided_setup.publisher import Publisher
+from vidhi.services.guided_setup.secret_check import SecretCheck
 
 NAME = re.compile(r"(?:[A-Za-z0-9-]+/)?[A-Za-z0-9_.-]+")
-NOT_LIVE = "not live"
 NO_COMMITS = 409
 
 
@@ -29,6 +24,7 @@ class PublishStep:
     def __init__(self, context: Context) -> None:
         """Keep what the step reads."""
         self.context = context
+        self.secrets, self.publisher = SecretCheck(context), Publisher(context)
         # The commit, or the tree before a first commit, that was searched and shown; only this
         # one is pushed.
         self.head = ""
@@ -46,17 +42,17 @@ class PublishStep:
         if asked:
             return asked
         try:
-            return self._searched(self._full_name(repository), answers)
+            return self._searched(self.publisher.full_name(repository), answers)
         except (GitFailed, OSError) as error:
             return Found(State.OWNER, f"Could not search the folder: {error}")
 
     def _searched(self, repository: str, answers: Mapping[str, str]) -> Found:
         """Search what would be pushed, then ask what is still open or show the summary."""
         self.head = self._head()
-        found = self._search()
-        open_ones = [f for f in found if answers.get(f"confirm_{f.id}") != NOT_LIVE]
-        if open_ones:
-            return self._findings(open_ones, answers)
+        self.tree, found = self.secrets.search(self.head)
+        question = self.secrets.open_question(found, answers)
+        if question:
+            return question
         public = self._public(repository, answers)
         if public and answers.get("public_yes", "") not in ("yes", "no"):
             question = Question("public_yes", "Show every commit to anyone? [yes/no]")
@@ -85,24 +81,17 @@ class PublishStep:
 
     def apply(self, answers: Mapping[str, str]) -> str:
         """Commit if there is none yet, create the repository and push what was searched."""
-        root = self.context.root
         try:
             head = self._head()
             if not head:
-                head = self._first_commit()
+                head = self.publisher.first_commit(self.tree)
             elif head != self.head:
                 raise StepFailed("There is a new commit since the search. Nothing was pushed.")
-            repository = self._create(answers)
-            url = f"https://github.com/{repository}.git"
-            verb = "set-url" if "origin" in git(root, "remote").split() else "add"
-            git(root, "remote", verb, "origin", url)
-            branch = git(root, "branch", "--show-current").strip() or "main"
-            push(root, self.context.remote_url(repository), head, branch)
+            return self.publisher.publish(head, answers)
         except GitFailed as error:
             raise StepFailed(
                 f"Git could not do it: {error}\nPut it right and run `vidhi init` again."
             ) from error
-        return f"Pushed to https://github.com/{repository}."
 
     def _on_github(self) -> str | None:
         """None when GitHub holds commits, "" when they are still to be pushed, else why it
@@ -126,7 +115,7 @@ class PublishStep:
             return None
         text = "The code is not on GitHub yet."
         if repository and NAME.fullmatch(repository):
-            full = self._full_name(repository)
+            full = self.publisher.full_name(repository)
             existing = self.context.gh.api("GET", f"repos/{full}/commits?per_page=1")
             if not existing.ok and "visibility" in answers:
                 return None
@@ -140,54 +129,12 @@ class PublishStep:
         )
         return Found(State.ASK, text, questions)
 
-    def _full_name(self, name: str) -> str:
-        """owner/name, with the signed-in person as owner when none is given."""
-        if "/" in name:
-            return name
-        user = self.context.gh.api("GET", "user")
-        data = cast(dict[str, Any], user.data) if user.ok else {}
-        return f"{data.get('login', '')}/{name}"
-
     def _head(self) -> str:
         """The current commit, or "" when there is none."""
         try:
             return git(self.context.root, "rev-parse", "--verify", "-q", "HEAD").strip()
         except GitFailed:
             return ""
-
-    def _search(self) -> list[Finding]:
-        """The findings in what would be pushed."""
-        if self.head:
-            return search_history(self.context.root)
-        self.tree = new_folder_tree(self.context.root)
-        return search_new_folder(self.context.root, self.tree)
-
-    def _first_commit(self) -> str:
-        """Commit exactly the tree that was searched."""
-        root = self.context.root
-        commit = git(root, "commit-tree", self.tree, "-m", "First commit").strip()
-        git(root, "update-ref", "HEAD", commit)
-        git(root, "read-tree", "HEAD")
-        return commit
-
-    def _findings(self, found: list[Finding], answers: Mapping[str, str]) -> Found:
-        """Name every finding. Ask about the first one that has no answer yet."""
-        lines = [
-            f"Secret found: {f.kind} at {f.file} line {f.line} in commit {f.commit}." for f in found
-        ]
-        lines.append(
-            "Nothing was pushed. Remove it from the history, or confirm it is not a live key."
-        )
-        unanswered = [f for f in found if f"confirm_{f.id}" not in answers]
-        if not unanswered:
-            lines.append("Then run `vidhi init` again.")
-            return Found(State.OWNER, "\n".join(lines))
-        first = unanswered[0]
-        label = (
-            f"{first.file} line {first.line}: type '{NOT_LIVE}' only if it is not a live key "
-            "(else 'keep')"
-        )
-        return Found(State.ASK, "\n".join(lines), (Question(f"confirm_{first.id}", label),))
 
     def _summary(self, repository: str, public: bool) -> str:
         """What goes to GitHub and what stays, before the yes."""
@@ -209,27 +156,13 @@ class PublishStep:
             if stays:
                 lines.append(f"Not pushed: {', '.join(stays)}.")
         else:
-            lines.append(f"{_plural(waiting, 'file')} will be committed, then pushed as {branch}.")
+            # The id changes with any file, so a yes counts only for these contents.
+            files = f"{_plural(waiting, 'file')} (contents {self.tree[:10]})"
+            lines.append(f"{files} will be committed, then pushed as {branch}.")
         lines.append("A push cannot be taken back.")
         visibility = "public" if public else "private"
         lines.append(f"Create the {visibility} GitHub repository {repository} and push?")
         return "\n".join(lines)
-
-    def _create(self, answers: Mapping[str, str]) -> str:
-        """Create the repository, or take the one already named by the remote or an empty one."""
-        gh = self.context.gh
-        repository = self.context.repository or self._full_name(answers.get("name", "").strip())
-        if gh.api("GET", f"repos/{repository}").ok:
-            return repository
-        owner, name = repository.split("/", 1)
-        user = self.context.gh.api("GET", "user")
-        login = str(cast(dict[str, Any], user.data).get("login", "")) if user.ok else ""
-        path = "user/repos" if owner.lower() == login.lower() else f"orgs/{owner}/repos"
-        public = answers.get("visibility") == "public" and answers.get("public_yes") == "yes"
-        made = gh.api("POST", path, {"name": name, "private": not public})
-        if not made.ok:
-            raise StepFailed(f"GitHub refused the name `{name}`: {reason(made)}. Choose another.")
-        return repository
 
 
 def _plural(count: int, word: str) -> str:

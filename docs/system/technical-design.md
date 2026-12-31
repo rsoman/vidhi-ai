@@ -1719,7 +1719,7 @@ GitHub (see "The team's container").
 
 **Images** (`core.images`, `services.images`): `adapters.registry` asks an image's registry for the
 digest of a tag and the day a build was made, signing in without a name when asked to.
-`harness-init` (`cli.setup_images`) writes digests and install commands into
+`harness-init` (`services.setup_images`) writes digests and install commands into
 `.harness/project.toml`, changing only that value (`core.toml_text`). `check_project` fails a project
 with the harness's workflows and a kind of test with no pinned image. `harness-doctor` adds a line
 for an image over 60 days old, marked `::warning::` on GitHub so it shows on the checks.
