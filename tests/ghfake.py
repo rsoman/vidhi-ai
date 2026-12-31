@@ -38,6 +38,12 @@ class FakeGh:
     # Labels GitHub refuses to create, with the reason.
     refuse_labels: dict[str, str] = field(default_factory=dict[str, str])
     calls: list[tuple[str, str, Any]] = field(default_factory=list[tuple[str, str, Any]])
+    private: bool = False
+    # The signed-in person, the files on the default branch and the open pull requests
+    # (number -> the files it changes).
+    login: str = "ravi"
+    default_files: list[str] = field(default_factory=list[str])
+    pulls: dict[int, list[str]] = field(default_factory=dict[int, list[str]])
 
     def api(self, method: str, path: str, body: dict[str, Any] | None = None) -> GhResult:
         """Answer one call as GitHub would, or refuse it when self.refuse says so."""
@@ -50,7 +56,11 @@ class FakeGh:
         variable = re.fullmatch(rf"{repo}/actions/variables/([A-Za-z0-9_]+)", path)
         ruleset = re.fullmatch(rf"{repo}/rulesets/(\d+)", path)
         if method == "GET" and path == repo:
-            return _ok({"default_branch": self.default_branch, "full_name": self.repository})
+            facts = {"default_branch": self.default_branch, "full_name": self.repository}
+            return _ok({**facts, "private": self.private})
+        extra = self._setup_reads(method, path, repo)
+        if extra is not None:
+            return extra
         if method == "GET" and variable:
             name = variable.group(1)
             if name not in self.variables:
@@ -95,6 +105,25 @@ class FakeGh:
             if answer is not None:
                 return answer
         raise AssertionError(f"unexpected gh api call: {method} {path}")
+
+    def _setup_reads(self, method: str, path: str, repo: str) -> GhResult | None:
+        """What the guided setup reads: the signed-in person, files and open pull requests."""
+        if method != "GET":
+            return None
+        if path == "user":
+            return _ok({"login": self.login})
+        content = re.fullmatch(rf"{repo}/contents/(.+)", path)
+        if content:
+            if content.group(1) in self.default_files:
+                return _ok({"path": content.group(1)})
+            return GhResult(ok=False, status=404, data=None, error="Not Found (HTTP 404)")
+        if path.startswith(f"{repo}/pulls?"):
+            web = f"https://github.com/{self.repository}/pull"
+            return _ok([{"number": n, "html_url": f"{web}/{n}"} for n in self.pulls])
+        files = re.fullmatch(rf"{repo}/pulls/(\d+)/files\?per_page=100", path)
+        if files:
+            return _ok([{"filename": name} for name in self.pulls[int(files.group(1))]])
+        return None
 
     def _labels(self, method: str, path: str, body: dict[str, Any] | None) -> GhResult:
         """List one page of labels, or create one."""
