@@ -467,6 +467,8 @@ def test_stopping_says_what_was_done_without_an_error(world: World) -> None:
             if world.computer.launcher:
                 raise KeyboardInterrupt
             return "y"
+        if "create/have" in prompt:
+            return "have"
         return world.answers().get(prompt, str(world.key) if "key file" in prompt else "123456")
 
     code, out = world.run(ask)

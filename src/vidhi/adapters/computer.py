@@ -7,6 +7,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import webbrowser
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Protocol
@@ -43,6 +44,18 @@ class Computer(Protocol):
 
     def set_variable(self, name: str, value: str) -> None:
         """Save a value for the user, so every new terminal gets it."""
+        ...
+
+    def key_path(self, app_id: int) -> Path:
+        """Where the key file of an App is kept."""
+        ...
+
+    def save_key(self, app_id: int, pem: str) -> Path:
+        """Save an App's key so only the owner can read it, and say where."""
+        ...
+
+    def open_page(self, url: str) -> bool:
+        """Open a page in the browser. False when there is none to open it."""
         ...
 
     def has_launcher(self) -> bool:
@@ -95,6 +108,32 @@ class BaseComputer(ABC):
     @abstractmethod
     def set_variable(self, name: str, value: str) -> None:
         """Save a value for the user, so every new terminal gets it."""
+
+    def key_path(self, app_id: int) -> Path:
+        """A file named after the App in .vidhi in the home folder."""
+        return self.home / ".vidhi" / f"agent-app-{app_id}.pem"
+
+    def save_key(self, app_id: int, pem: str) -> Path:
+        """Write the key, readable by the owner only. Another key is never overwritten. On
+        Windows the home folder's own permissions protect it."""
+        path = self.key_path(app_id)
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        try:
+            handle = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            if path.read_text(encoding="utf-8") == pem:
+                return path
+            raise OSError(f"{path} already holds another key") from None
+        with os.fdopen(handle, "w", encoding="utf-8", newline="") as file:
+            file.write(pem)
+        return path
+
+    def open_page(self, url: str) -> bool:
+        """Open the page in the owner's browser."""
+        try:
+            return webbrowser.open(url)
+        except webbrowser.Error:
+            return False
 
     def has_launcher(self) -> bool:
         """Whether the command file exists."""

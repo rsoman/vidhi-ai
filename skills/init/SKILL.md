@@ -21,7 +21,10 @@ is no step left, `summary`.
    - `ask`: ask the owner each of `step.questions`, offering its default. Run again with
      `--answer <key>=<their answer>` for each.
    - `owner`: the owner does this themselves. Wait until they say it is done, then run again. When
-     `step.command` is set, show it for their own terminal.
+     `step.command` is set, show it for their own terminal. When `step.page` is set, show it as a
+     link.
+   Give every command with `--apply` a timeout of 600000 ms: making the agent App opens the
+   owner's browser and waits up to 8 minutes for their click. Tell them that before you run it.
 2. Put each `--answer key=value` in single quotes. If a value itself holds a single quote, ask
    the owner to give it without one. Keep every earlier `--answer` on every later run.
 3. When `step` is null, show `summary` as printed and end.

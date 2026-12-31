@@ -146,7 +146,7 @@ def test_the_terminal_shows_a_step_again_when_it_changed_before_the_yes(world: W
         ready = bool(world.gh.opened)
         if "Do this?" in prompt and ready and not changed:
             changed.append(True)
-            world.gh.variables["VIDHI_AGENT_SLUG"] = "team-app"
+            world.gh.variables["HARNESS_OWNER"] = "ravi"
         return base(prompt)
 
     code, out = world.run(ask)

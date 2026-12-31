@@ -26,6 +26,7 @@ class StepView:
     command: tuple[str, ...]
     questions: tuple[Question, ...]
     code: str
+    page: str = ""
 
 
 @dataclass(frozen=True)
@@ -90,10 +91,15 @@ def apply(
 
 
 def run_command(context: Context, step_id: str, answers: Mapping[str, str]) -> None:
-    """Run the command of the current step in the owner's terminal. No other command is run."""
+    """Run the command, or open the page, of the current step. Nothing else is run or opened."""
     found = walk(setup_steps(context), answers)
-    if found.current and found.current[0].id == step_id and found.current[1].command:
-        context.computer.run_in_terminal(found.current[1].command)
+    if not found.current or found.current[0].id != step_id:
+        return
+    now = found.current[1]
+    if now.command:
+        context.computer.run_in_terminal(now.command)
+    if now.page:
+        context.computer.open_page(now.page)
 
 
 def stopped(done: tuple[str, ...]) -> str:
@@ -119,7 +125,9 @@ def _status(context: Context, found: Walk, message: str = "", failed: bool = Fal
         return Status(found.done, found.left, None, summary, message, failed)
     step, now = found.current
     code = shown_code(step.id, now)
-    view = StepView(step.id, step.title, now.state, now.text, now.command, now.questions, code)
+    view = StepView(
+        step.id, step.title, now.state, now.text, now.command, now.questions, code, now.page
+    )
     return Status(found.done, found.left, view, "", message, failed)
 
 

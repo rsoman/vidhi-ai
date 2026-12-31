@@ -8,10 +8,10 @@ from vidhi.services.github_settings import (
     APP_ID_VARIABLE,
     Change,
     GitHubUnreachable,
-    app_id_change,
     apply,
     plan_refused,
     planned_changes,
+    variable_change,
 )
 from vidhi.services.guided_setup.context import APP_ID, APPROVERS, Context
 from vidhi.services.guided_setup.secrets_step import SecretsStep
@@ -83,7 +83,9 @@ def github_steps(context: Context) -> Iterator[Step]:
     except (GitHubUnreachable, AppCheckError) as error:
         yield _Stop(f"Could not read {repository} on GitHub: {error}")
         return
-    changes.insert(2, app_id_change(context.gh, repository, APP_ID_VARIABLE, saved.get(APP_ID, "")))
+    changes.insert(
+        2, variable_change(context.gh, repository, APP_ID_VARIABLE, saved.get(APP_ID, ""))
+    )
     changes += [*metrics_changes(context.gh, repository), label_change(context.gh, repository)]
     # What the plan does not offer for a private repository is left out.
     if plan_refused(context.gh, repository):

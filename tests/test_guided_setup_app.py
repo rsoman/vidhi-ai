@@ -24,6 +24,7 @@ def world(tmp_path: Path) -> World:
     found.computer.launcher = True
     found.gh.login = "ravi"
     found.gh.owner_type = "Organization"
+    found.owner_adds_secrets()
     return found
 
 
@@ -100,7 +101,7 @@ def test_the_filled_in_app_asks_for_exactly_what_the_guide_lists() -> None:
         "Actions": ("actions", "read"),
         "Metadata": ("metadata", "read"),
     }
-    assert PERMISSIONS == dict(wanted.values())
+    assert dict(wanted.values()) == PERMISSIONS
     assert all(label in part for label in wanted)
     sent = manifest("acme-vidhi", "https://github.com/acme/shop", "http://127.0.0.1:1/done")
     assert sent["public"] is False and "hook_attributes" not in sent
