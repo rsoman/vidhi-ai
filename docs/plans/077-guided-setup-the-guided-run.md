@@ -42,8 +42,9 @@ flowchart TD
 
 - **In a terminal**, `vidhi init` loops: show the current step, ask, apply, look again.
 - **In Claude Code**, `/vidhi:init` calls the same program once per step. It prints the current step
-  and ends. Claude shows it, asks the owner, and calls it again with the step's name, the yes and any
-  answers. The program applies only if that step is still the current one.
+  and ends, with a short code made from what it showed. Claude shows it, asks the owner, and calls it
+  again with the step's name, that code, the yes and any answers. The program applies only if that
+  step is still the current one and would still show the same thing.
 
 The steps of part 1, in order:
 
@@ -53,19 +54,26 @@ The steps of part 1, in order:
 | 2 | Sign-ins to GitHub and Claude | owner (started in a terminal) | |
 | 3 | The `vidhi` command | can do | |
 | 4 | A repository on GitHub | owner | 078 does it |
-| 5 | The agent App, installed | owner | 079 does it |
-| 6 | Key file path, App ID and approver on this computer | needs answers | 079 fills them |
-| 7 | Project files and test images | needs answers | |
-| 8 | GitHub settings, one step for each change | can do | |
+| 5 | Agent App: create it, then give the key file path, App ID and approver | needs answers | 079 fills them |
+| 6 | Agent App installed on the repository, checked with that key | owner | 079 opens the page |
+| 7 | Project files, then test images, install commands and package sites | needs answers | |
+| 8 | GitHub settings, one step for each change, the App ID variable included | can do | |
 | 9 | Secrets | owner | #324 adds a check that they work |
 | 10 | Setup pull request | owner | 078 does it |
 
+The App's name is read from GitHub with the key of step 5, so the owner is not asked for it. The App
+ID variable on GitHub is set by hand today; step 8 sets it, because the health check needs it.
+
 Left at the end, when it applies: the project's own test check, the weekly metrics key, and the
-Actions policy of a public repository.
+Actions policy of a public repository. Two more cases are left, not stuck: a branch rule GitHub
+refuses because of the plan (a private repository on a free plan, which spec 078 then handles), and a
+test image the owner answers `none` to or whose digest cannot be looked up.
 
 The one line (AC9) is a small script in the repository, `install.ps1` or `install.sh`, fetched at a
 release tag. It installs `uv`, writes a small `vidhi` program file beside `uv`, and runs
-`vidhi init`. It fetches the harness as a release archive, so Git is not needed to start.
+`vidhi init`. It fetches the harness as a release archive, so Git is not needed to start. The file
+runs the version in `VIDHI_VERSION` when it is set, as the guide's way of moving a computer expects,
+else the version it was installed from.
 
 ## Approaches
 
@@ -105,8 +113,13 @@ more command and one more round of the owner's Claude usage.
 - **Step** (core, pure): a name, a title, and what looking at the world found: one of the five
   states, with the text to show and the questions to ask. The walk over steps is pure too.
 - **Step groups** (services): computer, project, GitHub. Each step reuses what exists: `plan_files`,
-  `write_files`, `ImageSetup`, `planned_changes`, `apply`, `check_project`, `github_checks`.
-  `harness-init` keeps working and nothing is copied from it.
+  `write_files`, `planned_changes`, `apply`, `check_project`, `github_checks`.
+- **Test images** need a change first. Today `ImageSetup` is one conversation in which later
+  questions depend on earlier writes, so it cannot run one call at a time. What it proposes and
+  writes moves to a service; `harness-init` keeps the conversation and uses that service, as does
+  the guided step. Nothing is copied.
+- **The plugin's hook** refuses every `/vidhi:` command without a team role except `/vidhi:run`.
+  `/vidhi:init` joins that short list of the owner's own commands.
 - **This computer** (one new adapter): find a tool and its version, read and write a user variable,
   write the `vidhi` file. It reads the stored value, not the running program's environment, so a
   variable just set counts as set without a restart.
@@ -132,7 +145,8 @@ without touching the drivers.
 
 1. The terminal and Claude Code take their steps from one list in one order.
 2. No progress record is written; every run looks at the computer, the project and GitHub again.
-3. In chat mode a change is made only for the step that is current, and only with a yes passed in.
+3. In chat mode a change is made only for the step that is current, only with a yes passed in, and
+   only when it still is what was shown.
 4. A no to a change stops the run, says what was done and how to go on by hand.
 5. No command the guided setup runs prints a key or token, and no question asks for one.
 6. The one line works on a computer without Git.
@@ -143,19 +157,24 @@ without touching the drivers.
 
 First PR (AC1 in the terminal, AC2 to AC8, AC10, AC12): `core/guided_setup.py`,
 `services/guided_setup/` (walk and step groups), `adapters/computer.py`, `cli/guided_setup.py`, and
-the `init` entry in `pyproject.toml`. The shared part of `cli/setup.py` that applies GitHub changes
-moves to a service.
+the `init` entry in `pyproject.toml`. The parts of `cli/setup.py` and `cli/setup_images.py` that
+change GitHub and the settings move to services. The App check in `config/wiring.py` takes the stored
+values instead of reading the running program's environment.
 
-Second PR (AC1 in Claude Code, AC9, AC11): the chat driver, `skills/init`, `install.ps1`,
-`install.sh`, release stamping of their version, and the guide.
+Second PR (AC1 in Claude Code, AC9, AC11): the chat driver, `skills/init`, `cli/hook.py`,
+`install.ps1`, `install.sh`, release stamping of their version, and the guide.
 
 No new dependency and no new architecture decision. The layers of ADR 0006 hold, and the new adapter
 is added to `docs/system/architecture.md`.
 
 ## Reading of the spec
 
-- AC2: the project's files count as there when they are on this computer, on GitHub's default branch
-  or in an open pull request.
+- AC2: later steps read the project's files from the folder. When they are only on GitHub, in the
+  default branch or an open setup pull request, the step does not write them again: it tells the owner
+  to check that branch out.
+- AC9 and AC6: inside Claude Code the plugin itself needs `uv` to start, so there `uv` cannot be
+  reported by the guided setup. The guide installs `uv` before the plugin, and installs the plugin
+  from the release tag, so both ways run the same version.
 - AC3 and AC5: a no is the owner stopping. `harness-init` still lets single changes be skipped.
 - AC5: the metrics key is "left", like the project's own test check, because merging works without it.
 - AC6: the oldest versions accepted are those the setup guide names. Install commands use `winget` on
@@ -165,10 +184,12 @@ is added to `docs/system/architecture.md`.
 ## Tests
 
 - AC1, Promise 1: the terminal and chat drivers, given the same fake world and answers, make the same
-  calls in the same order.
+  calls in the same order. The hook lets the owner's `/vidhi:init` through and refuses it to a team
+  member.
 - AC2, Promise 2: a run stopped after the files and run again; a second folder with an open setup pull
   request; a project naming another version; no file is written that records progress.
-- AC3, Promise 3: each kind of change with and without a yes; a yes for a step that is not current.
+- AC3, Promise 3: each kind of change with and without a yes; a yes for a step that is not current,
+  and for one whose shown change differs since.
 - AC4: each owner step shows its command or page and goes on only when the check passes.
 - AC5, Promise 4: a failing check holds the run; a left step does not; a no stops it.
 - AC6: each tool missing and too old, on each system.
