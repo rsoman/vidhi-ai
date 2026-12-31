@@ -44,8 +44,9 @@ def stream_git(root: Path, *args: str) -> Iterator[str]:
     ) as process:
         # Lines end at a line feed only, so a carriage return in a file does not split one.
         output = cast(IO[bytes], process.stdout)
-        for line in io.TextIOWrapper(output, encoding="utf-8", errors="replace", newline="\n"):
-            yield line.rstrip("\n")
+        with io.TextIOWrapper(output, encoding="utf-8", errors="replace", newline="\n") as text:
+            for line in text:
+                yield line.rstrip("\n")
     if process.returncode != 0:
         raise GitFailed(f"git {args[0]} failed")
 
