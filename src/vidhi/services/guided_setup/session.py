@@ -2,7 +2,7 @@
 step that was shown, and run the command a step names."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from vidhi.core.guided_setup import Question, State, StepFailed, Walk, shown_code, walk
 from vidhi.services.existing_code import has_existing_code
@@ -31,7 +31,8 @@ class StepView:
 @dataclass(frozen=True)
 class Status:
     """Where setup is. The summary is given once no step is left; the message says what the last
-    change did, and failed marks a change that did not work."""
+    change did. failed marks a change that did not work; changed means nothing was done because
+    the step is no longer what was shown."""
 
     done: tuple[str, ...]
     left: tuple[str, ...]
@@ -39,6 +40,7 @@ class Status:
     summary: str = ""
     message: str = ""
     failed: bool = False
+    changed: bool = False
 
 
 @dataclass(frozen=True)
@@ -70,17 +72,18 @@ def apply(
     if not agreed:
         return _status(context, found, "Nothing changed: the owner has not said yes.", True)
     if found.current is None:
-        return _status(context, found, _NOT_SHOWN, True)
+        return _not_shown(context, found)
     step, now = found.current
     if step.id != step_id or now.state is not State.CAN_DO or shown_code(step.id, now) != code:
-        return _status(context, found, _NOT_SHOWN, True)
+        return _not_shown(context, found)
     try:
         message = step.apply(answers)
     except StepFailed as failed:
         return _status(context, walk(setup_steps(context), answers), str(failed), True)
     after = walk(setup_steps(context), answers)
     again = after.current
-    if again and again[0].id == step_id and again[1].state is State.CAN_DO:
+    # The same step showing something else has moved on; only the very same thing did not take.
+    if again and again[1].state is State.CAN_DO and shown_code(again[0].id, again[1]) == code:
         message = f"{message}\nThe change did not take. See {context.guide('')}"
         return _status(context, after, message, True)
     return _status(context, after, message)
@@ -102,6 +105,11 @@ def stopped(done: tuple[str, ...]) -> str:
 
 
 _NOT_SHOWN = "Nothing changed: this is not what was shown. Show the step again."
+
+
+def _not_shown(context: Context, found: Walk) -> Status:
+    """Nothing was done, because this is not what was shown."""
+    return replace(_status(context, found, _NOT_SHOWN, True), changed=True)
 
 
 def _status(context: Context, found: Walk, message: str = "", failed: bool = False) -> Status:

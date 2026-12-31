@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from tests.test_guided_setup import Script, World
+from tests.test_guided_setup import DIGEST, Script, World
 from vidhi.core.guided_setup import State
 from vidhi.services.guided_setup import apply, run_command, status
 
@@ -139,11 +139,12 @@ def test_the_terminal_shows_a_step_again_when_it_changed_before_the_yes(world: W
     changed: list[bool] = []
 
     def ask(prompt: str) -> str:
-        if "Do this?" in prompt and "HARNESS_OWNER" not in world.gh.variables:
-            if world.computer.variables and world.computer.launcher and not changed:
-                if (world.root / ".harness" / "project.toml").is_file() and len(base.prompts) > 6:
-                    changed.append(True)
-                    world.gh.variables["VIDHI_AGENT_SLUG"] = "team-app"
+        # The image is named just before the settings on GitHub are shown.
+        settings = world.root / ".harness" / "project.toml"
+        ready = settings.is_file() and DIGEST in settings.read_text("utf-8")
+        if "Do this?" in prompt and ready and not changed:
+            changed.append(True)
+            world.gh.variables["VIDHI_AGENT_SLUG"] = "team-app"
         return base(prompt)
 
     code, out = world.run(ask)

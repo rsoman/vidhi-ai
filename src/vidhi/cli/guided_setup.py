@@ -85,10 +85,14 @@ class _Terminal:
                     return self._stopped()
                 if following.message:
                     self.out.write(following.message + "\n")
-                if following.failed:
+                # A step that changed before the yes is shown again and needs a new yes.
+                if following.failed and not following.changed:
                     return 1
                 now = following
-        except (KeyboardInterrupt, EOFError):
+        except (KeyboardInterrupt, EOFError) as stop:
+            # A step stopped halfway says what it had already done.
+            if str(stop):
+                self.out.write(f"\n{stop}\n")
             return self._stopped()
 
     def _say_done(self, now: Status) -> None:
