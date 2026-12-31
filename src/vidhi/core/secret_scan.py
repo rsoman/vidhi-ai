@@ -48,3 +48,15 @@ def mask(text: str, known: Iterable[str] = ()) -> str:
     for _, pattern in SECRET_VALUES:
         text = pattern.sub(MASK, text)
     return text
+
+
+# File names that usually hold keys, whatever is inside them. Example files are not meant.
+SECRET_FILES = re.compile(
+    r"(?:^|/)(?:\.env(?!\.(?:example|sample|template)$)(?:\.[^/]+)?|id_rsa|id_ed25519|\.netrc"
+    r"|credentials\.json|[^/]+\.(?:pem|p12|pfx|key))$"
+)
+
+
+def secret_kinds(line: str) -> list[str]:
+    """The kinds of secret a line of text holds."""
+    return [kind for kind, pattern in SECRET_VALUES if pattern.search(line)]
