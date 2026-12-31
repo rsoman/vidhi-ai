@@ -65,6 +65,8 @@ everything (ADR 0001 section 1).
 
 Status: phases 1 and 2 built (ADR 0006, [plan](../plans/package-layers.md)). A layer imports
 only from the layers below it, and `uv run lint-imports` checks this in CI with no exceptions.
+`cli/` also never imports `adapters/` (ADR 0014). The same command checks it; the imports that
+broke it before the check are listed in `pyproject.toml`, and that list only shrinks (issue #359).
 
 Size and shape checks in CI: ruff fails a function with complexity over 10, too many branches or
 statements, or more than 5 arguments (more than 5 positional ones in any case), and `print`
