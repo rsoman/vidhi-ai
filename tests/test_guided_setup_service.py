@@ -5,9 +5,11 @@ from typing import Any
 
 import pytest
 
-from tests.test_guided_setup import Script, World
+from tests.test_guided_setup import Script, World, identity
 from vidhi.core.guided_setup import State
 from vidhi.services.guided_setup import apply, run_command, status
+
+__all__ = ["identity"]
 
 
 @pytest.fixture

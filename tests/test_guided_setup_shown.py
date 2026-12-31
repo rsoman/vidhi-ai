@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from tests.setup_remote import git
-from tests.test_guided_setup import World
+from tests.test_guided_setup import World, identity
 from vidhi.core.guided_setup import State
 from vidhi.services.guided_setup import Status, StepView, apply, status
 
@@ -34,6 +34,9 @@ def _reach(world: World, step_id: str) -> tuple[dict[str, str], StepView]:
             assert step.state is State.CAN_DO, step.text
             now = apply(world.context(), step.id, step.code, answers)
     raise AssertionError(f"never reached {step_id}")
+
+
+__all__ = ["identity"]
 
 
 @pytest.mark.spec078_AC2
