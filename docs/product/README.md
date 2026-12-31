@@ -69,6 +69,12 @@ These words mean one thing each, in every spec, page and decision record of the 
 | **closing line** | A line of a PR description that starts with close, fix or resolve and an issue number, alone or after a `-` or `*` list mark. A PR belongs to the lowest-numbered issue its closing lines name. | A closing word in the middle of a sentence, in an example, or on a quoted or numbered line. |
 | **shared PR** | For an issue, an open PR with a closing line for it that belongs to a lower-numbered issue. | A PR that belongs to the issue. |
 | **totals line** | The line on a status comment that gives a ticket's runs, time, turns and estimated cost. | The figures of one run, which its run record holds. |
+| **guided setup** | The one command, `vidhi init` or `/vidhi:init`, that runs the setup steps in order. | The setup command `harness-init`, which is one part of it. |
+| **setup step** | One item of the guided setup, such as a tool, a sign-in or a GitHub setting. | A team step, such as spec or plan. |
+| **owner action** | A setup step only the owner can do, such as adding a secret. | |
+| **starting point** | Where a project is when the guided setup starts: an empty folder, code that is not on GitHub, or a repository on GitHub. | |
+| **setup pull request** | The pull request that brings the harness's files to the default branch. | A spec PR or a code PR. |
+| **secret search** | The look through every commit that would become visible for keys and tokens, before anything is published. | The check on the lines a PR adds. |
 
 ## Capabilities
 
