@@ -1,6 +1,6 @@
 # 0006: Package layers for vidhi's Python code, enforced in CI
 
-- **Status:** accepted (by merging the PR that added it)
+- **Status:** accepted (by merging the PR that added it), amended by 0014
 - **Date:** 2026-12-15
 - **Supersedes:** none
 
