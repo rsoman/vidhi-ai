@@ -1,6 +1,5 @@
 """The steps for the settings on GitHub."""
 
-import re
 from collections.abc import Iterator, Mapping
 
 from vidhi.adapters.github_cli import AppCheckError, reason
@@ -26,38 +25,66 @@ NO_BRANCH_RULES = (
 )
 
 
-class ChangeStep:
-    """One change to a setting on GitHub."""
+class SettingsStep:
+    """Every setting on GitHub that differs, shown together and set on one yes."""
 
-    def __init__(self, context: Context, change: Change) -> None:
-        """Keep the change setup would make."""
-        self.context, self.change = context, change
-        # No spaces, so the name can be passed to a command as it is.
-        self.id = "github-" + re.sub(r"[^A-Za-z0-9_]+", "-", change.name).strip("-")
-        self.title = change.name
+    id = "github-settings"
+    title = "GitHub settings"
+
+    def __init__(self, context: Context, changes: list[Change]) -> None:
+        """Keep the changes setup would make."""
+        self.context, self.changes = context, changes
 
     def look(self, answers: Mapping[str, str]) -> Found:
-        """Done when GitHub already has the value."""
-        change = self.change
-        if change.done:
-            return DONE
-        if change.name.startswith("ruleset") and self._plan_has_no_rules():
-            return Found(State.LEFT, NO_BRANCH_RULES)
-        if change.blocked:
-            return Found(State.OWNER, f"{change.name}: {change.blocked}")
-        return Found(State.CAN_DO, f"{change.name}\n  today: {change.today}\n  new: {change.new}")
+        """Done when GitHub already has every value."""
+        ready, blocked = self._pending()
+        lines = [f"{c.name}\n  today: {c.today}\n  new: {c.new}" for c in ready]
+        if blocked:
+            lines.append("For you to put right:")
+            lines += [f"  {c.name}: {c.blocked}" for c in blocked]
+        if ready:
+            return Found(State.CAN_DO, "\n".join(lines))
+        if blocked:
+            return Found(State.OWNER, "\n".join(lines))
+        return DONE
 
     def apply(self, answers: Mapping[str, str]) -> str:
-        """Make the change on GitHub."""
-        refusal = apply(self.context.gh, self.change)
-        if refusal:
-            raise StepFailed(f"GitHub refused {self.change.name}: {refusal}")
-        return f"Set: {self.change.name}."
+        """Set each value. A refusal says what was already set."""
+        made: list[str] = []
+        for change in self._pending()[0]:
+            refused = apply(self.context.gh, change)
+            if refused:
+                done = ", ".join(made) or "nothing"
+                raise StepFailed(f"Set: {done}.\nGitHub refused {change.name}: {refused}")
+            made.append(change.name)
+        return f"Set: {', '.join(made)}."
 
-    def _plan_has_no_rules(self) -> bool:
-        """Whether GitHub refuses branch rules here because of the plan."""
-        result = self.context.gh.api("GET", f"repos/{self.context.repository}/rulesets")
-        return not result.ok and PLAN_REFUSAL in reason(result)
+    def _pending(self) -> tuple[list[Change], list[Change]]:
+        """The changes setup can make now, and those only the owner can unblock."""
+        open_ones = [c for c in self.changes if not c.done]
+        ready = [c for c in open_ones if not c.blocked]
+        return ready, [c for c in open_ones if c.blocked]
+
+
+class _NoBranchRules:
+    """Says that the plan has no branch rules, without holding setup up."""
+
+    id = "branch-rules"
+    title = "branch rules"
+
+    def look(self, answers: Mapping[str, str]) -> Found:
+        """Always listed."""
+        return Found(State.LEFT, NO_BRANCH_RULES)
+
+    def apply(self, answers: Mapping[str, str]) -> str:
+        """Nothing can be made."""
+        return ""
+
+
+def _plan_has_no_rules(context: Context) -> bool:
+    """Whether GitHub refuses branch rules here because of the plan."""
+    result = context.gh.api("GET", f"repos/{context.repository}/rulesets")
+    return not result.ok and PLAN_REFUSAL in reason(result)
 
 
 def github_steps(context: Context) -> Iterator[Step]:
@@ -81,8 +108,10 @@ def github_steps(context: Context) -> Iterator[Step]:
         return
     changes.insert(2, app_id_change(context.gh, repository, APP_ID_VARIABLE, saved.get(APP_ID, "")))
     changes += [*metrics_changes(context.gh, repository), label_change(context.gh, repository)]
-    for change in changes:
-        yield ChangeStep(context, change)
+    if _plan_has_no_rules(context):
+        changes = [c for c in changes if not c.name.startswith("ruleset")]
+        yield _NoBranchRules()
+    yield SettingsStep(context, changes)
     yield SecretsStep(context)
 
 

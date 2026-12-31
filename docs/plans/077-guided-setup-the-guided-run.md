@@ -57,7 +57,7 @@ The steps of part 1, in order:
 | 5 | Agent App: create it, then give the key file path, App ID and approver | needs answers | 079 fills them |
 | 6 | Agent App installed on the repository, checked with that key | owner | 079 opens the page |
 | 7 | Project files, then test images, install commands and package sites | needs answers | |
-| 8 | GitHub settings, one step for each change, the App ID variable included | can do | |
+| 8 | GitHub settings: every change listed in one step with one yes, the App ID variable included | can do | |
 | 9 | Secrets | owner | #324 adds a check that they work |
 | 10 | Setup pull request | owner | 078 does it |
 
@@ -123,8 +123,13 @@ more command and one more round of the owner's Claude usage.
 - **This computer** (one new adapter): find a tool and its version, read and write a user variable,
   write the `vidhi` file. It reads the stored value, not the running program's environment, so a
   variable just set counts as set without a restart.
-- **Command** (`init`): two drivers, terminal and chat, over the same walk. It holds all printing and
-  asking.
+- **Operations** (service): `status(answers)` says what is done, what is left and the step to deal
+  with now, or the summary. `apply(step, code, answers)` makes that step if it is still what was
+  shown, and returns the new status. `run_command(step, answers)` runs the command of the current
+  step in the owner's terminal. Every rule about what may happen and what comes next is here.
+- **Command** (`init`): works like a controller. The terminal is a small loop over the three
+  operations and the chat is one call of them for each turn. It only reads input and shows results,
+  and it imports no adapter (ADR 0014).
 - **Skill** `skills/init`: how Claude calls the command, asks the owner and never answers for them.
   It also says never to run a command that prints a key or token.
 
