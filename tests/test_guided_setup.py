@@ -402,3 +402,114 @@ def test_stopping_says_what_was_done_without_an_error(world: World) -> None:
     assert code == 0
     assert "Stopped. Done:" in out and "Traceback" not in out
     assert world.computer.launcher
+
+
+def _settings(world: World) -> str:
+    return (world.root / ".harness" / "project.toml").read_text("utf-8")
+
+
+@pytest.mark.spec077_AC3
+def test_another_persons_pull_request_is_never_offered(world: World) -> None:
+    world.gh.pulls = {9: [".harness/project.toml"]}
+    world.gh.forks = {9}
+    _, out = world.run()
+    assert "gh pr checkout" not in out and "/pull/9" not in out
+
+
+@pytest.mark.spec077_AC3
+def test_everything_written_to_the_settings_was_shown(tmp_path: Path) -> None:
+    world = World(tmp_path, code=False)
+    (world.root / "package.json").write_text("{}", "utf-8")
+    world.owner_adds_secrets()
+    _, out = world.run()
+    for line in _settings(world).splitlines():
+        assert line in out
+
+
+@pytest.mark.spec077_AC3
+def test_a_yes_to_the_files_counts_only_for_the_answers_shown(world: World) -> None:
+    world.computer.launcher = True
+    known = [f"--answer=key_file={world.key}", "--answer=app_id=1", "--answer=approvers=ravi"]
+    state = world.chat(*known)
+    while state["step"]["id"] != "files":
+        step = state["step"]
+        state = world.chat(*known, "--apply", step["id"], "--code", step["code"], "--yes")
+    first = [f"--answer={q['key']}={q['default']}" for q in state["step"]["questions"]]
+    code = world.chat(*known, *first)["step"]["code"]
+    other = [a.replace("checks=none", "checks=zzz") for a in first]
+    world.chat(*known, *other, "--apply", "files", "--code", code, "--yes")
+    assert not (world.root / ".harness").exists()
+
+
+@pytest.mark.spec077_AC3
+def test_step_names_have_no_spaces_so_they_can_be_passed_on(world: World) -> None:
+    world.owner_adds_secrets()
+    given = [f"--answer=key_file={world.key}", "--answer=app_id=1", "--answer=approvers=ravi"]
+    state = world.chat(*given)
+    for _ in range(40):
+        step = state["step"]
+        if not step or step["state"] not in ("can_do", "ask"):
+            break
+        assert " " not in step["id"]
+        if step["state"] == "ask":
+            given += [f"--answer={q['key']}={q['default']}" for q in step["questions"]]
+            state = world.chat(*given)
+        else:
+            state = world.chat(*given, "--apply", step["id"], "--code", step["code"], "--yes")
+
+
+@pytest.mark.spec077_AC4
+def test_the_secret_command_works_in_windows_powershell(world: World) -> None:
+    world.computer.system = "Windows"
+    _, out = world.run()
+    assert "Get-Content -Raw" in out and "VIDHI_AGENT_KEY <" not in out
+
+
+@pytest.mark.spec077_AC4
+def test_the_shown_commands_are_complete(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.owner_adds_secrets()
+    _, out = world.run()
+    assert ".github/ISSUE_TEMPLATE/bug.yml" in out.split("git add")[-1]
+    (tmp_path / "new").mkdir()
+    bare = World(tmp_path / "new")
+    bare.gh.refuse = {"GET repos/acme/shop": "Not Found (HTTP 404)"}
+    bare.gh.refuse_status = 404
+    _, out = bare.run()
+    assert "git commit" in out and "gh repo create" in out
+
+
+@pytest.mark.spec077_AC2
+def test_a_read_that_fails_is_not_taken_as_missing(world: World) -> None:
+    world.gh.refuse = {"GET repos/acme/shop": "Bad Gateway (HTTP 502)"}
+    world.gh.refuse_status = 502
+    _, out = world.run()
+    assert "gh repo create" not in out and "Bad Gateway" in out
+
+
+@pytest.mark.spec077_AC5
+def test_a_wrong_stack_is_asked_again(world: World) -> None:
+    tries = iter(["pythn", "python"])
+    base = Script(world.answers())
+    _, out = world.run(lambda p: next(tries) if p.startswith("Stack") else base(p))
+    assert "pythn" in out and (world.root / ".harness" / "project.toml").is_file()
+
+
+@pytest.mark.spec077_AC2
+def test_the_key_path_is_saved_in_full(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HOME", str(world.key.parent))
+    world.run(Script(world.answers(**{"key file": '"~/team.pem"'})))
+    assert world.computer.variables["VIDHI_AGENT_KEY_FILE"] == str(world.key.resolve())
+
+
+@pytest.mark.spec077_AC5
+def test_a_missing_secret_is_named_with_where_to_add_it(world: World) -> None:
+    _, out = world.run()
+    assert "Not found: secret `VIDHI_AGENT_KEY`" in out
+
+
+@pytest.mark.spec077_AC6
+def test_linux_gets_an_install_command_for_each_tool(world: World) -> None:
+    world.computer.tools["gh"] = None
+    _, out = world.run()
+    assert "sudo apt install gh" in out
