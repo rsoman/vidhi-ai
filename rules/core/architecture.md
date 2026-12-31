@@ -28,6 +28,15 @@ module builds the real adapters and hands them to the entry points.
 ## Rules
 
 - **B** A new module goes in the layer of its job. A module that does two layers' jobs is split.
+- **B** An entry point works like a controller: it gathers its input, calls a service and shows
+  what the service returned. A check on what may happen, a choice of what comes next and the
+  wording of a result are the service's work, also in a command line tool.
+- **B** Two entry points for the same job (a terminal and a chat, a screen and an API) call the
+  same service operations, so both follow the same rules.
+- **B** A service never prompts or waits for a person. It returns what it needs, and the entry
+  point asks and calls again.
+- **N** An operation that only reads is named for what it returns (`status`); one that changes
+  something is named for the change (`apply`).
 - **B** No import against the layer direction, and no import done inside a function to get around
   a cycle. A cycle means the code is in the wrong layer.
 - **B** Only entry points print, exit or format a response. Lower layers return results or raise
