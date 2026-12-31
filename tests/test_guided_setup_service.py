@@ -79,6 +79,7 @@ def test_only_the_command_of_the_current_step_is_run(world: World) -> None:
 @pytest.mark.spec077_AC3
 def test_the_settings_on_github_are_shown_together_and_need_one_yes(world: World) -> None:
     world.owner_adds_secrets()
+    world.gh.labels = []
     asked = Script(world.answers())
     _, out = world.run(asked)
     shown = out.split("\nGitHub settings\n")[1].split("Set: ")[0]

@@ -6,7 +6,8 @@ from collections.abc import Callable
 import httpx
 
 from vidhi.adapters.app_token import AppTokenError, installed_app_slug, mint_agent_token
-from vidhi.adapters.github_cli import AppCheckError
+from vidhi.adapters.computer import Computer, this_computer
+from vidhi.adapters.github_cli import AppCheckError, Gh, GhCli
 from vidhi.adapters.github_issues import IssueClient
 from vidhi.adapters.github_pipeline import PipelineClient
 from vidhi.config.env import environment
@@ -89,3 +90,13 @@ def app_context(context: PrContext[GitHub]) -> PrContext[GitHub]:
         )
     github = IssueClient(token=token, repository=context.project.repository)
     return PrContext(context.project, github, context.approvers, context.trusted | {f"{slug}[bot]"})
+
+
+def owner_github() -> Gh:
+    """GitHub as the owner is signed in to it on this computer."""
+    return GhCli()
+
+
+def owner_computer() -> Computer:
+    """The computer the command runs on."""
+    return this_computer()

@@ -8,25 +8,29 @@ import argparse
 import io
 import json
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO
 
-from vidhi.adapters.app_token import AppTokenError, installed_app_slug
-from vidhi.adapters.computer import this_computer
-from vidhi.adapters.github_cli import AppCheckError, GhCli
 from vidhi.cli.setup_images import ImageSetup
 from vidhi.config.env import environment, generic_dir
-from vidhi.core.guided_setup import Found, State, Step, StepFailed, Walk, shown_code, walk
+from vidhi.config.wiring import owner_computer, owner_github
+from vidhi.core.guided_setup import State
 from vidhi.core.run_record import vidhi_version
-from vidhi.services.existing_code import has_existing_code
-from vidhi.services.guided_setup import Context, setup_steps, version_problem
+from vidhi.services.guided_setup import (
+    Context,
+    Status,
+    StepView,
+    app_slug_on,
+    apply,
+    refusal,
+    run_command,
+    status,
+    stopped,
+)
 from vidhi.services.setup_files import git_toplevel, template_dir
 from vidhi.services.sign_in import run_sign_in
-
-GUIDE = "docs/setup-guide.md"
-RESTART = "Open a new terminal and restart Claude Code, so they see the new settings."
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -47,20 +51,17 @@ def run(argv: list[str], *, context: Context, out: TextIO, ask: Callable[[str], 
         args = _parser().parse_args(argv)
     except SystemExit as stop:
         return int(stop.code or 0)
-    if context.environ.get("HARNESS_ROLE"):
-        out.write("vidhi init does not run inside a team run (HARNESS_ROLE is set).\n")
-        return 2
-    problem = version_problem(context)
-    if problem:
-        out.write(problem + "\n")
-        return 1
+    refused = refusal(context)
+    if refused:
+        out.write(refused.message + "\n")
+        return refused.code
     if args.chat or args.apply:
         return _chat(args, context, out)
     return _Terminal(context, out, ask).run()
 
 
 class _Terminal:
-    """The run in the owner's terminal."""
+    """The run in the owner's terminal: it shows each step and passes the answers back."""
 
     def __init__(self, context: Context, out: TextIO, ask: Callable[[str], str]) -> None:
         """Hold the answers and what was already said."""
@@ -69,50 +70,59 @@ class _Terminal:
         self.done: list[str] = []
         self.left: list[str] = []
         self.last = ""
-        # The changes already made, to notice one that did not take.
-        self.made: set[str] = set()
 
     def run(self) -> int:
         """Deal with one step after another until none is left or the owner stops."""
         try:
+            now = status(self.context, self.answers)
             while True:
-                found = walk(setup_steps(self.context), self.answers)
-                self._say_done(found)
-                if found.current is None:
-                    self.out.write(_summary(self.context, found))
+                self._say_done(now)
+                if now.step is None:
+                    self.out.write(f"\n{now.summary}\n")
                     return 0
-                code = self._step(*found.current)
-                if code is not None:
-                    return code
+                following = self._step(now.step)
+                if following is None:
+                    return self._stopped()
+                if following.message:
+                    self.out.write(following.message + "\n")
+                if following.failed:
+                    return 1
+                now = following
         except (KeyboardInterrupt, EOFError):
             return self._stopped()
 
-    def _say_done(self, found: Walk) -> None:
+    def _say_done(self, now: Status) -> None:
         """Name each step the first time it is seen to be done."""
-        for title in found.done:
+        for title in now.done:
             if title not in self.done:
                 self.done.append(title)
                 self.out.write(f"Done: {title}.\n")
-        for text in found.left:
+        for text in now.left:
             if text not in self.left:
                 self.left.append(text)
                 self.out.write(f"Left to do: {text}\n")
 
-    def _step(self, step: Step, found: Found) -> int | None:
-        """Ask, make or wait for one step. A number ends the run."""
-        again = "Not done yet. " if self.last == step.id and found.state is State.OWNER else ""
+    def _step(self, step: StepView) -> Status | None:
+        """Show one step and act on the owner's reply. None means the owner stops."""
+        again = "Not done yet. " if self.last == step.id and step.state is State.OWNER else ""
         self.last = step.id
-        self.out.write(f"\n{step.title}\n{again}{found.text}\n")
-        if found.state is State.ASK:
-            for question in found.questions:
+        self.out.write(f"\n{step.title}\n{again}{step.text}\n")
+        if step.state is State.ASK:
+            for question in step.questions:
                 self.answers[question.key] = self._answer(question.label, question.default)
+        elif step.state is State.CAN_DO:
+            if not self._yes("Do this? [y/N]: "):
+                return None
+            return apply(self.context, step.id, step.code, self.answers)
+        elif step.command and self._yes(f"Run `{' '.join(step.command)}` now? [y/N]: "):
+            run_command(self.context, step.id, self.answers)
+        elif self.ask("Press Enter when done, or type q to stop: ").strip().lower() == "q":
             return None
-        if found.state is State.CAN_DO:
-            if step.id in self.made:
-                self.out.write(f"The change did not take. See {self.context.guide('')}\n")
-                return 1
-            return self._make(step)
-        return self._wait(found)
+        return status(self.context, self.answers)
+
+    def _yes(self, prompt: str) -> bool:
+        """Whether the owner types yes."""
+        return self.ask(prompt).strip().lower() in ("y", "yes")
 
     def _answer(self, label: str, default: str | None) -> str:
         """One answer, asked again while it is empty and nothing is suggested."""
@@ -122,100 +132,46 @@ class _Terminal:
             if answer:
                 return answer
 
-    def _make(self, step: Step) -> int | None:
-        """Make a change on the owner's yes."""
-        if self.ask("Do this? [y/N]: ").strip().lower() not in ("y", "yes"):
-            return self._stopped()
-        try:
-            self.out.write(step.apply(self.answers) + "\n")
-        except StepFailed as failed:
-            self.out.write(f"{failed}\n")
-            return 1
-        self.made.add(step.id)
-        return None
-
-    def _wait(self, found: Found) -> int | None:
-        """Wait while the owner does their part, running the command for them if they like."""
-        if found.command:
-            shown = " ".join(found.command)
-            if self.ask(f"Run `{shown}` now? [y/N]: ").strip().lower() in ("y", "yes"):
-                self.context.computer.run_in_terminal(found.command)
-                return None
-        if self.ask("Press Enter when done, or type q to stop: ").strip().lower() == "q":
-            return self._stopped()
-        return None
-
     def _stopped(self) -> int:
-        """Say what was done. Nothing is undone."""
-        done = ", ".join(self.done) or "nothing yet"
-        self.out.write(
-            f"\nStopped. Done: {done}.\nRun `vidhi init` again to carry on, or follow the "
-            f"setup guide ({GUIDE}) by hand.\n"
-        )
+        """Say what was done."""
+        self.out.write(f"\n{stopped(tuple(self.done))}\n")
         return 0
 
 
-def _summary(context: Context, found: Walk) -> str:
-    """What was done, what is left and what to do next."""
-    lines = ["\nSet up.", f"Done: {', '.join(found.done)}."]
-    lines += [f"Left to do: {text}" for text in found.left]
-    lines.append(f"Next: {_next(context)}")
-    lines.append(RESTART)
-    return "\n".join(lines) + "\n"
-
-
-def _next(context: Context) -> str:
-    """The first thing to do after setup."""
-    if has_existing_code(context.root):
-        return "describe what exists, one area at a time: `vidhi harness-step onboard`."
-    return "open an issue that says what to build."
-
-
 def _chat(args: argparse.Namespace, context: Context, out: TextIO) -> int:
-    """Make the step named by --apply if it is still what was shown, then show the current one."""
+    """One turn: make the step named by --apply, or only read, and show the result as data."""
     answers = dict(item.split("=", 1) for item in args.answer if "=" in item)
-    message = ""
-    found = walk(setup_steps(context), answers)
-    if args.apply and found.current is not None:
-        step, shown = found.current
-        same = step.id == args.apply and shown_code(step.id, shown) == args.code
-        if not args.yes:
-            message = "Nothing changed: the owner has not said yes."
-        elif not same or shown.state is not State.CAN_DO:
-            message = "Nothing changed: this is not what was shown. Show the step again."
-        else:
-            try:
-                message = step.apply(answers)
-            except StepFailed as failed:
-                message = str(failed)
-            found = walk(setup_steps(context), answers)
-    json.dump(_as_data(context, found, message), out)
+    if args.apply:
+        now = apply(context, args.apply, args.code or "", answers, agreed=args.yes)
+    else:
+        now = status(context, answers)
+    json.dump(_as_data(now), out)
     out.write("\n")
     return 0
 
 
-def _as_data(context: Context, found: Walk, message: str) -> dict[str, object]:
-    """One step as data for Claude Code, or the closing summary."""
+def _as_data(now: Status) -> dict[str, object]:
+    """The result as data for Claude Code."""
     data: dict[str, object] = {
-        "message": message,
-        "done": list(found.done),
-        "left": list(found.left),
+        "message": now.message,
+        "done": list(now.done),
+        "left": list(now.left),
         "step": None,
     }
-    if found.current is None:
-        data["summary"] = _summary(context, found)
+    step = now.step
+    if step is None:
+        data["summary"] = now.summary
         return data
-    step, shown = found.current
     data["step"] = {
         "id": step.id,
         "title": step.title,
-        "state": shown.state.value,
-        "text": shown.text,
-        "command": " ".join(shown.command),
+        "state": step.state.value,
+        "text": step.text,
+        "command": " ".join(step.command),
         "questions": [
-            {"key": q.key, "label": q.label, "default": q.default} for q in shown.questions
+            {"key": q.key, "label": q.label, "default": q.default} for q in step.questions
         ],
-        "code": shown_code(step.id, shown),
+        "code": step.code,
     }
     return data
 
@@ -244,17 +200,6 @@ def _images(root: Path, image: str) -> str:
     return said.getvalue()
 
 
-def _app_slug(repository: str, environ: Mapping[str, str]) -> str:
-    """The installed App's name, or AppCheckError saying why it cannot be read."""
-    try:
-        slug = installed_app_slug(environ, repository)
-    except AppTokenError as error:
-        raise AppCheckError(str(error)) from None
-    if slug is None:
-        raise AppCheckError("The computer has no key file for the agent App.")
-    return slug
-
-
 def main(argv: list[str] | None = None) -> None:
     """Console entry point `init`, run in the project folder."""
     cwd = Path.cwd()
@@ -264,14 +209,14 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit("This vidhi package has no project template or rules: reinstall it.")
     context = Context(
         root=git_toplevel(cwd) or cwd,
-        gh=GhCli(),
-        computer=this_computer(),
+        gh=owner_github(),
+        computer=owner_computer(),
         environ=environ,
         version=vidhi_version(),
         template_dir=template,
         rules_dir=rules,
         claude_problem=lambda: run_sign_in(environ).problem,
-        app_slug=_app_slug,
+        app_slug=app_slug_on,
         images=_images,
     )
     sys.exit(
