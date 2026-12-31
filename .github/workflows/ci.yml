@@ -53,4 +53,4 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --locked
-      - run: uv run pytest tests/test_issue_account_lock.py tests/test_issue_account_units.py tests/test_test_runs.py
+      - run: uv run pytest tests/test_issue_account_lock.py tests/test_issue_account_units.py tests/test_test_runs.py tests/test_guided_setup_computer.py
