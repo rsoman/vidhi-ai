@@ -82,6 +82,14 @@ def git_toplevel(folder: Path) -> Path | None:
     return Path(output.strip())
 
 
+def remote_url(root: Path) -> str:
+    """The address of the origin remote, or ""."""
+    try:
+        return run_git(root, "remote", "get-url", "origin").strip()
+    except (OSError, subprocess.CalledProcessError):
+        return ""
+
+
 def remote_repository(root: Path) -> str:
     """owner/name of the origin remote when it is on GitHub, else "" (the command then asks)."""
     try:

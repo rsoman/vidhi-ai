@@ -383,7 +383,31 @@ def github_checks(gh: Gh, project: Project, *, app_slug: Callable[[], str]) -> l
     checks += _protection_checks(state)
     checks.append(_project_checks_check(state, project.required_checks))
     checks.append(_app_check(app_slug, slug_value))
-    return checks
+    left_out = {"default branch protection", "required checks", PROJECT_CHECKS_NAME}
+    return plan_notes(gh, project, checks, left_out)
+
+
+# What GitHub says when the plan has no branch rules for a private repository.
+PLAN_REFUSAL = "Upgrade to GitHub"
+UNPROTECTED = (
+    "Changes can reach the default branch without the required checks: branch rules and the "
+    "weekly metrics do not work on this private repository on your GitHub plan."
+)
+
+
+def plan_refused(gh: Gh, repository: str) -> bool:
+    """Whether GitHub refuses branch rules here because of the plan."""
+    result = gh.api("GET", f"repos/{repository}/rulesets")
+    return not result.ok and PLAN_REFUSAL in reason(result)
+
+
+def plan_notes(gh: Gh, project: Project, checks: list[Check], names: set[str]) -> list[Check]:
+    """The checks, with those the owner chose to do without turned into notes."""
+    if project.branch_rules != "off" or not plan_refused(gh, project.repository):
+        return checks
+    return [
+        Check(check.name, "note", UNPROTECTED) if check.name in names else check for check in checks
+    ]
 
 
 def required_on_github(gh: Gh, repository: str) -> frozenset[str]:

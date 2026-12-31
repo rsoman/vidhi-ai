@@ -3,7 +3,7 @@
 import re
 from collections.abc import Iterator, Mapping
 
-from vidhi.adapters.github_cli import AppCheckError, reason
+from vidhi.adapters.github_cli import AppCheckError
 from vidhi.core.guided_setup import DONE, Found, State, Step, StepFailed
 from vidhi.services.github_settings import (
     APP_ID_VARIABLE,
@@ -11,19 +11,13 @@ from vidhi.services.github_settings import (
     GitHubUnreachable,
     app_id_change,
     apply,
+    plan_refused,
     planned_changes,
 )
 from vidhi.services.guided_setup.context import APP_ID, APPROVERS, Context
 from vidhi.services.guided_setup.secrets_step import SecretsStep
 from vidhi.services.label_settings import label_change
 from vidhi.services.metrics_settings import metrics_changes
-
-# What GitHub says when the plan has no branch rules for a private repository.
-PLAN_REFUSAL = "Upgrade to GitHub"
-NO_BRANCH_RULES = (
-    "Branch rules do not work on this private repository on your GitHub plan, so changes can "
-    "reach the default branch without the required checks."
-)
 
 
 class ChangeStep:
@@ -41,8 +35,11 @@ class ChangeStep:
         change = self.change
         if change.done:
             return DONE
-        if change.name.startswith("ruleset") and self._plan_has_no_rules():
-            return Found(State.LEFT, NO_BRANCH_RULES)
+        # What the plan does not offer for a private repository is left out.
+        if change.name.startswith(("ruleset", "environment")) and plan_refused(
+            self.context.gh, self.context.repository
+        ):
+            return DONE
         if change.blocked:
             return Found(State.OWNER, f"{change.name}: {change.blocked}")
         return Found(State.CAN_DO, f"{change.name}\n  today: {change.today}\n  new: {change.new}")
@@ -53,11 +50,6 @@ class ChangeStep:
         if refusal:
             raise StepFailed(f"GitHub refused {self.change.name}: {refusal}")
         return f"Set: {self.change.name}."
-
-    def _plan_has_no_rules(self) -> bool:
-        """Whether GitHub refuses branch rules here because of the plan."""
-        result = self.context.gh.api("GET", f"repos/{self.context.repository}/rulesets")
-        return not result.ok and PLAN_REFUSAL in reason(result)
 
 
 def github_steps(context: Context) -> Iterator[Step]:

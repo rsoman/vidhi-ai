@@ -1,13 +1,23 @@
 """What the setup steps work on."""
 
+import base64
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any, cast
 
 from vidhi.adapters.computer import Computer
+from vidhi.adapters.git_publish import GitFailed, git
 from vidhi.adapters.github_cli import Gh
-from vidhi.core.project import SETTINGS_FILE, Project, ProjectConfigError, load_project
-from vidhi.services.setup_files import remote_repository
+from vidhi.core.project import (
+    SETTINGS_FILE,
+    Project,
+    ProjectConfigError,
+    load_project,
+    parse_project,
+)
+from vidhi.services.guided_setup.pulls import open_setup_pull
+from vidhi.services.setup_files import SetupError, remote_repository
 
 # The values the computer keeps for the agent App and the approvers.
 KEY_FILE = "VIDHI_AGENT_KEY_FILE"
@@ -36,11 +46,22 @@ class Context:
     app_slug: Callable[[str, Mapping[str, str]], str]
     # Writes the test images into the settings; takes the default image's name or "none".
     images: Callable[[Path, str], str]
+    # The address Git pushes to and copies from for a repository.
+    remote_url: Callable[[str], str] = field(
+        default=lambda repository: f"https://github.com/{repository}.git"
+    )
 
     @property
     def repository(self) -> str:
         """owner/name of the project on GitHub, or ""."""
         return remote_repository(self.root)
+
+    def head(self) -> str:
+        """The folder's current commit, or "" when there is none."""
+        try:
+            return git(self.root, "rev-parse", "--verify", "-q", "HEAD").strip()
+        except GitFailed:
+            return ""
 
     def saved(self) -> dict[str, str]:
         """The environment with the computer's saved values for the App."""
@@ -52,11 +73,43 @@ class Context:
         return values
 
     def project(self) -> Project | None:
-        """The project's settings, or None when they are missing or cannot be read."""
+        """The project's settings, from the folder or else from GitHub; None when neither has
+        them or they cannot be read."""
         try:
-            return load_project(self.root)
+            if (self.root / SETTINGS_FILE).is_file():
+                return load_project(self.root)
+            text = self.github_file(SETTINGS)
+            return None if text is None else parse_project(text, self.root)
         except ProjectConfigError:
             return None
+
+    def setup_branch(self) -> str:
+        """The branch of the open setup pull request, or "" when there is none."""
+        pull = open_setup_pull(self)
+        return pull.branch if pull else ""
+
+    def github_file(self, path: str) -> str | None:
+        """A file as GitHub has it: on the default branch, else on the setup pull request."""
+        repository = self.repository
+        if not repository:
+            return None
+        address = f"repos/{repository}/contents/{path}"
+        result = self.gh.api("GET", address)
+        if result.status == NOT_FOUND:
+            try:
+                branch = self.setup_branch()
+            except SetupError:
+                return None
+            if branch:
+                result = self.gh.api("GET", f"{address}?ref={branch}")
+        if not result.ok:
+            return None
+        content = str(cast(dict[str, Any], result.data).get("content", ""))
+        return base64.b64decode(content).decode("utf-8", errors="replace")
+
+    def has_file(self, path: str) -> bool:
+        """Whether the folder or GitHub holds a file."""
+        return (self.root / path).is_file() or self.github_file(path) is not None
 
     def guide(self, part: str) -> str:
         """The setup guide's address for this version."""

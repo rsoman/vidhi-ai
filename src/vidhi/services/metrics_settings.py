@@ -6,7 +6,7 @@ from typing import Any, cast
 
 from vidhi.adapters.github_cli import Gh, GhResult, reason
 from vidhi.core.project import Project
-from vidhi.services.github_settings import ADMIN_BYPASS, Change, Check, ruleset_id
+from vidhi.services.github_settings import ADMIN_BYPASS, Change, Check, plan_notes, ruleset_id
 
 # Said by the health check and by setup, which keeps an environment's reviewers as they are.
 REVIEWERS_NOTE = (
@@ -63,11 +63,13 @@ def metrics_checks(gh: Gh, project: Project) -> list[Check]:
     if not (project.root / CALLER).is_file():
         return []
     repository = project.repository
-    return [
+    checks = [
         _protection_check(gh, repository),
         _environment_check(gh, repository),
         _secret_check(gh, repository),
     ]
+    # On a plan without them, none of the three can be set up.
+    return plan_notes(gh, project, checks, {check.name for check in checks})
 
 
 def _ruleset_change(gh: Gh, repository: str) -> Change:

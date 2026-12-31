@@ -8,7 +8,8 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 - **Guided setup.** `vidhi init` in a terminal, or `/vidhi:init` in Claude Code, walks you through
   setting a project up, and one copied line starts it on a new computer. `harness-init` and the
-  steps by hand work as before. See [docs/setup-guide.md](docs/setup-guide.md#guided-setup).
+  steps by hand work as before. It can create the repository from an empty folder or local code,
+  searches the history for keys first, and opens the setup pull request. See [docs/setup-guide.md](docs/setup-guide.md#guided-setup).
 
 To upgrade a project, run `harness-move`. Nothing else is needed.
 

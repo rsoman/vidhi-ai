@@ -39,7 +39,7 @@ class LeftSteps:
         project = self.context.project()
         if project is None:
             return
-        if not project.required_checks:
+        if project.branch_rules != "off" and not project.required_checks:
             yield _Left(
                 "checks",
                 f"Name your project's own test check in required_checks in {SETTINGS}.",
@@ -51,7 +51,7 @@ class LeftSteps:
             )
         repo = self.context.gh.api("GET", f"repos/{self.context.repository}")
         public = repo.ok and not cast(dict[str, Any], repo.data).get("private", False)
-        if public and (self.context.root / REVIEW_CALLER).is_file():
+        if public and self.context.has_file(REVIEW_CALLER):
             yield _Left(
                 "actions-policy",
                 "A public repository needs an Actions policy for the automatic review. Setup "
@@ -61,7 +61,7 @@ class LeftSteps:
 
     def _metrics_key_missing(self) -> bool:
         """Whether the metrics run is set up and its key is not there."""
-        if not (self.context.root / CALLER).is_file():
+        if not self.context.has_file(CALLER):
             return False
         path = f"repos/{self.context.repository}/environments/{ENVIRONMENT}/secrets"
         result = self.context.gh.api("GET", path)

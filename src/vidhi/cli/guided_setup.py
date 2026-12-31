@@ -21,7 +21,7 @@ from vidhi.config.env import environment, generic_dir
 from vidhi.core.guided_setup import Found, State, Step, StepFailed, Walk, shown_code, walk
 from vidhi.core.run_record import vidhi_version
 from vidhi.services.existing_code import has_existing_code
-from vidhi.services.guided_setup import Context, setup_steps, version_problem
+from vidhi.services.guided_setup import Context, project_problem, setup_steps
 from vidhi.services.setup_files import git_toplevel, template_dir
 from vidhi.services.sign_in import run_sign_in
 
@@ -50,7 +50,7 @@ def run(argv: list[str], *, context: Context, out: TextIO, ask: Callable[[str], 
     if context.environ.get("HARNESS_ROLE"):
         out.write("vidhi init does not run inside a team run (HARNESS_ROLE is set).\n")
         return 2
-    problem = version_problem(context)
+    problem = project_problem(context)
     if problem:
         out.write(problem + "\n")
         return 1
