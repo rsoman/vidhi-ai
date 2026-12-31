@@ -36,31 +36,71 @@ class Finding:
 
 def search_history(root: Path, *revisions: str) -> list[Finding]:
     """Every finding in the commits of the revisions (the current branch when none is given)."""
-    log = ("log", "-p", "-m", "--root", "--text", "--no-textconv", "--no-ext-diff")
+    log = (
+        "log",
+        "-p",
+        "--diff-merges=separate",
+        "--root",
+        "--text",
+        "--no-textconv",
+        "--no-ext-diff",
+    )
     shape = ("--no-renames", "--no-color", "--src-prefix=a/", "--dst-prefix=b/")
     pretty = f"--format={START}%H%n%B{END}"
     lines = stream_git(root, *log, *shape, pretty, *(revisions or ("HEAD",)), "--")
-    return list(dict.fromkeys(_findings(lines)))
+    found = [*_findings(lines), *_named_files(root, revisions or ("HEAD",))]
+    if "--all" in revisions:
+        found += _tags(root)
+    return list(dict.fromkeys(found))
 
 
-def search_new_folder(root: Path) -> list[Finding]:
-    """The findings in the files a first commit would take, leaving out ignored ones. They are
-    staged in a throwaway index, so the folder's own stays as it was."""
+def _named_files(root: Path, revisions: tuple[str, ...]) -> Iterator[Finding]:
+    """The files whose name says they hold secrets. Names are read unquoted."""
+    pretty = f"--format={START}%H"
+    log = ("log", "-z", "--name-only", "--diff-merges=separate", "--root", "--no-renames", pretty)
+    commit = ""
+    for part in "".join(stream_git(root, *log, *revisions, "--")).split("\0"):
+        name = part.lstrip("\n")
+        if name.startswith(START):
+            commit, _, name = name[1:].partition("\n")
+            commit, name = commit[:10], name.lstrip("\n")
+        if name and SECRET_FILES.search(name):
+            yield Finding(commit, name, 0, SECRET_FILE)
+
+
+def _tags(root: Path) -> list[Finding]:
+    """The findings in tag messages, and in files a tag points at directly."""
+    found: list[Finding] = []
+    listed = _git(root, {}, "for-each-ref", "--format=%(refname:short) %(objecttype)", "refs/tags")
+    for entry in listed.splitlines():
+        name, kind_of = entry.rsplit(" ", 1)
+        if kind_of == "commit":
+            continue
+        text = _git(root, {}, "cat-file", "-p", f"refs/tags/{name}")
+        found += [Finding("tag", name, 0, kind) for kind in secret_kinds(text)]
+    return found
+
+
+def new_folder_tree(root: Path) -> str:
+    """The tree a first commit would take, leaving out ignored files. It is staged in a throwaway
+    index, so the folder's own stays as it was."""
     with tempfile.TemporaryDirectory() as folder:
         env = {"GIT_INDEX_FILE": os.path.join(folder, "index")}
         _git(root, env, "add", "-A")
-        tree = _git(root, env, "write-tree").strip()
-        identity = {
-            "GIT_AUTHOR_NAME": "vidhi",
-            "GIT_AUTHOR_EMAIL": "vidhi@localhost",
-            "GIT_COMMITTER_NAME": "vidhi",
-            "GIT_COMMITTER_EMAIL": "vidhi@localhost",
-        }
-        commit = _git(root, env | identity, "commit-tree", tree, "-m", "search").strip()
-        return [
-            Finding("not committed yet", f.file, f.line, f.kind)
-            for f in search_history(root, commit)
-        ]
+        return _git(root, env, "write-tree").strip()
+
+
+def search_new_folder(root: Path, tree: str) -> list[Finding]:
+    """The findings in a tree that is not committed yet."""
+    identity = {
+        f"GIT_{who}_{what}": "vidhi"
+        for who in ("AUTHOR", "COMMITTER")
+        for what in ("NAME", "EMAIL")
+    }
+    commit = _git(root, identity, "commit-tree", tree, "-m", "search").strip()
+    return [
+        Finding("not committed yet", f.file, f.line, f.kind) for f in search_history(root, commit)
+    ]
 
 
 def _git(root: Path, env: dict[str, str], *args: str) -> str:
@@ -87,12 +127,11 @@ def _findings(lines: Iterator[str]) -> Iterator[Finding]:
                 yield Finding(commit, MESSAGE, 0, kind)
         elif line.startswith("diff --git "):
             in_header, file = True, line.rsplit(" b/", 1)[-1]
-            if SECRET_FILES.search(file):
-                yield Finding(commit, file, 0, SECRET_FILE)
         elif line.startswith("@@"):
             in_header = False
             number = int(line.split(" +", 1)[1].split(",")[0].split(" ")[0])
         elif not in_header and line.startswith("+"):
-            for kind in secret_kinds(line[1:]):
+            # NUL bytes are taken out, so text saved as UTF-16 is read too.
+            for kind in secret_kinds(line[1:].replace("\0", "")):
                 yield Finding(commit, file, number, kind)
             number += 1

@@ -1,6 +1,7 @@
 """The step that creates the GitHub repository and pushes the code, after the secret search."""
 
 import re
+import subprocess
 from collections.abc import Mapping
 from typing import Any, cast
 
@@ -8,7 +9,12 @@ from vidhi.adapters.git_publish import GitFailed, git, push
 from vidhi.adapters.github_cli import reason
 from vidhi.core.guided_setup import DONE, Found, Question, State, StepFailed
 from vidhi.services.guided_setup.context import NOT_FOUND, Context
-from vidhi.services.history_search import Finding, search_history, search_new_folder
+from vidhi.services.history_search import (
+    Finding,
+    new_folder_tree,
+    search_history,
+    search_new_folder,
+)
 
 NAME = re.compile(r"(?:[A-Za-z0-9-]+/)?[A-Za-z0-9_.-]+")
 NOT_LIVE = "not live"
@@ -24,8 +30,10 @@ class PublishStep:
     def __init__(self, context: Context) -> None:
         """Keep what the step reads."""
         self.context = context
-        # The commit that was searched and shown; only this one is pushed.
+        # The commit, or the tree before a first commit, that was searched and shown; only this
+        # one is pushed.
         self.head = ""
+        self.tree = ""
 
     def look(self, answers: Mapping[str, str]) -> Found:
         """Done when GitHub holds the code. Else the name, the findings and the summary."""
@@ -34,42 +42,55 @@ class PublishStep:
             return DONE
         if problem:
             return Found(State.OWNER, problem)
-        if not (self.context.root / ".git").exists():
-            return Found(State.CAN_DO, "Create a Git repository in this folder (git init).")
         repository = self.context.repository or answers.get("name", "").strip()
         asked = self._ask_name(repository, answers)
         if asked:
             return asked
+        try:
+            return self._searched(self._full_name(repository), answers)
+        except (GitFailed, subprocess.CalledProcessError) as error:
+            return Found(State.OWNER, f"Git could not read the folder: {error}")
+
+    def _searched(self, repository: str, answers: Mapping[str, str]) -> Found:
+        """Search what would be pushed, then ask what is still open or show the summary."""
         self.head = self._head()
         found = self._search()
         open_ones = [f for f in found if answers.get(f"confirm_{f.id}") != NOT_LIVE]
         if open_ones:
             return self._findings(open_ones, answers)
-        public = answers.get("visibility", "private").strip().lower() == "public"
+        public = self._public(repository, answers)
         if public and answers.get("public_yes", "") not in ("yes", "no"):
             question = Question("public_yes", "Show every commit to anyone? [yes/no]")
             text = (
                 "A public repository shows every commit to anyone, and this cannot be taken back."
             )
             return Found(State.ASK, text, (question,))
-        public = public and answers.get("public_yes") == "yes"
-        return Found(State.CAN_DO, self._summary(self._full_name(repository), public))
+        if public and answers.get("public_yes") != "yes":
+            if self._exists(repository) is None:
+                return Found(State.CAN_DO, self._summary(repository, False))
+            return Found(State.OWNER, f"{repository} is public, so nothing is pushed to it.")
+        return Found(State.CAN_DO, self._summary(repository, public))
+
+    def _exists(self, repository: str) -> dict[str, Any] | None:
+        """What GitHub says about the repository, or None when there is none."""
+        result = self.context.gh.api("GET", f"repos/{repository}")
+        return cast(dict[str, Any], result.data) if result.ok else None
+
+    def _public(self, repository: str, answers: Mapping[str, str]) -> bool:
+        """Whether the push would show the code to anyone. For a repository that exists GitHub
+        says so, whatever was answered."""
+        existing = self._exists(repository)
+        if existing is not None:
+            return not existing.get("private", False)
+        return answers.get("visibility", "private").strip().lower() == "public"
 
     def apply(self, answers: Mapping[str, str]) -> str:
         """Commit if there is none yet, create the repository and push what was searched."""
         root = self.context.root
         try:
-            if not (root / ".git").exists():
-                git(root, "init", "-q", "-b", "main")
-                return "Created a Git repository."
             head = self._head()
             if not head:
-                git(root, "add", "-A")
-                git(root, "commit", "-q", "-m", "First commit")
-                head = self._head()
-                left = [f for f in search_history(root) if f.kind and not self._known(f, answers)]
-                if left:
-                    raise StepFailed("A file changed after the search. Nothing was pushed.")
+                head = self._first_commit()
             elif head != self.head:
                 raise StepFailed("There is a new commit since the search. Nothing was pushed.")
             repository = self._create(answers)
@@ -139,16 +160,16 @@ class PublishStep:
         """The findings in what would be pushed."""
         if self.head:
             return search_history(self.context.root)
-        return search_new_folder(self.context.root)
+        self.tree = new_folder_tree(self.context.root)
+        return search_new_folder(self.context.root, self.tree)
 
-    def _known(self, finding: Finding, answers: Mapping[str, str]) -> bool:
-        """Whether a finding in the first commit was confirmed before the commit was made."""
-        for key, value in answers.items():
-            if value == NOT_LIVE and key.startswith("confirm_"):
-                before = Finding("not committed yet", finding.file, finding.line, finding.kind)
-                if key == f"confirm_{before.id}":
-                    return True
-        return False
+    def _first_commit(self) -> str:
+        """Commit exactly the tree that was searched."""
+        root = self.context.root
+        commit = git(root, "commit-tree", self.tree, "-m", "First commit").strip()
+        git(root, "update-ref", "HEAD", commit)
+        git(root, "read-tree", "HEAD")
+        return commit
 
     def _findings(self, found: list[Finding], answers: Mapping[str, str]) -> Found:
         """Name every finding. Ask about the first one that has no answer yet."""

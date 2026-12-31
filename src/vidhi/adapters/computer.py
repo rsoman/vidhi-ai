@@ -29,6 +29,10 @@ class Computer(Protocol):
         """Whether a command ends well. Its output is not shown."""
         ...
 
+    def output(self, command: tuple[str, ...]) -> str | None:
+        """What a command printed, or None when it failed."""
+        ...
+
     def run_in_terminal(self, command: tuple[str, ...]) -> None:
         """Run a command the owner types into, such as a sign-in."""
         ...
@@ -71,8 +75,12 @@ class BaseComputer(ABC):
 
     def succeeds(self, command: tuple[str, ...]) -> bool:
         """Run a command quietly."""
+        return self.output(command) is not None
+
+    def output(self, command: tuple[str, ...]) -> str | None:
+        """Run a command and keep what it printed."""
         path = shutil.which(command[0])
-        return path is not None and self._output((path, *command[1:])) is not None
+        return None if path is None else self._output((path, *command[1:]))
 
     def run_in_terminal(self, command: tuple[str, ...]) -> None:
         """Run a command with the owner's own terminal."""

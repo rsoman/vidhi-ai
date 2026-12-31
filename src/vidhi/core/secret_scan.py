@@ -52,8 +52,9 @@ def mask(text: str, known: Iterable[str] = ()) -> str:
 
 # File names that usually hold keys, whatever is inside them. Example files are not meant.
 SECRET_FILES = re.compile(
-    r"(?:^|/)(?:\.env(?!\.(?:example|sample|template)$)(?:\.[^/]+)?|id_rsa|id_ed25519|\.netrc"
-    r"|credentials\.json|[^/]+\.(?:pem|p12|pfx|key))$"
+    r"(?:^|/)(?:\.env(?!\.(?:example|sample|template)$)(?:\.[^/]+)?|id_(?:rsa|dsa|ecdsa|ed25519)"
+    r"|\.netrc|credentials\.json|[^/]+\.(?:env|pem|p12|pfx|key))$",
+    re.IGNORECASE,
 )
 
 

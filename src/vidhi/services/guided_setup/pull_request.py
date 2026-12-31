@@ -125,7 +125,9 @@ class PullRequestStep:
             if answers.get("plan") == "private":
                 write_setting(root, Setting("project", "branch_rules", "off"))
             self._check(root)
-            git(root, "add", "-A")
+            # Forced, so a project that ignores one of these folders still gets the files.
+            planned = [change.path for change in changes if change.action != "keep"]
+            git(root, "add", "-f", "--", *planned)
             git(root, "commit", "-q", "-m", "Set up vidhi")
             if search_history(root, "HEAD~1..HEAD"):
                 raise SetupError("The setup changes hold something that looks like a key.")

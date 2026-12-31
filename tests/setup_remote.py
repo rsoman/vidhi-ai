@@ -2,6 +2,7 @@
 
 import base64
 import subprocess
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -82,6 +83,8 @@ class RemoteGh(FakeGh):
             facts = {"default_branch": self.default_branch, "full_name": repository}
             return _ok({**facts, "private": self.private})
         rest = "/".join(parts[3:])
+        if method == "PUT" and rest.startswith("contents/"):
+            return self._put(bare, rest.removeprefix("contents/"), body or {})
         if method == "GET" and rest == "commits":
             if _has_commits(bare):
                 return _ok([{}])
@@ -105,6 +108,16 @@ class RemoteGh(FakeGh):
             changed = git(bare, "diff", "--name-only", f"main...{branch}").split()
             return _ok([{"filename": each} for each in changed])
         return None
+
+    def _put(self, bare: Path, name: str, body: dict[str, Any]) -> GhResult:
+        """Commit one file on the default branch, as GitHub's contents API does."""
+        with tempfile.TemporaryDirectory() as folder:
+            work = Path(folder)
+            git(work, "clone", "-q", str(bare), ".")
+            (work / name).write_bytes(base64.b64decode(str(body["content"])))
+            git(work, "commit", "-q", "-am", str(body["message"]))
+            git(work, "push", "-q", "origin", "HEAD")
+        return _ok({})
 
     def _url(self, number: int) -> str:
         return f"https://github.com/{self.repository}/pull/{number}"

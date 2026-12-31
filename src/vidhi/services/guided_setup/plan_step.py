@@ -1,14 +1,17 @@
 """The step for a private repository on a plan without branch rules."""
 
+import base64
 import tempfile
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Any, cast
 
 from vidhi.adapters.git_publish import GitFailed, git
 from vidhi.adapters.github_cli import reason
 from vidhi.core.guided_setup import DONE, Found, Question, State, StepFailed
+from vidhi.core.toml_text import Setting, set_setting
 from vidhi.services.github_settings import UNPROTECTED, plan_refused
-from vidhi.services.guided_setup.context import Context
+from vidhi.services.guided_setup.context import SETTINGS, Context
 from vidhi.services.history_search import Finding, search_history
 
 
@@ -31,7 +34,7 @@ class PlanStep:
             return Found(State.LEFT, UNPROTECTED)
         choice = answers.get("plan", "").strip().lower()
         if choice == "private":
-            return Found(State.LEFT, UNPROTECTED)
+            return self._record()
         if choice == "paid":
             return Found(State.OWNER, "Move to a paid plan on https://github.com/settings/billing.")
         if choice == "public":
@@ -44,12 +47,47 @@ class PlanStep:
         )
 
     def apply(self, answers: Mapping[str, str]) -> str:
-        """Make the repository public."""
+        """Make the repository public, or record that it stays unprotected."""
+        if answers.get("plan", "").strip().lower() == "private":
+            return self._write_record()
         path = f"repos/{self.context.repository}"
         result = self.context.gh.api("PATCH", path, {"private": False})
         if not result.ok:
             raise StepFailed(f"GitHub refused: {reason(result)}")
         return "The repository is public."
+
+    def _record(self) -> Found:
+        """Settings already on GitHub get the choice written in; settings still to be written
+        get it from the setup pull request."""
+        on_github = self.context.gh.api(
+            "GET", f"repos/{self.context.repository}/contents/{SETTINGS}"
+        )
+        if not on_github.ok:
+            return Found(State.LEFT, UNPROTECTED)
+        return Found(
+            State.CAN_DO,
+            f'{UNPROTECTED}\nRecord it: commit `branch_rules = "off"` to {SETTINGS} on the default '
+            "branch. Then run `git pull` in your folder.",
+        )
+
+    def _write_record(self) -> str:
+        """Commit the one new line to the settings on GitHub."""
+        path = f"repos/{self.context.repository}/contents/{SETTINGS}"
+        current = self.context.gh.api("GET", path)
+        if not current.ok:
+            raise StepFailed(f"Could not read the settings: {reason(current)}")
+        data = cast(dict[str, Any], current.data)
+        text = base64.b64decode(str(data.get("content", ""))).decode("utf-8")
+        new = set_setting(text, Setting("project", "branch_rules", "off"))
+        body = {
+            "message": "Record that branch rules are off",
+            "content": base64.b64encode(new.encode()).decode(),
+            "sha": str(data.get("sha", "")),
+        }
+        made = self.context.gh.api("PUT", path, body)
+        if not made.ok:
+            raise StepFailed(f"GitHub refused the change: {reason(made)}")
+        return "Recorded."
 
     def _public(self, answers: Mapping[str, str]) -> Found:
         """Search every branch and tag GitHub has, then ask for a separate yes."""
@@ -71,10 +109,10 @@ class PlanStep:
             "Every commit, issue, pull request and run log becomes visible to anyone, and this "
             "cannot be taken back."
         )
-        if answers.get("public_yes") != "yes":
-            if answers.get("public_yes") == "no":
+        if answers.get("plan_public_yes") != "yes":
+            if answers.get("plan_public_yes") == "no":
                 return Found(State.OWNER, "It stays private. Run `vidhi init` to choose again.")
-            question = Question("public_yes", "Show all of it to anyone? [yes/no]")
+            question = Question("plan_public_yes", "Show all of it to anyone? [yes/no]")
             return Found(State.ASK, warning, (question,))
         return Found(State.CAN_DO, f"{warning}\nMake {self.context.repository} public?")
 

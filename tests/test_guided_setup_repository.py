@@ -215,6 +215,8 @@ def test_a_folder_with_only_git_init_can_finish(tmp_path: Path, remote: bool) ->
     git(world.root, "init", "-q", "-b", "main")
     if remote:
         world.gh.create("ravi/notes-app")
+        world.gh.private = True
+        world.gh.repository = "ravi/notes-app"
         git(world.root, "remote", "add", "origin", "https://github.com/ravi/notes-app.git")
     world.run(script(world))
     assert SETTINGS in world.gh.files()
@@ -249,7 +251,7 @@ def test_a_taken_name_is_not_left_in_the_settings(tmp_path: Path) -> None:
     git(other, "push", "-q", "origin", "HEAD:main")
     names = iter(["taken", "fresh"])
     base = script(world)
-    world.run(lambda p: next(names) if "Name of the new" in p else base(p))
+    world.run(lambda p: next(names, "fresh") if "Name of the new" in p else base(p))
     assert 'repository = "ravi/fresh"' in world.gh.show(SETTINGS)
 
 

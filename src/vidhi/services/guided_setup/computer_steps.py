@@ -102,8 +102,15 @@ def computer_steps(context: Context) -> list[Step]:
 
     def github_problem() -> str:
         """Why GitHub's tool cannot be used, or ""."""
-        signed_in = context.computer.succeeds(("gh", "auth", "status"))
-        return "" if signed_in else "Not signed in to GitHub."
+        status = context.computer.output(("gh", "auth", "status"))
+        if status is None:
+            return "Not signed in to GitHub."
+        if "Token scopes" in status and "'workflow'" not in status:
+            return (
+                "Your GitHub sign-in may not write workflow files. Run "
+                "`gh auth refresh -s workflow`."
+            )
+        return ""
 
     return [
         CommandStep(context),

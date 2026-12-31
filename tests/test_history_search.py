@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from vidhi.core.starting_point import Start, starting_point
-from vidhi.services.history_search import search_history, search_new_folder
+from vidhi.services.history_search import new_folder_tree, search_history, search_new_folder
 
 # Built from parts, so this file itself holds nothing that looks like a key.
 KEY = "AKIA" + "ABCDEFGHIJKLMNOP"
@@ -70,7 +70,7 @@ def test_a_folder_without_commits_is_searched_without_ignored_files(tmp_path: Pa
     (tmp_path / "ignored").mkdir()
     (tmp_path / "ignored" / "x.py").write_text(f"'{KEY}'\n", "utf-8")
     (tmp_path / ".env").write_text("A=1\n", "utf-8")
-    assert [f.file for f in search_new_folder(tmp_path)] == [".env"]
+    assert [f.file for f in search_new_folder(tmp_path, new_folder_tree(tmp_path))] == [".env"]
     assert git(tmp_path, "status", "--porcelain").count("??") >= 2  # nothing was staged
 
 
