@@ -22,7 +22,8 @@ is no step left, `summary`.
      `--answer <key>=<their answer>` for each.
    - `owner`: the owner does this themselves. Wait until they say it is done, then run again. When
      `step.command` is set, show it for their own terminal.
-2. Keep every earlier `--answer` on every later run.
+2. Put each `--answer key=value` in single quotes. If a value itself holds a single quote, ask
+   the owner to give it without one. Keep every earlier `--answer` on every later run.
 3. When `step` is null, show `summary` as printed and end.
 
 Rules:

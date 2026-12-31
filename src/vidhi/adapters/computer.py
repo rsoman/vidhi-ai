@@ -6,6 +6,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Protocol
 
@@ -81,7 +82,8 @@ class ThisComputer:
         if self.system == WINDOWS:
             saved = self._registry(name)
         else:
-            saved = self._profile_values().get(name, "")
+            # A value such as "$HOME/team.pem" is filled in as the shell would.
+            saved = os.path.expandvars(self._profile_values().get(name, ""))
         return saved or os.environ.get(name, "")
 
     def set_variable(self, name: str, value: str) -> None:
@@ -90,11 +92,13 @@ class ThisComputer:
             if self._output(("setx", name, value)) is None:
                 raise OSError(f"setx could not save {name}")
             return
+        if os.environ.get("SHELL", "").endswith("fish"):
+            raise OSError(f"your shell is fish: run `set -Ux {name} {shlex.quote(value)}` yourself")
         profile = self._profile()
-        text = profile.read_text(encoding="utf-8") if profile.is_file() else ""
+        text = _read(profile) if profile.is_file() else ""
         kept = [line for line in text.splitlines() if not line.startswith(f"export {name}=")]
         kept.append(f"export {name}={shlex.quote(value)}")
-        profile.write_text("\n".join(kept) + "\n", encoding="utf-8")
+        profile.write_text("\n".join(kept) + "\n", encoding="utf-8", errors="surrogateescape")
 
     def has_launcher(self) -> bool:
         """Whether the command file exists."""
@@ -133,7 +137,10 @@ class ThisComputer:
         shell = os.environ.get("SHELL", "")
         if shell.endswith("zsh"):
             return self.home / ".zshrc"
-        return self.home / (".bashrc" if shell.endswith("bash") else ".profile")
+        if not shell.endswith("bash"):
+            return self.home / ".profile"
+        # A terminal on macOS reads .bash_profile, not .bashrc.
+        return self.home / (".bash_profile" if self.system == "Darwin" else ".bashrc")
 
     def _profile_values(self) -> dict[str, str]:
         """The values of the profile's export lines."""
@@ -141,7 +148,7 @@ class ThisComputer:
         if not profile.is_file():
             return {}
         values: dict[str, str] = {}
-        for line in profile.read_text(encoding="utf-8", errors="replace").splitlines():
+        for line in _read(profile).splitlines():
             found = re.match(r"export (\w+)=(.*)$", line)
             if found:
                 try:
@@ -153,18 +160,20 @@ class ThisComputer:
 
     def _registry(self, name: str) -> str:
         """The user's saved value in the Windows registry."""
-        printed = self._output(("reg", "query", r"HKCU\Environment", "/v", name))
+        # reg prints in the console's own code page.
+        encoding = "oem" if sys.platform == "win32" else "utf-8"
+        printed = self._output(("reg", "query", r"HKCU\Environment", "/v", name), encoding)
         found = re.search(rf"{name}\s+REG_\w+\s+(.*)", printed or "")
         return found.group(1).strip() if found else ""
 
-    def _output(self, command: tuple[str, ...]) -> str | None:
+    def _output(self, command: tuple[str, ...], encoding: str = "utf-8") -> str | None:
         """What a command printed, or None when it failed or could not start."""
         try:
             result = subprocess.run(  # noqa: S603 (fixed commands, values as arguments)
                 command,
                 capture_output=True,
                 text=True,
-                encoding="utf-8",
+                encoding=encoding,
                 errors="replace",
                 check=False,
                 timeout=60,
@@ -172,3 +181,8 @@ class ThisComputer:
         except (OSError, subprocess.TimeoutExpired):
             return None
         return result.stdout + result.stderr if result.returncode == 0 else None
+
+
+def _read(path: Path) -> str:
+    """A profile's text. Bytes that are not UTF-8 are kept as they are."""
+    return path.read_text(encoding="utf-8", errors="surrogateescape")

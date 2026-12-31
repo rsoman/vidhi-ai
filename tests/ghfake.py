@@ -113,6 +113,8 @@ class FakeGh:
         """What the guided setup reads: the signed-in person, files and open pull requests."""
         if method != "GET":
             return None
+        if path == f"{repo}/actions/organization-secrets?per_page=100":
+            return _ok({"total_count": 0, "secrets": []})
         if path == "user":
             return _ok({"login": self.login})
         content = re.fullmatch(rf"{repo}/contents/(.+)", path)

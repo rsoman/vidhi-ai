@@ -113,8 +113,8 @@ INSTALL: dict[str, dict[str, str]] = {
     },
     "Darwin": {"git": "brew install git", "gh": "brew install gh", "claude": _CLAUDE, "uv": _UV},
     "Linux": {
-        "git": "see https://git-scm.com/downloads/linux",
-        "gh": "see https://github.com/cli/cli/blob/trunk/docs/install_linux.md",
+        "git": "sudo apt install git (on Debian or Ubuntu; else https://git-scm.com/downloads/linux)",
+        "gh": "sudo apt install gh (on Debian or Ubuntu; else https://cli.github.com)",
         "claude": _CLAUDE,
         "uv": _UV,
     },

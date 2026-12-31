@@ -1,8 +1,8 @@
 """The steps for the computer itself: the `vidhi` command, the programs and the sign-ins."""
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 
-from vidhi.core.guided_setup import DONE, INSTALL, TOOLS, Found, State, Step, older
+from vidhi.core.guided_setup import DONE, INSTALL, TOOLS, Found, State, Step, StepFailed, older
 from vidhi.services.guided_setup.context import Context
 
 
@@ -22,12 +22,17 @@ class CommandStep:
             return DONE
         return Found(
             State.CAN_DO,
-            "Set up the `vidhi` command, so you can run the harness's tools by name.",
+            "Set up the `vidhi` command, so you can run the harness's tools by name. It writes a "
+            "small file in .local/bin of your home folder and adds that folder to your PATH if "
+            "needed.",
         )
 
     def apply(self, answers: Mapping[str, str]) -> str:
         """Write the command file."""
-        return self.context.computer.write_launcher(self.context.version)
+        try:
+            return self.context.computer.write_launcher(self.context.version)
+        except OSError as error:
+            raise StepFailed(f"Could not write the vidhi command: {error}") from error
 
 
 class ToolsStep:
@@ -67,19 +72,23 @@ class ToolsStep:
 class SignInStep:
     """One sign-in, done by the owner in the browser."""
 
-    def __init__(self, step_id: str, title: str, command: tuple[str, ...], signed_in: bool) -> None:
-        """Keep the command that signs in and whether it is needed."""
+    def __init__(
+        self, step_id: str, title: str, command: tuple[str, ...], problem: Callable[[], str]
+    ) -> None:
+        """Keep the command that signs in and how to tell why it is needed."""
         self.id, self.title = step_id, title
-        self.command, self.signed_in = command, signed_in
+        self.command, self.problem = command, problem
 
     def look(self, answers: Mapping[str, str]) -> Found:
-        """Done when signed in, else the command to run."""
-        if self.signed_in:
+        """Done when there is no problem, else the problem and the command to run."""
+        problem = self.problem()
+        if not problem:
             return DONE
         shown = " ".join(self.command)
         return Found(
             State.OWNER,
-            f"Not signed in. Run `{shown}` in a terminal and approve it in the browser.",
+            f"{problem}\nIf you are not signed in, run `{shown}` in a terminal and approve it in "
+            "the browser.",
             command=self.command,
         )
 
@@ -90,54 +99,20 @@ class SignInStep:
 
 def computer_steps(context: Context) -> list[Step]:
     """The computer's steps in order. The sign-ins are read only after the programs are there."""
+
+    def github_problem() -> str:
+        """Why GitHub's tool cannot be used, or ""."""
+        signed_in = context.computer.succeeds(("gh", "auth", "status"))
+        return "" if signed_in else "Not signed in to GitHub."
+
     return [
         CommandStep(context),
         ToolsStep(context),
-        _GitHubSignIn(context),
-        _ClaudeSignIn(context),
+        SignInStep("github-sign-in", "GitHub sign-in", ("gh", "auth", "login"), github_problem),
+        SignInStep(
+            "claude-sign-in",
+            "Claude sign-in",
+            ("claude", "auth", "login"),
+            context.claude_problem,
+        ),
     ]
-
-
-class _GitHubSignIn:
-    """The sign-in of GitHub's own tool."""
-
-    id = "github-sign-in"
-    title = "GitHub sign-in"
-
-    def __init__(self, context: Context) -> None:
-        """Keep what the step reads."""
-        self.context = context
-
-    def look(self, answers: Mapping[str, str]) -> Found:
-        """Ask GitHub's tool whether someone is signed in."""
-        signed_in = self.context.computer.succeeds(("gh", "auth", "status"))
-        step = SignInStep(self.id, self.title, ("gh", "auth", "login"), signed_in)
-        return step.look(answers)
-
-    def apply(self, answers: Mapping[str, str]) -> str:
-        """Only the owner can sign in."""
-        return ""
-
-
-class _ClaudeSignIn:
-    """Claude Code's sign-in, or an API key."""
-
-    id = "claude-sign-in"
-    title = "Claude sign-in"
-
-    def __init__(self, context: Context) -> None:
-        """Keep what the step reads."""
-        self.context = context
-
-    def look(self, answers: Mapping[str, str]) -> Found:
-        """Ask the harness whether a team run could sign in."""
-        problem = self.context.claude_problem()
-        step = SignInStep(self.id, self.title, ("claude", "auth", "login"), not problem)
-        found = step.look(answers)
-        if found.state is State.DONE:
-            return found
-        return Found(State.OWNER, f"{problem}\n{found.text}", command=found.command)
-
-    def apply(self, answers: Mapping[str, str]) -> str:
-        """Only the owner can sign in."""
-        return ""

@@ -23,7 +23,7 @@ took will be recorded here.
 
 ## Guided setup
 
-Available from vidhi 0.4.0. It walks you through the steps below, in order, and skips what is
+Available from vidhi 0.4.0: the lines below work once that version is released. It walks you through the steps below, in order, and skips what is
 already done. It asks before each change, never takes or prints a key or token, and ends with what
 is left for you. Run it again at any time to carry on.
 

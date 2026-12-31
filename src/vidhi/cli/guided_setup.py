@@ -233,7 +233,7 @@ class _Silent:
         return given or default or "none"
 
     def confirm(self, prompt: str, yes: bool) -> bool:
-        """The owner's yes to the files covers these."""
+        """Yes: all of it is shown to the owner before anything is written."""
         return True
 
 

@@ -6,13 +6,17 @@ from pathlib import Path
 
 from vidhi.adapters.computer import Computer
 from vidhi.adapters.github_cli import Gh
-from vidhi.core.project import Project, ProjectConfigError, load_project
+from vidhi.core.project import SETTINGS_FILE, Project, ProjectConfigError, load_project
 from vidhi.services.setup_files import remote_repository
 
 # The values the computer keeps for the agent App and the approvers.
 KEY_FILE = "VIDHI_AGENT_KEY_FILE"
 APP_ID = "VIDHI_AGENT_APP_ID"
 APPROVERS = "HARNESS_OWNER"
+
+SETTINGS = SETTINGS_FILE.as_posix()
+# GitHub's answer for something that is not there.
+NOT_FOUND = 404
 
 
 @dataclass
