@@ -7,17 +7,17 @@ import shlex
 import shutil
 import subprocess
 import sys
+from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Protocol
 
 from vidhi.core.guided_setup import version_of
 
 ARCHIVE = "https://github.com/rsoman/vidhi-ai/archive/refs/tags"
-WINDOWS = "Windows"
 
 
 class Computer(Protocol):
-    """What setup reads and changes on the computer. ThisComputer in real use, a fake in tests."""
+    """What setup reads and changes on the computer."""
 
     system: str
 
@@ -50,8 +50,11 @@ class Computer(Protocol):
         ...
 
 
-class ThisComputer:
-    """The real computer. home and system are passed in so tests can use a temporary folder."""
+class BaseComputer(ABC):
+    """What every real computer does the same way. home and system are passed in so tests can
+    use a temporary folder."""
+
+    launcher_name = "vidhi"
 
     def __init__(self, *, home: Path | None = None, system: str | None = None) -> None:
         """Remember where the user's files are."""
@@ -79,26 +82,11 @@ class ThisComputer:
 
     def variable(self, name: str) -> str:
         """The saved value, even when this terminal started before it was saved."""
-        if self.system == WINDOWS:
-            saved = self._registry(name)
-        else:
-            # A value such as "$HOME/team.pem" is filled in as the shell would.
-            saved = os.path.expandvars(self._profile_values().get(name, ""))
-        return saved or os.environ.get(name, "")
+        return self._saved(name) or os.environ.get(name, "")
 
+    @abstractmethod
     def set_variable(self, name: str, value: str) -> None:
-        """Save with setx on Windows, else as an export line in the shell's profile."""
-        if self.system == WINDOWS:
-            if self._output(("setx", name, value)) is None:
-                raise OSError(f"setx could not save {name}")
-            return
-        if os.environ.get("SHELL", "").endswith("fish"):
-            raise OSError(f"your shell is fish: run `set -Ux {name} {shlex.quote(value)}` yourself")
-        profile = self._profile()
-        text = _read(profile) if profile.is_file() else ""
-        kept = [line for line in text.splitlines() if not line.startswith(f"export {name}=")]
-        kept.append(f"export {name}={shlex.quote(value)}")
-        profile.write_text("\n".join(kept) + "\n", encoding="utf-8", errors="surrogateescape")
+        """Save a value for the user, so every new terminal gets it."""
 
     def has_launcher(self) -> bool:
         """Whether the command file exists."""
@@ -108,18 +96,7 @@ class ThisComputer:
         """A small file that runs the harness at the computer's version, or at this one."""
         path = self._launcher()
         path.parent.mkdir(parents=True, exist_ok=True)
-        if self.system == WINDOWS:
-            text = (
-                "@echo off\r\nsetlocal\r\n"
-                f'if "%VIDHI_VERSION%"=="" set "VIDHI_VERSION={version}"\r\n'
-                f'uvx --from "{ARCHIVE}/v%VIDHI_VERSION%.tar.gz" %*\r\n'
-            )
-        else:
-            text = (
-                "#!/bin/sh\n"
-                f'exec uvx --from "{ARCHIVE}/v${{VIDHI_VERSION:-{version}}}.tar.gz" "$@"\n'
-            )
-        path.write_text(text, encoding="utf-8", newline="")
+        path.write_text(self._launcher_text(version), encoding="utf-8", newline="")
         path.chmod(0o755)
         # Puts the folder on the PATH of new terminals, when it is not there yet.
         uv = shutil.which("uv")
@@ -127,10 +104,85 @@ class ThisComputer:
             self._output((uv, "tool", "update-shell"))
         return f"Wrote {path}."
 
+    @abstractmethod
+    def _saved(self, name: str) -> str:
+        """The value kept for the user, or ""."""
+
+    @abstractmethod
+    def _launcher_text(self, version: str) -> str:
+        """What goes in the command file."""
+
     def _launcher(self) -> Path:
         """Where the command file goes: the folder uv puts programs in."""
-        name = "vidhi.cmd" if self.system == WINDOWS else "vidhi"
-        return self.home / ".local" / "bin" / name
+        return self.home / ".local" / "bin" / self.launcher_name
+
+    def _output(self, command: tuple[str, ...], encoding: str = "utf-8") -> str | None:
+        """What a command printed, or None when it failed or could not start."""
+        try:
+            result = subprocess.run(  # noqa: S603 (fixed commands, values as arguments)
+                command,
+                capture_output=True,
+                text=True,
+                encoding=encoding,
+                errors="replace",
+                check=False,
+                timeout=60,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        return result.stdout + result.stderr if result.returncode == 0 else None
+
+
+class WindowsComputer(BaseComputer):
+    """Windows: values in the user's registry, and a .cmd command file."""
+
+    launcher_name = "vidhi.cmd"
+
+    def set_variable(self, name: str, value: str) -> None:
+        """Save with setx."""
+        if self._output(("setx", name, value)) is None:
+            raise OSError(f"setx could not save {name}")
+
+    def _saved(self, name: str) -> str:
+        """The user's value in the registry."""
+        # reg prints in the console's own code page.
+        encoding = "oem" if sys.platform == "win32" else "utf-8"
+        printed = self._output(("reg", "query", r"HKCU\Environment", "/v", name), encoding)
+        found = re.search(rf"{name}\s+REG_\w+\s+(.*)", printed or "")
+        return found.group(1).strip() if found else ""
+
+    def _launcher_text(self, version: str) -> str:
+        """A batch file."""
+        return (
+            "@echo off\r\nsetlocal\r\n"
+            f'if "%VIDHI_VERSION%"=="" set "VIDHI_VERSION={version}"\r\n'
+            f'uvx --from "{ARCHIVE}/v%VIDHI_VERSION%.tar.gz" %*\r\n'
+        )
+
+
+class PosixComputer(BaseComputer):
+    """macOS and Linux: export lines in the shell's profile, and a shell script."""
+
+    def set_variable(self, name: str, value: str) -> None:
+        """Save as an export line in the shell's profile."""
+        if os.environ.get("SHELL", "").endswith("fish"):
+            raise OSError(f"your shell is fish: run `set -Ux {name} {shlex.quote(value)}` yourself")
+        profile = self._profile()
+        text = _read(profile) if profile.is_file() else ""
+        kept = [line for line in text.splitlines() if not line.startswith(f"export {name}=")]
+        kept.append(f"export {name}={shlex.quote(value)}")
+        profile.write_text("\n".join(kept) + "\n", encoding="utf-8", errors="surrogateescape")
+
+    def _saved(self, name: str) -> str:
+        """The value of the profile's export line."""
+        # A value such as "$HOME/team.pem" is filled in as the shell would.
+        return os.path.expandvars(self._profile_values().get(name, ""))
+
+    def _launcher_text(self, version: str) -> str:
+        """A shell script."""
+        return (
+            f'#!/bin/sh\nexec uvx --from "{ARCHIVE}/v${{VIDHI_VERSION:-{version}}}.tar.gz" "$@"\n'
+        )
 
     def _profile(self) -> Path:
         """The file the user's shell reads when it starts."""
@@ -158,29 +210,12 @@ class ThisComputer:
                 values[found.group(1)] = parts[0] if parts else ""
         return values
 
-    def _registry(self, name: str) -> str:
-        """The user's saved value in the Windows registry."""
-        # reg prints in the console's own code page.
-        encoding = "oem" if sys.platform == "win32" else "utf-8"
-        printed = self._output(("reg", "query", r"HKCU\Environment", "/v", name), encoding)
-        found = re.search(rf"{name}\s+REG_\w+\s+(.*)", printed or "")
-        return found.group(1).strip() if found else ""
 
-    def _output(self, command: tuple[str, ...], encoding: str = "utf-8") -> str | None:
-        """What a command printed, or None when it failed or could not start."""
-        try:
-            result = subprocess.run(  # noqa: S603 (fixed commands, values as arguments)
-                command,
-                capture_output=True,
-                text=True,
-                encoding=encoding,
-                errors="replace",
-                check=False,
-                timeout=60,
-            )
-        except (OSError, subprocess.TimeoutExpired):
-            return None
-        return result.stdout + result.stderr if result.returncode == 0 else None
+def this_computer(*, home: Path | None = None, system: str | None = None) -> BaseComputer:
+    """The computer setup is running on."""
+    system = system or platform.system()
+    kind = WindowsComputer if system == "Windows" else PosixComputer
+    return kind(home=home, system=system)
 
 
 def _read(path: Path) -> str:

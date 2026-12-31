@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import TextIO
 
 from vidhi.adapters.app_token import AppTokenError, installed_app_slug
-from vidhi.adapters.computer import ThisComputer
+from vidhi.adapters.computer import this_computer
 from vidhi.adapters.github_cli import AppCheckError, GhCli
 from vidhi.cli.setup_images import ImageSetup
 from vidhi.config.env import environment, generic_dir
@@ -265,7 +265,7 @@ def main(argv: list[str] | None = None) -> None:
     context = Context(
         root=git_toplevel(cwd) or cwd,
         gh=GhCli(),
-        computer=ThisComputer(),
+        computer=this_computer(),
         environ=environ,
         version=vidhi_version(),
         template_dir=template,
