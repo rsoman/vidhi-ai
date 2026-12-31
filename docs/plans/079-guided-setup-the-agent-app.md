@@ -12,13 +12,20 @@ variables. Example: "Checks: read" is missed, and the architecture review later 
 
 ```mermaid
 flowchart TD
-    A{key for an App on this computer?} -- yes --> B[ask: use it] --> I
-    A -- no --> C{project already names an App?}
-    C -- yes --> D[owner makes a new key, or copies the file] --> I
-    C -- no --> E[open GitHub with the App filled in] --> F[owner clicks Create]
+    C{which App do the project's GitHub variables name?}
+    C -- one, key here --> I
+    C -- one, no key here --> D[owner makes a new key, or copies the file] --> I
+    C -- cannot be read --> X[stop and say why]
+    C -- none --> A{key for an App on this computer?}
+    A -- yes --> B[ask: use it] --> I
+    A -- no --> E[open GitHub with the App filled in] --> F[owner clicks Create]
     F --> G[program receives a one-time code, trades it for id, name and key]
     G --> H[save key, set variables] --> I[open install page] --> J[check installed and permissions]
 ```
+
+The project's App is read first, so the computer's App is never put in place of another one by
+accident. The two repository variables are set as soon as an App is chosen or created, so a stopped
+run finds it again. This step comes after the repository exists.
 
 GitHub calls this the manifest flow. The program listens on this computer only (`127.0.0.1`, a port
 chosen at random) and opens a page in the browser that sends the filled-in description to GitHub.
@@ -57,11 +64,15 @@ computer: does GitHub accept the description with the webhook off, and does the 
 - **The permissions** are listed once (core). The description sent to GitHub and the check of a
   reused App both read that list, and a test holds it equal to the guide's.
 - **The listener and the trade** (adapter): one job, returns id, name and key. Nothing else leaves it.
-- **Key store** (the computer adapter of plan 077): writes the key to `.vidhi` in the home folder,
-  readable by the owner only where the system allows, and never overwrites a different key.
+- **Key store** (the computer adapter of plan 077): writes the key to `.vidhi` in the home folder in
+  a file named after the App's id, readable by the owner only where the system allows, and never
+  overwrites a different key.
 - **App steps** (service): find, reuse, create, install, check.
-- In chat mode the create call waits while the owner clicks. The skill runs that one call with a ten
-  minute limit.
+- In chat mode the create call waits while the owner clicks, at most 8 minutes, under Claude Code's
+  own limit of 10. If the App was created but the key was not saved, the message says that the App
+  exists and how to make a new key for it.
+- A reused App's permissions are read from its **installation** on the repository, which holds what
+  was accepted, not only what was asked.
 
 ## What could break it
 
@@ -70,7 +81,7 @@ computer: does GitHub accept the description with the webhook off, and does the 
 | The harness needs a new permission | old Apps lack it | likely, it has happened (Checks and Actions) | yes, the check of a reused App names it |
 | GitHub changes the manifest flow | creation | unlikely, documented API | yes, falls back to manual steps |
 | One computer needs two Apps | one key setting per computer | unlikely, spec 079 decision | accepted; the owner is warned before a replace |
-| Claude Code limits how long a command may run | the wait in chat mode | possible | a timed out wait saves nothing and can be run again |
+| Claude Code limits how long a command may run | the wait in chat mode | possible | the program stops first and says what to do |
 
 ## Promises
 
@@ -97,11 +108,12 @@ With a fake GitHub and a real local listener.
 - AC3, Promise 1, Promise 2: the key file, its rights and the variables; output holds no secret.
 - AC4: installed and not installed.
 - AC5: a computer with a key offers it.
-- AC6: a missing permission holds the run.
+- AC6: a missing permission, and one asked but not accepted, hold the run.
 - AC7, Promise 6: refusal, closed page (time limit), stop.
 - AC8: a saved key that works and one GitHub refuses.
 - AC9, Promise 5: no on replace changes nothing; another account.
-- AC10, Promise 5: a second computer creates nothing.
+- AC10, Promise 5: a second computer creates nothing; a computer with another App's key does not
+  replace the project's App; unreadable variables create nothing.
 - Promise 3: a wrong check word. Promise 4: only the local address; closed after one answer.
 
 ## Non-behavioural criteria

@@ -13,26 +13,47 @@ and now pushes the folder to GitHub. The key goes up with the history.
 
 The guided setup reads the **starting point** and shows only the steps that fit it.
 
+The order of plan 077 changes to fit the starting point:
+
+| Starting point | Order after tools, sign-ins and the `vidhi` command |
+|---|---|
+| empty folder | setup files in the folder, create the repository and push, agent App, GitHub settings, secrets |
+| code not on GitHub | search, create and push, agent App, setup pull request, GitHub settings, secrets |
+| repository on GitHub | agent App, setup pull request, GitHub settings, secrets |
+
 ```mermaid
 flowchart TD
     S{what is in the folder} -- another host --> X[stop: only GitHub]
     S -- empty --> E[git init, write files, create repository, push]
-    S -- code not on GitHub --> C[search every commit] --> F{findings left?}
+    S -- code not on GitHub --> C[search every commit, or the staged files before a first commit] --> F{findings left?}
     F -- yes --> R[remove from history, or confirm each one] --> C
     F -- no --> P[say what will be pushed, ask, create, push] --> PR
     S -- repository on GitHub --> PR[setup branch from GitHub's copy, search it, open pull request]
 ```
 
 - **Secret search.** It reads every commit of the branch to be pushed: added lines, commit messages,
-  and file names that usually hold secrets. Before making a repository public it first takes a
+  and file names that usually hold secrets. Code with no commits yet is staged in a throwaway index
+  and searched there, and the first commit is exactly what was searched. Before making a repository public it first takes a
   throwaway full copy from GitHub (every branch, tag and pull request ref) and searches that.
+- **What is pushed is what was searched.** The search and the push ignore Git's replacement objects.
+  The push sends the searched commit by its id to one branch, with no tags, no submodules and no
+  hooks. It uses the sign-in of GitHub's own tool and never stops at a password prompt. Pushing
+  workflow files needs a permission that not every sign-in has, so the sign-in step checks for it and
+  gives `gh auth refresh -s workflow`.
 - **Confirmations are not saved.** The publish step asks about each finding, one question each, then
   what will be pushed, then the yes. The answers go with that one action. A stopped run asks again.
+  A confirmation means "replaced, or never live", so a key that was replaced but is still in GitHub's
+  history does not block making the repository public for ever.
+- **One step writes, commits and opens.** For a repository with code, plan 077's two steps (project
+  files, setup pull request) become one: the questions about stack, folders and images are answered,
+  and the same action writes the files, commits, pushes and opens the pull request. So no answer has
+  to be kept between calls.
 - **The setup branch** is built in a temporary folder that holds GitHub's copy of the default branch.
   The owner's folder is never read for it and never changed. It is pushed as `vidhi-setup` and the
   pull request opened with the owner's sign-in. Later steps read the settings from that branch while
   the pull request is open, and from the default branch after the merge. This replaces plan 077's
-  "check out that branch" on a second computer.
+  "check out that branch" on a second computer. A left over `vidhi-setup` branch with no open pull
+  request is left alone and a new name is used.
 - **Free plan.** The harness knows it from GitHub's own refusal of branch rules on a private
   repository, not from a guess about the plan. If the owner keeps it private, the setup pull request
   records `branch_rules = "off"` in the settings, so the question is not asked again. The health check
@@ -79,8 +100,9 @@ harness files in their own folder until they pull.
 - **GitHub** calls go through the existing `Gh` adapter; `git push` and the temporary copy go through
   the git adapter.
 
-Creating a repository that already exists, empty and owned by the owner, is treated as the one from
-the last run, so a failed push can be run again.
+A repository with the chosen name that exists, is empty and is owned by the owner is taken as the one
+from the last run, so a failed push can be run again. If it is public, the public warning, the search
+and the separate yes happen first, as for a new public one.
 
 ## What could break it
 
@@ -108,8 +130,9 @@ the last run, so a failed push can be run again.
 `services/github_settings.py` (notes for a plan refusal), `core/project.py` (`branch_rules`), the
 guide, `docs/system/`, product rows and the CHANGELOG. No new dependency.
 
-In chat mode the owner's yes and confirmations reach the program through Claude. The permission
-prompt is the second check.
+**Risk for you to accept:** in chat mode the owner's yes, the confirmations and the yes to "public"
+reach the program through Claude. The permission prompt is the second check, and with prompts turned
+off there is none. The stricter choice is to allow those three only in a terminal.
 
 ## Tests
 
