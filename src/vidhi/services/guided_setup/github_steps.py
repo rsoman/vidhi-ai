@@ -52,7 +52,11 @@ class SettingsStep:
         """Set each value. A refusal says what was already set."""
         made: list[str] = []
         for change in self._pending()[0]:
-            refused = apply(self.context.gh, change)
+            try:
+                refused = apply(self.context.gh, change)
+            except KeyboardInterrupt:
+                done = ", ".join(made) or "nothing"
+                raise KeyboardInterrupt(f"Set before you stopped: {done}.") from None
             if refused:
                 done = ", ".join(made) or "nothing"
                 raise StepFailed(f"Set: {done}.\nGitHub refused {change.name}: {refused}")
@@ -88,7 +92,7 @@ def _plan_has_no_rules(context: Context) -> bool:
 
 
 def github_steps(context: Context) -> Iterator[Step]:
-    """One step for each setting that setup can make, then the secrets."""
+    """One step for all the settings on GitHub, then the secrets."""
     project = context.project()
     if project is None:
         return
