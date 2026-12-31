@@ -36,6 +36,10 @@ STAMPS = (
     Stamp("project-template/.harness/project.toml", re.compile(rf'(?m)^vidhi_version = "{V}"$')),
     Stamp("project-template/.claude/settings.json", re.compile(rf'"ref": "v{V}"')),
     Stamp("project-template/.github/workflows/*.yml", re.compile(rf"rsoman/vidhi-ai/\S+@v{V}")),
+    # The one line that starts the guided setup, and the guide's copy of it.
+    Stamp("install.sh", re.compile(rf"VIDHI_VERSION:-{V}")),
+    Stamp("install.ps1", re.compile(rf"else {{ '{V}' }}")),
+    Stamp("docs/setup-guide.md", re.compile(rf"rsoman/vidhi-ai[/#]v{V}")),
 )
 
 

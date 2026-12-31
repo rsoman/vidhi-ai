@@ -165,7 +165,9 @@ class FilesStep:
         """The files, the merged text, the image and the package sites, before the yes."""
         lines = ["Write these files:"]
         lines += [f"  {change.action} {change.path}" for change in written]
-        lines += [f"\n{c.path} after the merge:\n{c.content}" for c in written if c.action == "merge"]
+        lines += [
+            f"\n{c.path} after the merge:\n{c.content}" for c in written if c.action == "merge"
+        ]
         if not (self.context.root / SETTINGS_FILE).is_file():
             chosen = self._answers(answers)
             lines.append(f"Test image: {answers.get('image', 'none')}")

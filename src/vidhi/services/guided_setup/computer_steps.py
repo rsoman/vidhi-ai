@@ -67,9 +67,7 @@ class ToolsStep:
 class SignInStep:
     """One sign-in, done by the owner in the browser."""
 
-    def __init__(
-        self, step_id: str, title: str, command: tuple[str, ...], signed_in: bool
-    ) -> None:
+    def __init__(self, step_id: str, title: str, command: tuple[str, ...], signed_in: bool) -> None:
         """Keep the command that signs in and whether it is needed."""
         self.id, self.title = step_id, title
         self.command, self.signed_in = command, signed_in
@@ -92,7 +90,12 @@ class SignInStep:
 
 def computer_steps(context: Context) -> list[Step]:
     """The computer's steps in order. The sign-ins are read only after the programs are there."""
-    return [CommandStep(context), ToolsStep(context), _GitHubSignIn(context), _ClaudeSignIn(context)]
+    return [
+        CommandStep(context),
+        ToolsStep(context),
+        _GitHubSignIn(context),
+        _ClaudeSignIn(context),
+    ]
 
 
 class _GitHubSignIn:

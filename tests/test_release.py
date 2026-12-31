@@ -32,6 +32,9 @@ STAMPED = (
     "project-template/.github/workflows/vidhi-pipeline.yml",
     "project-template/.github/workflows/vidhi-review.yml",
     "project-template/.github/workflows/vidhi-test-guard.yml",
+    "install.sh",
+    "install.ps1",
+    "docs/setup-guide.md",
 )
 
 

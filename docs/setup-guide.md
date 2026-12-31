@@ -21,6 +21,40 @@ this computer uses.
 Time to set up: not measured yet. Vaikhari's setup is the guide's first real run, and the time it
 took will be recorded here.
 
+## Guided setup
+
+Available from vidhi 0.4.0. It walks you through the steps below, in order, and skips what is
+already done. It asks before each change, never takes or prints a key or token, and ends with what
+is left for you. Run it again at any time to carry on.
+
+On a computer with nothing installed for the harness, open a terminal in your project's folder and
+paste one line. It installs `uv`, then starts the guided setup, which names any other tool that is
+missing and offers to set up the `vidhi` command.
+
+Windows, in PowerShell:
+
+```
+irm https://raw.githubusercontent.com/rsoman/vidhi-ai/v0.3.0/install.ps1 | iex
+```
+
+macOS or Linux:
+
+```
+curl -LsSf https://raw.githubusercontent.com/rsoman/vidhi-ai/v0.3.0/install.sh | sh
+```
+
+Once you have the `vidhi` command, the same is `vidhi init`.
+
+To do it inside Claude Code instead, install the plugin first (it needs `uv`), then type
+`/vidhi:init`:
+
+```
+claude plugin marketplace add rsoman/vidhi-ai#v0.3.0
+claude plugin install vidhi@vidhi
+```
+
+The steps below are the same setup by hand.
+
 ## Step 1: Install the tools
 
 **What it is for:** the harness runs inside Claude Code, and its command-line tools run through
@@ -58,6 +92,9 @@ the tools from the version's tag.
    export VIDHI_VERSION="0.3.0"
    vidhi() { uvx --from "git+https://github.com/rsoman/vidhi-ai@v$VIDHI_VERSION" "$@"; }
    ```
+
+   The guided setup writes a small `vidhi` program file in `.local/bin` of your home folder
+   instead of the profile line. Both run the same thing; if you have the profile line, it is used.
 
    Moving this computer to another version: set `VIDHI_VERSION` to it, open a new terminal, then
    [move each project](#move-a-project-to-another-version). If a project still names the old

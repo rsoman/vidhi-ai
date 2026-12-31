@@ -149,8 +149,8 @@ class _Terminal:
         """Say what was done. Nothing is undone."""
         done = ", ".join(self.done) or "nothing yet"
         self.out.write(
-            f"\nStopped. Done: {done}.\nRun `vidhi init` again to carry on, or follow the setup guide "
-            f"({GUIDE}) by hand.\n"
+            f"\nStopped. Done: {done}.\nRun `vidhi init` again to carry on, or follow the "
+            f"setup guide ({GUIDE}) by hand.\n"
         )
         return 0
 
@@ -274,4 +274,6 @@ def main(argv: list[str] | None = None) -> None:
         app_slug=_app_slug,
         images=_images,
     )
-    sys.exit(run(sys.argv[1:] if argv is None else argv, context=context, out=sys.stdout, ask=input))
+    sys.exit(
+        run(sys.argv[1:] if argv is None else argv, context=context, out=sys.stdout, ask=input)
+    )
