@@ -4,15 +4,15 @@ from collections.abc import Iterator
 
 from vidhi.core.guided_setup import Step
 from vidhi.core.project import ProjectConfigError, load_project
+from vidhi.services.guided_setup.app_steps import app_steps
 from vidhi.services.guided_setup.computer_steps import computer_steps
 from vidhi.services.guided_setup.context import Context
-from vidhi.services.guided_setup.github_steps import app_steps, github_steps
-from vidhi.services.guided_setup.project_steps import (
-    FilesStep,
-    LeftSteps,
-    PullRequestStep,
-    RepositoryStep,
-)
+from vidhi.services.guided_setup.github_steps import github_steps
+from vidhi.services.guided_setup.image_step import ImageStep
+from vidhi.services.guided_setup.left_steps import LeftSteps
+from vidhi.services.guided_setup.project_steps import FilesStep
+from vidhi.services.guided_setup.pull_request import PullRequestStep
+from vidhi.services.guided_setup.repository_step import RepositoryStep
 
 __all__ = ["Context", "setup_steps", "version_problem"]
 
@@ -24,6 +24,7 @@ def setup_steps(context: Context) -> Iterator[Step]:
     yield RepositoryStep(context)
     yield from app_steps(context)
     yield FilesStep(context)
+    yield ImageStep(context)
     yield from github_steps(context)
     yield from LeftSteps(context).steps()
     yield PullRequestStep(context)
