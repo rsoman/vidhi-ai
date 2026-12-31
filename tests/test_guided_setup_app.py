@@ -273,3 +273,81 @@ def test_a_refused_variable_says_the_app_is_saved(world: World) -> None:
         after.failed and "team-app" in after.message and "Resource not accessible" in after.message
     )
     assert world.computer.variables["VIDHI_AGENT_APP_ID"] == "777"
+
+
+@pytest.mark.spec079_AC9
+def test_a_computer_that_cannot_save_still_finds_the_app_again(world: World) -> None:
+    def refuse(name: str, value: str) -> None:
+        if name != "HARNESS_OWNER":
+            raise OSError("your shell is fish")
+
+    world.computer.set_variable = refuse
+    answers: dict[str, str] = {"agent_app": "create"}
+    after = _do(world, _step(world, APP, answers), answers)
+    assert after.failed
+    for name in ("VIDHI_AGENT_KEY_FILE", "VIDHI_AGENT_APP_ID"):
+        assert name in after.message
+    assert world.gh.variables["VIDHI_AGENT_APP_ID"] == "777"
+    again = _step(world, APP, {"agent_app": "create"})
+    assert "Create" not in again.text and len(world.apps.created) == 1
+
+
+@pytest.mark.spec079_AC8
+def test_a_new_key_is_found_after_the_computers_key_is_refused(world: World) -> None:
+    _has_app(world)
+    world.key.write_text("revoked", "utf-8")
+    world.key.write_text("-----BEGIN RSA PRIVATE KEY-----\nold\n", "utf-8")
+    world.apps.refused_keys = {"old"}
+    step = _step(world, APP, {})
+    assert step.state is State.OWNER and "refused" in step.text
+    world.computer.save_key(123456, PEM)
+    now = _step(world, APP, {"use_app": "yes"})
+    assert now.state is State.CAN_DO
+    assert str(world.computer.key_path(123456)) in now.text
+
+
+@pytest.mark.spec079_AC9
+def test_taking_the_projects_app_over_another_one_gets_the_warning(world: World) -> None:
+    _has_app(world)
+    world.gh.variables |= {"VIDHI_AGENT_APP_ID": "555", "VIDHI_AGENT_SLUG": "team-app"}
+    world.computer.save_key(555, PEM)
+    step = _step(world, APP, {})
+    assert step.state is State.CAN_DO and "stop working from this computer" in step.text
+
+
+@pytest.mark.spec079_AC9
+def test_saved_values_that_cannot_be_used_are_not_replaced_silently(world: World) -> None:
+    _has_app(world)
+    world.key.unlink()
+    step = _step(world, APP, {"agent_app": "create"})
+    assert step.state is State.CAN_DO and "stop working from this computer" in step.text
+
+
+@pytest.mark.spec079_AC4
+def test_an_app_of_another_account_is_never_set_on_the_project(world: World) -> None:
+    world.apps.owner = "someone-else"
+    answers: dict[str, str] = {"agent_app": "create"}
+    after = _do(world, _step(world, APP, answers), answers)
+    assert after.failed and "someone-else" in after.message
+    assert "VIDHI_AGENT_APP_ID" not in world.gh.variables
+    assert "VIDHI_AGENT_APP_ID" not in world.computer.variables
+    given = {"key_file": str(world.key), "app_id": "123456"}
+    step = _step(world, APP, given)
+    assert step.state is State.OWNER and "someone-else" in step.text
+
+
+@pytest.mark.spec079_AC6
+def test_a_missing_permission_says_where_to_accept_it(world: World) -> None:
+    _has_app(world)
+    del world.apps.permissions["issues"]
+    step = _step(world, INSTALLED, {"use_app": "yes"})
+    assert "https://github.com/organizations/acme/settings/installations" in step.text
+
+
+@pytest.mark.spec079_AC7
+def test_the_manual_steps_say_how_to_hand_the_app_back(world: World) -> None:
+    world.apps.failure = "GitHub did not answer in time."
+    answers: dict[str, str] = {"agent_app": "create"}
+    after = _do(world, _step(world, APP, answers), answers)
+    for said in ("acme-vidhi", "https://github.com/acme/shop", "VIDHI_AGENT_KEY_FILE", "step-3"):
+        assert said in after.message

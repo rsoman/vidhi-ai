@@ -34,7 +34,8 @@ def _browser(
         seen["page"] = page
         real = re.search(r"state=([^\"&]+)", page)
         assert real
-        base = url.rstrip("/")
+        base = url.rsplit("/", 1)[0]
+        seen["again"] = str(httpx.get(url).status_code)
         if state is not None:
             seen["wrong"] = str(httpx.get(f"{base}/done?code={code}&state={state}").status_code)
         seen["answer"] = httpx.get(f"{base}/done?code={code}&state={real.group(1)}").text
@@ -141,3 +142,11 @@ def test_the_installation_says_what_was_accepted(signed: dict[str, str]) -> None
     assert installation_permissions(signed, "acme/shop", transport=reply) == {"issues": "read"}
     missing = httpx.MockTransport(lambda r: httpx.Response(404, json={}))
     assert installation_permissions(signed, "acme/shop", transport=missing) is None
+
+
+@pytest.mark.spec079_AC3
+def test_the_form_is_served_once_at_an_address_nobody_can_guess() -> None:
+    seen: dict[str, str] = {}
+    _create(_browser(seen))
+    assert len(seen["url"].rsplit("/", 1)[1]) >= 16
+    assert seen["again"] == "404"

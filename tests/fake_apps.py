@@ -22,12 +22,16 @@ class FakeApps:
         self.permissions = dict(PERMISSIONS)
         self.refused: set[str] = set()
         self.failure = ""
+        # A word in the key file that GitHub no longer takes.
+        self.refused_keys: set[str] = set()
         self.created: list[tuple[dict[str, Any], str]] = []
 
     def about(self, environ: Mapping[str, str]) -> AppInfo:
         app_id = environ["VIDHI_AGENT_APP_ID"]
         key = Path(environ["VIDHI_AGENT_KEY_FILE"])
-        if app_id in self.refused or "PRIVATE KEY" not in key.read_text("utf-8"):
+        text = key.read_text("utf-8")
+        old = any(word in text for word in self.refused_keys)
+        if app_id in self.refused or old or "PRIVATE KEY" not in text:
             raise AppKeyRefused("GitHub refused the key.")
         return AppInfo(int(app_id), self.slug, self.owner)
 
