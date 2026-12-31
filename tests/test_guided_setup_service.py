@@ -1,6 +1,7 @@
 """The service behind `vidhi init`: the operations both the terminal and the chat call."""
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -110,3 +111,58 @@ def test_next_is_the_merge_while_the_setup_pull_request_is_open(world: World) ->
     assert not now.step, now.step
     assert "Next: review and merge the setup pull request" in now.summary
     assert "open an issue" not in now.summary and "harness-step onboard" not in now.summary
+
+
+@pytest.mark.spec077_AC5
+def test_a_setting_that_only_now_shows_is_not_called_a_change_that_failed(world: World) -> None:
+    answers = _to_settings(world)
+    world.gh.labels = []
+    world.gh.refuse = {r"GET repos/acme/shop/labels\?.*": "Bad Gateway (HTTP 502)"}
+    real = world.gh.api
+
+    def read_the_labels_after_a_write(method: str, path: str, body: Any = None) -> Any:
+        if method != "GET":
+            world.gh.refuse = {}
+        return real(method, path, body)
+
+    world.gh.api = read_the_labels_after_a_write
+    shown = status(world.context(), answers).step
+    assert shown
+    after = apply(world.context(), shown.id, shown.code, answers)
+    assert not after.failed, after.message
+
+
+@pytest.mark.spec077_AC3
+def test_the_terminal_shows_a_step_again_when_it_changed_before_the_yes(world: World) -> None:
+    world.owner_adds_secrets()
+    base = Script(world.answers())
+    changed: list[bool] = []
+
+    def ask(prompt: str) -> str:
+        if "Do this?" in prompt and "HARNESS_OWNER" not in world.gh.variables:
+            if world.computer.variables and world.computer.launcher and not changed:
+                if (world.root / ".harness" / "project.toml").is_file() and len(base.prompts) > 6:
+                    changed.append(True)
+                    world.gh.variables["VIDHI_AGENT_SLUG"] = "team-app"
+        return base(prompt)
+
+    code, out = world.run(ask)
+    assert changed
+    assert code == 0, out
+    assert "this is not what was shown" in out and world.gh.rulesets
+
+
+@pytest.mark.spec077_AC12
+def test_stopping_among_the_settings_says_what_was_set(world: World) -> None:
+    world.owner_adds_secrets()
+    real = world.gh.api
+
+    def stop_at_the_ruleset(method: str, path: str, body: Any = None) -> Any:
+        if method == "POST" and path.endswith("/rulesets"):
+            raise KeyboardInterrupt
+        return real(method, path, body)
+
+    world.gh.api = stop_at_the_ruleset
+    code, out = world.run()
+    assert code == 0 and "Stopped." in out
+    assert "Set before you stopped: " in out and "HARNESS_OWNER" in out.split("Set before")[1]
