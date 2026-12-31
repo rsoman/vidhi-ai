@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_the_running_version_is_checked_here(tmp_path: Path) -> None:
     shutil.copytree(ROOT / "project-template", tmp_path, dirs_exist_ok=True)
     name_default_image(tmp_path)
-    code, text = move.health_check(tmp_path, "0.2.0", running="0.2.0", rules_dir=ROOT / "rules")
+    code, text = move.health_check(tmp_path, "0.3.0", running="0.3.0", rules_dir=ROOT / "rules")
     assert (code, text) == (0, "The health check passed.")
 
 
@@ -31,7 +31,7 @@ def test_another_version_is_checked_with_its_own_doctor(
         return 1, "one problem"
 
     monkeypatch.setattr(move, "run_captured", fake)
-    result = move.health_check(tmp_path, "0.1.0", running="0.2.0", rules_dir=ROOT / "rules")
+    result = move.health_check(tmp_path, "0.1.0", running="0.3.0", rules_dir=ROOT / "rules")
     assert result == (1, "one problem")
     source = "git+https://github.com/rsoman/vidhi-ai@v0.1.0"
     assert ran == [["uvx", "--from", source, "harness-doctor"]]

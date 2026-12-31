@@ -167,7 +167,7 @@ def _health(project: Path, gh: FakeGh) -> tuple[int, str]:
     outcome = diagnose(
         project,
         generic_dir=ROOT / "rules",
-        running_version="0.2.0",
+        running_version="0.3.0",
         github=gh,
         app_slug=_installed,
     )

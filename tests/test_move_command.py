@@ -21,8 +21,8 @@ ROOT = Path(__file__).resolve().parents[1]
 RULES = ROOT / "rules"
 NOTES = {
     "0.1.0": "### Upgrade\nNothing.",
-    "0.2.0": "### What changed\n- **Small fix.**\n\n### Upgrade\nAdd the caller file.",
-    "0.3.0": (
+    "0.3.0": "### What changed\n- **Small fix.**\n\n### Upgrade\nAdd the caller file.",
+    "0.4.0": (
         "### What changed\n"
         "- **Breaking: name your checks** (spec 035).\n  Add `required_checks`.\n\n"
         "  Upgrade: run the health check.\n"
@@ -63,7 +63,7 @@ class Doctor:
 
 @pytest.fixture
 def project(tmp_path: Path) -> Path:
-    """A project made from project-template/, on vidhi 0.2.0."""
+    """A project made from project-template/, on vidhi 0.3.0."""
     shutil.copytree(ROOT / "project-template", tmp_path, dirs_exist_ok=True)
     name_default_image(tmp_path)
     return tmp_path
@@ -75,7 +75,7 @@ def _move(
     answer: str = "y",
     gh: Releases | None = None,
     doctor: Doctor | None = None,
-    running: str = "0.3.0",
+    running: str = "0.4.0",
     environ: dict[str, str] | None = None,
 ) -> tuple[int, str]:
     """Run harness-move in root; return its exit code and everything it printed."""
@@ -115,7 +115,7 @@ def test_the_command_ships_as_its_own_entry_point() -> None:
 def test_without_a_version_it_moves_to_the_version_that_runs(project: Path) -> None:
     code, _ = _move(project)
     assert code == 0
-    assert check_project(project, generic_dir=RULES, running_version="0.3.0") == []
+    assert check_project(project, generic_dir=RULES, running_version="0.4.0") == []
 
 
 @pytest.mark.spec013_AC2
@@ -130,20 +130,20 @@ def test_only_the_versions_change_and_line_endings_stay(project: Path) -> None:
     assert ".claude/settings.json" in changed
     assert ".harness/project.toml" in changed
     for name in changed:
-        old = before[name].replace(b'vidhi_version = "0.2.0"', b'vidhi_version = "0.3.0"')
-        old = old.replace(b'"ref": "v0.2.0"', b'"ref": "v0.3.0"')
-        old = old.replace(b".yml@v0.2.0", b".yml@v0.3.0")
+        old = before[name].replace(b'vidhi_version = "0.3.0"', b'vidhi_version = "0.4.0"')
+        old = old.replace(b'"ref": "v0.3.0"', b'"ref": "v0.4.0"')
+        old = old.replace(b".yml@v0.3.0", b".yml@v0.4.0")
         assert after[name] == old
 
 
 @pytest.mark.spec013_AC2
 def test_a_quoted_caller_line_moves_and_a_commented_one_stays(project: Path) -> None:
     caller = project / ".github" / "workflows" / "vidhi-test-guard.yml"
-    line = "uses: rsoman/vidhi-ai/.github/workflows/test-guard.yml@v0.2.0"
+    line = "uses: rsoman/vidhi-ai/.github/workflows/test-guard.yml@v0.3.0"
     _replace(caller, line, f'uses: "{line[6:]}" # keep\n    # {line}')
     _move(project)
     text = caller.read_text("utf-8")
-    assert f'uses: "{line[6:-5]}0.3.0" # keep' in text
+    assert f'uses: "{line[6:-5]}0.4.0" # keep' in text
     assert f"# {line}" in text
 
 
@@ -152,9 +152,9 @@ def test_it_shows_every_change_and_declining_writes_nothing(project: Path) -> No
     before = _snapshot(project)
     code, out = _move(project, answer="n")
     assert code == 0
-    assert "Today: 0.2.0" in out
+    assert "Today: 0.3.0" in out
     assert ".claude/settings.json" in out
-    assert "v0.2.0 -> v0.3.0" in out
+    assert "v0.3.0 -> v0.4.0" in out
     assert ".harness/project.toml" in out
     assert "Nothing written." in out
     assert _snapshot(project) == before
@@ -167,12 +167,12 @@ def test_it_shows_what_the_releases_in_between_ask(project: Path) -> None:
     assert "Add `required_checks`." in out
     assert "Upgrade: run the health check." in out
     assert "nothing to change" not in out
-    assert "Add the caller file." not in out  # 0.2.0 is the version the project already has
+    assert "Add the caller file." not in out  # 0.3.0 is the version the project already has
 
 
 @pytest.mark.spec013_AC4
 def test_notes_with_no_upgrade_part_are_shown_whole(project: Path) -> None:
-    notes = {"0.2.0": "", "0.3.0": "Plain words about this release."}
+    notes = {"0.3.0": "", "0.4.0": "Plain words about this release."}
     _, out = _move(project, answer="n", gh=Releases(notes))
     assert "Plain words about this release." in out
 
@@ -182,8 +182,8 @@ def test_after_writing_it_checks_health_and_says_what_else_to_do(project: Path) 
     doctor = Doctor()
     code, out = _move(project, doctor=doctor)
     assert code == 0
-    assert doctor.asked == ["0.3.0"]
-    assert "health check of 0.3.0" in out
+    assert doctor.asked == ["0.4.0"]
+    assert "health check of 0.4.0" in out
     assert "every project on this computer" in out
     assert "VIDHI_VERSION" in out
 
@@ -196,24 +196,24 @@ def test_a_failing_health_check_gives_exit_code_1(project: Path) -> None:
 
 @pytest.mark.spec013_AC6
 def test_places_that_disagree_are_named_and_brought_together(project: Path) -> None:
-    _replace(project / ".claude" / "settings.json", '"v0.2.0"', '"main"')
-    _replace(project / ".harness" / "project.toml", '"0.2.0"', '"0.1.0"')
+    _replace(project / ".claude" / "settings.json", '"v0.3.0"', '"main"')
+    _replace(project / ".harness" / "project.toml", '"0.3.0"', '"0.1.0"')
     code, out = _move(project)
     assert code == 0
     assert "different versions" in out
-    assert "main -> v0.3.0" in out
-    assert "0.1.0 -> 0.3.0" in out
-    assert check_project(project, generic_dir=RULES, running_version="0.3.0") == []
+    assert "main -> v0.4.0" in out
+    assert "0.1.0 -> 0.4.0" in out
+    assert check_project(project, generic_dir=RULES, running_version="0.4.0") == []
 
 
 @pytest.mark.spec013_AC7
-@pytest.mark.parametrize("asked", ["0.4.0", "9.0.0"])
+@pytest.mark.parametrize("asked", ["0.5.0", "9.0.0"])
 def test_an_unreleased_version_is_refused(project: Path, asked: str) -> None:
     before = _snapshot(project)
     code, out = _move(project, asked)
     assert code == 2
     assert asked in out
-    assert "latest released version is 0.3.0" in out
+    assert "latest released version is 0.4.0" in out
     assert _snapshot(project) == before
 
 
@@ -248,9 +248,9 @@ def test_moving_to_an_older_version_says_so_and_shows_what_is_lost(project: Path
 @pytest.mark.spec013_AC9
 def test_a_project_already_on_the_version_is_left_alone(project: Path) -> None:
     before = _snapshot(project)
-    code, out = _move(project, "0.2.0")
+    code, out = _move(project, "0.3.0")
     assert code == 0
-    assert "already uses vidhi 0.2.0" in out
+    assert "already uses vidhi 0.3.0" in out
     assert _snapshot(project) == before
 
 
@@ -327,8 +327,8 @@ def test_a_team_run_may_not_move_the_project(project: Path) -> None:
 
 @pytest.mark.spec013_AC12
 def test_the_health_check_points_to_the_command(project: Path) -> None:
-    _replace(project / ".claude" / "settings.json", '"v0.2.0"', '"v0.1.0"')
-    (problem,) = check_project(project, generic_dir=RULES, running_version="0.2.0")
+    _replace(project / ".claude" / "settings.json", '"v0.3.0"', '"v0.1.0"')
+    (problem,) = check_project(project, generic_dir=RULES, running_version="0.3.0")
     assert "harness-move" in problem
 
 
