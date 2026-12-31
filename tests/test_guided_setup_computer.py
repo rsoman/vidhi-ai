@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from vidhi.adapters.computer import ThisComputer
+from vidhi.adapters.computer import this_computer
 from vidhi.release import stamped_versions
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,7 +22,7 @@ def test_the_command_file_runs_the_computers_version(
     # Keeps uv from changing the real user's PATH.
     monkeypatch.setattr(shutil, "which", lambda _: None)
     for system, name in (("Linux", "vidhi"), ("Windows", "vidhi.cmd")):
-        computer = ThisComputer(home=tmp_path / system, system=system)
+        computer = this_computer(home=tmp_path / system, system=system)
         assert not computer.has_launcher()
         computer.write_launcher("0.4.0")
         text = (tmp_path / system / ".local" / "bin" / name).read_text("utf-8")
@@ -37,7 +37,7 @@ def test_a_saved_value_is_read_back_and_replaced(
     monkeypatch.setenv("SHELL", "/bin/bash")
     monkeypatch.delenv("HARNESS_OWNER", raising=False)
     (tmp_path / ".bashrc").write_text("alias a=b\n", "utf-8")
-    computer = ThisComputer(home=tmp_path, system="Linux")
+    computer = this_computer(home=tmp_path, system="Linux")
     computer.set_variable("HARNESS_OWNER", "ann")
     computer.set_variable("HARNESS_OWNER", "ann, bo")
     assert computer.variable("HARNESS_OWNER") == "ann, bo"
@@ -53,7 +53,7 @@ def test_a_value_written_with_a_variable_is_read_with_it_filled_in(
     monkeypatch.setenv("HOME", "/home/ann")
     profile = tmp_path / ".bashrc"
     profile.write_bytes(b'# caf\xe9\nexport VIDHI_AGENT_KEY_FILE="$HOME/team.pem"\n')
-    computer = ThisComputer(home=tmp_path, system="Linux")
+    computer = this_computer(home=tmp_path, system="Linux")
     assert computer.variable("VIDHI_AGENT_KEY_FILE") == "/home/ann/team.pem"
     computer.set_variable("HARNESS_OWNER", "ann")
     assert b"caf\xe9" in profile.read_bytes()
@@ -61,7 +61,7 @@ def test_a_value_written_with_a_variable_is_read_with_it_filled_in(
 
 @pytest.mark.spec077_AC6
 def test_a_program_that_is_not_there_has_no_version(tmp_path: Path) -> None:
-    computer = ThisComputer(home=tmp_path)
+    computer = this_computer(home=tmp_path)
     assert computer.version("no-such-program-here") is None
     assert not computer.succeeds(("no-such-program-here",))
 
