@@ -83,3 +83,34 @@ def test_the_starting_point_is_told_from_plain_facts() -> None:
     on = "https://github.com/a/b.git"
     assert starting_point(on, empty=False, commits=True) is Start.ON_GITHUB
     assert starting_point("git@gitlab.com:a/b.git", empty=False, commits=True) is Start.OTHER_HOST
+
+
+@pytest.mark.spec078_AC2
+@pytest.mark.parametrize("setting", ["off", "cc", "combined"])
+def test_the_search_does_not_depend_on_the_owners_git_settings(repo: Path, setting: str) -> None:
+    git(repo, "checkout", "-q", "-b", "side")
+    commit(repo, "b.py", "b\n")
+    git(repo, "checkout", "-q", "main")
+    git(repo, "merge", "-q", "--no-ff", "--no-commit", "side")
+    (repo / "c.py").write_text(f"'{KEY}'\n", "utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "merge")
+    git(repo, "config", "log.diffMerges", setting)
+    assert "c.py" in {f.file for f in search_history(repo)}
+
+
+@pytest.mark.spec078_AC2
+def test_odd_names_other_encodings_and_more_secret_files_are_found(repo: Path) -> None:
+    (repo / "wide.txt").write_bytes(f"{KEY}\n".encode("utf-16"))
+    for name in ('q"x.pem', "prod.env", ".ENV", "id_ecdsa"):
+        (repo / name).write_text("x\n", "utf-8")
+    git(repo, "add", "-A", "-f")
+    git(repo, "commit", "-q", "-m", "c")
+    found = {f.file for f in search_history(repo)}
+    assert {"wide.txt", 'q"x.pem', "prod.env", ".ENV", "id_ecdsa"} <= found
+
+
+@pytest.mark.spec078_AC9
+def test_tag_messages_are_searched_before_going_public(repo: Path) -> None:
+    git(repo, "tag", "-a", "v1", "-m", f"key {KEY}")
+    assert search_history(repo, "--all")

@@ -1,5 +1,6 @@
 """Creating the repository, publishing without secrets and opening the setup pull request."""
 
+import shutil
 from pathlib import Path
 
 import pytest
@@ -172,3 +173,96 @@ def test_the_health_check_notes_what_the_plan_leaves_out_and_does_not_fail(tmp_p
     # Without the owner's choice it still counts as a problem.
     plain = github_checks(gh, parse_project(settings, tmp_path), app_slug=lambda: "team-app")
     assert not [check for check in plain if check.state == "note"]
+
+
+@pytest.mark.spec078_AC5
+def test_an_existing_public_repository_needs_the_yes_to_public(tmp_path: Path) -> None:
+    world = new(tmp_path, "code")
+    world.gh.create("ravi/notes-app")
+    world.gh.private = False
+    _, out = world.run(script(world, **{"anyone": "no"}))
+    assert "every commit" in out
+    assert not git(world.gh.bare("ravi/notes-app"), "for-each-ref")
+
+
+@pytest.mark.spec078_AC2
+def test_a_staged_file_that_is_now_ignored_is_not_published(tmp_path: Path) -> None:
+    world = new(tmp_path, "code")
+    fresh = world.root
+    git(fresh, "update-ref", "-d", "HEAD")
+    (fresh / "private.txt").write_text("mine", "utf-8")
+    git(fresh, "add", "-A")
+    (fresh / ".gitignore").write_text("private.txt\n", "utf-8")
+    world.run(script(world))
+    assert "app.py" in world.gh.files() and "private.txt" not in world.gh.files()
+
+
+@pytest.mark.spec078_AC8
+def test_ignored_harness_folders_are_still_in_the_pull_request(world: World) -> None:
+    (world.root / ".gitignore").write_text(".claude/\n.harness/\n", "utf-8")
+    world.git("add", "-A")
+    git(world.root, "commit", "-q", "-m", "ignore")
+    git(world.root, "push", "-q", str(world.gh.bare("acme/shop")), "main")
+    world.owner_adds_secrets()
+    world.run()
+    assert {SETTINGS, ".claude/settings.json"} <= set(world.gh.files(world.gh.opened[1]))
+
+
+@pytest.mark.spec078_AC1
+@pytest.mark.parametrize("remote", [False, True])
+def test_a_folder_with_only_git_init_can_finish(tmp_path: Path, remote: bool) -> None:
+    world = new(tmp_path, "empty")
+    git(world.root, "init", "-q", "-b", "main")
+    if remote:
+        world.gh.create("ravi/notes-app")
+        git(world.root, "remote", "add", "origin", "https://github.com/ravi/notes-app.git")
+    world.run(script(world))
+    assert SETTINGS in world.gh.files()
+
+
+@pytest.mark.spec078_AC2
+def test_code_in_a_folder_without_git_gets_pushed(tmp_path: Path) -> None:
+    world = new(tmp_path, "code")
+    shutil.rmtree(world.root / ".git")
+    code, out = world.run(script(world))
+    assert code == 0, out
+    assert "app.py" in world.gh.files()
+
+
+@pytest.mark.spec078_AC10
+def test_choosing_private_for_a_new_project_is_recorded(tmp_path: Path) -> None:
+    world = new(tmp_path, "empty")
+    refusal = "Upgrade to GitHub Pro or make this repository public"
+    world.gh.refuse = {"GET repos/ravi/notes-app/rulesets": refusal}
+    world.gh.refuse["GET repos/ravi/notes-app/rules/branches/main"] = refusal
+    world.run(script(world, **{"public, private or paid": "private"}))
+    assert 'branch_rules = "off"' in world.gh.show(SETTINGS)
+
+
+@pytest.mark.spec078_AC6
+def test_a_taken_name_is_not_left_in_the_settings(tmp_path: Path) -> None:
+    world = new(tmp_path, "empty")
+    world.gh.create("ravi/taken")
+    other = tmp_path / "work"
+    git(tmp_path, "clone", "-q", str(world.gh.bare("ravi/taken")), str(other))
+    git(other, "commit", "-q", "--allow-empty", "-m", "x")
+    git(other, "push", "-q", "origin", "HEAD:main")
+    names = iter(["taken", "fresh"])
+    base = script(world)
+    world.run(lambda p: next(names) if "Name of the new" in p else base(p))
+    assert 'repository = "ravi/fresh"' in world.gh.show(SETTINGS)
+
+
+@pytest.mark.spec078_AC2
+def test_a_sign_in_without_the_workflow_permission_is_named(world: World) -> None:
+    world.computer.status = "Logged in. Token scopes: 'repo', 'read:org'"
+    _, out = world.run()
+    assert "gh auth refresh -s workflow" in out
+
+
+@pytest.mark.spec078_AC7
+def test_a_remote_with_another_name_on_another_host_stops(tmp_path: Path) -> None:
+    world = new(tmp_path, "code")
+    git(world.root, "remote", "add", "gitlab", "git@gitlab.com:a/b.git")
+    code, out = world.run(script(world))
+    assert code == 1 and "gitlab.com" in out

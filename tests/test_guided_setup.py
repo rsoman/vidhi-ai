@@ -37,6 +37,7 @@ class FakeComputer:
             "uv": "0.9.0",
         }
         self.github_signed_in = True
+        self.status = "Logged in."
         self.variables: dict[str, str] = {}
         self.launcher = False
         self.ran: list[tuple[str, ...]] = []
@@ -47,6 +48,10 @@ class FakeComputer:
     def succeeds(self, command: tuple[str, ...]) -> bool:
         self.ran.append(command)
         return self.github_signed_in
+
+    def output(self, command: tuple[str, ...]) -> str | None:
+        self.ran.append(command)
+        return self.status if self.github_signed_in else None
 
     def run_in_terminal(self, command: tuple[str, ...]) -> None:
         self.ran.append(command)
