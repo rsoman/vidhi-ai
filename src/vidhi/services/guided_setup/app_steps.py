@@ -72,9 +72,14 @@ class InstalledStep:
             account = self.context.account()
             start = account.app_page(app.slug) if account else "https://github.com/settings/apps"
             page = f"{start}/permissions"
+            where = (
+                account.installations_page()
+                if account
+                else "https://github.com/settings/installations"
+            )
             text = (
-                f"Agent App {app.slug} lacks: {', '.join(missing)}. Add it at {page}, accept it, "
-                "then say done."
+                f"Agent App {app.slug} lacks: {', '.join(missing)}. Add it at {page}, accept it at "
+                f"{where}, then say done."
             )
             return Found(State.OWNER, text, page=page)
         self.title = f"agent App {app.slug} installed on {repository}"

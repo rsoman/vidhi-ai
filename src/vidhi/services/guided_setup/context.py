@@ -39,6 +39,11 @@ class Account:
     login: str
     organization: bool
 
+    def installations_page(self) -> str:
+        """Where changed permissions of an installed App are accepted."""
+        start = f"organizations/{self.login}/" if self.organization else ""
+        return f"https://github.com/{start}settings/installations"
+
     def app_page(self, slug: str) -> str:
         """The page of an App's settings on this account."""
         start = f"organizations/{self.login}/" if self.organization else ""

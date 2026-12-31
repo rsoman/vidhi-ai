@@ -129,7 +129,7 @@ class World:
         self.key.write_text("-----BEGIN RSA PRIVATE KEY-----\nabc\n", "utf-8")
         self.computer = FakeComputer()
         self.computer.home = tmp_path / "home"
-        self.apps = FakeApps()
+        self.apps = FakeApps(lambda: self.gh.repository.split("/")[0])
         self.claude_problem = ""
 
     def commit(self, name: str, text: str) -> None:

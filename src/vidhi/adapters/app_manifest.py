@@ -62,6 +62,9 @@ class _Listener(ThreadingHTTPServer):
         self.state = secrets.token_urlsafe(16)
         self.address = f"127.0.0.1:{self.server_address[1]}"
         self.manifest = {**manifest, "redirect_url": f"http://{self.address}/done"}
+        # Where the form is, and whether it was already handed out.
+        self.form_path = f"/{secrets.token_urlsafe(16)}"
+        self.served = False
         self.code = ""
         self.answered = threading.Event()
 
@@ -72,12 +75,13 @@ class _Handler(BaseHTTPRequestHandler):
     timeout = 10
 
     def do_GET(self) -> None:
-        """The form at "/", GitHub's answer at "/done"; anything else is refused."""
+        """The form once at its own address, GitHub's answer at "/done"; else refused."""
         url, listener = urlsplit(self.path), cast(_Listener, self.server)
         # A page elsewhere that points a name at this computer is not answered.
         if self.headers.get("Host") != listener.address:
             self._send(400, "Refused.")
-        elif url.path == "/":
+        elif url.path == listener.form_path and not listener.served:
+            listener.served = True
             self._send(200, _form(listener))
         elif url.path == "/done":
             self._take(listener, parse_qs(url.query))
@@ -134,7 +138,7 @@ def _wait_for_code(
     thread = threading.Thread(target=listener.serve_forever, args=(0.1,), daemon=True)
     thread.start()
     try:
-        if not open_page(f"http://{listener.address}/"):
+        if not open_page(f"http://{listener.address}{listener.form_path}"):
             raise NotCreated(
                 "Could not open a browser. Run `vidhi init` in a terminal on a computer "
                 "that has one."

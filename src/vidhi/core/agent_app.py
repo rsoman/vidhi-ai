@@ -47,14 +47,14 @@ def lacking(granted: Mapping[str, str]) -> tuple[str, ...]:
     )
 
 
-def manual_values() -> str:
+def manual_values(name: str, homepage: str) -> str:
     """What to enter on GitHub to create the App by hand."""
     permissions = "\n".join(
-        f"  {_LABELS[name]}: {'read and write' if level == 'write' else level}"
-        for name, level in PERMISSIONS.items()
+        f"  {_LABELS[key]}: {'read and write' if level == 'write' else level}"
+        for key, level in PERMISSIONS.items()
     )
     return (
-        "Webhook: untick Active.\n"
+        f"Name: {name}\nHomepage URL: {homepage}\nWebhook: untick Active.\n"
         f"Repository permissions:\n{permissions}\n"
         "Where it can be installed: Only on this account."
     )
