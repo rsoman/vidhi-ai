@@ -151,3 +151,35 @@ layers = [
     "vidhi.adapters",
     "vidhi.core",
 ]
+
+[[tool.importlinter.contracts]]
+name = "Entry points never import adapters"
+type = "forbidden"
+source_modules = ["vidhi.cli"]
+forbidden_modules = ["vidhi.adapters"]
+allow_indirect_imports = true
+# Imports that broke the rule before it was checked. Remove lines as they are fixed; add none.
+ignore_imports = [
+    "vidhi.cli.architecture_review -> vidhi.adapters.git",
+    "vidhi.cli.architecture_review -> vidhi.adapters.github_architecture",
+    "vidhi.cli.box_client -> vidhi.adapters.door_client",
+    "vidhi.cli.box_client -> vidhi.adapters.git",
+    "vidhi.cli.box_client -> vidhi.adapters.git_branch",
+    "vidhi.cli.box_client -> vidhi.adapters.git_bundle",
+    "vidhi.cli.doctor -> vidhi.adapters.github_cli",
+    "vidhi.cli.explanations -> vidhi.adapters.git",
+    "vidhi.cli.hook -> vidhi.adapters.launcher",
+    "vidhi.cli.issue -> vidhi.adapters.github_issues",
+    "vidhi.cli.metrics -> vidhi.adapters.metrics_source",
+    "vidhi.cli.move -> vidhi.adapters.github_cli",
+    "vidhi.cli.new_tests -> vidhi.adapters.git",
+    "vidhi.cli.pipeline -> vidhi.adapters.github_pipeline",
+    "vidhi.cli.review -> vidhi.adapters.github_issues",
+    "vidhi.cli.setup -> vidhi.adapters.github_cli",
+    "vidhi.cli.setup_images -> vidhi.adapters.registry",
+    "vidhi.cli.step -> vidhi.adapters.app_token",
+    "vidhi.cli.step -> vidhi.adapters.claude_cli",
+    "vidhi.cli.step -> vidhi.adapters.claude_interactive",
+    "vidhi.cli.step -> vidhi.adapters.github_issues",
+    "vidhi.cli.test_guard -> vidhi.adapters.github_pipeline",
+]

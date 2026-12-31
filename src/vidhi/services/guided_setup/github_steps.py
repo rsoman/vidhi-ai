@@ -1,6 +1,5 @@
 """The steps for the settings on GitHub."""
 
-import re
 from collections.abc import Iterator, Mapping
 
 from vidhi.adapters.github_cli import AppCheckError
@@ -20,40 +19,53 @@ from vidhi.services.label_settings import label_change
 from vidhi.services.metrics_settings import metrics_changes
 
 
-class ChangeStep:
-    """One change to a setting on GitHub."""
+class SettingsStep:
+    """Every setting on GitHub that differs, shown together and set on one yes."""
 
-    def __init__(self, context: Context, change: Change) -> None:
-        """Keep the change setup would make."""
-        self.context, self.change = context, change
-        # No spaces, so the name can be passed to a command as it is.
-        self.id = "github-" + re.sub(r"[^A-Za-z0-9_]+", "-", change.name).strip("-")
-        self.title = change.name
+    id = "github-settings"
+    title = "GitHub settings"
+
+    def __init__(self, context: Context, changes: list[Change]) -> None:
+        """Keep the changes setup would make."""
+        self.context, self.changes = context, changes
 
     def look(self, answers: Mapping[str, str]) -> Found:
-        """Done when GitHub already has the value."""
-        change = self.change
-        if change.done:
-            return DONE
-        # What the plan does not offer for a private repository is left out.
-        if change.name.startswith(("ruleset", "environment")) and plan_refused(
-            self.context.gh, self.context.repository
-        ):
-            return DONE
-        if change.blocked:
-            return Found(State.OWNER, f"{change.name}: {change.blocked}")
-        return Found(State.CAN_DO, f"{change.name}\n  today: {change.today}\n  new: {change.new}")
+        """Done when GitHub already has every value."""
+        ready, blocked = self._pending()
+        lines = [f"{c.name}\n  today: {c.today}\n  new: {c.new}" for c in ready]
+        if blocked:
+            lines.append("For you to put right:")
+            lines += [f"  {c.name}: {c.blocked}" for c in blocked]
+        if ready:
+            return Found(State.CAN_DO, "\n".join(lines))
+        if blocked:
+            return Found(State.OWNER, "\n".join(lines))
+        return DONE
 
     def apply(self, answers: Mapping[str, str]) -> str:
-        """Make the change on GitHub."""
-        refusal = apply(self.context.gh, self.change)
-        if refusal:
-            raise StepFailed(f"GitHub refused {self.change.name}: {refusal}")
-        return f"Set: {self.change.name}."
+        """Set each value. A refusal says what was already set."""
+        made: list[str] = []
+        for change in self._pending()[0]:
+            try:
+                refused = apply(self.context.gh, change)
+            except KeyboardInterrupt:
+                done = ", ".join(made) or "nothing"
+                raise KeyboardInterrupt(f"Set before you stopped: {done}.") from None
+            if refused:
+                done = ", ".join(made) or "nothing"
+                raise StepFailed(f"Set: {done}.\nGitHub refused {change.name}: {refused}")
+            made.append(change.name)
+        return f"Set: {', '.join(made)}."
+
+    def _pending(self) -> tuple[list[Change], list[Change]]:
+        """The changes setup can make now, and those only the owner can unblock."""
+        open_ones = [c for c in self.changes if not c.done]
+        ready = [c for c in open_ones if not c.blocked]
+        return ready, [c for c in open_ones if c.blocked]
 
 
 def github_steps(context: Context) -> Iterator[Step]:
-    """One step for each setting that setup can make, then the secrets."""
+    """One step for all the settings on GitHub, then the secrets."""
     project = context.project()
     if project is None:
         return
@@ -73,8 +85,10 @@ def github_steps(context: Context) -> Iterator[Step]:
         return
     changes.insert(2, app_id_change(context.gh, repository, APP_ID_VARIABLE, saved.get(APP_ID, "")))
     changes += [*metrics_changes(context.gh, repository), label_change(context.gh, repository)]
-    for change in changes:
-        yield ChangeStep(context, change)
+    # What the plan does not offer for a private repository is left out.
+    if plan_refused(context.gh, repository):
+        changes = [c for c in changes if not c.name.startswith(("ruleset", "environment"))]
+    yield SettingsStep(context, changes)
     yield SecretsStep(context)
 
 

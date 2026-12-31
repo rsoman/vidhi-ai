@@ -6,9 +6,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, cast
 
+from vidhi.adapters.app_token import AppTokenError, installed_app_slug
 from vidhi.adapters.computer import Computer
 from vidhi.adapters.git_publish import GitFailed, git
-from vidhi.adapters.github_cli import Gh
+from vidhi.adapters.github_cli import AppCheckError, Gh
 from vidhi.core.project import (
     SETTINGS_FILE,
     Project,
@@ -114,3 +115,15 @@ class Context:
     def guide(self, part: str) -> str:
         """The setup guide's address for this version."""
         return f"https://github.com/rsoman/vidhi-ai/blob/v{self.version}/docs/setup-guide.md#{part}"
+
+
+def app_slug_on(repository: str, environ: Mapping[str, str]) -> str:
+    """The name of the App installed on the repository, or AppCheckError saying why it cannot be
+    read."""
+    try:
+        slug = installed_app_slug(environ, repository)
+    except AppTokenError as error:
+        raise AppCheckError(str(error)) from None
+    if slug is None:
+        raise AppCheckError("The computer has no key file for the agent App.")
+    return slug

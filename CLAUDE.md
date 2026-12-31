@@ -36,5 +36,5 @@ harness does it or not.
    a blocking review finding (owner, 2026-12-07, 2026-12-15, made simpler 2026-12-21).
 10. vidhi-ai follows its own generic rules, `rules/core/architecture.md` included. Python code
    keeps the layers of ADR 0006 (`cli/`, `services/`, `config/`, `adapters/`, `core/`); CI checks
-   the direction with import-linter. A new module, layer or outside system updates
+   the direction with import-linter, and that `cli/` never imports `adapters/` (ADR 0014). A new module, layer or outside system updates
    `docs/system/architecture.md` in the same PR.
