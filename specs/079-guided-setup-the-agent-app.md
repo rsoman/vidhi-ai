@@ -1,6 +1,6 @@
 # 079: One guided setup command, the agent App
 
-- **Status:** draft
+- **Status:** approved (owner, PR #356)
 - **Owner:** Claude-generated
 - **Phase:** v0.4.0 (milestone 3 on GitHub, issue #323, part 3 of 3)
 - **Technical plan:** `docs/plans/079-guided-setup-the-agent-app.md` (written by the engineer after

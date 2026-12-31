@@ -411,9 +411,12 @@ def test_a_search_stays_in_the_repository() -> None:
 
 
 SKILLS = Path(__file__).parent.parent / "skills"
-# The skills whose step reads or writes on GitHub. /vidhi:run only starts other steps.
+# The skills whose step reads or writes on GitHub. /vidhi:run only starts other steps, and
+# /vidhi:init is the owner's own setup, not a team step.
 ON_GITHUB = sorted(
-    path.parent.name for path in SKILLS.glob("*/SKILL.md") if path.parent.name != "run"
+    path.parent.name
+    for path in SKILLS.glob("*/SKILL.md")
+    if path.parent.name not in ("run", "init")
 )
 HOW = 'uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-github'
 

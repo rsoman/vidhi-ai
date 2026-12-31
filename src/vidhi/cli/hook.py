@@ -110,8 +110,8 @@ def _plan_push_refusal(tool_name: str, tool_input: dict[str, Any], project_dir: 
 
 # The plugin's commands are namespaced "vidhi:<step>".
 COMMAND_PREFIX = "vidhi:"
-# The one command that belongs to a person's own session: it starts harness-step runs itself.
-OWNER_COMMANDS = {"vidhi:run"}
+# The commands that belong to a person's own session: running a ticket and setting a project up.
+OWNER_COMMANDS = {"vidhi:run", "vidhi:init"}
 # The rule file a SessionStart hook prints into every agent run.
 ALWAYS_ON = "always-on.md"
 

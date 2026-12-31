@@ -1,6 +1,6 @@
 # 078: One guided setup command, the repository and the setup pull request
 
-- **Status:** draft
+- **Status:** approved (owner, PR #356)
 - **Owner:** Claude-generated
 - **Phase:** v0.4.0 (milestone 3 on GitHub, issue #323, part 2 of 3)
 - **Technical plan:** `docs/plans/078-guided-setup-the-repository.md` (written by the engineer after
