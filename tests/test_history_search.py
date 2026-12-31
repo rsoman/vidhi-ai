@@ -150,3 +150,26 @@ def test_a_missing_scanner_stops_the_search(repo: Path, monkeypatch: pytest.Monk
     monkeypatch.setattr(secret_scanner, "_program", lambda: None)
     with pytest.raises(secret_scanner.ScanFailed, match="betterleaks"):
         search_history(repo)
+
+
+@pytest.mark.spec078_AC2
+def test_a_scan_that_could_not_finish_is_never_taken_as_clean(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    token = "ghp_" + "aB3dE5fG7hI9jK1mN3pQ5rS7tU9vW1xY3zA5"
+    short_hunk = (
+        f"commit {'a' * 40}\nAuthor: t <t@e.x>\n\n    m\n\ndiff --git a/a b/a\n"
+        "--- a/a\n+++ b/a\n@@ -1,5 +1,5 @@\n+x\ndiff --git a/b b/b\n--- /dev/null\n+++ b/b\n"
+        f"@@ -0,0 +1,1 @@\n+{token}\n"
+    )
+    with pytest.raises(secret_scanner.ScanFailed):
+        secret_scanner.scan_patch([short_hunk])
+    monkeypatch.setattr(secret_scanner, "_everything_rules", lambda program: "garbage [[[")
+    with pytest.raises(secret_scanner.ScanFailed):
+        secret_scanner.scan_text([token + "\n"])
+
+
+@pytest.mark.spec078_AC2
+def test_a_message_line_cannot_pose_as_a_marker_and_hide_a_key(repo: Path) -> None:
+    commit(repo, "a.py", "a\n", message=f"subject\n\n\x01key = {KEY}")
+    assert "commit message" in {f.file for f in search_history(repo)}
