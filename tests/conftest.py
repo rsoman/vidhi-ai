@@ -193,8 +193,6 @@ def guard_really_checked(guard_starts: None, monkeypatch: pytest.MonkeyPatch) ->
 
 def pytest_configure(config: pytest.Config) -> None:
     """Register the @ACn tags from feature files, so each test is traceable to its spec AC."""
-    for number in range(1, 13):
-        config.addinivalue_line("markers", f"spec077_AC{number}: spec 077 criterion {number}")
     config.addinivalue_line("markers", "spec-044: scenarios of spec 044")
     config.addinivalue_line("markers", "spec-050: scenarios of spec 050")
     for number in range(1, 200):
@@ -212,6 +210,7 @@ def pytest_configure(config: pytest.Config) -> None:
             "059",
             "073",
             "074",
+            "077",
         ):
             config.addinivalue_line(
                 "markers", f"spec{spec}_AC{number}: spec {spec} acceptance criterion {number}"

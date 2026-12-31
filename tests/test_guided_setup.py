@@ -7,7 +7,7 @@ pretend GitHub, so no program is installed, signed in or changed for real.
 import io
 import json
 import subprocess
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -111,7 +111,9 @@ class World:
         if image != "none":
             settings = root / ".harness" / "project.toml"
             text = settings.read_text("utf-8")
-            settings.write_text(text.replace("[tests]\n", f'[tests]\nimage = "{DIGEST}"\n'), "utf-8")
+            settings.write_text(
+                text.replace("[tests]\n", f'[tests]\nimage = "{DIGEST}"\n'), "utf-8"
+            )
         return ""
 
     def context(self) -> Context:
@@ -128,7 +130,7 @@ class World:
             images=self.images,
         )
 
-    def run(self, script: Script | None = None, *args: str) -> tuple[int, str]:
+    def run(self, script: Callable[[str], str] | None = None, *args: str) -> tuple[int, str]:
         out = io.StringIO()
         script = script or Script(self.answers())
         code = run(list(args), context=self.context(), out=out, ask=script)
@@ -170,9 +172,6 @@ def world(tmp_path: Path) -> World:
 @pytest.mark.spec077_AC1
 def test_a_whole_run_in_the_terminal_ends_with_what_is_left(world: World) -> None:
     world.owner_adds_secrets()
-    world.gh.default_files = [".harness/project.toml"]
-    world.gh.default_files = []
-    world.gh.pulls = {}
     code, out = world.run()
     assert code == 0, out
     assert (world.root / ".harness" / "project.toml").is_file()
@@ -231,7 +230,7 @@ def test_running_again_skips_what_is_done_and_saves_no_progress(world: World) ->
     world.run()
     before = world.files()
     world.installed = True
-    code, out = world.run()
+    _, out = world.run()
     assert "Done: agent App key, App ID and approver." in out
     assert world.files() >= before
     assert not [name for name in world.files() if "progress" in name or "guided" in name]
@@ -253,7 +252,7 @@ def test_another_harness_version_changes_nothing(world: World) -> None:
 @pytest.mark.spec077_AC2
 def test_files_in_an_open_setup_pull_request_are_not_written_again(world: World) -> None:
     world.gh.pulls = {7: [".harness/project.toml"]}
-    code, out = world.run()
+    _, out = world.run()
     assert "gh pr checkout 7" in out
     assert not (world.root / ".harness").exists()
 
@@ -269,8 +268,10 @@ def test_a_no_stops_and_changes_nothing_more(world: World) -> None:
 @pytest.mark.spec077_AC3
 def test_a_yes_counts_only_for_what_was_shown(world: World) -> None:
     shown = world.chat()["step"]
-    for args in (("--apply", "files", "--code", shown["code"]),
-                 ("--apply", shown["id"], "--code", "0000")):
+    for args in (
+        ("--apply", "files", "--code", shown["code"]),
+        ("--apply", shown["id"], "--code", "0000"),
+    ):
         world.chat(*args, "--yes")
         assert not world.computer.launcher
     world.chat("--apply", shown["id"], "--code", shown["code"])
@@ -291,9 +292,7 @@ def test_a_step_is_checked_again_and_holds_the_run(world: World) -> None:
     world.installed = False
     script = Script(world.answers(**{"Press Enter when done": ""}))
     tries = iter(["", "", "q"])
-    code, out = world.run(
-        lambda prompt: next(tries) if "Press Enter" in prompt else script(prompt)
-    )
+    _, out = world.run(lambda prompt: next(tries) if "Press Enter" in prompt else script(prompt))
     assert out.count("is not installed on acme/shop") == 3
     assert not (world.root / ".harness").exists()
 
@@ -302,7 +301,7 @@ def test_a_step_is_checked_again_and_holds_the_run(world: World) -> None:
 def test_what_cannot_be_finished_yet_is_listed_and_does_not_hold_the_run(world: World) -> None:
     world.owner_adds_secrets()
     world.gh.default_files = []
-    code, out = world.run(Script(world.answers(**{"Press Enter when done": "q"})))
+    _, out = world.run(Script(world.answers(**{"Press Enter when done": "q"})))
     assert "Left to do:" in out and "required_checks" in out
 
 

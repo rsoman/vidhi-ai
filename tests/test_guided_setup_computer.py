@@ -86,10 +86,11 @@ def test_the_one_line_starts_setup_on_a_computer_without_git(tmp_path: Path) -> 
     tools.mkdir()
     if windows:
         folders = [str(Path(shutil.which(t) or t).parent) for t in ("uv", "powershell")]
-        folders.append(str(Path(os.environ["SystemRoot"]) / "System32"))
+        folders.append(str(Path(os.environ["SYSTEMROOT"]) / "System32"))
         command = ["powershell", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "install.ps1")]
     else:
-        for tool in ("uv", "uvx", "sh"):
+        # What any computer has: a shell and its basic programs, but no Git.
+        for tool in ("uv", "uvx", "sh", "realpath", "dirname"):
             (tools / tool).symlink_to(shutil.which(tool) or tool)
         folders = [str(tools)]
         command = ["sh", str(ROOT / "install.sh")]
@@ -102,6 +103,7 @@ def test_the_one_line_starts_setup_on_a_computer_without_git(tmp_path: Path) -> 
         "UV_CACHE_DIR": subprocess.run(
             ["uv", "cache", "dir"], check=True, capture_output=True, text=True
         ).stdout.strip(),
+        "UV_PYTHON": sys.executable,
         "VIDHI_ARCHIVE": archive.as_uri(),
     }
     result = subprocess.run(

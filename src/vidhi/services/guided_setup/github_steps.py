@@ -206,7 +206,11 @@ class SecretsStep:
             question = Question(
                 "sign_in", "Claude on GitHub: subscription or api-key", "subscription"
             )
-            return Found(State.ASK, "How does Claude sign in on GitHub: a Claude subscription or an API key?", (question,))
+            return Found(
+                State.ASK,
+                "How does Claude sign in on GitHub: a Claude subscription or an API key?",
+                (question,),
+            )
         return Found(State.OWNER, self._how(key_missing, "" if signed else kind))
 
     def apply(self, answers: Mapping[str, str]) -> str:
