@@ -39,6 +39,8 @@ None. Agent App is in the glossary.
 
 ## Assumptions
 
+- GitHub lets one App have several private keys at the same time
+  ([GitHub: private keys](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/managing-private-keys-for-github-apps)).
 - GitHub lets a program on the owner's computer register an App from a filled-in description and get
   its key back
   ([GitHub: registering from a manifest](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest)).
@@ -47,7 +49,7 @@ None. Agent App is in the glossary.
 
 ## Acceptance criteria
 
-- **AC1** When the owner has no agent App, the guided setup opens GitHub's page to create one, on the
+- **AC1** When neither the computer nor the project has an agent App, the guided setup opens GitHub's page to create one, on the
   account that owns the repository, with its name, permissions and settings filled in, and the owner
   only confirms. (issue #323, the agent App is created with its permissions filled in)
 - **AC2** The filled-in App asks for exactly the permissions the setup guide lists, has no webhook and
@@ -73,6 +75,10 @@ None. Agent App is in the glossary.
   this computer's other projects will use it, that they need it installed, and that projects of
   another account will stop working from this computer, and goes on only on a separate yes. (edge
   case: one setting for the whole computer)
+- **AC10** When the project already names an agent App and this computer has no key for it, such as
+  on a second computer, the guided setup creates no App: it names the App, says how to make another
+  key for it or copy the key file, and checks the key before going on. Keys on other computers and on
+  GitHub keep working. (issue #323, running it again)
 
 ## Decisions
 
@@ -94,3 +100,4 @@ None. Agent App is in the glossary.
 | AC7 | Close the GitHub page without creating the App, then say stop | "The agent App was not created. Nothing was saved. To create it by hand, use these values: <values>." |
 | AC8 | Run again after the key is saved; then delete that key on GitHub and run again | "Done: agent App key." Then: "GitHub refused the saved key of <slug>. Make a new one at <page> and save it at <path>." |
 | AC9 | Answer no to using the existing App, or run it on a repository of another account | "Your other projects on this computer will use the new App. Install it on each. Projects of another account will stop working from this computer. Create a new App? [yes/no]" and nothing changes on no |
+| AC10 | Run it on a second computer for a project that names an agent App | "This project uses the agent App <slug> and this computer has no key for it. Make a new key at <page>, or copy the key file, and save it at <path>." and no new App page opens |

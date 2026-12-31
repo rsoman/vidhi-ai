@@ -49,6 +49,9 @@ later team run.
 
 ## Assumptions
 
+- To carry on from another computer, the owner first clones the repository there. Code that was never
+  pushed is only on the first computer. Tools, sign-ins and the computer's variables are set up again
+  on each computer.
 - The setup steps are those of today's setup guide, Steps 1 to 7, in that order, plus what specs 078
   and 079 add. The repository step comes before the agent App, because the App belongs to the
   repository's account. The issue says the command "does the same things in the same order".
@@ -62,8 +65,10 @@ later team run.
   #323, both ways give the same result)
 - **AC2** Before each setup step, the guided setup checks whether it is already done, and shows a done
   step as done and skips it, so running it again carries on from the first step not done. In a project
-  that names another harness version it changes nothing and says how to move the project. (issue #323,
-  running it again; spec 013)
+  that names another harness version it changes nothing and says how to move the project. What is done
+  is read from the project, GitHub and this computer, never from a saved progress record, so it also
+  carries on from another computer or folder, where an open setup pull request counts as the project's
+  files. (issue #323, running it again; spec 013)
 - **AC3** A step the guided setup can do safely, such as writing the project's files, applying a
   GitHub setting or setting a variable on the computer, is shown first and done only on the owner's
   yes. In Claude Code that yes is the owner's own answer, never one given for them. (issue #323, what
@@ -112,7 +117,7 @@ later team run.
 | AC | How to cause it | What is seen |
 |---|---|---|
 | AC1 | Run `vidhi init` in one new project and `/vidhi:init` in another, with the same answers | The same steps in the same order, and the same files and GitHub settings |
-| AC2 | Stop after the project's files are written and run it again; then run it in a project that names an older version | "Done: project files." and it goes on with the GitHub settings. Then: "This project uses vidhi <version>. Run `harness-move` to move it, then run `vidhi init` again." and nothing changes |
+| AC2 | Stop after the project's files are written and run it again; run it in a clone on a second computer while the setup pull request is open; then run it in a project that names an older version | "Done: project files." and it goes on with the GitHub settings. On the second computer the files are not written again. Then: "This project uses vidhi <version>. Run `harness-move` to move it, then run `vidhi init` again." and nothing changes |
 | AC3 | Reach the project's files step and answer no; in Claude Code, reach it and give no answer | The files are listed, nothing is written, and it says how to go on. In Claude Code nothing is written until the owner answers |
 | AC4 | Reach an owner action, such as adding a secret | The exact page address or command, what to enter there, and "Say done when it is added." |
 | AC5 | Say done without adding the secret; separately, run it in a project with no tests | "Not found: secret `VIDHI_AGENT_KEY`. Add it at <page>, then say done." and it does not go on. In the second: "Left to do: name your test check in `required_checks`." and it goes on |
