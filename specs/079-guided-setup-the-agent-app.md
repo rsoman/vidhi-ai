@@ -68,9 +68,11 @@ None. Agent App is in the glossary.
 - **AC8** When a key for the App is already saved, the guided setup checks that it works and uses it,
   and creates no second App. A saved key GitHub refuses is named, with how to make a new one for the
   same App. (issue #323, running it again)
-- **AC9** The guided setup never replaces the computer's agent App on its own. If the owner declines
-  the one set up, it says that the other projects on this computer will use the new App and need it
-  installed, and goes on only on a separate yes. (edge case: one setting for the whole computer)
+- **AC9** The guided setup never replaces the computer's agent App on its own, also when the
+  repository belongs to another account than the App. If a new App is needed or wanted, it says that
+  this computer's other projects will use it, that they need it installed, and that projects of
+  another account will stop working from this computer, and goes on only on a separate yes. (edge
+  case: one setting for the whole computer)
 
 ## Decisions
 
@@ -91,4 +93,4 @@ None. Agent App is in the glossary.
 | AC6 | Reuse an App without the Issues permission | "Agent App <slug> lacks: Issues (read and write). Add it at <page>, accept it, then say done." |
 | AC7 | Close the GitHub page without creating the App, then say stop | "The agent App was not created. Nothing was saved. To create it by hand, use these values: <values>." |
 | AC8 | Run again after the key is saved; then delete that key on GitHub and run again | "Done: agent App key." Then: "GitHub refused the saved key of <slug>. Make a new one at <page> and save it at <path>." |
-| AC9 | Answer no to using the existing App | "Your other projects on this computer will use the new App. Install it on each. Create a new App? [yes/no]" and nothing changes on no |
+| AC9 | Answer no to using the existing App, or run it on a repository of another account | "Your other projects on this computer will use the new App. Install it on each. Projects of another account will stop working from this computer. Create a new App? [yes/no]" and nothing changes on no |

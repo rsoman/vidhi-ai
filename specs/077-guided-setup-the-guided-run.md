@@ -50,7 +50,8 @@ later team run.
 ## Assumptions
 
 - The setup steps are those of today's setup guide, Steps 1 to 7, in that order, plus what specs 078
-  and 079 add. The issue says the command "does the same things in the same order".
+  and 079 add. The repository step comes before the agent App, because the App belongs to the
+  repository's account. The issue says the command "does the same things in the same order".
 - Inside Claude Code the plugin is already installed, so the guide's first step for that way is
   installing the plugin (issue #323 Technical notes).
 
@@ -71,10 +72,10 @@ later team run.
   and what to do there, then waits for the owner to say it is done. (issue #323, each thing the owner
   must do)
 - **AC5** Each step is checked before the next one starts. When a check fails, the guided setup says
-  what is wrong and what to do, and goes no further until it passes or the owner stops. The one
-  exception is a step the project cannot finish yet, such as naming its own test check before it has
-  tests: it is listed as left to do and the setup goes on. (issue #323, each step is checked; spec 035
-  AC9)
+  what is wrong and what to do, and goes no further until it passes or the owner stops. Two kinds of
+  step do not hold it up and are listed at the end: one the project cannot finish yet, such as naming
+  its own test check before it has tests, and one nothing can check, such as the Actions policy of a
+  public repository, which the owner confirms. (issue #323, each step is checked; spec 035 AC9)
 - **AC6** A tool the harness needs that is missing or too old, such as Claude Code, `uv`, `git` or
   GitHub's command-line tool, is named with the exact command that installs it on this computer.
   (issue #323, what should happen)
@@ -86,14 +87,15 @@ later team run.
   asking first whether the project uses a Claude subscription or an API key. The owner adds it in
   their own terminal or on GitHub, and the guided setup checks by name that it is there. (issue #323,
   secrets are added by the owner; spec 003 AC17; spec 060 AC10)
-- **AC9** On a computer with nothing installed for the harness, one line copied from the setup guide
-  installs `uv`, sets up the `vidhi` command for later use and starts the guided setup. A line for
-  Windows and a line for macOS and Linux are given. (issue #323, one line)
+- **AC9** On a computer with nothing installed for the harness, not even Git, one line copied from the
+  setup guide installs `uv`, sets up the `vidhi` command for later use and starts the guided setup.
+  A line for Windows and a line for macOS and Linux are given. (issue #323, one line)
 - **AC10** The guided setup ends by saying what it did, what is left for the owner and the next step:
   for existing code, to describe what exists; for a new project, to say what to build in a first
   issue. (issue #323, it ends by saying what to do next)
-- **AC11** The setup guide starts with the guided setup and keeps each step's manual way. (issue #323,
-  the setup guide points to it first)
+- **AC11** The setup guide starts with the guided setup and keeps each step's manual way. For the
+  Claude Code way it says first how to install the plugin. (issue #323, the setup guide points to it
+  first)
 - **AC12** When the owner stops the guided setup, it ends with a short message that says what was
   done, and nothing done is undone. (edge case; spec 003 AC18)
 
@@ -117,7 +119,7 @@ later team run.
 | AC6 | Run it on a computer without GitHub's command-line tool | "Missing: gh. Install it with: <command for this system>." |
 | AC7 | Run it on a computer not signed in to GitHub | "Not signed in to GitHub." then the sign-in starts, or the command `gh auth login` is shown; after approval, "Done: GitHub sign-in." |
 | AC8 | A reader checks every question and every command of both ways of starting it | No question asks for a key or token, no command run by the guided setup prints one, and the subscription token command is shown for the owner to run |
-| AC9 | On a clean Windows computer and a clean Linux computer, paste the guide's line | `uv` is installed, the guided setup starts, and in a new terminal `vidhi init` works |
+| AC9 | On a clean Windows computer and a clean Linux computer without Git, paste the guide's line | `uv` is installed, the guided setup starts and names Git as missing; in a new terminal `vidhi init` works |
 | AC10 | Finish it on an existing project and on a new one | What was done, what is left, and "Next: describe what exists." or "Next: open an issue that says what to build." |
-| AC11 | A reader checks the setup guide | Its first step is the guided setup, and each later step still has its manual way |
+| AC11 | A reader checks the setup guide | Its first step is the guided setup, with the plugin install for the Claude Code way, and each later step still has its manual way |
 | AC12 | Press Ctrl+C during the GitHub settings | "Stopped. Done: <steps>." with no error trace; the done steps stay done |
