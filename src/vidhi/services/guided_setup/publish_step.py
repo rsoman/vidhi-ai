@@ -1,7 +1,6 @@
 """The step that creates the GitHub repository and pushes the code, after the secret search."""
 
 import re
-import subprocess
 from collections.abc import Mapping
 from typing import Any, cast
 
@@ -48,8 +47,8 @@ class PublishStep:
             return asked
         try:
             return self._searched(self._full_name(repository), answers)
-        except (GitFailed, subprocess.CalledProcessError) as error:
-            return Found(State.OWNER, f"Git could not read the folder: {error}")
+        except (GitFailed, OSError) as error:
+            return Found(State.OWNER, f"Could not search the folder: {error}")
 
     def _searched(self, repository: str, answers: Mapping[str, str]) -> Found:
         """Search what would be pushed, then ask what is still open or show the summary."""

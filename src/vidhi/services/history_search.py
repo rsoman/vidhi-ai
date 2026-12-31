@@ -2,20 +2,19 @@
 
 import hashlib
 import os
-import subprocess
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from vidhi.adapters.git_publish import stream_git
-from vidhi.core.secret_scan import SECRET_FILES, secret_kinds
+from vidhi.adapters.git_publish import git, stream_git
+from vidhi.adapters.secret_scanner import scan_patch, scan_text
+from vidhi.core.secret_scan import SECRET_FILES
 
 SECRET_FILE = "file that usually holds secrets"  # noqa: S105 (a kind of finding)
 MESSAGE = "commit message"
 # Marks where a commit starts in the log. Git never prints this byte in a diff's own lines.
 START = "\x01"
-END = "\x02"
 
 
 @dataclass(frozen=True)
@@ -36,22 +35,28 @@ class Finding:
 
 def search_history(root: Path, *revisions: str) -> list[Finding]:
     """Every finding in the commits of the revisions (the current branch when none is given)."""
-    log = (
-        "log",
-        "-p",
-        "--diff-merges=separate",
-        "--root",
-        "--text",
-        "--no-textconv",
-        "--no-ext-diff",
-    )
-    shape = ("--no-renames", "--no-color", "--src-prefix=a/", "--dst-prefix=b/")
-    pretty = f"--format={START}%H%n%B{END}"
-    lines = stream_git(root, *log, *shape, pretty, *(revisions or ("HEAD",)), "--")
-    found = [*_findings(lines), *_named_files(root, revisions or ("HEAD",))]
-    if "--all" in revisions:
+    chosen = revisions or ("HEAD",)
+    found = [*_in_changes(root, chosen), *_in_messages(root, chosen), *_named_files(root, chosen)]
+    if "--all" in chosen:
         found += _tags(root)
     return list(dict.fromkeys(found))
+
+
+def _in_changes(root: Path, revisions: tuple[str, ...]) -> list[Finding]:
+    """The findings in the lines the commits add."""
+    log = ("log", "-p", "--diff-merges=separate", "--root", "--text", "--no-textconv")
+    shape = ("--no-ext-diff", "--no-renames", "--no-color", "--src-prefix=a/", "--dst-prefix=b/")
+    pretty = ("--format=medium", "--no-abbrev-commit", "--no-decorate", "--date=default")
+    lines = stream_git(root, *log, *shape, *pretty, *revisions, "--")
+    # NUL bytes are taken out, so text saved as UTF-16 is read too.
+    hits = scan_patch(line.replace("\0", "") + "\n" for line in lines)
+    return [Finding(hit.commit[:10], hit.file, hit.line, hit.kind) for hit in hits]
+
+
+def _in_messages(root: Path, revisions: tuple[str, ...]) -> list[Finding]:
+    """The findings in the commit messages."""
+    lines = stream_git(root, "log", f"--format={START}%H%n%B", *revisions, "--")
+    return _in_text(lines, MESSAGE, lambda name: (name[:10], MESSAGE))
 
 
 def _named_files(root: Path, revisions: tuple[str, ...]) -> Iterator[Finding]:
@@ -70,14 +75,37 @@ def _named_files(root: Path, revisions: tuple[str, ...]) -> Iterator[Finding]:
 
 def _tags(root: Path) -> list[Finding]:
     """The findings in tag messages, and in files a tag points at directly."""
-    found: list[Finding] = []
-    listed = _git(root, {}, "for-each-ref", "--format=%(refname:short) %(objecttype)", "refs/tags")
+    listed = git(root, "for-each-ref", "--format=%(refname:short) %(objecttype)", "refs/tags")
+    lines: list[str] = []
     for entry in listed.splitlines():
         name, kind_of = entry.rsplit(" ", 1)
-        if kind_of == "commit":
-            continue
-        text = _git(root, {}, "cat-file", "-p", f"refs/tags/{name}")
-        found += [Finding("tag", name, 0, kind) for kind in secret_kinds(text)]
+        if kind_of != "commit":
+            text = git(root, "cat-file", "-p", f"refs/tags/{name}")
+            lines += [START + name, *text.splitlines()]
+    return _in_text(iter(lines), "tag", lambda name: ("tag", name))
+
+
+def _in_text(
+    lines: Iterator[str], otherwise: str, place: Callable[[str], tuple[str, str]]
+) -> list[Finding]:
+    """Scan marked text, and say for each finding which marked part it is in. A marker line
+    starts each part; place turns its name into a commit and a file."""
+    starts: list[tuple[int, str]] = []
+
+    def marked() -> Iterator[str]:
+        """The lines as the scanner reads them, noting where each part starts."""
+        for number, line in enumerate(lines, 1):
+            if line.startswith(START):
+                starts.append((number, line[1:]))
+                yield "\n"
+            else:
+                yield line + "\n"
+
+    found: list[Finding] = []
+    for hit in scan_text(marked()):
+        name = next((n for first, n in reversed(starts) if first <= hit.line), otherwise)
+        commit, file = place(name)
+        found.append(Finding(commit, file, 0, hit.kind))
     return found
 
 
@@ -86,8 +114,8 @@ def new_folder_tree(root: Path) -> str:
     index, so the folder's own stays as it was."""
     with tempfile.TemporaryDirectory() as folder:
         env = {"GIT_INDEX_FILE": os.path.join(folder, "index")}
-        _git(root, env, "add", "-A")
-        return _git(root, env, "write-tree").strip()
+        git(root, "add", "-A", env=env)
+        return git(root, "write-tree", env=env).strip()
 
 
 def search_new_folder(root: Path, tree: str) -> list[Finding]:
@@ -97,41 +125,7 @@ def search_new_folder(root: Path, tree: str) -> list[Finding]:
         for who in ("AUTHOR", "COMMITTER")
         for what in ("NAME", "EMAIL")
     }
-    commit = _git(root, identity, "commit-tree", tree, "-m", "search").strip()
+    commit = git(root, "commit-tree", tree, "-m", "search", env=identity).strip()
     return [
         Finding("not committed yet", f.file, f.line, f.kind) for f in search_history(root, commit)
     ]
-
-
-def _git(root: Path, env: dict[str, str], *args: str) -> str:
-    """One git command with these variables added."""
-    return subprocess.run(  # noqa: S603 (fixed git arguments, no shell)
-        ["git", "-C", str(root), *args],  # noqa: S607
-        env={**os.environ, **env},
-        check=True,
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-    ).stdout
-
-
-def _findings(lines: Iterator[str]) -> Iterator[Finding]:
-    """Read the log line by line: messages, then each file's added lines."""
-    commit, file, number, in_message, in_header = "", "", 0, False, False
-    for line in lines:
-        if line.startswith(START):
-            commit, in_message, file = line[1:11], True, ""
-        elif in_message:
-            in_message = not line.endswith(END)
-            for kind in secret_kinds(line):
-                yield Finding(commit, MESSAGE, 0, kind)
-        elif line.startswith("diff --git "):
-            in_header, file = True, line.rsplit(" b/", 1)[-1]
-        elif line.startswith("@@"):
-            in_header = False
-            number = int(line.split(" +", 1)[1].split(",")[0].split(" ")[0])
-        elif not in_header and line.startswith("+"):
-            # NUL bytes are taken out, so text saved as UTF-16 is read too.
-            for kind in secret_kinds(line[1:].replace("\0", "")):
-                yield Finding(commit, file, number, kind)
-            number += 1

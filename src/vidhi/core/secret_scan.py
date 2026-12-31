@@ -56,8 +56,3 @@ SECRET_FILES = re.compile(
     r"|\.netrc|credentials\.json|[^/]+\.(?:env|pem|p12|pfx|key))$",
     re.IGNORECASE,
 )
-
-
-def secret_kinds(line: str) -> list[str]:
-    """The kinds of secret a line of text holds."""
-    return [kind for kind, pattern in SECRET_VALUES if pattern.search(line)]

@@ -4,6 +4,7 @@ version = "0.3.0"
 description = "AI delivery harness: guardrails, finding ledger, run records and metrics (spec 002, ADR 0001)."
 requires-python = ">=3.12"
 dependencies = [
+    "betterleaks-cli==2.0.3",
     "httpx>=0.28",
     "markdown-it-py>=3.0",
     "pyjwt[crypto]>=2.10",

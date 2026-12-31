@@ -1,0 +1,114 @@
+"""Runs Betterleaks, the secret scanner, on text given to it. Nothing it finds is ever tried out
+or sent anywhere, and only where it was found is kept."""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sysconfig
+import tempfile
+from collections.abc import Iterable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import IO, Any, cast
+
+# Values are blanked, and no found key is checked with its provider.
+QUIET = ("--redact", "--validate=false", "--analyze=false")
+# Comments in a file cannot switch a finding off, and results come as one line of data each.
+STRICT = ("--no-allow-signatures", "--jsonl", "--no-banner")
+# The scanner's own settings from the computer are left out, so they cannot change the search.
+OWN_SETTINGS = "BETTERLEAKS_"
+# Betterleaks exits 1 when it found something.
+CLEAN, FOUND = 0, 1
+
+
+class ScanFailed(OSError):
+    """The scan could not be done, so nothing may be taken as clean."""
+
+
+@dataclass(frozen=True)
+class Hit:
+    """One thing that looks like a secret: where it is and what kind, never its value."""
+
+    commit: str
+    file: str
+    line: int
+    kind: str
+
+
+def scan_patch(chunks: Iterable[str]) -> list[Hit]:
+    """The findings in the added lines of `git log -p` output."""
+    return _scan(("stdin", "--git-diff"), chunks)
+
+
+def scan_text(chunks: Iterable[str]) -> list[Hit]:
+    """The findings in plain text; the line is the line of that text."""
+    return _scan(("stdin",), chunks)
+
+
+def _program() -> str | None:
+    """Betterleaks as installed beside this package."""
+    return shutil.which("betterleaks", path=sysconfig.get_path("scripts"))
+
+
+def _scan(mode: tuple[str, ...], chunks: Iterable[str]) -> list[Hit]:
+    """Feed the text to the scanner and read what it found."""
+    program = _program()
+    if program is None:
+        raise ScanFailed("The secret scanner betterleaks is not installed: reinstall vidhi.")
+    env = {name: value for name, value in os.environ.items() if not name.startswith(OWN_SETTINGS)}
+    with tempfile.TemporaryDirectory(prefix="vidhi-scan-") as folder:
+        config = _everything_config(program, env, Path(folder))
+        command = [program, *mode, *QUIET, *STRICT, "--config", str(config)]
+        # Results go to a file, so a long input and a long result cannot block each other.
+        with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as errors:
+            code = _feed(command, env, chunks, out, errors)
+            if code not in (CLEAN, FOUND):
+                errors.seek(0)
+                said = errors.read().decode("utf-8", errors="replace").strip()
+                raise ScanFailed(f"The secret scan failed: {said[-500:]}")
+            out.seek(0)
+            return [_hit(line) for line in out if b'"finding"' in line]
+
+
+def _feed(
+    command: list[str], env: dict[str, str], chunks: Iterable[str], out: IO[bytes], err: IO[bytes]
+) -> int:
+    """Run the scanner, write the text to it and give its exit code."""
+    with subprocess.Popen(  # noqa: S603 (the installed scanner, arguments as a list)
+        command, env=env, stdin=subprocess.PIPE, stdout=out, stderr=err
+    ) as process:
+        stdin = cast(IO[bytes], process.stdin)
+        for chunk in chunks:
+            stdin.write(chunk.encode("utf-8", errors="replace"))
+    return process.returncode
+
+
+def _everything_config(program: str, env: dict[str, str], folder: Path) -> Path:
+    """The scanner's own rules, without its list of files it would skip (lock files, vendored
+    code and the like), because those are pushed too."""
+    shown = subprocess.run(  # noqa: S603 (the installed scanner, fixed arguments)
+        [program, "config", "show"], env=env, capture_output=True, encoding="utf-8", check=False
+    )
+    text, changed = re.subn(
+        r"^prefilter = '''.*?'''", "prefilter = 'false'", shown.stdout, count=1, flags=re.S | re.M
+    )
+    if shown.returncode != CLEAN or changed != 1:
+        raise ScanFailed("The secret scanner's rules could not be read.")
+    path = folder / "rules.toml"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def _hit(line: bytes) -> Hit:
+    """One line of the scanner's output."""
+    finding = cast(dict[str, Any], json.loads(line)["finding"])
+    where = cast(dict[str, Any], finding.get("location") or {})
+    about = cast(dict[str, Any], finding.get("attributes") or {})
+    return Hit(
+        str(about.get("git.sha", "")),
+        str(where.get("path", "")),
+        int(where.get("start_line", 0)),
+        str(finding.get("rule_id", "secret")).replace("-", " "),
+    )

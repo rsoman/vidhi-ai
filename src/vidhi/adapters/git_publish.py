@@ -3,7 +3,7 @@
 import io
 import os
 import subprocess
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import IO, cast
 
@@ -17,12 +17,12 @@ class GitFailed(Exception):
     """A git command failed; the message is git's own."""
 
 
-def git(root: Path, *args: str) -> str:
-    """Run git in root and return what it printed."""
+def git(root: Path, *args: str, env: Mapping[str, str] | None = None) -> str:
+    """Run git in root, with these variables added, and return what it printed."""
     try:
         result = subprocess.run(  # noqa: S603 (git arguments as a list, no shell)
             ["git", "-C", str(root), *SIGN_IN, *args],  # noqa: S607
-            env={**os.environ, **QUIET_ENV},
+            env={**os.environ, **QUIET_ENV, **(env or {})},
             check=False,
             capture_output=True,
             encoding="utf-8",
