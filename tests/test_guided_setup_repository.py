@@ -60,7 +60,7 @@ def test_a_found_key_stops_the_push_and_is_never_shown(tmp_path: Path) -> None:
     world.commit("settings.py", "k = ''\n")
     code, out = world.run(script(world, **{"type 'not live'": "keep"}))
     assert code == 0
-    assert "Secret found: AWS access key at settings.py line 1" in out and KEY not in out
+    assert "Secret found: aws access token at settings.py line 1" in out and KEY not in out
     assert not world.gh.bare("ravi/notes-app").exists()
 
 

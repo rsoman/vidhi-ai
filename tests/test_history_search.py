@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from vidhi.adapters import secret_scanner
 from vidhi.core.starting_point import Start, starting_point
 from vidhi.services.history_search import new_folder_tree, search_history, search_new_folder
 
@@ -42,7 +43,7 @@ def test_a_key_added_and_later_deleted_is_still_found(repo: Path) -> None:
     commit(repo, "settings.py", f"a = 1\nb = '{KEY}'\n")
     commit(repo, "settings.py", "a = 1\n")
     (found,) = search_history(repo)
-    assert (found.file, found.line, found.kind) == ("settings.py", 2, "AWS access key")
+    assert (found.file, found.line, found.kind) == ("settings.py", 2, "aws access token")
     assert KEY not in repr(found)
 
 
@@ -58,8 +59,8 @@ def test_commit_messages_merges_and_secret_files_are_searched(repo: Path) -> Non
     git(repo, "commit", "-q", "-m", "merge")
     commit(repo, "conf/.env", "A=1\n")
     found = {(f.file, f.kind) for f in search_history(repo)}
-    assert ("commit message", "AWS access key") in found
-    assert ("c.py", "AWS access key") in found
+    assert ("commit message", "aws access token") in found
+    assert ("c.py", "aws access token") in found
     assert ("conf/.env", "file that usually holds secrets") in found
 
 
@@ -114,3 +115,38 @@ def test_odd_names_other_encodings_and_more_secret_files_are_found(repo: Path) -
 def test_tag_messages_are_searched_before_going_public(repo: Path) -> None:
     git(repo, "tag", "-a", "v1", "-m", f"key {KEY}")
     assert search_history(repo, "--all")
+
+
+@pytest.mark.spec078_AC2
+def test_many_kinds_of_secret_are_found(repo: Path) -> None:
+    stripe = "sk_live_" + "4eC39HqLyjWZpTz9fQ2mXv7B"
+    google = "AIza" + "SyD9kQ2mXv7B4eC39HqLyjWZpTz8fR1uNa0"
+    commit(repo, "pay.py", f"STRIPE = '{stripe}'\nGOOGLE = '{google}'\n")
+    assert {f.line for f in search_history(repo) if f.file == "pay.py"} == {1, 2}
+
+
+@pytest.mark.spec078_AC2
+def test_nothing_in_the_project_hides_a_key(repo: Path) -> None:
+    commit(repo, ".betterleaks.toml", '[[rules]]\nid = "none"\nregex = "zzzz"\n')
+    commit(repo, "allowed.py", f"k = '{KEY}'  # betterleaks:allow gitleaks:allow\n")
+    commit(repo, "node_modules/x/index.js", f"k = '{KEY}'\n")
+    commit(repo, "package-lock.json", f'{{"k": "{KEY}"}}\n')
+    found = {f.file for f in search_history(repo)}
+    assert {"allowed.py", "node_modules/x/index.js", "package-lock.json"} <= found
+
+
+@pytest.mark.spec078_AC2
+def test_the_owners_scanner_settings_do_not_change_the_search(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("BETTERLEAKS_CONFIG", str(repo / "missing.toml"))
+    monkeypatch.setenv("BETTERLEAKS_VALIDATE", "true")
+    commit(repo, "settings.py", f"b = '{KEY}'\n")
+    assert [f.file for f in search_history(repo)] == ["settings.py"]
+
+
+@pytest.mark.spec078_AC2
+def test_a_missing_scanner_stops_the_search(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(secret_scanner, "_program", lambda: None)
+    with pytest.raises(secret_scanner.ScanFailed, match="betterleaks"):
+        search_history(repo)
