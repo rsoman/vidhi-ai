@@ -180,6 +180,11 @@ def planned_changes(  # noqa: PLR0913
     return changes
 
 
+def app_id_change(gh: Gh, repository: str, name: str, value: str) -> Change:
+    """The change for the variable that holds the agent App's ID."""
+    return _variable_change(gh, repository, name, value, as_set=False)
+
+
 def _checks_of_ruleset(gh: Gh, repository: str, ruleset: int) -> tuple[str, ...]:
     """The checks a ruleset already asks for, so that changing it never drops one."""
     result = gh.api("GET", f"repos/{repository}/rulesets/{ruleset}")

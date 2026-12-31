@@ -192,10 +192,14 @@ def test_the_chat_way_makes_the_same_changes_in_the_same_order(tmp_path: Path) -
     terminal.run()
     given = [f"--answer=key_file={chat.key}", "--answer=app_id=123456"]
     state = chat.chat(*given)
-    while state["step"] and state["step"]["state"] in ("can_do", "ask"):
+    for _ in range(40):
+        if not state["step"] or state["step"]["state"] not in ("can_do", "ask"):
+            break
         step = state["step"]
         if step["state"] == "ask":
-            given += [f"--answer={q['key']}={q['default']}" for q in step["questions"]]
+            given += [
+                f"--answer={q['key']}={q['default']}" for q in step["questions"] if q["default"]
+            ]
             state = chat.chat(*given)
             continue
         state = chat.chat(*given, "--apply", step["id"], "--code", step["code"], "--yes")
