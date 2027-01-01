@@ -1,6 +1,6 @@
 # 082: A plan follows written design rules, and a correction becomes a rule
 
-- **Status:** draft
+- **Status:** approved (owner, 1 Jan 2027)
 - **Owner:** Claude-generated
 - **Phase:** v0.4.0 (milestone 3 on GitHub, issue #361, part 2 of 3, second of its two specs)
 - **Technical plan:** `docs/plans/082-plans-follow-written-design-rules.md` (written by the engineer
