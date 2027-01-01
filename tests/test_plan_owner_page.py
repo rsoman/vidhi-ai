@@ -169,7 +169,7 @@ def test_the_tests_step_names_the_open_question(git_repo: Path) -> None:
     github.create_comment(7, _challenge())
     _ask(github)
     refusal = _tests_refusal(git_repo, github)
-    assert refusal is not None and "question 1 is still open" in refusal
+    assert refusal is not None and refusal.startswith("Question 1 is still open")
 
 
 @pytest.mark.spec081_AC1

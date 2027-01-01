@@ -101,7 +101,8 @@ def _plan_approved(gate: GateInput) -> str | None:
     if state.approved or not plan_review_needed(context.github, gate.pr):
         return None
     if state.open_questions:
-        return f"{unanswered(state.open_questions)} The tests wait."
+        said = unanswered(state.open_questions)
+        return f"{said[0].upper()}{said[1:]} The tests wait."
     if not state.challenged:
         if state.changed:
             return PLAN_CHANGED
