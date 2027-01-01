@@ -1,6 +1,6 @@
 # 0003: Amendments to ADR 0001 made during the port
 
-- **Status:** accepted (by merging the PR that added it)
+- **Status:** accepted (by merging the PR that added it), amended by 0015
 - **Date:** 2026-12-14
 - **Supersedes:** none. Amends ADR 0001 sections 2, 3, 4, 5, 6 and 9. Where the two disagree, this
   record wins.

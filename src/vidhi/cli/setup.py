@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import TextIO
 
 from vidhi.adapters.github_cli import Gh, GhCli
-from vidhi.cli.setup_images import ImageSetup, check_image_answers
 from vidhi.config.env import environment, generic_dir
 from vidhi.core.project import SETTINGS_FILE, ProjectConfigError, load_project
 from vidhi.core.run_record import vidhi_version
@@ -49,6 +48,7 @@ from vidhi.services.setup_files import (
     template_dir,
     write_files,
 )
+from vidhi.services.setup_images import ImageSetup, check_image_answers
 
 # Said by the command as well as the guide, in the same words, so the owner reads it once.
 # Said when the project already has code: the step that checks it against what is written.

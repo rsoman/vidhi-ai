@@ -7,8 +7,8 @@ from dataclasses import dataclass, replace
 from vidhi.core.guided_setup import Question, State, StepFailed, Walk, shown_code, walk
 from vidhi.services.existing_code import has_existing_code
 from vidhi.services.guided_setup.context import Context
-from vidhi.services.guided_setup.pull_request import open_setup_pull
-from vidhi.services.guided_setup.steps import setup_steps, version_problem
+from vidhi.services.guided_setup.pulls import open_setup_pull
+from vidhi.services.guided_setup.steps import project_problem, setup_steps
 from vidhi.services.setup_files import SetupError
 
 GUIDE = "docs/setup-guide.md"
@@ -55,7 +55,7 @@ def refusal(context: Context) -> Refusal | None:
     """Why setup may not run here, or None."""
     if context.environ.get("HARNESS_ROLE"):
         return Refusal("vidhi init does not run inside a team run (HARNESS_ROLE is set).", 2)
-    problem = version_problem(context)
+    problem = project_problem(context)
     return Refusal(problem, 1) if problem else None
 
 
@@ -139,7 +139,7 @@ def _next(context: Context) -> str:
     except SetupError:
         pull = None
     if pull:
-        return f"review and merge the setup pull request: {pull[1]}"
+        return f"review and merge the setup pull request: {pull.url}"
     if has_existing_code(context.root):
         return "describe what exists, one area at a time: `vidhi harness-step onboard`."
     return "open an issue that says what to build."

@@ -244,11 +244,11 @@ def diagnose(  # noqa: PLR0913
         checks = github_checks(github, project, app_slug=app_slug or _no_app_check)
         checks.append(label_check(github, project.repository))
         for check in checks + metrics_checks(github, project):
-            if check.state == "ok":
+            if check.state in ("ok", "note"):
                 outcome.say(check.line())
             else:
                 outcome.warn(check.line())
-            failed = failed or check.state != "ok"
+            failed = failed or check.state not in ("ok", "note")
     for note in _old_walkthrough(root, required):
         outcome.say(note)
     outcome.code = 1 if failed else 0

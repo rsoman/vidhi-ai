@@ -4,6 +4,7 @@ version = "0.3.0"
 description = "AI delivery harness: guardrails, finding ledger, run records and metrics (spec 002, ADR 0001)."
 requires-python = ">=3.12"
 dependencies = [
+    "betterleaks-cli==2.0.3",
     "httpx>=0.28",
     "markdown-it-py>=3.0",
     "pyjwt[crypto]>=2.10",
@@ -176,7 +177,6 @@ ignore_imports = [
     "vidhi.cli.pipeline -> vidhi.adapters.github_pipeline",
     "vidhi.cli.review -> vidhi.adapters.github_issues",
     "vidhi.cli.setup -> vidhi.adapters.github_cli",
-    "vidhi.cli.setup_images -> vidhi.adapters.registry",
     "vidhi.cli.step -> vidhi.adapters.app_token",
     "vidhi.cli.step -> vidhi.adapters.claude_cli",
     "vidhi.cli.step -> vidhi.adapters.claude_interactive",

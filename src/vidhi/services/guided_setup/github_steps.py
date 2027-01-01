@@ -2,7 +2,7 @@
 
 from collections.abc import Iterator, Mapping
 
-from vidhi.adapters.github_cli import AppCheckError, reason
+from vidhi.adapters.github_cli import AppCheckError
 from vidhi.core.guided_setup import DONE, Found, State, Step, StepFailed
 from vidhi.services.github_settings import (
     APP_ID_VARIABLE,
@@ -10,19 +10,13 @@ from vidhi.services.github_settings import (
     GitHubUnreachable,
     app_id_change,
     apply,
+    plan_refused,
     planned_changes,
 )
 from vidhi.services.guided_setup.context import APP_ID, APPROVERS, Context
 from vidhi.services.guided_setup.secrets_step import SecretsStep
 from vidhi.services.label_settings import label_change
 from vidhi.services.metrics_settings import metrics_changes
-
-# What GitHub says when the plan has no branch rules for a private repository.
-PLAN_REFUSAL = "Upgrade to GitHub"
-NO_BRANCH_RULES = (
-    "Branch rules do not work on this private repository on your GitHub plan, so changes can "
-    "reach the default branch without the required checks."
-)
 
 
 class SettingsStep:
@@ -70,27 +64,6 @@ class SettingsStep:
         return ready, [c for c in open_ones if c.blocked]
 
 
-class _NoBranchRules:
-    """Says that the plan has no branch rules, without holding setup up."""
-
-    id = "branch-rules"
-    title = "branch rules"
-
-    def look(self, answers: Mapping[str, str]) -> Found:
-        """Always listed."""
-        return Found(State.LEFT, NO_BRANCH_RULES)
-
-    def apply(self, answers: Mapping[str, str]) -> str:
-        """Nothing can be made."""
-        return ""
-
-
-def _plan_has_no_rules(context: Context) -> bool:
-    """Whether GitHub refuses branch rules here because of the plan."""
-    result = context.gh.api("GET", f"repos/{context.repository}/rulesets")
-    return not result.ok and PLAN_REFUSAL in reason(result)
-
-
 def github_steps(context: Context) -> Iterator[Step]:
     """One step for all the settings on GitHub, then the secrets."""
     project = context.project()
@@ -112,9 +85,9 @@ def github_steps(context: Context) -> Iterator[Step]:
         return
     changes.insert(2, app_id_change(context.gh, repository, APP_ID_VARIABLE, saved.get(APP_ID, "")))
     changes += [*metrics_changes(context.gh, repository), label_change(context.gh, repository)]
-    if _plan_has_no_rules(context):
-        changes = [c for c in changes if not c.name.startswith("ruleset")]
-        yield _NoBranchRules()
+    # What the plan does not offer for a private repository is left out.
+    if plan_refused(context.gh, repository):
+        changes = [c for c in changes if not c.name.startswith(("ruleset", "environment"))]
     yield SettingsStep(context, changes)
     yield SecretsStep(context)
 

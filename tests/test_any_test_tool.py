@@ -13,7 +13,6 @@ import pytest
 
 from tests.conftest import git
 from vidhi.adapters import docker
-from vidhi.cli.setup_images import ImageSetup, check_image_answers
 from vidhi.core.fix_proof import after_problem, failed_before
 from vidhi.core.project import Project, ProjectConfigError, load_project, parse_project
 from vidhi.core.runners import Runner, read_runners
@@ -25,6 +24,7 @@ from vidhi.services.doctor import check_project
 from vidhi.services.fix_loop import check_regression
 from vidhi.services.red_check import RedResult, red_check
 from vidhi.services.setup_files import Answers, plan_files, template_dir
+from vidhi.services.setup_images import ImageSetup, check_image_answers
 from vidhi.services.test_settings import settings_for_tests
 
 # A stand-in test tool: the "test file" holds the report the tool writes. It writes no report for

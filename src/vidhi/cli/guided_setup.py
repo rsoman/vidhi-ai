@@ -5,15 +5,12 @@ so that Claude Code can ask the owner and run it again with the answer.
 """
 
 import argparse
-import io
 import json
 import sys
 from collections.abc import Callable
-from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO
 
-from vidhi.cli.setup_images import ImageSetup
 from vidhi.config.env import environment, generic_dir
 from vidhi.config.wiring import owner_computer, owner_github
 from vidhi.core.guided_setup import State
@@ -180,30 +177,6 @@ def _as_data(now: Status) -> dict[str, object]:
     return data
 
 
-@dataclass
-class _Silent:
-    """Answers the image questions with the chosen image and every suggestion."""
-
-    image: str
-    out: TextIO
-    no_input: bool = True
-
-    def text(self, label: str, flag: str, given: str | None, default: str | None) -> str:
-        """The chosen image for the image question, else the suggestion."""
-        return given or default or "none"
-
-    def confirm(self, prompt: str, yes: bool) -> bool:
-        """Yes: all of it is shown to the owner before anything is written."""
-        return True
-
-
-def _images(root: Path, image: str) -> str:
-    """Write the test images, install commands and package sites, and return what was said."""
-    said = io.StringIO()
-    ImageSetup(_Silent(image, said), root, None, yes=True).run(image, [])
-    return said.getvalue()
-
-
 def main(argv: list[str] | None = None) -> None:
     """Console entry point `init`, run in the project folder."""
     cwd = Path.cwd()
@@ -221,7 +194,6 @@ def main(argv: list[str] | None = None) -> None:
         rules_dir=rules,
         claude_problem=lambda: run_sign_in(environ).problem,
         app_slug=app_slug_on,
-        images=_images,
     )
     sys.exit(
         run(sys.argv[1:] if argv is None else argv, context=context, out=sys.stdout, ask=input)

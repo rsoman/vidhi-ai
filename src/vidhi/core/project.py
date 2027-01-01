@@ -80,6 +80,8 @@ class Project:
     architecture_page: str = DEFAULT_PAGE
     # The names of the project's own checks that must pass before merge, such as its test suite.
     required_checks: tuple[str, ...] = ()
+    # "off" when the owner chose to keep a repository whose plan has no branch rules.
+    branch_rules: str = ""
     # The container image the tests run in, unless a runner names its own ([tests] image).
     test_image: str = ""
     # The websites a team run on GitHub may reach ([network] allowed). Empty means none.
@@ -147,6 +149,7 @@ def parse_project(text: str, root: Path) -> Project:
         # May be left out so older settings still load; harness-doctor fails without it.
         vidhi_version=optional_text(project, "vidhi_version"),
         required_checks=text_list(project, "required_checks"),
+        branch_rules=optional_text(project, "branch_rules"),
         models=_models(data.get("models", {})),
         test_image=image_name(tests),  # pyright: ignore[reportUnknownArgumentType]
         allowed_sites=text_list(_optional(data, "network"), "allowed"),

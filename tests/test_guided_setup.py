@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from tests.ghfake import FakeGh
+from tests.setup_remote import RemoteGh, git
 from vidhi.adapters.github_cli import AppCheckError
 from vidhi.cli.guided_setup import run
 from vidhi.cli.hook import run_event
@@ -37,6 +37,7 @@ class FakeComputer:
             "uv": "0.9.0",
         }
         self.github_signed_in = True
+        self.status = "Logged in."
         self.variables: dict[str, str] = {}
         self.launcher = False
         self.ran: list[tuple[str, ...]] = []
@@ -47,6 +48,10 @@ class FakeComputer:
     def succeeds(self, command: tuple[str, ...]) -> bool:
         self.ran.append(command)
         return self.github_signed_in
+
+    def output(self, command: tuple[str, ...]) -> str | None:
+        self.ran.append(command)
+        return self.status if self.github_signed_in else None
 
     def run_in_terminal(self, command: tuple[str, ...]) -> None:
         self.ran.append(command)
@@ -76,7 +81,7 @@ class Script:
 
     def __call__(self, prompt: str) -> str:
         self.prompts.append(prompt)
-        assert len(self.prompts) < 200, f"going in circles at {prompt}"
+        assert len(self.prompts) < 60, f"going in circles at {prompt}"
         keys = sorted((key for key in self.answers if key in prompt), key=len, reverse=True)
         return self.answers[keys[0]] if keys else ""
 
@@ -84,20 +89,47 @@ class Script:
 class World:
     """One project, computer and GitHub, and the command run on them."""
 
-    def __init__(self, tmp_path: Path, *, code: bool = True) -> None:
+    def __init__(self, tmp_path: Path, *, code: bool = True, start: str = "github") -> None:
+        """start: "github" (the code is pushed), "code" (not on GitHub) or "empty"."""
         self.root = tmp_path / "shop"
         self.root.mkdir()
-        self.git("init", "-q", "-b", "main")
-        self.git("remote", "add", "origin", "https://github.com/acme/shop.git")
-        if code:
-            (self.root / "pyproject.toml").write_text('[project]\nname = "shop"\n', "utf-8")
-            (self.root / "app.py").write_text("print('x')\n", "utf-8")
+        self.gh = RemoteGh(folder=tmp_path, repository="acme/shop", private=False)
+        self.push_fails = False
+        if start != "empty":
+            git(self.root, "init", "-q", "-b", "main")
+            if code:
+                (self.root / "pyproject.toml").write_text('[project]\nname = "shop"\n', "utf-8")
+                (self.root / "app.py").write_text("print('x')\n", "utf-8")
+            else:
+                (self.root / "README.md").write_text("shop\n", "utf-8")
+            self.git("add", "-A")
+            git(self.root, "commit", "-q", "-m", "start")
+        if start == "github":
+            self.gh.create("acme/shop")
+            git(self.root, "push", "-q", str(self.gh.bare("acme/shop")), "main")
+            self.git("remote", "add", "origin", "https://github.com/acme/shop.git")
         self.key = tmp_path / "team.pem"
         self.key.write_text("-----BEGIN RSA PRIVATE KEY-----\nabc\n", "utf-8")
         self.computer = FakeComputer()
-        self.gh = FakeGh()
         self.installed = True
         self.claude_problem = ""
+
+    def commit(self, name: str, text: str) -> None:
+        (self.root / name).write_text(text, "utf-8")
+        self.git("add", "-A")
+        git(self.root, "commit", "-q", "-m", "change")
+
+    def remote_url(self, repository: str) -> str:
+        return str(self.gh.folder / "nowhere") if self.push_fails else str(self.gh.bare(repository))
+
+    def merge(self) -> None:
+        """Merge the setup pull request, as the owner would."""
+        branch = self.gh.opened[1]
+        git(self.gh.bare("acme/shop"), "update-ref", "refs/heads/main", f"refs/heads/{branch}")
+
+    def settings(self) -> str:
+        """The settings on the setup pull request's branch."""
+        return self.gh.show(".harness/project.toml", self.gh.opened[1])
 
     def git(self, *args: str) -> None:
         subprocess.run(["git", "-C", str(self.root), *args], check=True, capture_output=True)
@@ -128,6 +160,7 @@ class World:
             claude_problem=lambda: self.claude_problem,
             app_slug=self.app_slug,
             images=self.images,
+            remote_url=self.remote_url,
         )
 
     def run(self, script: Callable[[str], str] | None = None, *args: str) -> tuple[int, str]:
@@ -164,6 +197,14 @@ class World:
         }
 
 
+@pytest.fixture(autouse=True)
+def identity(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A Git identity, as a real computer has one."""
+    for who in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{who}_NAME", "t")
+        monkeypatch.setenv(f"GIT_{who}_EMAIL", "t@example.com")
+
+
 @pytest.fixture
 def world(tmp_path: Path) -> World:
     return World(tmp_path)
@@ -174,7 +215,7 @@ def test_a_whole_run_in_the_terminal_ends_with_what_is_left(world: World) -> Non
     world.owner_adds_secrets()
     code, out = world.run()
     assert code == 0, out
-    assert (world.root / ".harness" / "project.toml").is_file()
+    assert ".harness/project.toml" in world.gh.files(world.gh.opened[1])
     assert world.gh.variables["VIDHI_AGENT_APP_ID"] == "123456"
     assert world.gh.variables["VIDHI_AGENT_SLUG"] == "team-app"
     assert world.gh.variables["HARNESS_OWNER"] == "ravi"
@@ -241,7 +282,8 @@ def test_another_harness_version_changes_nothing(world: World) -> None:
     world.owner_adds_secrets()
     world.run()
     settings = world.root / ".harness" / "project.toml"
-    settings.write_text(settings.read_text("utf-8").replace(VERSION, "0.2.0"), "utf-8")
+    settings.parent.mkdir()
+    settings.write_text(world.settings().replace(VERSION, "0.2.0"), "utf-8")
     world.gh.calls.clear()
     code, out = world.run()
     assert code == 1
@@ -250,11 +292,12 @@ def test_another_harness_version_changes_nothing(world: World) -> None:
 
 
 @pytest.mark.spec077_AC2
-def test_files_in_an_open_setup_pull_request_are_not_written_again(world: World) -> None:
-    world.gh.pulls = {7: [".harness/project.toml"]}
+def test_an_open_setup_pull_request_is_named_not_opened_again(world: World) -> None:
+    world.owner_adds_secrets()
+    world.run()
     _, out = world.run()
-    assert "gh pr checkout 7" in out
-    assert not (world.root / ".harness").exists()
+    assert "Review and merge the setup pull request: https://github.com/acme/shop/pull/1" in out
+    assert len(world.gh.opened) == 1
 
 
 @pytest.mark.spec077_AC3
@@ -269,7 +312,7 @@ def test_a_no_stops_and_changes_nothing_more(world: World) -> None:
 def test_a_yes_counts_only_for_what_was_shown(world: World) -> None:
     shown = world.chat()["step"]
     for args in (
-        ("--apply", "files", "--code", shown["code"]),
+        ("--apply", "setup-pull-request", "--code", shown["code"]),
         ("--apply", shown["id"], "--code", "0000"),
     ):
         world.chat(*args, "--yes")
@@ -383,7 +426,7 @@ def test_it_ends_by_saying_what_to_do_next(tmp_path: Path, code: bool, next_step
     world = World(tmp_path, code=code)
     world.owner_adds_secrets()
     world.run()
-    world.gh.default_files = [".harness/project.toml"]
+    world.merge()
     status, out = world.run()
     assert status == 0, out
     assert "Next:" in out and next_step in out
@@ -404,16 +447,13 @@ def test_stopping_says_what_was_done_without_an_error(world: World) -> None:
     assert world.computer.launcher
 
 
-def _settings(world: World) -> str:
-    return (world.root / ".harness" / "project.toml").read_text("utf-8")
-
-
 @pytest.mark.spec077_AC3
 def test_another_persons_pull_request_is_never_offered(world: World) -> None:
-    world.gh.pulls = {9: [".harness/project.toml"]}
-    world.gh.forks = {9}
+    world.owner_adds_secrets()
+    world.run()
+    world.gh.forks = {1}
     _, out = world.run()
-    assert "gh pr checkout" not in out and "/pull/9" not in out
+    assert "/pull/1" not in out
 
 
 @pytest.mark.spec077_AC3
@@ -422,7 +462,7 @@ def test_everything_written_to_the_settings_was_shown(tmp_path: Path) -> None:
     (world.root / "package.json").write_text("{}", "utf-8")
     world.owner_adds_secrets()
     _, out = world.run()
-    for line in _settings(world).splitlines():
+    for line in world.settings().splitlines():
         assert line in out
 
 
@@ -431,14 +471,14 @@ def test_a_yes_to_the_files_counts_only_for_the_answers_shown(world: World) -> N
     world.computer.launcher = True
     known = [f"--answer=key_file={world.key}", "--answer=app_id=1", "--answer=approvers=ravi"]
     state = world.chat(*known)
-    while state["step"]["id"] != "files":
+    while state["step"]["id"] != "setup-pull-request":
         step = state["step"]
         state = world.chat(*known, "--apply", step["id"], "--code", step["code"], "--yes")
     first = [f"--answer={q['key']}={q['default']}" for q in state["step"]["questions"]]
     code = world.chat(*known, *first)["step"]["code"]
     other = [a.replace("checks=none", "checks=zzz") for a in first]
-    world.chat(*known, *other, "--apply", "files", "--code", code, "--yes")
-    assert not (world.root / ".harness").exists()
+    world.chat(*known, *other, "--apply", "setup-pull-request", "--code", code, "--yes")
+    assert world.gh.opened == {}
 
 
 @pytest.mark.spec077_AC3
@@ -466,17 +506,10 @@ def test_the_secret_command_works_in_windows_powershell(world: World) -> None:
 
 
 @pytest.mark.spec077_AC4
-def test_the_shown_commands_are_complete(tmp_path: Path) -> None:
-    world = World(tmp_path)
+def test_the_pull_request_holds_every_template_file(world: World) -> None:
     world.owner_adds_secrets()
-    _, out = world.run()
-    assert ".github/ISSUE_TEMPLATE/bug.yml" in out.split("git add")[-1]
-    (tmp_path / "new").mkdir()
-    bare = World(tmp_path / "new")
-    bare.gh.refuse = {"GET repos/acme/shop": "Not Found (HTTP 404)"}
-    bare.gh.refuse_status = 404
-    _, out = bare.run()
-    assert "git commit" in out and "gh repo create" in out
+    world.run()
+    assert ".github/ISSUE_TEMPLATE/bug.yml" in world.gh.files(world.gh.opened[1])
 
 
 @pytest.mark.spec077_AC2
@@ -492,7 +525,7 @@ def test_a_wrong_stack_is_asked_again(world: World) -> None:
     tries = iter(["pythn", "python"])
     base = Script(world.answers())
     _, out = world.run(lambda p: next(tries) if p.startswith("Stack") else base(p))
-    assert "pythn" in out and (world.root / ".harness" / "project.toml").is_file()
+    assert "pythn" in out and world.gh.opened
 
 
 @pytest.mark.spec077_AC2

@@ -27,6 +27,11 @@ Available from vidhi 0.4.0: the lines below work once that version is released. 
 already done. It asks before each change, never takes or prints a key or token, and ends with what
 is left for you. Run it again at any time to carry on.
 
+It works from an empty folder, from code that is not on GitHub yet and from a repository on
+GitHub. Before anything is published it looks through every commit for keys and tokens. It knows
+only some kinds. It creates the repository (private unless you ask for public), and on a repository
+with code it brings the harness's files in a pull request that you merge.
+
 On a computer with nothing installed for the harness, open a terminal in your project's folder and
 paste one line. It installs `uv`, then starts the guided setup, which names any other tool that is
 missing and offers to set up the `vidhi` command.

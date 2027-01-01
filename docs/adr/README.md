@@ -8,7 +8,7 @@ Only the old record's status line changes, to name the new one.
 |---|---|---|
 | 0001 | [Deliver the harness as a Claude Code plugin and reusable workflows, pinned by one tag](0001-plugin-and-reusable-workflows.md) | accepted, amended by 0003 and 0010, superseded in part by 0007 |
 | 0002 | [AI delivery harness with role agents, human gates and enforced guardrails](0002-ai-delivery-harness.md) (carried over from Vaikhari ADR 0006) | accepted, amended by 0010 |
-| 0003 | [Amendments to ADR 0001 made during the port](0003-amendments-to-adr-0001.md) | accepted |
+| 0003 | [Amendments to ADR 0001 made during the port](0003-amendments-to-adr-0001.md) | accepted, amended by 0015 |
 | 0004 | [The setup command reads and changes GitHub through the owner's gh](0004-setup-command-changes-github-through-gh.md) | accepted |
 | 0005 | [The review workflow on GitHub: trigger, token, limits and clean-up](0005-review-workflow-on-github.md) | accepted, amended by 0008 |
 | 0006 | [Package layers for vidhi's Python code, enforced in CI](0006-package-layers-and-import-check.md) | accepted, amended by 0014 |
@@ -20,3 +20,4 @@ Only the old record's status line changes, to name the new one.
 | 0012 | [On GitHub, all of Claude runs inside the container](0012-claude-runs-inside-the-container.md) | superseded by 0013 |
 | 0013 | [On GitHub, only the team's commands run inside the container](0013-only-the-teams-commands-run-in-the-container.md) | proposed |
 | 0014 | [Entry points never import adapters](0014-entry-points-never-import-adapters.md) | proposed |
+| 0015 | [Betterleaks for the secret search before publishing](0015-betterleaks-for-the-secret-search-before-publishing.md) | proposed |
