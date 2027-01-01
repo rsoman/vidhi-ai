@@ -21,7 +21,7 @@ from vidhi.core.step_approval import first_finished
 def point_problems(questions: Iterable[Question]) -> list[str]:
     """What the options of these plan questions do not say."""
     return [
-        f"Option {letter} does not say {asked}. Run the step again."
+        f"Question {question.number}: Option {letter} does not say {asked}. Run the step again."
         for question in questions
         for letter, option in zip(LETTERS, question.options, strict=False)
         for key, (_, asked) in POINTS.items()

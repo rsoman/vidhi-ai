@@ -7,7 +7,7 @@ from vidhi.core.constants import NEEDS_HUMAN_LABEL
 from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, GitHub
 from vidhi.core.outcome import Outcome
-from vidhi.core.parts import POINTS
+from vidhi.core.parts import POINTS, line
 from vidhi.core.question_layout import LETTERS, Post, comment, ticket_name
 from vidhi.core.question_record import next_number
 from vidhi.core.questions import Question, numbered_from
@@ -85,7 +85,9 @@ def close_choice_challenge(
         for one in headings
     ]
     judged = [
-        replace(q, options=tuple({**o, "view": v} for o, v in zip(q.options, said, strict=False)))
+        replace(
+            q, options=tuple({**o, "view": line(v)} for o, v in zip(q.options, said, strict=False))
+        )
         for q, said in zip(numbered, views, strict=True)
     ]
     where = ticket_name(context.github.ticket_title(pr), pr)

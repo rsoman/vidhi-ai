@@ -68,7 +68,8 @@ On GitHub, do every read, search, comment, push, pull request and label with
      glossary. Links and other detail go in `details`, which is shown last.
    - First the answers to an earlier round. An approver's comment that starts with `/run-next` holds
      answers on that line and below it, such as `1 yes, 3 b`. Strike out every question that is
-     answered or no longer needed: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-questions answered
+     answered or no longer needed, and an optional enhancement the owner replied without choosing
+     (it goes into out of scope as offered and not taken): `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-questions answered
      <issue> <number> <number>`. One that is unclear stays open.
    - Then ask: `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-questions ask <issue> --step spec
      <<'EOF'`, followed by a JSON list and `EOF`:

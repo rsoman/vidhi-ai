@@ -5,7 +5,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, replace
 
 from vidhi.core.commands import RUN_NEXT
-from vidhi.core.parts import POINTS
+from vidhi.core.parts import POINTS, line
 from vidhi.core.question_record import OLD_QUESTION, RECORD, asked_in, plain_lines, record
 from vidhi.core.questions import Question, example
 
@@ -37,7 +37,8 @@ class Post:
 
 def ticket_name(title: str, number: int) -> str:
     """How the ticket is named at the top of a comment."""
-    return f'"{title}"' if title else f"#{number}"
+    shown = line(title)
+    return f'"{shown}"' if shown else f"#{number}"
 
 
 def count_marker(project: str, step: str, new: int) -> str:
@@ -78,6 +79,8 @@ def section(question: Question) -> str:
         lines += ["", *(_choice_line(choice) for choice in question.choices)]
     for at, option in enumerate(question.options):
         lines += ["", *_option_lines(option, LETTERS[at] if question.lettered else "")]
+    if question.note:
+        lines += ["", question.note]
     if question.legacy:
         lines += ["", question.legacy]
     return "\n".join(lines)
@@ -94,8 +97,19 @@ def strike_out(body: str, numbers: Iterable[int]) -> str:
     if after == list(kept):
         return text
     for before, now in zip(kept, after, strict=True):
-        text = text.replace(section(before), section(now))
-    return RECORD.sub(lambda found: record(found[1], after), text, count=1)
+        if before != now:
+            text = _struck(text, before, now)
+    last = list(RECORD.finditer(text))[-1]
+    return text[: last.start()] + record(last[1], after) + text[last.end() :]
+
+
+def _struck(text: str, before: Question, now: Question) -> str:
+    """The text with one question struck out. One that was edited by hand has only its heading
+    struck."""
+    if section(before) in text:
+        return text.replace(section(before), section(now))
+    heading = re.compile(rf"^### {before.number}\. .*$", re.MULTILINE)
+    return heading.sub(lambda _: section(now).split("\n")[0], text)
 
 
 def _strike_old(text: str, wanted: set[int]) -> str:

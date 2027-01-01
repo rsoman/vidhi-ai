@@ -95,11 +95,12 @@ class Problem:
 
 def part_question(
     number: int, finding_id: str, call: PartCall, *, security: bool, problems: dict[str, Problem]
-) -> tuple[Question, str, str]:
-    """The question about a second problem, what is left if accepted, and how to answer."""
+) -> tuple[Question, str]:
+    """The question about a second problem, and how to answer it."""
     choice = call.choice
     offered = [name for name in OPTIONS if name != "accept" or not security]
     best = choice.get("recommended") if choice.get("recommended") in offered else offered[0]
+    part = line(call.part)
     named = " ".join(f"{i}: {line(words.words)}" for i, words in problems.items())
     seen = problems.get(finding_id, Problem())
     options = tuple(
@@ -107,26 +108,27 @@ def part_question(
         | {key: line(cast(dict[str, Any], choice.get(name) or {}).get(key)) for key in POINTS}
         for name in offered
     )
-    question = Question(
-        number,
-        f'{finding_id}: {", ".join(offered[:-1])} or {offered[-1]} the part "{call.part}"?',
-        str(best),
-        line(choice.get("why")) or "see below",
-        problem=f"{finding_id} is a second problem in {call.part}, after {call.second_of}. {named}",
-        example=line(seen.example or seen.words),
-        options=options,
-        lettered=False,
-    )
     harm = (
         f"If you accept, this is left as it is: {line(choice.get('harm'))}"
         if "accept" in offered
         else ""
     )
-    closing = (
-        f"Answer with `{RUN_NEXT.word} {number} {best}`. `{RUN_NEXT.word} {number} others first` "
-        "has the other findings fixed first and leaves this question open."
+    others = (
+        f"`{RUN_NEXT.word} {number} others first` has the other findings fixed first and leaves "
+        "this question open."
     )
-    return question, harm, closing
+    question = Question(
+        number,
+        f'{finding_id}: {", ".join(offered[:-1])} or {offered[-1]} the part "{call.part}"?',
+        str(best),
+        line(choice.get("why")) or "see below",
+        problem=f"{finding_id} is a second problem in {part}, after {call.second_of}. {named}",
+        example=line(seen.example or seen.words),
+        options=options,
+        lettered=False,
+        note="\n\n".join(part for part in (harm, others) if part),
+    )
+    return question, f"Answer with `{RUN_NEXT.word} {number} {best}`."
 
 
 def answers_in(body: str, number: int) -> list[str] | None:

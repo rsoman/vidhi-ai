@@ -19,12 +19,12 @@ def part_body(
     by_id = {f.id: f for f in findings}
     named = [by_id[i] for i in (call.second_of, finding.id) if i in by_id]
     problems = {f.id: _problem(f) for f in named}
-    question, harm, closing = part_question(
+    question, closing = part_question(
         number, finding.id, call, security=finding.security, problems=problems
     )
     project = context.project.id
     where = ticket_name(context.github.ticket_title(pr), pr)
-    post = Post("plan", project, where, new=1, details=harm, closing=closing)
+    post = Post("plan", project, where, new=1, closing=closing)
     marker = f"<!-- harness-part v1 project={project} question={number} finding={finding.id} -->"
     return f"{comment([question], post)}\n{marker}"
 

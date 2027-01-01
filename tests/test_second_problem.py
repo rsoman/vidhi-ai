@@ -36,7 +36,7 @@ from vidhi.services.owner_commands import (
 from vidhi.services.part_plan import files_opened_for_the_spec
 from vidhi.services.parts import hold_finding
 from vidhi.services.pipeline_plan import pr_move
-from vidhi.services.questions import answered
+from vidhi.services.questions import answered, ask
 from vidhi.services.run_step import ClaudeRun, run_step
 
 PART = "reading descriptions"

@@ -29,17 +29,12 @@ def ask(context: PrContext[GitHub], number: int, *, step: str, text: str) -> Out
     """Ask the new questions together with those still open, in one comment on the issue or PR."""
     outcome = Outcome()
     try:
-        new, details = new_questions(text)
+        new, details = _read(text, step)
     except QuestionError as error:
         outcome.code = 1
         outcome.warn(str(error))
         return outcome
     if step == "plan":
-        problems = point_problems(new)
-        if problems:
-            outcome.code = 1
-            outcome.warn("\n".join(problems))
-            return outcome
         choices = [question for question in new if question.options]
         new = [question for question in new if not question.options]
         if choices:
@@ -65,6 +60,20 @@ def ask(context: PrContext[GitHub], number: int, *, step: str, text: str) -> Out
     numbers = ", ".join(str(question.number) for question in questions)
     outcome.say(f"Asked the owner: {numbers}. End the run now and wait for the answers.")
     return outcome
+
+
+def _read(text: str, step: str) -> tuple[list[Question], str]:
+    """The questions handed over, or everything that is wrong with them in one message."""
+    try:
+        new, details = new_questions(text, designs=step == "plan")
+        problems: list[str] = []
+    except QuestionError as error:
+        new, details, problems = list(error.found), "", [str(error)]
+    if step == "plan":
+        problems += point_problems(new)
+    if problems:
+        raise QuestionError("\n".join(problems))
+    return new, details
 
 
 def _post(context: PrContext[GitHub], number: int, questions: list[Question], post: Post) -> None:

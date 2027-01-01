@@ -3,6 +3,7 @@
 import base64
 import json
 import re
+import zlib
 from collections.abc import Iterable
 from dataclasses import asdict, replace
 from typing import Any, cast
@@ -21,13 +22,20 @@ OLD_OPTIONS = re.compile(r"(?:\n\n\*\*[a-j]\).*(?:\n- .*)+)+")
 
 def pack(questions: Iterable[Question]) -> str:
     """The questions as text that fits in a hidden line."""
-    data = json.dumps([asdict(question) for question in questions])
-    return base64.urlsafe_b64encode(data.encode()).decode()
+    return base64.urlsafe_b64encode(_data(questions)).decode()
+
+
+def _data(questions: Iterable[Question]) -> bytes:
+    """The questions written out, in any language's own letters."""
+    return json.dumps([asdict(q) for q in questions], ensure_ascii=False).encode()
 
 
 def unpack(data: str) -> tuple[Question, ...]:
     """The questions held in a hidden line."""
-    items = cast(list[dict[str, Any]], json.loads(base64.urlsafe_b64decode(data)))
+    raw = base64.urlsafe_b64decode(data)
+    # A line that was not made smaller starts with the list itself.
+    text = raw if raw.startswith(b"[") else zlib.decompress(raw)
+    items = cast(list[dict[str, Any]], json.loads(text))
     return tuple(_question(item) for item in items)
 
 
@@ -39,13 +47,16 @@ def _question(item: dict[str, Any]) -> Question:
 
 def record(project: str, questions: Iterable[Question]) -> str:
     """The hidden line for the questions shown in one comment."""
-    return f"<!-- harness-asked v1 project={project} data={pack(questions)} -->"
+    # Made smaller, because it sits in the same comment as the text the owner reads.
+    data = base64.urlsafe_b64encode(zlib.compress(_data(questions))).decode()
+    return f"<!-- harness-asked v1 project={project} data={data} -->"
 
 
 def asked_in(body: str) -> tuple[Question, ...] | None:
     """The questions a comment records, or None for a comment that records none."""
-    found = [question for match in RECORD.finditer(body) for question in unpack(match[2])]
-    return tuple(found) if RECORD.search(body) else None
+    lines = list(RECORD.finditer(body))
+    # The team's own line is the last one; anything above it is only text.
+    return unpack(lines[-1][2]) if lines else None
 
 
 def open_questions(bodies: Iterable[str]) -> list[Question]:

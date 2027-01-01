@@ -18,6 +18,11 @@ CHOICE_FIELDS = ("answer", "get", "cost")
 class QuestionError(ValueError):
     """The questions the team handed over cannot be asked."""
 
+    def __init__(self, message: str, found: tuple["Question", ...] = ()) -> None:
+        """Keep what could be read, so that more can be checked in the same go."""
+        super().__init__(message)
+        self.found = found
+
 
 @dataclass(frozen=True)
 class Question:
@@ -33,6 +38,8 @@ class Question:
     choices: tuple[dict[str, str], ...] = ()
     # The designs to pick between, each with its points. A plain question has none.
     options: tuple[dict[str, str], ...] = ()
+    # What is always shown under the answers, such as what is left if a problem is accepted.
+    note: str = ""
     # Whether the designs are shown as a), b) and so on.
     lettered: bool = True
     answered: bool = False
@@ -40,9 +47,9 @@ class Question:
     legacy: str = ""
 
 
-def new_questions(text: str) -> tuple[list[Question], str]:
+def new_questions(text: str, *, designs: bool) -> tuple[list[Question], str]:
     """Read the questions the team hands over and the details to show after them, or say
-    everything that is wrong with them."""
+    everything that is wrong with them. Only the plan step may hand over designs."""
     try:
         given: object = json.loads(text)
     except json.JSONDecodeError as error:
@@ -72,10 +79,13 @@ def new_questions(text: str) -> tuple[list[Question], str]:
             choices=_parts(fields.get("choices"), CHOICE_FIELDS),
             options=_parts(fields.get("options"), OPTION_FIELDS),
         )
-        problems += [f"Question {number}{gap}" for gap in _gaps(question, fields.get("options"))]
+        options = fields.get("options")
+        problems += [f"Question {number}{gap}" for gap in _gaps(question, options)]
+        if options and not designs:
+            problems.append(f"Question {number} has designs, which only the plan step may ask.")
         found.append(question)
     if problems:
-        raise QuestionError("\n".join(problems))
+        raise QuestionError("\n".join(problems), tuple(found))
     return found, details
 
 
@@ -109,16 +119,20 @@ def _option_gaps(question: Question, options: object) -> list[str]:
 
 def _choice_gaps(question: Question) -> list[str]:
     """What is missing from the answers to pick between."""
-    answers = [choice.get("answer", "") for choice in question.choices]
-    if len(answers) < 2 or not all(answers):
-        return [" needs two or more choices."]
-    gaps = [
-        f", choice {choice['answer']} has no {name}."
-        for choice in question.choices
-        for name in ("get", "cost")
-        if not choice.get(name)
-    ]
-    if question.recommended and question.recommended not in answers:
+    gaps: list[str] = []
+    if len(question.choices) < 2:
+        gaps.append(" needs two or more choices.")
+    for at, choice in enumerate(question.choices, 1):
+        answer = choice.get("answer", "")
+        if not answer:
+            gaps.append(f", choice {at} has no answer.")
+        gaps += [
+            f", choice {answer or at} has no {name}."
+            for name in ("get", "cost")
+            if not choice.get(name)
+        ]
+    answers = [choice["answer"] for choice in question.choices if choice.get("answer")]
+    if len(answers) > 1 and question.recommended and question.recommended not in answers:
         gaps.append(
             f" recommends `{question.recommended}`, which is not one of its answers: "
             f"{', '.join(answers)}."

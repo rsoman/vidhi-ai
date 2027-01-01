@@ -109,7 +109,9 @@ on GitHub, and no one is in this session to answer. Step 1 applies as written. T
   `{"questions": [{"question": "...?", "recommended": "a", "why": "...", "problem": "...",
   "example": "...", "choices": [{"answer": "a", "get": "...", "cost": "..."},
   {"answer": "b", "get": "...", "cost": "..."}]}], "details": "..."}`.
-  The questions come together, so the approver answers in one reply:
+  The questions come together, so the approver answers in one reply. When only open questions are
+  left, give an empty list and they are asked again. An open question that an earlier comment wrote
+  by hand is handed over again as a new one. Write no command word inside the JSON.
   - First comment: the opening of step 4 (duplicates, what you know, the number of decisions to
     settle, in `details`) and every question whose answer does not depend on a question not yet
     answered, up to 8, numbered from 1 by the harness. Each has a recommended answer and a
