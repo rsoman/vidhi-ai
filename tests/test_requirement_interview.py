@@ -285,7 +285,9 @@ def test_spec_005_replaces_the_short_q_and_a_and_adds_to_the_spec_step() -> None
     _has(SPEC_SKILL, r"spec 002 AC3 to AC5", r"spec 005 AC9 to AC16")
     _has(AGENT, r"interview", r"cross-spec check")
     text = PRODUCT_PAGE.read_text(encoding="utf-8")
-    for number in range(6, 22):
+    # SPEC-16, the old list of blind spots, was since replaced and is kept in the history.
+    assert re.search(r"(?m)^\| SPEC-16 \|.*\| SPEC-67 \|", text)
+    for number in [*range(6, 16), *range(17, 22)]:
         row = re.search(rf"(?m)^\| SPEC-{number} \|.*\| (\w+) \|$", text)
         assert row is not None, f"SPEC-{number} missing"
         assert row.group(1) == "built", f"SPEC-{number} is {row.group(1)}"
