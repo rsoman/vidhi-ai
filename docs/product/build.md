@@ -91,6 +91,8 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | BUILD-79 | The plan step asks a costly choice before the plan is finished, tries what is free and safe to try, and marks the rest "Not tried". | [spec 081 AC8, AC9](../../specs/081-a-plan-the-owner-approves-from-one-page.md#acceptance-criteria) | built |
 | BUILD-80 | A plan says under "Rules applied" how each technology's rules shaped the design, uses a pattern, interface or hierarchy only with the change it eases, and names old breaches it touches without having to fix them. | [spec 082 AC2, AC4, AC8, AC15](../../specs/082-plans-follow-written-design-rules.md#acceptance-criteria) | built |
 | BUILD-81 | The plan challenge and code review block a design only for a breach of a blocking design rule, which they name; other design points are notes that nothing waits for. | [spec 082 AC7](../../specs/082-plans-follow-written-design-rules.md#acceptance-criteria) | built |
+| BUILD-82 | While building, a choice the plan leaves open that changes behaviour, stored data, what the owner sees, risks or pays, or a dependency stops the step with a question; smaller details are decided by the builder. | [spec 083 AC1, AC2, AC6, AC7](../../specs/083-the-build-follows-the-plan-and-blocking-findings-are-counted.md#acceptance-criteria) | planned |
+| BUILD-83 | Building cannot change the spec or the approved plan. `/revise-plan` works after the tests are written: the plan is revised and approved again, and the tests it touches are brought in line. | [spec 083 AC3 to AC5](../../specs/083-the-build-follows-the-plan-and-blocking-findings-are-counted.md#acceptance-criteria) | planned |
 
 ## History
 
