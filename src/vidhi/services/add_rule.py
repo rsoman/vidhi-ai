@@ -1,5 +1,6 @@
 """An approver's /add-rule: one blocking line, added through a small pull request."""
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -103,8 +104,10 @@ def _change(github: RuleGitHub, request: RuleRequest, generic_dir: Path) -> _Cha
 
 
 def _holds(rules: str, text: str) -> bool:
-    """Whether one line of a rule file already says exactly this, blocking or not."""
-    lines = (line.strip() for line in rules.splitlines())
+    """Whether a rule file already says exactly this, blocking or not. A rule may go on over
+    indented lines."""
+    joined = re.sub(r"\n[ \t]+(?![-*])", " ", rules)
+    lines = (line.strip() for line in joined.splitlines())
     return any(line in (f"- **B** {text}", f"- **N** {text}") for line in lines)
 
 

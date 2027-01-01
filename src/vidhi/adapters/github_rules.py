@@ -29,5 +29,11 @@ class RuleClient(PipelineClient):
     def open_rule_pulls(self) -> list[tuple[int, str]]:
         """The number and branch of each open rule pull request."""
         found = self.pages(f"/repos/{self.repository}/pulls", {"state": "open"})
-        pulls = [(int(item["number"]), str(item["head"]["ref"])) for item in found]
+        # A pull request from a copy of the repository is not one of ours, whatever its name.
+        ours = [
+            item
+            for item in found
+            if (item["head"].get("repo") or {}).get("full_name") == self.repository
+        ]
+        pulls = [(int(item["number"]), str(item["head"]["ref"])) for item in ours]
         return [(number, branch) for number, branch in pulls if branch.startswith(BRANCH)]

@@ -373,8 +373,9 @@ def test_the_real_client_makes_branches_and_lists_rule_pulls() -> None:
             return httpx.Response(422, json={})
         if path.endswith("/pulls"):
             pulls = [
-                {"number": 4, "head": {"ref": "feature"}},
-                {"number": 5, "head": {"ref": "vidhi/add-rule-a"}},
+                {"number": 4, "head": {"ref": "feature", "repo": {"full_name": "o/r"}}},
+                {"number": 5, "head": {"ref": "vidhi/add-rule-a", "repo": {"full_name": "o/r"}}},
+                {"number": 6, "head": {"ref": "vidhi/add-rule-b", "repo": {"full_name": "x/r"}}},
             ]
             return httpx.Response(200, json=pulls)
         return httpx.Response(200, json={})
@@ -384,3 +385,11 @@ def test_the_real_client_makes_branches_and_lists_rule_pulls() -> None:
     client.create_branch("vidhi/add-rule-a", "abc")
     assert ("PATCH", "/repos/o/r/git/refs/heads/vidhi/add-rule-a") in seen
     assert client.open_rule_pulls() == [(5, "vidhi/add-rule-a")]
+
+
+@pytest.mark.spec082_AC11
+def test_a_rule_written_over_two_lines_is_still_already_there(tmp_path: Path) -> None:
+    """A rule written over two lines is still already there."""
+    held = "- **B** Keep checks\n  in the service.\n- **N** Other.\n"
+    github = RuleFake(contents={".harness/rules/stack/python.extra.md": held})
+    assert "already there" in _run(tmp_path, github, "/add-rule python Keep checks in the service.")
