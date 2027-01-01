@@ -80,3 +80,5 @@ service, is reported as only read, naming what was missing.
   - No gap left to ask, or the approver says that is enough: open the PR of step 9 and comment its
     link on the issue. The issue stays open for the approver to close.
 - Do not post an approval command, and do not close the issue yourself.
+
+A comment that starts with `/add-rule` is a command for the harness, not an answer: pass over it.

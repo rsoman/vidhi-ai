@@ -4,6 +4,7 @@ from typing import Any, cast
 
 from vidhi.adapters.github_pipeline import PipelineClient
 from vidhi.core.github import GitHubError
+from vidhi.core.rule_request import BRANCH
 
 
 class RuleClient(PipelineClient):
@@ -25,10 +26,8 @@ class RuleClient(PipelineClient):
                 raise
             self._send("PATCH", f"{refs}/heads/{branch}", {"sha": sha, "force": True})
 
-    def open_pull_of(self, branch: str) -> int | None:
-        """The open pull request of a branch, or None."""
-        owner = self.repository.split("/")[0]
-        found = self.pages(
-            f"/repos/{self.repository}/pulls", {"state": "open", "head": f"{owner}:{branch}"}
-        )
-        return int(found[0]["number"]) if found else None
+    def open_rule_pulls(self) -> list[tuple[int, str]]:
+        """The number and branch of each open rule pull request."""
+        found = self.pages(f"/repos/{self.repository}/pulls", {"state": "open"})
+        pulls = [(int(item["number"]), str(item["head"]["ref"])) for item in found]
+        return [(number, branch) for number, branch in pulls if branch.startswith(BRANCH)]

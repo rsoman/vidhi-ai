@@ -4,10 +4,13 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import httpx
 import pytest
 
 from tests.conftest import write_settings
 from tests.fakes import BOT, FakeGitHub
+from vidhi.adapters.github_rules import RuleClient
+from vidhi.core.box_commands import TAKES_INPUT, runs_outside
 from vidhi.core.commands import ADD_RULE, is_command
 from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, GitHubError, Issue, LabelEvent, PullRequest
@@ -48,10 +51,14 @@ class RuleFake(FakeGitHub):
         """Remember a new branch."""
         self.branches[branch] = sha
 
-    def open_pull_of(self, branch: str) -> int | None:
-        """The open pull request of a branch."""
-        found = [n for n, pull in enumerate(self.opened, 50) if pull[2] == branch]
-        return found[0] if found else None
+    def open_rule_pulls(self) -> list[tuple[int, str]]:
+        """The number and branch of each open rule pull request."""
+        return [(n, pull[2]) for n, pull in enumerate(self.opened, 50)]
+
+    def changed_files(self, pr: int) -> list[str]:
+        """The files of one opened pull request."""
+        branch = self.opened[pr - 50][2]
+        return [path for name, _, files, _ in self.commits if name == branch for path in files]
 
     def create_pull(
         self, title: str, body: str, head: str, base: str, *, draft: bool = True
@@ -302,3 +309,78 @@ def test_the_steps_that_read_the_owner_are_told_to_suggest(skill: str) -> None:
     """The steps that read the owner are told to suggest."""
     text = " ".join((ROOT / "skills" / skill / "SKILL.md").read_text("utf-8").split())
     assert "harness-github suggest-rule" in text
+
+
+@pytest.mark.spec082_AC9
+def test_a_step_in_a_container_can_still_suggest() -> None:
+    """A step in a container can still suggest."""
+    arguments = ("suggest-rule", "7", "--technology", "python")
+    assert runs_outside("harness-github", arguments)
+    assert ("harness-github", "suggest-rule") in TAKES_INPUT
+
+
+@pytest.mark.spec082_AC13
+def test_a_second_rule_for_a_waiting_file_is_asked_to_wait(tmp_path: Path) -> None:
+    """A second rule for a waiting file is asked to wait, so that neither conflicts."""
+    github = RuleFake()
+    _run(tmp_path, github, "/add-rule python One.")
+    reply = _run(tmp_path, github, "/add-rule python Two.")
+    assert "#50 already changes `.harness/rules/stack/python.extra.md`" in reply
+    assert "post this again" in reply and len(github.opened) == 1
+    assert "Rule added in #51." in _run(tmp_path, github, "/add-rule all Three.")
+
+
+@pytest.mark.spec082_AC11
+def test_a_rule_the_harness_already_has_is_refused(tmp_path: Path) -> None:
+    """A rule the harness already has is refused."""
+    github = RuleFake()
+    line = "**N** `async` only for I/O, and nothing blocking inside an `async` function."
+    text = line.removeprefix("**N** ")
+    assert f"- {line}" in (RULES / "stack" / "python.md").read_text("utf-8")
+    assert "already there" in _run(tmp_path, github, f"/add-rule python {text}")
+
+
+@pytest.mark.spec082_AC12
+def test_the_file_to_edit_by_hand_is_the_projects_own_copy(tmp_path: Path) -> None:
+    """The file to edit by hand is the projects own copy."""
+
+    class Down(RuleFake):
+        """GitHub that cannot be read."""
+
+        def open_rule_pulls(self) -> list[tuple[int, str]]:
+            """Refuse."""
+            raise GitHubError("GitHub rate limit reached")
+
+    own = tmp_path / ".harness" / "rules" / "stack" / "python.md"
+    own.parent.mkdir(parents=True)
+    own.write_text("Mine.\n", encoding="utf-8")
+    reply = _run(tmp_path, Down(), "/add-rule python X.")
+    assert "`.harness/rules/stack/python.md` yourself" in reply
+
+
+@pytest.mark.spec082_AC10
+def test_the_real_client_makes_branches_and_lists_rule_pulls() -> None:
+    """The real client makes branches and lists rule pull requests."""
+    seen: list[tuple[str, str]] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        """Stand in for GitHub."""
+        path = request.url.path
+        seen.append((request.method, path))
+        if path.endswith("/git/ref/heads/main"):
+            return httpx.Response(200, json={"object": {"sha": "abc"}})
+        if request.method == "POST":
+            return httpx.Response(422, json={})
+        if path.endswith("/pulls"):
+            pulls = [
+                {"number": 4, "head": {"ref": "feature"}},
+                {"number": 5, "head": {"ref": "vidhi/add-rule-a"}},
+            ]
+            return httpx.Response(200, json=pulls)
+        return httpx.Response(200, json={})
+
+    client = RuleClient(token="t", repository="o/r", transport=httpx.MockTransport(answer))
+    assert client.branch_head("main") == "abc"
+    client.create_branch("vidhi/add-rule-a", "abc")
+    assert ("PATCH", "/repos/o/r/git/refs/heads/vidhi/add-rule-a") in seen
+    assert client.open_rule_pulls() == [(5, "vidhi/add-rule-a")]

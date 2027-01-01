@@ -20,8 +20,8 @@ class RuleGitHub(GitHub, Protocol):
         """Start a branch at a commit. A branch left over from before is moved there."""
         ...
 
-    def open_pull_of(self, branch: str) -> int | None:
-        """The open pull request of a branch, or None."""
+    def open_rule_pulls(self) -> list[tuple[int, str]]:
+        """The number and branch of each open rule pull request."""
         ...
 
     def create_pull(

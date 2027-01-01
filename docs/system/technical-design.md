@@ -1358,7 +1358,8 @@ only while the variable `VIDHI_PIPELINE` is `on`.
   copy of the rule file, on a branch named `vidhi/add-rule-<hash>`, opens a pull request that is
   not a draft, and replies. The file is the project's own copy of the rule when it has one, else
   `<name>.extra.md`, or `<name>.md` for a technology the harness has no rule for; `all` is
-  `core/architecture`. The review does not start on its own for such a branch that changes only
+  `core/architecture`. It refuses while another open rule pull request changes the same file, so
+  two never conflict. The review does not start on its own for such a branch that changes only
   rule files. The team suggests the command with `harness-github suggest-rule`. The interview and
   onboarding jobs skip the comment.
 - **rerun-guard**: on a new comment on a PR that starts with `/allow-test-change` or

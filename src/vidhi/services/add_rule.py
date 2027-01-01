@@ -53,19 +53,28 @@ def _answer(
     request = read_request(comment.body, context.project.stack)
     if isinstance(request, str):
         return f"The rule was not added: {request}"
+    # The checkout is the default branch, so it can say which file to name if GitHub cannot.
+    own = context.project.root / PROJECT_RULES / rule_name(request.technology)
+    path = _path(request, replaced=own.is_file(), generic_dir=generic_dir)
     try:
-        waiting = context.github.open_pull_of(request.branch)
-        if waiting:
-            return f"The rule was not added: it already waits in #{waiting}."
+        pulls = context.github.open_rule_pulls()
+        for other, branch in pulls:
+            if branch == request.branch:
+                return f"The rule was not added: it already waits in #{other}."
         change = _change(context.github, request, generic_dir)
         if change is None:
             return "The rule was not added: it is already there."
-    except GitHubError as error:
-        return _by_hand(error, request, _path(request, replaced=False, generic_dir=generic_dir))
-    try:
+        path = change.path
+        # Two open pull requests changing one file could not both be merged as they are.
+        for other, _ in pulls:
+            if path in context.github.changed_files(other):
+                return (
+                    f"The rule was not added: #{other} already changes `{path}`. "
+                    "Merge or close it, then post this again."
+                )
         opened = _open_pull(context.github, number, comment.author, request, change)
     except GitHubError as error:
-        return _by_hand(error, request, change.path)
+        return _by_hand(error, request, path)
     return f"Rule added in #{opened}. Merge it to make it count."
 
 
@@ -77,18 +86,26 @@ def _path(request: RuleRequest, *, replaced: bool, generic_dir: Path) -> str:
 
 
 def _change(github: RuleGitHub, request: RuleRequest, generic_dir: Path) -> _Change | None:
-    """The new text of the rule file on the default branch, or None when the line is there."""
+    """The new text of the rule file on the default branch, or None when the rule is there."""
     base = github.default_branch()
     head = github.branch_head(base)
-    own = f"{PROJECT_RULES}/{rule_name(request.technology)}"
-    replaced = github.file_text(own, head) is not None
+    name = rule_name(request.technology)
+    replaced = github.file_text(f"{PROJECT_RULES}/{name}", head) is not None
     path = _path(request, replaced=replaced, generic_dir=generic_dir)
     old = github.file_text(path, head) or ""
-    if request.line in (line.strip() for line in old.splitlines()):
+    generic = generic_dir / name
+    shipped = generic.read_text("utf-8") if generic.is_file() and not replaced else ""
+    if _holds(old, request.text) or _holds(shipped, request.text):
         return None
     if old and not old.endswith("\n"):
         old += "\n"
     return _Change(path, f"{old}{request.line}\n", base, head)
+
+
+def _holds(rules: str, text: str) -> bool:
+    """Whether one line of a rule file already says exactly this, blocking or not."""
+    lines = (line.strip() for line in rules.splitlines())
+    return any(line in (f"- **B** {text}", f"- **N** {text}") for line in lines)
 
 
 def _open_pull(
