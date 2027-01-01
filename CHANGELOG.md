@@ -6,6 +6,10 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ## 0.4.0
 
+- **Blocking findings are counted.** The status comment shows the blocking findings each review
+  raised on a ticket, and the weekly file and export show them for each merged PR, with whether
+  the ticket was clean. The file has new columns, so a sheet that reads it by position needs a
+  look. A broken findings list no longer fails the metrics run. Nothing to do to upgrade.
 - **Building follows the plan.** A build that meets a choice the plan leaves open now stops and
   asks, and can no longer change the spec or the approved plan. `/revise-plan` also works after
   the tests are written: the plan is approved again, and listed tests are written and reviewed

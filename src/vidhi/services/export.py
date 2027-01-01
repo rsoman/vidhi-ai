@@ -17,6 +17,7 @@ from vidhi.core.pr_record import MetricsSource, PrRecord
 from vidhi.core.project import Project
 from vidhi.core.question_counts import question_counts
 from vidhi.core.run_record import WHOLE_RECORD, read_run_records
+from vidhi.services.metrics_counts import pr_counts, ticket_verdicts
 
 # Run record fields that harness-step percent-encodes (vidhi.core.run_record.RunDetails); the export
 # decodes them, so a reader gets the plain values.
@@ -28,13 +29,15 @@ VERDICT = re.compile(rf"\A\s*({VALID.word}|{INVALID.word})\s+({FINDING_ID})\b")
 OWNER_STATUSES = ("upheld", "dismissed")
 
 
-def run_export(
+# Exempt from the argument limit: each is one fact about the run, named at every call.
+def run_export(  # noqa: PLR0913
     source: MetricsSource,
     *,
     project: Project,
     approvers: frozenset[str],
     trusted: frozenset[str],
     out: Path,
+    partial: bool = False,
 ) -> Outcome:
     """Write the export file and report the counts. The old file is kept if anything fails."""
     try:
@@ -52,9 +55,11 @@ def run_export(
         )
         lines += pr_lines
         skipped += pr_skipped
-    _write(out, lines)
     runs = sum(1 for line in lines if line["kind"] == "run")
-    outcome.say(f"Wrote {runs} run lines and {len(lines) - runs} finding lines to {out}.")
+    findings = len(lines) - runs
+    lines += _count_lines(prs, project=project.id, trusted=trusted, partial=partial)
+    _write(out, lines)
+    outcome.say(f"Wrote {runs} run lines and {findings} finding lines to {out}.")
     outcome.say(f"Skipped {skipped} malformed record{'' if skipped == 1 else 's'}.")
     return outcome
 
@@ -87,6 +92,31 @@ def pr_export(
             )
         )
     return lines, skipped
+
+
+def _count_lines(
+    prs: list[PrRecord], *, project: str, trusted: frozenset[str], partial: bool
+) -> list[dict[str, object]]:
+    """One line per merged PR: its blocking findings per review and whether its ticket was
+    clean."""
+    clean = ticket_verdicts(prs, project=project, trusted=trusted, partial=partial)
+    lines: list[dict[str, object]] = []
+    for pr in prs:
+        if pr.state != "merged":
+            continue
+        counts = pr_counts(pr, project=project, trusted=trusted)
+        lines.append(
+            {
+                "kind": "review_counts",
+                "project": project,
+                "pr": pr.number,
+                "issue": pr.issue_number,
+                "blocking": counts.blocking if counts else None,
+                "dismissed": counts.dismissed if counts else None,
+                "clean": clean[pr.number],
+            }
+        )
+    return lines
 
 
 def _question_lines(

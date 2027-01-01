@@ -44,8 +44,11 @@ class GitHubMetricsSource:
         merged_at = item.get("merged_at")
         issue = next(iter(self._client.issues_in(str(item.get("body") or ""))), None)
         labels = cast(list[dict[str, Any]], item.get("labels") or [])
+        files = self._client.pages(f"{self._base}/pulls/{number}/files")
+        paths = tuple(str(f["filename"]) for f in files)
         return PrRecord(
             number=number,
+            files=paths,
             title=str(item.get("title") or ""),
             state="merged" if merged_at else str(item.get("state") or "open"),
             labels=tuple(str(label["name"]) for label in labels),
@@ -56,7 +59,7 @@ class GitHubMetricsSource:
             comments=tuple(self._client.comments(number)),
             commit_dates=tuple(_commit_date(commit) for commit in commits),
             first_commit_checks=self._first_checks(commits),
-            spec_text=self._spec(number, item),
+            spec_text=self._spec(paths, item),
             issue_number=issue,
             issue_comments=tuple(self._client.comments(issue)) if issue else (),
         )
@@ -89,10 +92,9 @@ class GitHubMetricsSource:
                 return tuple(conclusions)
             page += 1
 
-    def _spec(self, number: int, item: dict[str, Any]) -> str | None:
+    def _spec(self, changed: tuple[str, ...], item: dict[str, Any]) -> str | None:
         """The spec the PR changes, else the first spec its description names, at the PR head."""
-        files = self._client.pages(f"{self._base}/pulls/{number}/files")
-        paths = [str(f["filename"]) for f in files if SPEC_PATH.fullmatch(str(f["filename"]))]
+        paths = [path for path in changed if SPEC_PATH.fullmatch(path)]
         if not paths:
             paths = SPEC_PATH.findall(str(item.get("body") or ""))
         if not paths:

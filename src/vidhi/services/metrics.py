@@ -12,13 +12,20 @@ from urllib.parse import unquote
 
 from vidhi.core.constants import AI_BUILT_LABEL, HUMAN_BUILT_LABEL
 from vidhi.core.github import Comment, GitHubError
-from vidhi.core.ledger import Finding, Ledger, LedgerError
+from vidhi.core.ledger import Finding, Ledger
 from vidhi.core.markers import Marker, read_markers
 from vidhi.core.outcome import Outcome
 from vidhi.core.owner import is_approver_comment
 from vidhi.core.pr_record import MetricsSource, PrRecord
 from vidhi.core.project import Project
+from vidhi.core.review_counts import findings_of
 from vidhi.core.run_record import read_run_records
+from vidhi.services.metrics_counts import (
+    COUNT_COLUMNS,
+    count_columns,
+    pr_counts,
+    ticket_verdicts,
+)
 from vidhi.services.metrics_interview import (
     interview_records,
     is_interview,
@@ -41,6 +48,7 @@ COLUMNS: tuple[str, ...] = (
     "tokens_qa_step", "tokens_triage", "tokens_fix", "tokens_bug",
     "ac_count", "harness_versions", "cache_read_share", "est_usd_total", "est_usd_rework",
     "tokens_rework", "runs_usage_unknown", "ran_by", *ROOT_COLUMNS, *QUESTION_COLUMNS,
+    *COUNT_COLUMNS,
 )  # fmt: skip
 ROLE_COLUMNS = {
     "product-owner": "po",
@@ -77,13 +85,15 @@ class MetricsError(Exception):
     """Data the metrics refuse to guess about (for example a PR with both owner labels)."""
 
 
-def run_metrics(
+# Exempt from the argument limit: each is one fact about the run, named at every call.
+def run_metrics(  # noqa: PLR0913
     source: MetricsSource,
     *,
     project: Project,
     approvers: frozenset[str],
     trusted: frozenset[str],
     out: Path,
+    partial: bool = False,
 ) -> Outcome:
     """Write the metrics file and list findings that keep coming back. The old file is kept if
     anything fails.
@@ -92,6 +102,7 @@ def run_metrics(
         prs = sorted(source.metric_prs(), key=lambda pr: pr.number)
         escaped = escaped_counts(source.escaped_defect_bodies())
         repeats = repeated_closers(prs)
+        clean = ticket_verdicts(prs, project=project.id, trusted=trusted, partial=partial)
         rows = [
             build_row(
                 pr,
@@ -100,17 +111,21 @@ def run_metrics(
                 trusted=trusted,
                 escaped=escaped,
                 with_interview=pr.number not in repeats,
+                clean=clean[pr.number],
             )
             for pr in prs
         ]
         kinds = recurring_kinds(prs, project=project.id, trusted=trusted)
-    except (GitHubError, MetricsError, LedgerError) as error:
+    except (GitHubError, MetricsError) as error:
         outcome = Outcome(code=1)
         outcome.warn(f"Metrics file unchanged: {error}")
         return outcome
     write_csv(out, rows)
     outcome = Outcome()
     outcome.say(f"Wrote {len(rows)} rows to {out}")
+    for pr in prs:
+        if pr_counts(pr, project=project.id, trusted=trusted) is None:
+            outcome.warn(f"PR {pr.number}: its findings could not be read.")
     if not rows:
         outcome.say("No pull requests found.")
     if kinds:
@@ -131,6 +146,7 @@ def build_row(  # noqa: PLR0913
     trusted: frozenset[str],
     escaped: dict[int, int],
     with_interview: bool = True,
+    clean: str = "unknown",
 ) -> dict[str, str]:
     """One row for one PR, with every column, empty when unknown. with_interview is off when the
     interview of the closed issue is already in another row."""
@@ -164,8 +180,13 @@ def build_row(  # noqa: PLR0913
         "rework_commits": _rework_commits(pr, trusted_comments, project),
         "ac_count": _ac_count(pr.spec_text),
     }
-    row.update(_finding_counts(pr, trusted_comments, project=project, approvers=approvers))
-    row.update(root_counts(_ledger(trusted_comments, project)))
+    counts = pr_counts(pr, project=project, trusted=trusted)
+    # With a findings list that cannot be read, its columns stay empty rather than 0.
+    if counts is not None:
+        row.update(_finding_counts(pr, trusted_comments, project=project, approvers=approvers))
+        row.update(root_counts(_ledger(trusted_comments, project)))
+    if pr.state == "merged":
+        row.update(count_columns(counts, clean))
     row.update(question_columns(pr, project=project, trusted=trusted))
     row.update(_run_columns(records))
     return {column: row.get(column, "") for column in COLUMNS}
@@ -178,6 +199,8 @@ def recurring_kinds(
     seen: dict[str, list[int]] = {}
     for pr in prs:
         comments = [c for c in pr.comments if c.author in trusted]
+        if findings_of(comments, project=project) is None:
+            continue
         rules = {
             f.rule
             for f in _ledger(comments, project).findings
