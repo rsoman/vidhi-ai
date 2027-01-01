@@ -1,6 +1,6 @@
 # 080: The owner is asked up front, in questions that need no memory
 
-- **Status:** draft
+- **Status:** approved (owner, 1 Jan 2027)
 - **Owner:** Claude-generated
 - **Phase:** v0.4.0 (milestone 3 on GitHub, issue #361, part 1 of 3)
 - **Technical plan:** `docs/plans/080-the-owner-is-asked-once-and-can-answer-cold.md` (written by the
