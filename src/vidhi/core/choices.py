@@ -161,6 +161,20 @@ def _asks_for_the_plan(body: str, project: str) -> bool:
     return any(marker.fields["step"] == "plan" for marker in markers)
 
 
+def open_plan_questions(
+    comments: list[Comment], *, project: str, trusted: frozenset[str]
+) -> tuple[int, ...]:
+    """The numbers of the plan step's open questions, those about a part left out."""
+    bodies = [
+        c.body
+        for c in comments
+        if c.author in trusted
+        and _asks_for_the_plan(c.body, project)
+        and not read_markers(c.body, kind="part", project=project)
+    ]
+    return tuple(question.number for question in open_questions(bodies))
+
+
 def last_plan_run(
     comments: list[Comment],
     *,

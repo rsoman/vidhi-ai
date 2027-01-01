@@ -6,9 +6,9 @@ from pathlib import Path
 
 from vidhi.adapters.git import run_git
 from vidhi.core.ac_coverage import SPEC_FILE
-from vidhi.core.commands import REVISE_PLAN
+from vidhi.core.commands import RUN_NEXT
 from vidhi.core.context import PrContext
-from vidhi.core.document_parts import plan_problems
+from vidhi.core.document_parts import LONG_PAGE, plan_problems
 from vidhi.core.github import GitHub
 from vidhi.core.outcome import Outcome
 from vidhi.core.plan_gate import INCOMPLETE_KIND, review_needed
@@ -45,10 +45,10 @@ def refuse_plan(
     """Say on the PR what stops the plan. Missing parts also stop every approval of it."""
     blocks: list[str] = []
     if missing:
-        blocks.append(
-            f"The plan does not count: {'; '.join(missing)}. Comment `{REVISE_PLAN.word}` to "
-            "have it completed."
-        )
+        gaps = "".join(f"{gap}. " for gap in missing)
+        only_long = len(missing) == 1 and LONG_PAGE in missing[0]
+        what = "Shorten it" if only_long else "Fix all"
+        blocks.append(f"The plan does not count. {gaps}{what} and comment `{RUN_NEXT.word}`.")
     if problems:
         listed = "\n".join(f"- {p}" for p in problems)
         blocks.append(f"The plan is not ready for review:\n\n{listed}")
@@ -61,7 +61,7 @@ def refuse_plan(
 
 
 def missing_parts(repo: Path, changed: list[str]) -> list[str]:
-    """What the changed plans lack in their opening. Each is sized by its own spec."""
+    """What is wrong with the shape of the changed plans. Each is sized by its own spec."""
     found: list[tuple[str, str]] = []
     for path in dict.fromkeys(changed):
         match = PLAN_FILE.match(path)

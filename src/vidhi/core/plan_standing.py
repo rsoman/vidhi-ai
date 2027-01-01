@@ -5,12 +5,11 @@ and whether an approval counts.
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
-from vidhi.core.choices import choice_pending, lapsed_to
-from vidhi.core.commands import APPROVE_PLAN, REVISE_PLAN, is_command
+from vidhi.core.choices import choice_pending, lapsed_to, open_plan_questions
+from vidhi.core.commands import APPROVE_PLAN, is_command
 from vidhi.core.github import Comment
 from vidhi.core.ledger import CLOSED, Finding, parse_ruling
 from vidhi.core.markers import read_markers
-from vidhi.core.next_step import dismiss
 from vidhi.core.owner import is_approver_comment
 from vidhi.core.part_findings import held as held_findings
 from vidhi.core.part_findings import holders
@@ -20,8 +19,6 @@ from vidhi.core.plan_record import PlanRecord, answered_comments, plan_records
 from vidhi.core.risks import (
     list_entry,
     listed_entries,
-    mixed_approval,
-    not_shown,
     upholds_too,
 )
 from vidhi.core.run_record import read_run_records
@@ -60,6 +57,8 @@ class PlanStanding:
     asking: tuple[str, ...] = ()
     # What the latest plan misses, or "" when it is complete. Nothing is approved while it is set.
     incomplete: str = ""
+    # The plan step's questions still open. No approval counts until they are answered.
+    open_questions: tuple[int, ...] = ()
     # The saved approval whose plan reads the same as now.
     record: PlanRecord | None = None
     # Whether the plan reads differently from the one that was approved or read.
@@ -130,6 +129,7 @@ def plan_standing(  # noqa: PLR0913
     incomplete = (
         "" if held else _missing_since(comments, last_plan, project=project, trusted=trusted)
     )
+    still_open = open_plan_questions(comments, project=project, trusted=trusted)
     if held:
         approval = next((c for c in comments if c.id == held.approval), held.comment)
     else:
@@ -137,8 +137,9 @@ def plan_standing(  # noqa: PLR0913
         approval = _new_approval(comments, reads, after=after, approvers=approvers)
     return PlanStanding(
         version=state.version,
-        approval=None if incomplete or pending else approval,
+        approval=None if incomplete or pending or (still_open and not held) else approval,
         incomplete=incomplete,
+        open_questions=still_open,
         ignored=state.ignored,
         challenged=read and not set(risks) - listed,
         risks=tuple(risks),
@@ -256,44 +257,3 @@ def _rulings(comments: list[Comment], ids: set[str], approvers: frozenset[str]) 
         if ruling is not None and is_approver_comment(comment, approvers):
             latest.update({i: comment.id for i in ruling.ids if i in ids})
     return latest
-
-
-def _question_open(ids: tuple[str, ...]) -> str | None:
-    """Why no approval counts while the owner has a question on a part, or None with no question."""
-    if not ids:
-        return None
-    return f"This approval does not count while the question on {', '.join(ids)} is open."
-
-
-def early_approval(comment: Comment, at_the_time: PlanStanding, now: PlanStanding) -> str | None:
-    """Why this approval did not count when it was written, or None. at_the_time is the standing
-    from the comments up to this one."""
-    if upholds_too(comment.body):
-        return mixed_approval()
-    # A risk that was never shown is the reason given before any other.
-    if at_the_time.unshown:
-        return not_shown(at_the_time.unshown)
-    if at_the_time.incomplete:
-        return at_the_time.incomplete
-    if at_the_time.asking or at_the_time.version is None:
-        return _question_open(at_the_time.asking)
-    if not at_the_time.challenged:
-        if not at_the_time.changed:
-            return NOT_READ
-        # An approval of a plan that was revised since needs no answer.
-        return PLAN_CHANGED if now.version == at_the_time.version else None
-    if at_the_time.revising:
-        return (
-            f"This approval does not count: a `{REVISE_PLAN.word}` request was waiting. Comment "
-            f"`{APPROVE_PLAN.word}` once it is answered."
-        )
-    if now.version != at_the_time.version:
-        # The plan was revised since, so the findings of today say nothing about this approval.
-        return None
-    ruled_later = {i for i, ruling in now.rulings.items() if ruling > comment.id}
-    ids = sorted(ruled_later | set(now.unclosed))
-    if not ids:
-        return None
-    named = ", ".join(ids)
-    ways = "".join(f"\n{dismiss(i)}" for i in now.unclosed)
-    return f"This approval does not count while plan findings are open ({named}).{ways}"

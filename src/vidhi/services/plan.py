@@ -8,6 +8,7 @@ from vidhi.adapters.git import commit_id, run_git
 from vidhi.core.ac_coverage import SPEC_FILE
 from vidhi.core.commands import APPROVE_PLAN, REVISE_PLAN, is_command
 from vidhi.core.context import PrContext
+from vidhi.core.early_approval import early_approval
 from vidhi.core.github import Comment, GitHub
 from vidhi.core.ledger import Finding, LedgerError
 from vidhi.core.markers import read_markers
@@ -22,7 +23,7 @@ from vidhi.core.plan_gate import (
     review_needed,
     revision_requests,
 )
-from vidhi.core.plan_standing import PlanStanding, early_approval, plan_standing
+from vidhi.core.plan_standing import PlanStanding, plan_standing
 from vidhi.core.reviewed import work_began_at
 from vidhi.core.run_record import read_run_records
 from vidhi.core.step_approval import first_finished

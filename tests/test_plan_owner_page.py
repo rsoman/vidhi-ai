@@ -1,5 +1,6 @@
 """A plan starts with a page the owner approves from, then a sheet for the builder ."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -175,7 +176,7 @@ def _ask(github: FakeGitHub, question: str = "Which database?") -> str:
             ],
         }
     ]
-    asked = new_questions(items)
+    asked, _ = new_questions(json.dumps(items), designs=False)
     body = comment(list(asked), Post("plan", "example", "#7", new=1))
     github.post_as(BOT, body)
     return body

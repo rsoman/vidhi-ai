@@ -16,8 +16,15 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
   recommended, the problem with an example, and what each choice gives and costs. The spec step
   also shows what the issue asked and what six angles led to, and asks every choice before the
   spec is opened. A session you run by hand in a project is shown the same rules.
+- **A plan you can approve from one page.** A plan now starts with a page "For the owner" of at
+  most 400 words, then a build sheet for whoever builds. A plan with a missing heading or a longer
+  page is refused with one message. While a question of the plan step is open, no plan approval
+  counts. The plan step asks costly choices before it finishes the plan and tries what is free and
+  safe to try.
 
-To upgrade a project, run `harness-move`. Nothing else is needed.
+To upgrade a project, run `harness-move`. If the project has its own `docs/plans/_template.md`,
+give it the new headings (see the plugin's `templates/plan.md`), or its next plan is refused.
+Plans approved earlier stay approved.
 
 ## 0.3.0
 

@@ -161,15 +161,20 @@ clean run `harness-step` checks the checkout (`vidhi.services.plan.check_plan`):
 marked as untestable and every number under `## Promises`. An open plan finding, or an accepted or
 upheld one with an unchanged plan, fails the check too. A problem is posted on the PR and the run record says error.
 
-Each plan the run changed must also open with the parts in `vidhi.core.document_parts` ("The problem",
-"How it works", "Approaches", "The choice", "Design", "What could break it"; three of them when no
-spec of that plan needs a plan review), each with text, before any other section
-(`vidhi.services.plan_refusal`). The comment that names what is missing carries a
+Each plan the run changed must also have the shape in `vidhi.core.document_parts`
+(`vidhi.services.plan_refusal`): a page "For the owner" of at most 400 words with its five `###`
+headings, then "Build sheet" and its sections, fewer of them when no spec of that plan needs a plan
+review. Each heading has text, and no other section comes before the sheet's "Parts" (before "Reuse"
+in a small plan); the list of accepted risks at the end of the page is allowed and not counted. One
+comment names every missing heading and the word count and asks for `/run-next`. It carries a
 `harness-plan-incomplete` line. While it is newer than the last finished plan run,
 `plan_standing.incomplete` is set: no approval counts, the tests and challenge gates refuse, an
 approval gets that sentence back and the pipeline's next step is `plan`. A plan run that did not
 finish but changed a plan is checked the same way. A plan no run has changed keeps its approval.
-The harness checks that the parts are there, not what they say.
+The harness checks that the parts are there and how long the page is, not what they say.
+
+While a question of the plan step is open (`choices.open_plan_questions`; questions about a part
+are handled apart), `plan_standing.open_questions` names it and no new approval counts.
 
 `harness-step tests` then needs a finished plan run and, unless every spec the PR changes says
 `- **Plan review:** not needed`, a plan the lead engineer challenged and an approver's
@@ -297,7 +302,7 @@ challenged; else the approval gate. The cap is `MAX_FIX_ROUNDS` + 1 finished cha
 (see "Round limits and /fix"). It stops only the answering, so a clean plan that is revised is always challenged. `triage`
 and `fix` never see a plan finding (`PrState.build_findings`).
 
-`early_approval` gives the reason an approval did not count when it was written. `harness-pipeline
+`vidhi.core.early_approval` gives the reason an approval did not count when it was written. `harness-pipeline
 accept` posts it at once; the steps by hand post it at the next plan, challenge or tests run.
 
 After `plan-challenge`, `services.plan_challenge.close_challenge` checks that a team comment newer
