@@ -1,6 +1,5 @@
-"""What harness-step does around the plan gate: read the specs, check the plan the engineer wrote,
-answer an early approval, and record which plan was approved.
-"""
+"""What harness-step does around the plan gate: check the plan the engineer wrote, answer an early
+approval and record which plan was approved."""
 
 from pathlib import Path
 
