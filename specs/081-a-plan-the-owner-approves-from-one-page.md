@@ -1,6 +1,6 @@
 # 081: A plan the owner approves from one page, and a builder can follow
 
-- **Status:** draft
+- **Status:** approved (owner, 1 Jan 2027)
 - **Owner:** Claude-generated
 - **Phase:** v0.4.0 (milestone 3 on GitHub, issue #361, part 2 of 3, first of its two specs)
 - **Technical plan:** `docs/plans/081-a-plan-the-owner-approves-from-one-page.md` (written by the
