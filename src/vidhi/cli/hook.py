@@ -114,6 +114,8 @@ COMMAND_PREFIX = "vidhi:"
 OWNER_COMMANDS = {"vidhi:run", "vidhi:init"}
 # The rule file a SessionStart hook prints into every agent run.
 ALWAYS_ON = "always-on.md"
+# The short rules a session run by hand is shown.
+HAND_RUN = "hand-run.md"
 
 
 # Exempt from the argument limit: the three streams and the run's settings are passed in so
@@ -215,9 +217,9 @@ def _expansion(event: dict[str, Any], stderr: TextIO, *, role: str | None) -> in
 def _session_start(
     stdout: TextIO, stderr: TextIO, *, role: str | None, project_dir: Path, rules_dir: Path | None
 ) -> int:
-    """Print the always-on rules into a team run."""
+    """Print the always-on rules into a team run, and the short rules into a hand-run session."""
     if role is None:
-        return ALLOW
+        return _hand_rules(stdout, stderr, project_dir=project_dir, rules_dir=rules_dir)
     if rules_dir is None:
         stderr.write(
             "Cannot find the always-on rules: set CLAUDE_PLUGIN_ROOT or VIDHI_RULES_DIR.\n"
@@ -228,6 +230,23 @@ def _session_start(
     except RulesError as error:
         stderr.write(f"Cannot load the always-on rules: {error}\n")
         return BLOCK
+    stdout.write(rule.text.rstrip() + "\n")
+    return ALLOW
+
+
+def _hand_rules(
+    stdout: TextIO, stderr: TextIO, *, project_dir: Path, rules_dir: Path | None
+) -> int:
+    """Print the rules for a session run by hand, in a project that has the harness. A problem is
+    only reported, so the person's session is never blocked."""
+    settings = settings_folder(project_dir)
+    if rules_dir is None or not (settings / ".harness" / "project.toml").is_file():
+        return ALLOW
+    try:
+        rule = resolve_rule(HAND_RUN, rules_dir, settings)
+    except RulesError as error:
+        stderr.write(f"Cannot load the rules for a hand-run session: {error}\n")
+        return ALLOW
     stdout.write(rule.text.rstrip() + "\n")
     return ALLOW
 

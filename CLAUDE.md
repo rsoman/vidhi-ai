@@ -38,3 +38,5 @@ harness does it or not.
    keeps the layers of ADR 0006 (`cli/`, `services/`, `config/`, `adapters/`, `core/`); CI checks
    the direction with import-linter, and that `cli/` never imports `adapters/` (ADR 0014). A new module, layer or outside system updates
    `docs/system/architecture.md` in the same PR.
+11. Work done by hand also follows `rules/hand-run.md`: questions that can be answered with nothing
+   else read, the six angles, and no choice settled by merging.

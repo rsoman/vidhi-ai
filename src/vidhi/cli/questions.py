@@ -1,10 +1,12 @@
 """harness-questions: the only way the team asks the owner numbered questions.
 
-harness-questions ask <issue or pr> --step spec|plan < questions.json
+harness-questions ask <issue or pr> --step spec|plan|interview < questions.json
 harness-questions answered <issue or pr> <number> [<number> ...]
 
-questions.json is a list: [{"question": "...", "recommended": "b", "why": "..."}]. An empty list
-asks only the open questions again.
+questions.json is a list, or {"questions": [...], "details": "..."}. One question:
+{"question", "recommended", "why", "problem", "example",
+ "choices": [{"answer", "get", "cost"}, ...]}. A design choice of the plan step has "options"
+instead of choices. An empty list asks only the open questions again.
 """
 
 import argparse

@@ -14,6 +14,10 @@ class IssueClient(GitHubClient):
         """One issue with its labels, state, title, body and author."""
         return _issue(self.get(f"/repos/{self.repository}/issues/{number}"))
 
+    def ticket_title(self, number: int) -> str:
+        """The title of an issue or PR."""
+        return self.issue(number).title
+
     def labeled_issues(self, label: str, state: str = "open") -> list[Issue]:
         """The issues with this label, newest first, without pull requests."""
         items = self.pages(

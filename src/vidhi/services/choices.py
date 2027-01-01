@@ -1,12 +1,16 @@
 """Keeps the plan step's choices back, and asks them once the lead engineer judged each option."""
 
-from vidhi.core.choices import LETTERS, Kept, kept_choices, kept_marker, shown
+from dataclasses import replace
+
+from vidhi.core.choices import Kept, kept_choices, kept_marker
 from vidhi.core.constants import NEEDS_HUMAN_LABEL
 from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, GitHub
 from vidhi.core.outcome import Outcome
-from vidhi.core.parts import POINTS
-from vidhi.core.questions import Question, comment, next_number, numbered_from
+from vidhi.core.parts import POINTS, line
+from vidhi.core.question_layout import LETTERS, Post, comment, ticket_name
+from vidhi.core.question_record import next_number
+from vidhi.core.questions import Question, numbered_from
 from vidhi.core.steps import CHOICE_CHALLENGE
 from vidhi.core.team_message import working, your_turn
 from vidhi.core.written_answers import answer, missing_answers
@@ -44,6 +48,7 @@ def choice_notice(context: PrContext[GitHub], step: str, comments: list[Comment]
     for number, question in enumerate(questions, 1):
         lines += ["", f"Choice {number}: {question.question}"]
         lines += [f"Recommended: {question.recommended}, {question.why}"]
+        lines += [f"The problem: {question.problem}", f"For example: {question.example}"]
         for letter, option in zip(LETTERS, question.options, strict=False):
             lines += [f"### Choice {number} option {letter}: {option.get('name', '')}"]
             lines += [f"- {title}: {option.get(key, '')}" for key, (title, _) in POINTS.items()]
@@ -79,9 +84,14 @@ def close_choice_challenge(
         ]
         for one in headings
     ]
-    body = comment(numbered, new=len(numbered), step="plan", project=context.project.id)
-    for question, said in zip(numbered, views, strict=True):
-        body = body.replace(question.text(), shown(question, said))
+    judged = [
+        replace(
+            q, options=tuple({**o, "view": line(v)} for o, v in zip(q.options, said, strict=False))
+        )
+        for q, said in zip(numbered, views, strict=True)
+    ]
+    where = ticket_name(context.github.ticket_title(pr), pr)
+    body = comment(judged, Post("plan", context.project.id, where, new=len(judged)))
     done = "\n".join(_done(context.project.id, one.comment) for one in kept)
     context.github.add_labels(pr, [NEEDS_HUMAN_LABEL])
     post_team(context.github, pr, your_turn(f"{body}\n{done}"))

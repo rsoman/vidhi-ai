@@ -5,9 +5,11 @@ import subprocess
 from pathlib import Path
 
 from vidhi.adapters.git_branch import current_branch, push_addresses, push_branch
-from vidhi.config.env import environment, step_branch
-from vidhi.core.github import GitHubError, TeamGitHub
+from vidhi.config.env import approvers, environment, step_branch, trusted_accounts
+from vidhi.core.context import PrContext
+from vidhi.core.github import GitHub, GitHubError, TeamGitHub
 from vidhi.core.outcome import Outcome
+from vidhi.core.project import ProjectConfigError, load_project
 from vidhi.core.team_github import (
     TEAM_LABELS,
     read_refusal,
@@ -16,6 +18,7 @@ from vidhi.core.team_github import (
     text_refusal,
 )
 from vidhi.services import plan_lock
+from vidhi.services.questions import open_spec_questions
 
 # Labels that mean the work waits for the owner, who alone takes them off.
 HOLDS = ("ai:needs-human", "ai:needs-spec")
@@ -139,6 +142,9 @@ def open_pull(github: TeamGitHub, root: Path, title: str, body: str, labels: lis
     base = github.default_branch()
     if not head or not base or head == base:
         return _refused("Not opened: check out the branch with the work first.")
+    waiting = _unanswered(github, root, body)
+    if waiting:
+        return _refused(f"Not opened: {waiting}")
     number = github.create_pull(title, body, head, base)
     if labels:
         try:
@@ -146,6 +152,22 @@ def open_pull(github: TeamGitHub, root: Path, title: str, body: str, labels: lis
         except GitHubError as error:
             return _refused(f"Opened #{number}, but could not label it: {error}")
     return _said(f"Opened draft pull request #{number}.")
+
+
+def _unanswered(github: TeamGitHub, root: Path, body: str) -> str:
+    """Why no pull request may be opened: a spec question on an issue it closes is open."""
+    if not (root / ".harness" / "project.toml").is_file():
+        return ""
+    try:
+        project = load_project(root)
+    except ProjectConfigError as error:
+        return str(error)
+    trusted = trusted_accounts(project)
+    context = PrContext[GitHub](project, github, approvers(project), trusted)
+    for issue in github.issues_in(body):
+        for number in open_spec_questions(context, issue):
+            return f"question {number} on issue {issue} is still open."
+    return ""
 
 
 def describe(github: TeamGitHub, root: Path, number: int, body: str) -> Outcome:

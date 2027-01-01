@@ -1,43 +1,40 @@
 """Asks the owner the team's questions, and strikes out the ones that are answered."""
 
-from vidhi.core.choices import point_problems, with_options
+from vidhi.core.choices import point_problems
 from vidhi.core.constants import NEEDS_HUMAN_LABEL
 from vidhi.core.context import PrContext
 from vidhi.core.github import Comment, GitHub
 from vidhi.core.markers import read_markers
 from vidhi.core.outcome import Outcome
+from vidhi.core.question_layout import Post, comment, section, strike_out, ticket_name
+from vidhi.core.question_record import next_number, open_questions
 from vidhi.core.questions import (
     ASKING_STEPS,
+    Question,
     QuestionError,
-    comment,
     example,
     new_questions,
-    next_number,
     numbered_from,
-    open_questions,
-    strike_out,
 )
 from vidhi.core.team_message import your_turn
 from vidhi.services.choices import keep_back
 from vidhi.services.parts import part_numbers
 from vidhi.services.team_post import post_team
 
+# The steps whose questions hold the work until the owner answers.
+WAITING_STEPS = ("spec", "plan")
+
 
 def ask(context: PrContext[GitHub], number: int, *, step: str, text: str) -> Outcome:
     """Ask the new questions together with those still open, in one comment on the issue or PR."""
     outcome = Outcome()
     try:
-        new = new_questions(text)
+        new, details = _read(text, step)
     except QuestionError as error:
         outcome.code = 1
         outcome.warn(str(error))
         return outcome
     if step == "plan":
-        problems = point_problems(new)
-        if problems:
-            outcome.code = 1
-            outcome.warn("\n".join(problems))
-            return outcome
         choices = [question for question in new if question.options]
         new = [question for question in new if not question.options]
         if choices:
@@ -45,26 +42,48 @@ def ask(context: PrContext[GitHub], number: int, *, step: str, text: str) -> Out
             outcome.say("The choices are challenged before the owner is asked. End the run now.")
             if not new:
                 return outcome
-    asked = _asked(context, number)
-    bodies = [c.body for c in asked]
-    questions = [*open_questions(bodies), *numbered_from(new, next_number(bodies))]
+    own = ("interview",) if step == "interview" else WAITING_STEPS
+    asked = _asked(context, number, own)
+    every = [c.body for c in _asked(context, number)]
+    questions = [
+        *open_questions(c.body for c in asked),
+        *numbered_from(new, next_number(every)),
+    ]
     if not questions:
         outcome.say("There is nothing to ask.")
-        if asked:
-            return outcome
-    else:
-        # The label first: with it the team waits for the owner, whatever happens after.
-        context.github.add_labels(number, [NEEDS_HUMAN_LABEL])
-    body = comment(questions, new=len(new), step=step, project=context.project.id)
-    body = with_options(body, questions, bodies)
-    if questions:
-        post_team(context.github, number, your_turn(body))
-    else:
-        _keep_count(context, number, body)
-    if questions:
-        numbers = ", ".join(str(question.number) for question in questions)
-        outcome.say(f"Asked the owner: {numbers}. End the run now and wait for the answers.")
+        if not asked:
+            _keep_count(context, number, comment([], Post(step, context.project.id, "")))
+        return outcome
+    where = ticket_name(context.github.ticket_title(number), number)
+    post = Post(step, context.project.id, where, new=len(new), details=details)
+    _post(context, number, questions, post)
+    numbers = ", ".join(str(question.number) for question in questions)
+    outcome.say(f"Asked the owner: {numbers}. End the run now and wait for the answers.")
     return outcome
+
+
+def _read(text: str, step: str) -> tuple[list[Question], str]:
+    """The questions handed over, or everything that is wrong with them in one message."""
+    try:
+        new, details = new_questions(text, designs=step == "plan")
+        problems: list[str] = []
+    except QuestionError as error:
+        new, details, problems = list(error.found), "", [str(error)]
+    if step == "plan":
+        problems += point_problems(new)
+    if problems:
+        raise QuestionError("\n".join(problems))
+    return new, details
+
+
+def _post(context: PrContext[GitHub], number: int, questions: list[Question], post: Post) -> None:
+    """Put the questions to the owner. An interview changes no label and shows no state."""
+    if post.step == "interview":
+        context.github.create_comment(number, comment(questions, post))
+        return
+    # The label first: with it the team waits for the owner, whatever happens after.
+    context.github.add_labels(number, [NEEDS_HUMAN_LABEL])
+    post_team(context.github, number, your_turn(comment(questions, post)))
 
 
 def _keep_count(context: PrContext[GitHub], number: int, body: str) -> None:
@@ -101,31 +120,42 @@ def answered(context: PrContext[GitHub], number: int, numbers: list[int]) -> Out
 def example_answer(context: PrContext[GitHub], *places: int | None) -> str:
     """An example answer to the open questions, from the first of these issues or PRs that has
     any, or ""."""
-    for number in places:
-        found = open_questions(c.body for c in _asked(context, number)) if number else []
-        if found:
-            return example(found)
-    return ""
+    return example(_first_open(context, places))
 
 
 def question_text(context: PrContext[GitHub], *places: int | None) -> str:
     """The open questions, numbered as they were asked, from the first of these issues or PRs that
     has any, or ""."""
+    return "\n\n".join(section(question) for question in _first_open(context, places))
+
+
+def open_spec_questions(context: PrContext[GitHub], number: int) -> list[int]:
+    """The numbers of the spec step's questions on an issue that are not answered."""
+    asked = _asked(context, number, ("spec",))
+    return [question.number for question in open_questions(c.body for c in asked)]
+
+
+def _first_open(context: PrContext[GitHub], places: tuple[int | None, ...]) -> list[Question]:
+    """The open questions of the first place that has any."""
     for number in places:
-        found = open_questions(c.body for c in _asked(context, number)) if number else []
-        if found:
-            return "\n".join(question.text() for question in found)
-    return ""
+        if number:
+            asked = _asked(context, number, WAITING_STEPS)
+            found = open_questions(c.body for c in asked)
+            if found:
+                return found
+    return []
 
 
-def _asked(context: PrContext[GitHub], number: int) -> list[Comment]:
-    """The team's comments with numbered questions, oldest first."""
+def _asked(
+    context: PrContext[GitHub], number: int, steps: tuple[str, ...] = ASKING_STEPS
+) -> list[Comment]:
+    """The team's comments with numbered questions of these steps, oldest first."""
     return [
         found
         for found in context.github.comments(number)
         if found.author in context.trusted
         and any(
-            marker.fields["step"] in ASKING_STEPS
+            marker.fields["step"] in steps
             for marker in read_markers(found.body, kind="questions", project=context.project.id)
         )
     ]

@@ -4,6 +4,7 @@ No network."""
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
+from vidhi.adapters.github_files import closing_numbers
 from vidhi.core.github import (
     Comment,
     GitHubError,
@@ -16,6 +17,21 @@ from vidhi.core.pr_record import PrRecord
 
 # Any agent App works; the name is the project's choice (owner review of PR 6).
 BOT = "acme-team[bot]"
+
+
+def full(question: str, recommended: str, other: str, *, why: str = "") -> dict[str, object]:
+    """A question with every part the owner needs, and two answers."""
+    return {
+        "question": question,
+        "recommended": recommended,
+        "why": why,
+        "problem": "It is not settled.",
+        "example": "A lesson is saved.",
+        "choices": [
+            {"answer": answer, "get": "one thing", "cost": "another"}
+            for answer in (recommended, other)
+        ],
+    }
 
 
 @dataclass
@@ -65,6 +81,14 @@ class FakeGitHub:
     issues_made: list[tuple[int, str, str, list[str]]] = field(
         default_factory=list[tuple[int, str, str, list[str]]]
     )
+
+    def ticket_title(self, number: int) -> str:
+        """The title of the one PR."""
+        return "The example ticket"
+
+    def issues_in(self, description: str) -> tuple[int, ...]:
+        """Every issue a PR description closes, lowest first."""
+        return tuple(sorted(closing_numbers(description)))
 
     def comments(self, pr: int) -> list[Comment]:
         """Every stored comment, oldest first."""

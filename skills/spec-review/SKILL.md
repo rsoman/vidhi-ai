@@ -23,10 +23,17 @@ On GitHub, do every read, search, comment, push, pull request and label with
    contradiction or blind spot that the PR's "Cross-spec check" section did not name. A
    contradiction with an approved criterion is blocking. Do not raise what the section already
    named.
-4. Size and focus. Raise a finding when the spec holds several independent goals, has more than 12
+4. The owner's choices and the two lists. Raise a blocking finding for each of these:
+   - the PR leaves a choice to be settled by merging it, such as "merging approves the
+     recommendation": "This choice must be asked before the spec.";
+   - the "Six angles" section lacks an angle (who, input, state, surroundings, dependencies,
+     consequences) or the section is missing: "The angle <name> is missing.";
+   - the "What the issue asks" section is missing, or something the issue asks for is in neither a
+     criterion nor an out of scope line.
+5. Size and focus. Raise a finding when the spec holds several independent goals, has more than 12
    criteria or touches more than one capability page, unless the spec says why it stays whole
    in its Decisions section.
-5. Each criterion. Raise a finding for a criterion that:
+6. Each criterion. Raise a finding for a criterion that:
    - holds more than one behaviour (who acts, what they do and what they observe);
    - uses fast, clear, easy, properly or a similar word with no number or exact text;
    - has no failure criterion where a problem can happen: the problem found before any change or
@@ -40,13 +47,13 @@ On GitHub, do every read, search, comment, push, pull request and label with
    no way to cause the case, or leaves out the text of a message), and for each term that is used and not
    defined in the spec or the glossary. A spec written before the proof table has none; do not ask for
    it.
-6. Findings `S1`, `S2`... with the spec criterion or rule they rest on (for example `spec 018`),
+7. Findings `S1`, `S2`... with the spec criterion or rule they rest on (for example `spec 018`),
    the exact spec line, and a confidence (`low` never blocks; at most 5 non-blocking). A finding
    that stops the spec being built right is blocking. You change no file.
-7. Round 2 and later (an earlier spec review run exists): look only at the lines changed since the
+8. Round 2 and later (an earlier spec review run exists): look only at the lines changed since the
    previous spec review and at the findings still open, and for each earlier finding say whether
    it is resolved.
-8. End the summary with `<!-- harness-spec-review v1 project=<id> blocking=<n> nonblocking=<m>
+9. End the summary with `<!-- harness-spec-review v1 project=<id> blocking=<n> nonblocking=<m>
    -->`, and hand the findings to `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-ledger add <pr>`.
    Each finding has `"step": "spec-review"`. Give each finding a `root_step`: the earliest step that could have
    prevented it, which is often not the step you are reviewing (`spec`, `design`, `plan`, `tests` or

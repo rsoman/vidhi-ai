@@ -50,6 +50,15 @@ class Hub:
     def add_issue(self, number: int, *labels: str) -> None:
         self.issues[number] = Issue(number, labels, "open")
 
+    def title_issue(self, number: int, title: str) -> None:
+        """Give an issue its title."""
+        self.issues[number] = replace(self.issues[number], title=title)
+
+    def ticket_title(self, number: int) -> str:
+        """The title of an issue or PR."""
+        found = self.issues.get(number)
+        return found.title if found else ""
+
     def add_pr(self, number: int, issue: int) -> None:
         self.prs[number] = PullRequest(
             number,

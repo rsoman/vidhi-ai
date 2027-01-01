@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from tests.conftest import write_settings
-from tests.fakes import BOT
+from tests.fakes import BOT, full
 from tests.test_pipeline import OWNER, Claude, Hub, ready, step
 from vidhi.cli import questions as cli
 from vidhi.core.context import PrContext
@@ -25,9 +25,9 @@ from vidhi.services.tell_owner import tell_owner
 
 ISSUE, PR = 1, 2
 ROOT = Path(__file__).resolve().parents[1]
-SAVE = {"question": "Can a lesson be saved twice?", "recommended": "yes", "why": "It is simpler."}
-LIMIT = {"question": "What is the limit? a) 10 b) 20", "recommended": "b"}
-NAME = {"question": "What is it called?", "recommended": "Lesson"}
+SAVE = full("Can a lesson be saved twice?", "yes", "no", why="It is simpler.")
+LIMIT = full("What is the limit? a) 10 b) 20", "b", "a")
+NAME = full("What is it called?", "Lesson", "Unit")
 
 
 @pytest.fixture
@@ -63,15 +63,24 @@ def test_two_questions_are_one_comment_with_numbers_recommendations_and_an_examp
     hub: Hub, context: PrContext[Hub]
 ) -> None:
     assert asks(context, SAVE, LIMIT).code == 0
-    assert bodies(hub) == [
-        "Your turn.\n\nThe team has questions for you.\n\n"
-        "1. Can a lesson be saved twice?\n"
-        "   Recommended: `yes`, It is simpler.\n"
-        "2. What is the limit? a) 10 b) 20\n"
-        "   Recommended: `b`\n\n"
+    [body] = bodies(hub)
+    parts = "\n\n**The problem:** It is not settled.\n**For example:** A lesson is saved.\n\n"
+    shown = (
+        "Your turn.\n\n2 answers needed. The line at the end takes every recommendation.\n\n"
+        "**Where we are:** #1. After your answers the team writes the spec and asks you to "
+        "approve it.\n\n"
+        "### 1. Can a lesson be saved twice?\nRecommended: `yes`, It is simpler."
+        + parts
+        + "- `yes`. You get: one thing. It costs: another.\n"
+        "- `no`. You get: one thing. It costs: another.\n\n"
+        "### 2. What is the limit? a) 10 b) 20\nRecommended: `b`"
+        + parts
+        + "- `b`. You get: one thing. It costs: another.\n"
+        "- `a`. You get: one thing. It costs: another.\n\n"
         "Example: `/run-next` 1 yes, 2 b\n\n"
         "<!-- harness-questions v1 project=example step=spec count=2 -->"
-    ]
+    )
+    assert body.startswith(shown + "\n<!-- harness-asked v1 project=example data=")
     assert "ai:needs-human" in hub.labels(ISSUE)
 
 
@@ -109,10 +118,10 @@ def test_all_problems_are_said_together(context: PrContext[Hub]) -> None:
 @pytest.mark.spec053_AC5
 def test_a_question_of_several_lines_stays_one_question(hub: Hub, context: PrContext[Hub]) -> None:
     text = "Which one?\n1. the first\n2. the second <!-- hidden --> ~~old~~"
-    asks(context, {"question": text, "recommended": "1"})
-    assert "1. Which one? 1. the first 2. the second hidden old\n" in bodies(hub)[0]
+    asks(context, full(text, "1", "2"))
+    assert "### 1. Which one? 1. the first 2. the second hidden old\n" in bodies(hub)[0]
     asks(context, NAME)
-    assert "\n2. What is it called?" in bodies(hub)[1]
+    assert "\n### 2. What is it called?" in bodies(hub)[1]
 
 
 @pytest.mark.spec053_AC5
@@ -170,7 +179,7 @@ def test_questions_about_the_plan_are_on_the_pr_and_so_is_the_example(
     asks(context, SAVE)
     answered(context, ISSUE, [1])
     # A plan question may no longer name an option by its letter alone.
-    limit = {"question": "What is the limit?", "recommended": "20"}
+    limit = full("What is the limit?", "20", "10")
     ask(context, PR, step="plan", text=json.dumps([limit]))
     outcome = Outcome()
     tell_owner(context, "plan", PR, outcome)
@@ -198,10 +207,10 @@ def test_the_answered_one_is_struck_out_and_only_the_other_is_asked_again(
     assert answered(context, ISSUE, [1]).code == 0
     asks(context)
     first, second = bodies(hub)
-    assert "1. ~~Can a lesson be saved twice?~~\n   ~~Recommended: `yes`, It is simpler.~~" in first
-    assert "\n2. What is the limit?" in first
+    assert "### ~~1. Can a lesson be saved twice?~~\nAnswered." in first
+    assert "\n### 2. What is the limit?" in first
     assert "saved twice" not in second
-    assert "\n2. What is the limit? a) 10 b) 20\n   Recommended: `b`\n" in second
+    assert "\n### 2. What is the limit? a) 10 b) 20\nRecommended: `b`\n" in second
     assert "Example: `/run-next` 2 b\n" in second
 
 
@@ -215,7 +224,7 @@ def test_a_new_question_gets_the_next_number_that_was_never_used(
     assert "Example: `/run-next` 1 yes, 3 Lesson\n" in bodies(hub)[1]
     answered(context, ISSUE, [1, 3])
     asks(context, LIMIT)
-    assert "\n4. What is the limit?" in bodies(hub)[2]
+    assert "\n### 4. What is the limit?" in bodies(hub)[2]
 
 
 @pytest.mark.spec053_AC6
@@ -225,8 +234,8 @@ def test_a_question_asked_twice_is_struck_out_in_both_places(
     asks(context, SAVE, LIMIT)
     asks(context)
     answered(context, ISSUE, [1])
-    assert all("1. ~~Can a lesson be saved twice?~~" in body for body in bodies(hub))
-    assert all("\n2. What is the limit?" in body for body in bodies(hub))
+    assert all("~~1. Can a lesson be saved twice?~~" in body for body in bodies(hub))
+    assert all("\n### 2. What is the limit?" in body for body in bodies(hub))
 
 
 @pytest.mark.spec053_AC6
@@ -266,7 +275,7 @@ def test_questions_of_a_stranger_or_the_interview_do_not_count(
     ]
     assert answered(context, ISSUE, [1]).code == 1
     asks(context, LIMIT)
-    assert "\n1. What is the limit?" in bodies(hub)[-1]
+    assert "\n### 1. What is the limit?" in bodies(hub)[-1]
 
 
 # The count ----------------------------------------------------------------------------------------
@@ -326,7 +335,7 @@ def test_the_command_asks_and_strikes_out(hub: Hub, monkeypatch: pytest.MonkeyPa
     text = json.dumps([SAVE, LIMIT])
     assert call(monkeypatch, "ask", "1", "--step", "spec", text=text) == 0
     assert call(monkeypatch, "answered", "1", "1", "2") == 0
-    assert "2. ~~What is the limit?" in bodies(hub)[0]
+    assert "~~2. What is the limit?" in bodies(hub)[0]
     assert call(monkeypatch, "answered", "1", "1") == 1
 
 

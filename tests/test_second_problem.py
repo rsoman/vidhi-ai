@@ -36,7 +36,7 @@ from vidhi.services.owner_commands import (
 from vidhi.services.part_plan import files_opened_for_the_spec
 from vidhi.services.parts import hold_finding
 from vidhi.services.pipeline_plan import pr_move
-from vidhi.services.questions import answered
+from vidhi.services.questions import answered, ask
 from vidhi.services.run_step import ClaudeRun, run_step
 
 PART = "reading descriptions"
@@ -564,3 +564,30 @@ def test_two_bad_answers_are_each_replied_to_once(asked: Pr) -> None:
     asked.says("/run-next 1 perhaps")
     assert asked.says("thanks") == ""
     assert asked.says("thanks again") == ""
+
+
+@pytest.mark.spec080_AC6
+def test_the_part_question_gives_the_recommendation_before_the_problem_and_options(
+    asked: Pr,
+) -> None:
+    [question] = asked.questions()
+    places = [
+        question.index(words)
+        for words in (
+            "1 answer needed.",
+            "Recommended: `drop`",
+            "**The problem:** P2 is a second problem",
+            "**For example:**",
+            "**redesign**",
+        )
+    ]
+    assert places == sorted(places)
+
+
+@pytest.mark.spec080_AC11
+def test_a_part_question_asked_again_keeps_what_accepting_leaves(asked: Pr) -> None:
+    """The owner sees the cost of accepting every time the question is shown."""
+    assert ask(context(asked.project, asked.github), 7, step="plan", text="[]").code == 0
+    again = asked.github.comments(7)[-1].body
+    assert "If you accept, this is left as it is" in again
+    assert "others first" in again

@@ -35,12 +35,18 @@ On GitHub, do every read, search, comment, push, pull request and label with
 3. Decide feature or bug from the line. The matching issue form in `.github/ISSUE_TEMPLATE/` shows
    what must be answered. The issue you write has the parts your role file lists, under
    "How I write an issue"; the harness does not create a draft that misses one.
+Every question, in the terminal and on GitHub, is understood with nothing else read. It gives, in
+this order: what is asked and the recommended answer, the problem in plain words with one example,
+and each choice with what the owner gets and what it costs. Links and detail come last.
+
 4. Before your first question, read what the project already says: `specs/`, `docs/product/`,
    `docs/adr/`, any design records (`docs/design/`), and the open issues
    (`harness-github search "is:open <terms>"`). Then tell the owner, in this order and in a few lines:
    - possible duplicates or overlapping issues and specs, each with its link or path;
    - what you already know about the requirement from the line and those documents;
    - how many open decisions you see, as a number.
+   In the terminal, say where the ticket stands before your first question: what it is about in one
+   line, and what happens after the answers.
 5. One requirement at a time. When the line holds more than one separate requirement (for
    example "do X, also have Y, and update Z"), name each one before your first question and
    propose one issue for each, in order and with its dependencies. A requirement is separate when
@@ -96,24 +102,36 @@ on GitHub, and no one is in this session to answer. Step 1 applies as written. T
   agent App's) are your earlier questions. Run records and harness replies are bookkeeping, not
   part of the conversation. One exception: when the newest harness reply starts "The draft was not
   shown", write the draft again and fix every problem it names.
-- While a question is still open, post exactly one comment on the issue per run, with
-  `harness-github comment <issue>`, then stop. The questions come together, so the approver answers
-  in one reply:
+- While a question is still open, post exactly one comment on the issue per run, then stop. Write
+  it with the harness's command, never by hand:
+  `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-questions ask <issue> --step interview <<'EOF'`,
+  followed by JSON and `EOF`:
+  `{"questions": [{"question": "...?", "recommended": "a", "why": "...", "problem": "...",
+  "example": "...", "choices": [{"answer": "a", "get": "...", "cost": "..."},
+  {"answer": "b", "get": "...", "cost": "..."}]}], "details": "..."}`.
+  The questions come together, so the approver answers in one reply. When only open questions are
+  left, give an empty list and they are asked again. An open question that an earlier comment wrote
+  by hand is handed over again as a new one. Write no command word inside the JSON.
   - First comment: the opening of step 4 (duplicates, what you know, the number of decisions to
-    settle) and every question whose answer does not depend on a question not yet answered, up to 8,
-    numbered from 1. Each has a recommended answer and a one-line reason, as in step 7 but together, not one at a time.
+    settle, in `details`) and every question whose answer does not depend on a question not yet
+    answered, up to 8, numbered from 1 by the harness. Each has a recommended answer and a
+    one-line reason, as in step 7 but together, not one at a time.
   - Every comment of questions ends with an example answer line that takes every recommendation,
-    such as `Example: 1 yes, 2 b, 3 yes`.
+    such as `Example: 1 yes, 2 b, 3 yes`. The harness writes it.
   - One comment that gives answers by number is the answer to all the questions it names. Read each
-    number against the question you asked. The product owner posts nothing between the questions and that reply.
+    number against the question you asked. Strike out each question it answers:
+    `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-questions answered <issue> <number>`. The product
+    owner posts nothing between the questions and that reply.
   - A question with no answer in the reply, or with an answer that is none of its choices, is asked
-    again in the next comment under its own number, with its recommended answer. The product owner never asks an
-    answered question again. An answer that makes another question pointless counts as an answer
-    to it. A reply by someone who is not an approver is no answer. An answer to a number that no question in the interview has is left
-    out, and the next comment says so in one line.
+    again in the next comment under its own number, with its recommended answer. The harness does
+    that. The product owner never asks an answered question again. An answer that makes another
+    question pointless counts as an answer to it. A reply by someone who is not an approver is no
+    answer. An answer to a number that no question in the interview has is left out, and the next
+    comment says so in one line, in `details`.
   - A question that depends on a question not yet answered is left out. When the answers settle it,
-    or the answers opened new decisions, ask them in the next comment together with every other question then
-    free to ask, numbered on from the last number used.
+    or the answers opened new decisions, ask them in the next comment together with every other
+    question then free to ask. They are numbered on from the last number used. Give only new
+    questions.
   - With more than 8 questions free to ask, the comment holds the first 8 and the rest come in the
     next comment, after the reply.
   - With `--short`, the comment holds a few questions in the same numbered form, with the example

@@ -10,6 +10,7 @@ from typing import Any, cast
 from vidhi.core.commands import REVISE_PLAN, RUN_NEXT, is_command
 from vidhi.core.github import Comment
 from vidhi.core.markers import read_markers
+from vidhi.core.questions import Question
 from vidhi.core.run_record import read_run_records
 
 ASKED_KIND, ANSWER_KIND, HOLD_KIND = "part", "part-answer", "part-hold"
@@ -84,34 +85,50 @@ def choice_problems(finding_id: str, choice: dict[str, Any], *, security: bool) 
     return problems
 
 
-def question_text(
-    number: int, finding_id: str, call: PartCall, *, security: bool, problems: dict[str, str]
-) -> str:
-    """The question the owner reads: the two problems, one numbered line and the points."""
+@dataclass(frozen=True)
+class Problem:
+    """A finding in plain words, and an example of it."""
+
+    words: str = ""
+    example: str = ""
+
+
+def part_question(
+    number: int, finding_id: str, call: PartCall, *, security: bool, problems: dict[str, Problem]
+) -> tuple[Question, str]:
+    """The question about a second problem, and how to answer it."""
     choice = call.choice
     offered = [name for name in OPTIONS if name != "accept" or not security]
     best = choice.get("recommended") if choice.get("recommended") in offered else offered[0]
-    named = "\n".join(f"- {i}: {line(words)}" for i, words in problems.items())
-    lines = [
-        f"{finding_id} is a second problem in {call.part}, after {call.second_of}.",
-        named,
-        "",
-        f"{number}. {finding_id}: {', '.join(offered[:-1])} or {offered[-1]} the part "
-        f'"{call.part}"?',
-        f"   Recommended: `{best}`, {line(choice.get('why')) or 'see below'}",
-    ]
-    for name in offered:
-        given = cast(dict[str, Any], choice.get(name) or {})
-        lines += ["", f"**{name}**"]
-        lines += [f"- {title}: {line(given.get(key))}" for key, (title, _) in POINTS.items()]
-    if "accept" in offered:
-        lines += ["", f"If you accept, this is left as it is: {line(choice.get('harm'))}"]
-    lines += [
-        "",
-        f"Answer with `{RUN_NEXT.word} {number} {best}`. `{RUN_NEXT.word} {number} others first` "
-        "has the other findings fixed first and leaves this question open.",
-    ]
-    return "\n".join(lines)
+    part = line(call.part)
+    named = " ".join(f"{i}: {line(words.words)}" for i, words in problems.items())
+    seen = problems.get(finding_id, Problem())
+    options = tuple(
+        {"name": name}
+        | {key: line(cast(dict[str, Any], choice.get(name) or {}).get(key)) for key in POINTS}
+        for name in offered
+    )
+    harm = (
+        f"If you accept, this is left as it is: {line(choice.get('harm'))}"
+        if "accept" in offered
+        else ""
+    )
+    others = (
+        f"`{RUN_NEXT.word} {number} others first` has the other findings fixed first and leaves "
+        "this question open."
+    )
+    question = Question(
+        number,
+        f'{finding_id}: {", ".join(offered[:-1])} or {offered[-1]} the part "{call.part}"?',
+        str(best),
+        line(choice.get("why")) or "see below",
+        problem=f"{finding_id} is a second problem in {part}, after {call.second_of}. {named}",
+        example=line(seen.example or seen.words),
+        options=options,
+        lettered=False,
+        note="\n\n".join(part for part in (harm, others) if part),
+    )
+    return question, f"Answer with `{RUN_NEXT.word} {number} {best}`."
 
 
 def answers_in(body: str, number: int) -> list[str] | None:

@@ -105,6 +105,7 @@ def test_every_comment_the_harness_posts_is_a_team_message_or_listed() -> None:
         ("plan.py", "pin_approved_plan"),
         ("plan_refusal.py", "refuse_plan"),
         ("questions.py", "_keep_count"),
+        ("questions.py", "_post"),
         ("plan_challenge.py", "close_challenge"),
         ("review.py", "post_fork_note"),
         ("review.py", "review_on_github"),
