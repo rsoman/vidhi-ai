@@ -191,11 +191,26 @@ started on. `harness-github push` and the guard on a plain `git push` refuse com
 `docs/plans/` since then (`services.plan_lock`). The engineer reports a wrong plan with `harness-github plan-problem`, which
 posts a `harness-plan-problem` line; the run record then says error, so `/revise-plan` still works.
 
+While building (`implement`, `fix`, `triage`, not a bug), `VIDHI_LOCKED_SPECS` is set too and the
+same check also covers `specs/`. A gap in the plan is reported with `harness-github plan-gap`, which
+asks one question with a `harness-gap` line (`core.gap`); the run is recorded as not finished, the
+pipeline stops until `/revise-plan`, or `/run-next` for a gap that is not costly, and a fix round
+stopped this way is given back.
+
+**Revising after the tests.** `/revise-plan` after a finished tests run makes the build steps and
+reviews wait until the revised plan is approved (`core.replan`, `services.replan`), and turns a
+ready PR back to draft. Runs of implement, review, QA and page status from before that approval no
+longer count, and the tests and test review too when the plan's `## Tests to redo` lists files.
+Round limits still count them, less one free round of each check per revision. During a redo,
+`VIDHI_REDO` holds the old freeze and the listed files: a push may change only those (with plan
+review) and what a test dispute allowed, and the red check asks only the listed change and add
+files to fail. An unchanged plan keeps its approval. Not run on GitHub yet.
+
 The pipeline runs `plan` and `plan-challenge` before `tests` and stops for the approval. An approver's `/revise-plan`
 comment (spec 043) starts another plan run. It is waiting until a trusted `harness-command` marker
 names it: while it waits, the tests step refuses and the pipeline's next step is `plan`. A plan run
 that finishes ok marks the requests that were waiting when it started. A request from anyone else,
-before any finished plan or after the tests gets one reply and starts nothing
+before any finished plan gets one reply and starts nothing
 (`vidhi.core.plan_gate.revision_requests`). Other comments start no run. Not run on a real project
 yet.
 

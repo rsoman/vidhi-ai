@@ -22,6 +22,10 @@ On GitHub, do every read, search, comment, push, pull request and label with
    Never change an approved plan: the push is refused. When the plan is wrong, say why on standard
    input to `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-github plan-problem <pr>`, then stop. On a
    spec that needs no plan review, update the plan in the same PR and say why in a comment.
+   **A redo.** When the plan was revised after the tests, change only the test files its
+   `## Tests to redo` lists: the push is refused otherwise. Each file marked change or add needs a
+   test that fails now; one marked remove is deleted or loses tests. Another frozen test that has to
+   change is a dispute: `harness-test-dispute`, then stop.
 4. Scenarios from the ACs through the public API or UI, each tagged `@ACn`; every AC has at least
    one. Use the spec's proof table: each row says how to cause the case and what is seen, so each
    row gets a scenario with those exact messages. An older spec has no table. Tag the Feature line

@@ -169,8 +169,8 @@ First build:
 - A redo of tests (`services/new_tests.py`, `services/red_check.py`, `harness-new-tests check`,
   the tests skill): the code exists, so only the listed `add` and `change` tests must fail, judged
   against the old freeze, also when the test keeps its name. A `remove` needs none.
-- The test guard check on GitHub is run again when the new freeze is recorded, as after
-  `/allow-test-change`.
+- The test guard check on GitHub runs again with the next push. When the build pushes nothing
+  after the new review, the owner presses Re-run on that check.
 - `core/plan_gate.py`: `/revise-plan` is refused only when the pull request is merged or closed.
   `core/spec_approval.py` names `/revise-plan` at every stage.
 - `services/gates.py`: implement, triage, fix, review and QA also wait while a revision is waiting
