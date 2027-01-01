@@ -31,13 +31,16 @@ The layers of the architecture rule, in each feature module:
 - **B** Isolated: transactions use the database's default level. Code that reads a value and then
   updates from it (stock, balance, seat) uses a version check or a row lock, and a test runs two
   such updates at once and shows only one wins.
-- **B** Durable: the response, emails, messages and other side effects go out after the commit.
+- **B** Durable: the caller is told a change succeeded only after the commit.
+- **B** Emails, queue messages and other side effects go out after the commit. Where losing one
+  matters, it is saved in the same transaction (an outbox) and sent from there.
 
 ## Coding guidelines and good practice
 
-- **B** Every input is validated at the edge by one global `StandardSchemaValidationPipe` with the
-  project's schemas. Object schemas reject unknown fields, a string has a maximum length, a number
-  a range and a list a maximum size.
+- **B** Every input is validated at the edge: each `@Body`, `@Query` and `@Param` declares a schema,
+  checked by one global `StandardSchemaValidationPipe`, which lets any parameter without one pass.
+  Object schemas reject unknown fields, a string has a maximum length, a number a range and a list
+  a maximum size.
 - **B** A controller returns a response DTO built from the domain type, never an entity, so a new
   column never leaks to the client.
 - **B** Services throw domain errors, not `HttpException`, so a queue consumer or a second entry
@@ -47,8 +50,6 @@ The layers of the architecture rule, in each feature module:
 
 ## Security and settings
 
-The product picks its sign-in method and roles; the code that applies them follows these points.
-
 - **B** Sign-in is checked once, at the edge, by a guard that runs before every handler. Every
   route is protected unless the code marks it public, so one search lists the public routes.
 - **B** Whether a user may act on a record is decided in the service from the record's own data,
@@ -56,7 +57,7 @@ The product picks its sign-in method and roles; the code that applies them follo
 - **B** Settings come from `ConfigModule` with a `validationSchema`; a missing value stops start-up.
 - **B** Guards, middleware and interceptors do cross-cutting work only, never business rules.
 
-## SOLID, DRY and design patterns
+## Design
 
 - **B** Dependencies come through the constructor. A provider does not `new` a service,
   repository or client. `ModuleRef.get` only reads from a module loaded by `LazyModuleLoader`.
@@ -65,15 +66,14 @@ The product picks its sign-in method and roles; the code that applies them follo
 - **B** No cycles between modules or providers, so no `forwardRef`: move code or extract a module.
 - **B** A module exports its services and keeps its repositories private to itself.
 - **B** One feature per module and per service. A service method that serves two features is split.
-- **N** A feature module is self-contained (no global state, nothing run on import), so a job or a
-  serverless function can load it with `LazyModuleLoader` when start-up time matters.
-- **B** Making a feature module global or reachable past its exports needs the owner's yes first.
+- **B** A feature module is self-contained (no global state, nothing run on import, used only
+  through its exports), so a job can lazy-load it. An exception needs the owner's yes first.
 - **N** A repository has the methods its services use; no generic `BaseRepository<T>`.
-- **N** A behaviour that will gain variants is one provider per variant behind one token.
 
 ## Performance
 
-- **B** A list endpoint pages its results and caps the page size.
+- **B** A list that can grow without a known limit pages its results and caps the page size. A small
+  list returned whole (reports, at most 10) needs the owner's yes; the code states the limit.
 - **B** Related data loads in one query or one batch, never one query per row in a loop.
 - **B** A column used to filter, join or sort gets an index in the same migration.
 - **B** Every call to an outside service has a timeout. Nothing blocking (synchronous file or crypto

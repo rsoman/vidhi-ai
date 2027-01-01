@@ -32,16 +32,15 @@ with a framework rule such as `vue` or `nestjs`. Shared rules are in the core ru
 - **B** Imports name the file they need. No `index.ts` that re-exports a whole folder: it hides
   which layer an import reaches, causes import cycles and defeats tree shaking.
 - **B** Importing a file runs no code beyond declarations (no top-level calls, listeners or
-  writes), so a bundler can drop what is unused and a module can be loaded later.
+  writes), so a bundler can drop what is unused and a module can be loaded later. The one file that
+  starts the app (`main.ts`, with `createApp(App).mount()` or `bootstrap()`) is the exception.
 - **N** Dependencies are ES modules (`lodash-es`, not `lodash`). A new front-end dependency states
   its size in the bundle in the PR.
 
-## SOLID, DRY and design patterns
+## Design
 
 - **N** A module is deep: a small interface with real work behind it. A class or function that only
   passes its arguments on to another adds a layer to read and gains nothing.
-- **N** A pattern (strategy, factory, adapter) appears only when the PR names the change it makes
-  easier, such as "a second payment provider is one new class". Otherwise a plain function.
 - **N** Shared types and helpers live in a module named for what they do (`money.ts`), never
   `utils.ts` or `common.ts`.
 

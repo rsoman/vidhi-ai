@@ -47,7 +47,7 @@ stack. Shared rules are in the core rules. **B** = blocking, **N** = non-blockin
 - **B** The project writes all its stores in one style, setup or option. State changes through named
   actions, not a setter for every field, and a setup store returns every state property.
 
-## SOLID, DRY and design patterns
+## Design
 
 - **B** A component does one job: it either shows what its props give it and emits events, or it
   wires a screen to composables and stores. A component that fetches, holds a form and draws a
@@ -62,7 +62,7 @@ stack. Shared rules are in the core rules. **B** = blocking, **N** = non-blockin
 - **N** A component takes the fields it shows, not a whole entity it mostly ignores:
   `<PriceTag :amount :currency>`, not `<PriceTag :order>`.
 - **N** A growing set of variants (payment methods) is a map from kind to component rendered with
-  `<component :is>`, so a new variant is one new file, when the PR names that change.
+  `<component :is>`, so a new variant is one new file.
 - **N** Parent and child talk through props and events; screens share through Pinia. No event bus.
 - **B** The layers of the architecture rule: route views, composables (the use cases of the
   screen), the API module and other adapters, and pure domain code. The import lint named in
