@@ -30,10 +30,11 @@ class RuleClient(PipelineClient):
         """The number and branch of each open rule pull request."""
         found = self.pages(f"/repos/{self.repository}/pulls", {"state": "open"})
         # A pull request from a copy of the repository is not one of ours, whatever its name.
-        ours = [
-            item
-            for item in found
-            if (item["head"].get("repo") or {}).get("full_name") == self.repository
-        ]
+        ours = [item for item in found if self._is_here(item["head"])]
         pulls = [(int(item["number"]), str(item["head"]["ref"])) for item in ours]
         return [(number, branch) for number, branch in pulls if branch.startswith(BRANCH)]
+
+    def _is_here(self, head: dict[str, Any]) -> bool:
+        """Whether a pull request's branch lives in this repository."""
+        repo = cast(dict[str, Any], head.get("repo") or {})
+        return repo.get("full_name") == self.repository
