@@ -11,6 +11,11 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
   steps by hand work as before. It can create the repository from an empty folder or local code,
   searches the history for secrets with Betterleaks first, and opens the setup pull request. It creates your agent App on your one click, or reuses the one
   you have, and checks it. See [docs/setup-guide.md](docs/setup-guide.md#guided-setup).
+- **Questions you can answer without remembering anything.** Every numbered question from the
+  spec step, the plan step and the interview now says where the ticket stands, what is
+  recommended, the problem with an example, and what each choice gives and costs. The spec step
+  also shows what the issue asked and what six angles led to, and asks every choice before the
+  spec is opened. A session you run by hand in a project is shown the same rules.
 
 To upgrade a project, run `harness-move`. Nothing else is needed.
 

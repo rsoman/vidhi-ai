@@ -76,7 +76,11 @@ the decisions and what was left open in two optional fields of the project templ
 (`decisions`, `open_decisions`). `--short` gives the v0.1.0 few-at-a-time Q&A. `/vidhi:spec` first
 compares the requirement with every file in `specs/` and `docs/product/` and posts overlaps,
 contradictions, blind spots and at most three enhancements, with the usual gaps, in one round of
-questions; the spec PR body has a `## Cross-spec check` section. `tests/test_requirement_interview.py`
+questions; the spec step also lists what the issue asks and looks at it from six angles (who,
+input, state, surroundings, dependencies, consequences), and asks every choice before the spec PR
+opens. The spec PR body has `## What the issue asks`, `## Six angles` and `## Cross-spec check`
+sections, and QA's spec review blocks a PR that lacks the first two or leaves a choice to merging.
+`tests/test_requirement_interview.py`
 pins that each instruction is present; whether a model follows them is checked on real runs.
 
 Each role writes in its own register: product-owner functional and plain, engineer technical,
@@ -1021,7 +1025,7 @@ starts each step through `harness-step`.
 
 | Event | Command | What it does |
 |---|---|---|
-| SessionStart | `uvx --from ${CLAUDE_PLUGIN_ROOT} harness-hook`, timeout 600 s | installs the launcher if needed (every session), then prints `rules/always-on.md` (with the project's replace or extra) as context, only when a role is set (AC9) |
+| SessionStart | `uvx --from ${CLAUDE_PLUGIN_ROOT} harness-hook`, timeout 600 s | installs the launcher if needed (every session), then prints `rules/always-on.md` (with the project's replace or extra) as context when a role is set (AC9); with no role, in a project with `.harness/project.toml`, it prints `rules/hand-run.md` instead and never blocks |
 | UserPromptExpansion | the launcher, `onFailure: block` | a `vidhi:` step without a role is refused with the `harness-step` command to use; `vidhi:run` with a role is refused; other plugins' commands pass |
 | PreToolUse | the launcher, `onFailure: block` | the guard, as before |
 
@@ -1066,7 +1070,7 @@ that contains `/approve-spec`, `/approve-design`, `/approve-plan`, `/revise-plan
 into a file with the Write tool and post the file; with team runs posting as the agent App, such a
 comment still never counts.
 
-**Rules.** `rules/always-on.md`; `core/` writing, readable-code (vidhi-ai `CLAUDE.md` rule 9, for
+**Rules.** `rules/always-on.md`; `rules/hand-run.md` for a session run by hand; `core/` writing, readable-code (vidhi-ai `CLAUDE.md` rule 9, for
 every stack), architecture (layers, ADR 0006), code-style, testing, review, delivery, adr-and-design, security; `roles/<role>.md`;
 `stack/python.md` and `stack/typescript-react.md`, generalised from the Vaikhari conventions. The
 wheel bundles `rules/` as `vidhi/_rules`, so `harness-rules` finds them in a skill's Bash call,
@@ -1422,11 +1426,22 @@ only while the variable `VIDHI_PIPELINE` is `on`.
   reads the same next move, changes no label, and posts and prints the message with
   `/vidhi:run <number>`, but only when the owner has to act. For a PR step this needs a PR labelled
   `owner:ai` that closes an issue.
-- Questions to the owner: the spec step (on the issue) and the plan step (on the PR) ask only through
-  `harness-questions` (`vidhi.services.questions`, `vidhi.core.questions`). `ask` reads a JSON list
-  from standard input, refuses a question with no recommended answer, and posts one comment with
-  the questions still open and the new ones, an example answer and the hidden count of the new
-  ones; it sets `ai:needs-human`. `answered` strikes questions out in every comment that asked them.
+- Questions to the owner: the spec step (on the issue), the plan step (on the PR) and the interview
+  on GitHub ask only through `harness-questions` (`--step spec|plan|interview`,
+  `vidhi.services.questions`). `ask` reads a JSON list, or `{"questions": [...], "details": "..."}`,
+  from standard input. Each question needs `question`, `recommended`, `problem`, `example` and either
+  `choices` (`answer`, `get`, `cost`; `recommended` is one of the answers) or, for a design choice of
+  the plan step, `options`. `vidhi.core.questions` checks them and names every gap together.
+  One layout, `vidhi.core.question_layout`, writes every comment: the number of answers, where the
+  ticket stands (its title and what follows for that step), each question with its recommendation,
+  problem, example and choices, then the details and an example answer. The questions' data is kept
+  in a hidden `harness-asked` line (`vidhi.core.question_record`), so an open question is written
+  again whole under its number; comments made before this line existed are still read from their
+  text. `ask` sets `ai:needs-human`, except for the interview, which has no state line, no label and
+  no `/run-next`. `answered` strikes questions out in every comment that asked them.
+  `harness-github open` refuses while a spec question on an issue the description closes is open.
+  A session run by hand in a project with `.harness/project.toml` is shown `rules/hand-run.md` at
+  its start (a project can extend it like any rule).
   The comments are the only record: a question is open while it is not struck out, numbers go on
   from the highest one used, and only trusted accounts count. The message at the stop repeats the
   example.
