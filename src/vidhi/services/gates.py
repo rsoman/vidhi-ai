@@ -26,6 +26,7 @@ from vidhi.services.fix_loop import fix_round_refusal
 from vidhi.services.gate_input import GateInput
 from vidhi.services.plan import current_standing, plan_review_needed, waiting_revisions
 from vidhi.services.qa_gate import not_clean
+from vidhi.services.replan import replan_of
 from vidhi.services.ruling_gate import open_dispute, open_question
 from vidhi.services.spec_gate import choice_waiting, no_choice_waiting, spec_approved
 
@@ -179,6 +180,16 @@ def _risk_answered(gate: GateInput) -> str | None:
     return RISK_QUESTION if waiting else None
 
 
+def _revision_settled(gate: GateInput) -> str | None:
+    """The build and its reviews wait while the plan is revised."""
+    if not replan_of(gate.context, gate.pr, gate.comments).replanning:
+        return None
+    return (
+        f"The {gate.step} step waits: the revised plan is not ready. Run the plan step, then an "
+        f"approver comments {APPROVE_PLAN.word}."
+    )
+
+
 def _no_open_blocking_tests(gate: GateInput) -> str | None:
     """The implement step waits while the ledger has an open blocking test finding (T...)."""
     open_ids = open_blocking_tests(gate.context.github, gate.context.project, gate.pr)
@@ -205,11 +216,12 @@ GATES: dict[str, tuple[Gate, ...]] = {
     CHOICE_CHALLENGE: (choice_waiting,),
     "tests": (spec_approved, _design_approved, no_choice_waiting, _plan_approved),
     "bug-repro": (_bug_triaged, _risk_answered),
-    "implement": (_no_open_blocking_tests,),
-    "review": (_not_a_spec_pr,),
-    "qa": (_code_reviewed,),
+    "implement": (_revision_settled, _no_open_blocking_tests),
+    "triage": (_revision_settled,),
+    "review": (_revision_settled, _not_a_spec_pr),
+    "qa": (_revision_settled, _code_reviewed),
     PAGE_STATUS: (_code_reviewed,),
-    "fix": (_no_open_disputes, _within_fix_round_cap),
+    "fix": (_revision_settled, _no_open_disputes, _within_fix_round_cap),
 }
 
 

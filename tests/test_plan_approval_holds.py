@@ -139,8 +139,8 @@ def test_revising_a_plan_nobody_approved_says_nothing(project: Project) -> None:
 
 
 @pytest.mark.spec068_AC10
-@pytest.mark.parametrize(("tested", "revise"), [(False, True), (True, False)])
-def test_a_changed_criterion_says_the_plan_stays(tested: bool, revise: bool) -> None:
+@pytest.mark.parametrize("tested", [False, True])
+def test_a_changed_criterion_says_the_plan_stays(tested: bool) -> None:
     runs = [] if not tested else [_marker("tests")]
     state = PrState(
         spec_approved=False,
@@ -152,7 +152,7 @@ def test_a_changed_criterion_says_the_plan_stays(tested: bool, revise: bool) -> 
     )
     message = next_move(state).message
     assert "The approved plan stays." in message
-    assert ("Comment `/revise-plan` if it has to change." in message) is revise
+    assert "Comment `/revise-plan` if it has to change." in message
     assert APPROVE not in message
     assert PLAN not in message
 

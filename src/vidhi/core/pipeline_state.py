@@ -37,6 +37,12 @@ class PrState:
     gap_waiting: bool = False
     gap_costly: bool = False
     gap_resume: str = ""
+    # Revising the plan after the tests: whether it is under way, how often it was asked, whether
+    # tests are written again, and the build runs the revised plan made out of date.
+    replanning: bool = False
+    revisions: int = 0
+    redo_tests: bool = False
+    superseded: list[Marker] = field(default_factory=list[Marker])
     plan_posted: bool = False
     plan_approved: bool = False
     # Whether the plan reads differently from the one that was approved.
@@ -118,15 +124,18 @@ class PrState:
 
     def rounds_spent(self, step: str, extra: int = 0) -> bool:
         """Whether a step ran as often as the round cap allows and no /fix allows one more."""
-        runs = len(self.ok_runs(step))
+        # The first run of each check after a revised plan uses up no round.
+        old = [r for r in self.superseded if r.fields["step"] == step]
+        runs = len(self.ok_runs(step)) + sum(r.fields["outcome"] == "ok" for r in old)
+        runs -= self.revisions if step != "review-tests" or self.redo_tests else 0
         if step == SPEC_REVIEW:
             runs = counted_reviews(self.findings, self.records)
         return runs >= MAX_FIX_ROUNDS + extra and step not in self.unused_fix
 
     def fix_rounds_spent(self) -> bool:
         """Whether the engineer had every fix round, those given back not counted."""
-        rounds = [r for r in self.records if r.fields["step"] == "fix"]
-        spent = len(rounds) - self.returned_rounds >= MAX_FIX_ROUNDS
+        rounds = [r for r in (*self.records, *self.superseded) if r.fields["step"] == "fix"]
+        spent = len(rounds) - self.returned_rounds - self.revisions >= MAX_FIX_ROUNDS
         return spent and "fix" not in self.unused_fix
 
 

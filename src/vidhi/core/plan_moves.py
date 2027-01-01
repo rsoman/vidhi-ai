@@ -10,7 +10,8 @@ from vidhi.core.steps import CHOICE_CHALLENGE, PLAN_CHALLENGE
 def plan_first(state: PrState, _fresh: bool) -> Move | None:
     """Before the tests, the plan is written and, unless the spec says not, challenged by the lead
     engineer and approved by the owner."""
-    if state.bug or state.frozen() or state.ok_runs("tests"):
+    tested = state.frozen() or state.ok_runs("tests")
+    if state.bug or (tested and not state.replanning):
         return None
     if state.choices_waiting:
         return Move(CHOICE_CHALLENGE)

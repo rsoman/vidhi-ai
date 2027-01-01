@@ -88,9 +88,9 @@ def _approvals(state: PrState, fresh: bool) -> Move | None:
         return rulings(waiting) if waiting else None
     if not state.bug and state.spec_changes:
         tested = bool(state.ok_runs("tests"))
-        # Once the tests are written the build may edit the plan, and the approval stays given.
-        approved = state.plan_approved or (tested and state.plan_accepted)
-        stop = approve_again(state.spec_changes, plan_approved=approved, tested=tested)
+        # An older build could edit the plan after the tests, and that approval stays given.
+        approved = state.plan_approved or (tested and state.plan_accepted and not state.revisions)
+        stop = approve_again(state.spec_changes, plan_approved=approved)
         return gate(stop)
     if not state.bug and not state.spec_approved:
         action = f"Comment `{APPROVE_SPEC.word}` to approve the acceptance criteria."
@@ -136,6 +136,9 @@ def _answer_findings(state: PrState, fresh: bool) -> Move | None:
     if any(i.startswith("T") for i in state.with_status("open")):
         return _triage(state, fresh)
     ids = state.build_findings("accepted", "upheld")
+    # While tests are to be redone, code findings wait until the tests are frozen again.
+    if state.redo_tests and not state.frozen():
+        ids = [i for i in ids if i.startswith("T")]
     if not ids:
         return None
     waiting = state.named(ids)
@@ -160,6 +163,9 @@ def _producing(state: PrState, step: str, fresh: bool) -> Move | None:
     """Run a step that writes commits once. It is not repeated unless the owner restarts it."""
     if not state.ok_runs(step):
         return Move(step)
+    # After a revised plan the code may already hold it, so a run that pushed nothing is done.
+    if step == "implement" and state.superseded:
+        return None
     if work_began_at(state.records, step) == state.head:
         if fresh:
             return Move(step)

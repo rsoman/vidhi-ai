@@ -203,6 +203,9 @@ class _RefusingLabels(FakeGitHub):
     def add_labels(self, pr: int, labels: list[str]) -> None:
         raise GitHubError("GitHub answered 403 for /repos/acme/example/issues/7/labels")
 
+    def convert_to_draft(self, pr: int) -> None:
+        """Turn the ready PR back into a draft."""
+
     def mark_ready(self, pr: int) -> None:
         raise GitHubError("GitHub refused to mark PR 7 ready: Resource not accessible")
 

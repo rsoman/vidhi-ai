@@ -15,11 +15,11 @@ from vidhi.core.context import PrContext
 from vidhi.core.design_gate import design_state
 from vidhi.core.gap import gap_standing
 from vidhi.core.github import Comment, Issue, PipelineGitHub, PullRequest
-from vidhi.core.markers import Marker
 from vidhi.core.next_step import Stop
 from vidhi.core.part_findings import held, holders
 from vidhi.core.parts import choices
 from vidhi.core.pipeline import Move, PrState, explain_first, next_move
+from vidhi.core.replan import split_runs
 from vidhi.core.round_limit import LIMITED_STEPS, fix_unused
 from vidhi.core.run_record import read_run_records
 from vidhi.core.screens import screens_check
@@ -32,6 +32,7 @@ from vidhi.services.issue_prs import issue_prs
 from vidhi.services.owner_commands import load_ledger, mark_ready
 from vidhi.services.plan import current_standing, plan_review_needed, waiting_revisions
 from vidhi.services.plan_work import work_on
+from vidhi.services.replan import listed_tests, replan_of
 from vidhi.services.spec_standing import note_spec_approval, spec_standing
 from vidhi.services.test_dispute import disputes_of
 from vidhi.services.update_branch import conflicts
@@ -134,13 +135,6 @@ def _sent_back(context: PrContext[PipelineGitHub], state: PrState, pr: PullReque
     return missing_at(context, pr.number, str(last.get("head")))
 
 
-def _team_runs(context: PrContext[PipelineGitHub], comments: list[Comment]) -> list[Marker]:
-    """The run records the next move depends on. A walkthrough can be asked for at any time, so
-    it changes nothing."""
-    records = read_run_records(comments, project=context.project.id, trusted=context.trusted)
-    return [r for r in records if r.fields["step"] != "walkthrough"]
-
-
 def first_move(context: PrContext[PipelineGitHub], issue: Issue, *, fresh: bool = False) -> Move:
     """The step for an issue without a PR: the spec, or for a bug its triage then the test that
     reproduces it. A step that already ran and left no PR is not repeated until a restart."""
@@ -200,7 +194,16 @@ def read_state(context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest
     screens = screens_check(pr.labels, github.label_events(pr.number), approvers)
     disputes = disputes_of(context, comments)
     gap = gap_standing(comments, project=project.id, trusted=context.trusted, approvers=approvers)
+    revised = replan_of(context, pr.number, comments)
+    redo = bool(revised.cut) and bool(listed_tests(github, pr.number))
+    records, superseded = split_runs(
+        comments, revised.cut, redo=redo, project=project.id, trusted=context.trusted
+    )
     return PrState(
+        replanning=revised.replanning,
+        revisions=revised.revisions,
+        redo_tests=redo,
+        superseded=superseded,
         disputed_tests=tuple(f"{t.test} in {t.file}: {t.change}" for t in disputes.waiting),
         resume=disputes.resume,
         returned_rounds=disputes.returned + len(gap.returned_runs),
@@ -240,7 +243,7 @@ def read_state(context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest
         plan_review=not waiting or plan_review_needed(github, pr.number),
         revision_waiting=bool(waiting_revisions(context, comments).waiting),
         bug=bug,
-        records=_team_runs(context, comments),
+        records=records,
         findings=findings,
         unused_fix=frozenset(
             step

@@ -14,6 +14,7 @@ from vidhi.core.github import GitHub
 from vidhi.core.outcome import Outcome
 from vidhi.core.plan_gate import INCOMPLETE_KIND, review_needed
 from vidhi.core.project import ProjectConfigError, load_project
+from vidhi.core.replan import revisions_after_tests
 from vidhi.core.rules import missing_stack
 from vidhi.core.team_message import your_turn
 
@@ -37,7 +38,7 @@ PLAN_FILE = re.compile(r"^docs/plans/(\d+)-[^/]*\.md$")
 def note_half_plan(context: PrContext[GitHub], pr: int, repo: Path, *, before: str) -> None:
     """After a plan run that is not done, say what a plan it left half written misses."""
     changed = run_git(repo, "diff", "--name-only", before, "--", PLANS_FOLDER).split()
-    missing = missing_parts(repo, changed)
+    missing = missing_for(context, pr, repo, changed)
     if missing:
         refuse_plan(context, pr, missing, [])
 
@@ -63,7 +64,18 @@ def refuse_plan(
     return outcome
 
 
-def missing_parts(repo: Path, changed: list[str]) -> list[str]:
+def missing_for(context: PrContext[GitHub], pr: int, repo: Path, changed: list[str]) -> list[str]:
+    """What the changed plans miss, knowing whether the plan was revised after the tests."""
+    asked = revisions_after_tests(
+        context.github.comments(pr),
+        project=context.project.id,
+        trusted=context.trusted,
+        approvers=context.approvers,
+    )
+    return missing_parts(repo, changed, redo=bool(asked))
+
+
+def missing_parts(repo: Path, changed: list[str], *, redo: bool = False) -> list[str]:
     """What is wrong with the shape of the changed plans. Each is sized by its own spec."""
     found: list[tuple[str, str]] = []
     no_rules = _without_rules(repo)
@@ -74,7 +86,8 @@ def missing_parts(repo: Path, changed: list[str]) -> list[str]:
             small = not review_needed([spec.read_text(encoding="utf-8") for spec in specs])
             text = (repo / path).read_text(encoding="utf-8")
             found += [
-                (path, problem) for problem in plan_problems(text, small=small, no_rules=no_rules)
+                (path, problem)
+                for problem in plan_problems(text, small=small, no_rules=no_rules, redo=redo)
             ]
     # The file is named only when more than one plan has something missing.
     several = len({path for path, _ in found}) > 1

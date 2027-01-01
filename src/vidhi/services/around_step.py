@@ -54,6 +54,7 @@ from vidhi.services.plan_asking import asked_choices, check_asking, open_for_spe
 from vidhi.services.plan_challenge import Before, close_challenge
 from vidhi.services.plan_refusal import note_half_plan, plan_files_differ
 from vidhi.services.plan_work import ask_for_what_is_needed, note_changed_criteria, nothing_to_plan
+from vidhi.services.replan import hold_ready_pr
 from vidhi.services.risks import reply_to_ignored_approvals
 from vidhi.services.self_check import before_code, check_self_check
 from vidhi.services.spec_gate import changing_spec
@@ -83,6 +84,7 @@ def pass_gates(gate: GateInput) -> str | None:
         reply_to_ignored_approvals(gate.context, pr=gate.pr, comments=comments)
     if gate.step == PLAN_STEP:
         announce_reopening(gate.context, pr=gate.pr)
+        hold_ready_pr(gate.context, gate.pr, gate.context.github.comments(gate.pr))
     if gate.step in ISSUE_STEPS:
         return _shared_refusal(gate) or gate_refusal(gate)
     note_spec_approval(gate.context, pr=gate.pr, comments=gate.comments)
@@ -124,7 +126,7 @@ def _approve_again(gate: GateInput, changes: str) -> Stop:
     )
     tested = finished is not None
     approved = plan.approved or (tested and bool(plan.accepted))
-    return approve_again(changes, plan_approved=approved, tested=tested)
+    return approve_again(changes, plan_approved=approved)
 
 
 def _lock_plan(gate: GateInput, env: dict[str, str]) -> None:

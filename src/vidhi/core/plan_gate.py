@@ -118,7 +118,6 @@ def revision_requests(
     )
     known = [*refused_plans, *([first_plan] if first_plan else [])]
     first_plan = min(known) if known else None
-    tested = first_finished(comments, step="tests", project=project, trusted=trusted)
     waiting: list[Comment] = []
     refused: list[tuple[Comment, str]] = []
     word = REVISE_PLAN.word
@@ -130,9 +129,6 @@ def revision_requests(
             refused.append((comment, f"Ignored `{word}` from {comment.author}: {reason}."))
         elif first_plan is None or comment.id < first_plan:
             refused.append((comment, f"`{word}` starts nothing: there is no plan to revise yet."))
-        elif tested is not None:
-            why = "the tests are written, so the plan can no longer be revised this way"
-            refused.append((comment, f"`{word}` starts nothing: {why}. Raise it on the PR."))
         else:
             waiting.append(comment)
     return Revisions(tuple(waiting), tuple(refused))
