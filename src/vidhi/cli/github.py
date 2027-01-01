@@ -11,6 +11,7 @@ uv run harness-github open --title "Spec 7" --label owner:ai < body.md
 uv run harness-github describe 7 < body.md
 uv run harness-github label 7 ai:needs-human [--remove]
 uv run harness-github plan-problem 7 < reason.md
+uv run harness-github suggest-rule 7 --technology python < rule.txt
 """
 
 import argparse
@@ -23,8 +24,8 @@ from vidhi.config.wiring import MissingTokenError, team_client
 from vidhi.core.constants import AGENT_SLUG_VARIABLE
 from vidhi.core.github import GitHubError, TeamGitHub
 from vidhi.core.outcome import Outcome
-from vidhi.core.project import ProjectConfigError, load_project
-from vidhi.services import plan_problem, team_github
+from vidhi.core.project import Project, ProjectConfigError, load_project
+from vidhi.services import add_rule, plan_problem, team_github
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -42,6 +43,9 @@ def _parser() -> argparse.ArgumentParser:
     inline.add_argument("--path", required=True)
     inline.add_argument("--line", required=True, type=int)
     commands.add_parser("push")
+    suggesting = commands.add_parser("suggest-rule")
+    suggesting.add_argument("number", type=int)
+    suggesting.add_argument("--technology", required=True)
     commands.add_parser("plan-problem").add_argument("number", type=int)
     opening = commands.add_parser("open")
     opening.add_argument("--title", required=True)
@@ -60,7 +64,7 @@ def _own_login(github: TeamGitHub) -> str:
     return f"{slug}[bot]" if slug else github.viewer_login()
 
 
-def _run(args: argparse.Namespace, github: TeamGitHub, root: Path, project: str) -> Outcome:
+def _run(args: argparse.Namespace, github: TeamGitHub, root: Path, project: Project) -> Outcome:
     """Run the chosen command."""
     match args.command:
         case "read":
@@ -77,14 +81,22 @@ def _run(args: argparse.Namespace, github: TeamGitHub, root: Path, project: str)
             return team_github.review_comment(github, args.number, args.path, args.line, text)
         case "push":
             return team_github.push(github, root)
-        case "plan-problem":
-            return plan_problem.report(github, project, args.number, sys.stdin.read())
+        case "plan-problem" | "suggest-rule":
+            return _tell_owner(args, github, project)
         case "open":
             return team_github.open_pull(github, root, args.title, sys.stdin.read(), args.label)
         case "describe":
             return team_github.describe(github, root, args.number, sys.stdin.read())
         case _:
             return team_github.label(github, args.number, args.name, remove=args.remove)
+
+
+def _tell_owner(args: argparse.Namespace, github: TeamGitHub, project: Project) -> Outcome:
+    """Run a command whose message the harness writes for the owner."""
+    text = sys.stdin.read()
+    if args.command == "plan-problem":
+        return plan_problem.report(github, project.id, args.number, text)
+    return add_rule.suggest_rule(project, github, args.number, args.technology, text)
 
 
 def main() -> None:
@@ -97,7 +109,7 @@ def main() -> None:
         running = os.environ.get("GITHUB_REPOSITORY", "")
         if running and running.lower() != project.repository.lower():
             fail(f"The settings name {project.repository}, but this run is for {running}.", 1)
-        finish(_run(args, team_client(project), root, project.id))
+        finish(_run(args, team_client(project), root, project))
     except MissingTokenError as error:
         fail(error, 2)
     except (ProjectConfigError, GitHubError, ValueError) as error:

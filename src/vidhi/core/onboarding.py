@@ -3,6 +3,7 @@
 from collections.abc import Iterable
 from enum import Enum
 
+from vidhi.core.commands import ADD_RULE, is_command
 from vidhi.core.github import Comment, Issue, LabelEvent
 from vidhi.core.owner import is_approver_comment, labeled_by
 
@@ -28,6 +29,9 @@ def next_onboarding_move(
     if issue.state != "open" or ONBOARDING not in issue.labels:
         return Move.NOTHING
     if labeled_by(label_events, ONBOARDING) not in approvers:
+        return Move.NOTHING
+    if comment is not None and is_command(comment.body, ADD_RULE.word):
+        # A command to the harness, not an answer.
         return Move.NOTHING
     if comment is None or is_approver_comment(comment, approvers):
         return Move.RUN

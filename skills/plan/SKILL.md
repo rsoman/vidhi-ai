@@ -152,3 +152,11 @@ On GitHub, do every read, search, comment, push, pull request and label with
 10. Commit `Plan: <spec>`, push, and comment a short summary with a link to the plan. Say that the
    owner can ask questions. When the spec needs a plan review, say that the lead engineer reads the
    plan next and that the harness asks for the approval after that; do not ask for it yourself. Never write the approval command itself.
+
+**A correction worth keeping.** When the owner says how something should have been designed, in a
+way that also holds for later work, suggest it as a rule: give the rule in one line of at most 300
+characters on standard input to `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-github suggest-rule
+<pr> --technology <a technology of the project, or all>`. The harness writes the `/add-rule` line
+for the owner to post. Do not write that line yourself, and do not change a rule file for it. A
+change that matters only to this ticket is not suggested. An `/add-rule` comment already posted is
+a command for the harness: it needs no answer.

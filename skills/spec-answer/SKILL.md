@@ -31,3 +31,11 @@ On GitHub, do every read, search, comment, push, pull request and label with
    `/defer <id>`.
 5. Never approve the spec or post an owner command, and never change an approved spec; change only
    the spec the PR adds.
+
+**A correction worth keeping.** When the owner says how something should have been designed, in a
+way that also holds for later work, suggest it as a rule: give the rule in one line of at most 300
+characters on standard input to `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-github suggest-rule
+<pr> --technology <a technology of the project, or all>`. The harness writes the `/add-rule` line
+for the owner to post. Do not write that line yourself, and do not change a rule file for it. A
+change that matters only to this ticket is not suggested. An `/add-rule` comment already posted is
+a command for the harness: it needs no answer.

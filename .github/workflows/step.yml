@@ -8,7 +8,8 @@ name: vidhi pipeline
 # accept queues a feature; run takes one and runs exactly one step, then starts the next run;
 # cleanup releases a feature whose run died; rerun-guard runs the test guard again after an
 # approver's allow comment; interview runs the requirement interview on an issue by comments;
-# onboarding describes an existing project on an issue by comments.
+# onboarding describes an existing project on an issue by comments; add-rule opens a pull request
+# for an approver's /add-rule.
 on:
   workflow_call:
     inputs:
@@ -476,6 +477,54 @@ jobs:
           uvx --from "$RUNNER_TEMP/vidhi" harness-test-guard rerun
           --pr "$PR_NUMBER" --comment "$COMMENT_ID" --action "$ACTION"
 
+  # An approver's /add-rule on an issue or PR: harness code opens a pull request that adds the
+  # line to the project's rules. It runs no Claude and does not look at the pipeline switch.
+  add-rule:
+    if: >-
+      github.event_name == 'issue_comment' && github.event.action == 'created' &&
+      github.event.comment.user.type != 'Bot' &&
+      startsWith(github.event.comment.body, '/add-rule')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # One at a time, so the same rule asked twice opens one pull request.
+    concurrency:
+      group: vidhi-add-rule-${{ github.repository }}
+      cancel-in-progress: false
+      queue: max
+    steps:
+      # The default branch, for the project's settings.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: rsoman/vidhi-ai
+          ref: ${{ inputs.vidhi_ref }}
+          path: vidhi-harness
+          persist-credentials: false
+      - name: Move vidhi out of the workspace
+        run: mv vidhi-harness "$RUNNER_TEMP/vidhi"
+      - uses: astral-sh/setup-uv@v7
+      - name: Agent App token
+        id: token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ inputs.agent_app_id }}
+          private-key: ${{ secrets.VIDHI_AGENT_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+      - name: Add the rule
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          VIDHI_AGENT_SLUG: ${{ steps.token.outputs.app-slug }}
+          HARNESS_OWNER: ${{ inputs.approvers }}
+          NUMBER: ${{ github.event.issue.number }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+        run: >-
+          uvx --from "$RUNNER_TEMP/vidhi" harness-add-rule
+          --number "$NUMBER" --comment "$COMMENT_ID"
+
   # The requirement interview on an issue with the `interview` label: the label from an approver,
   # and each comment on that issue, start one run that reads the whole issue. Who may start what is
   # decided by `harness-pipeline interview`. Kept apart from accept and run, so the feature queue
@@ -488,6 +537,7 @@ jobs:
       (github.event_name == 'issues' && github.event.label.name == 'ready' &&
       contains(github.event.issue.labels.*.name, 'interview')) ||
       (github.event_name == 'issue_comment' && github.event.comment.user.type != 'Bot' &&
+      !startsWith(github.event.comment.body, '/add-rule') &&
       contains(github.event.issue.labels.*.name, 'interview')))
     runs-on: ubuntu-latest
     # Above the step's own time limit, so harness-pipeline stops Claude before GitHub stops the job.
@@ -585,6 +635,7 @@ jobs:
       inputs.pipeline == 'on' && !github.event.issue.pull_request &&
       ((github.event_name == 'issues' && github.event.label.name == 'onboarding') ||
       (github.event_name == 'issue_comment' && github.event.comment.user.type != 'Bot' &&
+      !startsWith(github.event.comment.body, '/add-rule') &&
       contains(github.event.issue.labels.*.name, 'onboarding')))
     runs-on: ubuntu-latest
     # Above the step's own time limit, so harness-pipeline stops Claude before GitHub stops the job.

@@ -18,6 +18,7 @@ from vidhi.core.github import GitHubError, LabelEvent, PullRequest, ReviewGitHub
 from vidhi.core.ledger import Ledger
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import Project
+from vidhi.core.rule_request import is_rule_change
 from vidhi.core.run_record import outcome_of
 from vidhi.core.spec_pr import is_spec_pr, review_step
 from vidhi.core.team_message import YOUR_TURN
@@ -107,6 +108,8 @@ def decide(  # noqa: PLR0913
         return Decision("skip", f"PR {pr.number} is a draft; mark it ready to start a review.")
     if not pr.head_repo or pr.head_repo.lower() != repository.lower():
         return Decision("fork-note", f"PR {pr.number} comes from a fork.")
+    if not by_hand and is_rule_change(pr.head_ref, list(files)):
+        return Decision("skip", f"PR {pr.number} only adds a rule, which the owner reads.")
     how = "by hand" if by_hand else str(event.get("action"))
     return Decision("review", f"Review of PR {pr.number} starts ({how}).")
 

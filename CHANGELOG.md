@@ -40,6 +40,9 @@ Plans approved earlier stay approved.
   `typescript` next to `typescript-react` in `[rules] stack`. Some are blocking, so the next
   review of a change may name them. A project can replace or extend any of them in
   `.harness/rules/`.
+- **`/add-rule`.** An approver comments `/add-rule <technology or all> <the rule>` on an issue or
+  pull request, and the harness opens a small pull request that adds it as a blocking rule. Merge it
+  to make it count. The team suggests the line after a design correction.
 - **A technology with no rules no longer stops a step.** The rules listing, the health check and
   the plan say it has none. Check the health check's output for a misspelled name.
 

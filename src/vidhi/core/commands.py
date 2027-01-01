@@ -89,6 +89,11 @@ VALID = OwnerCommand("valid", True, "The owner's verdict that a finding was righ
 INVALID = OwnerCommand(
     "invalid", True, "The owner's verdict that a finding was wrong (the metrics)."
 )
+ADD_RULE = OwnerCommand(
+    "/add-rule",
+    False,
+    "Opens a pull request that adds one blocking rule, as in /add-rule python <rule> (the rules).",
+)
 
 OWNER_COMMANDS: tuple[OwnerCommand, ...] = (
     APPROVE_SPEC,
@@ -109,6 +114,7 @@ OWNER_COMMANDS: tuple[OwnerCommand, ...] = (
     BLOCK,
     VALID,
     INVALID,
+    ADD_RULE,
 )
 
 # A finding id: a letter for the step that found it, then its number. Q is the letter QA used
@@ -116,16 +122,18 @@ OWNER_COMMANDS: tuple[OwnerCommand, ...] = (
 FINDING_ID = r"[PRTSDQ]\d+"
 # The commands that take the team's answers, on the same line or below.
 WITH_ANSWERS = frozenset({RUN_NEXT.word, REVISE_PLAN.word})
+# The commands that may have more words after them on the first line.
+WITH_WORDS = WITH_ANSWERS | {ADD_RULE.word}
 
 
 def is_command(body: str, command: str) -> bool:
-    """Whether the first line of the comment is this command. Only a command that takes answers may
-    have more words after it."""
+    """Whether the first line of the comment is this command. Only a command that takes answers or a
+    rule may have more words after it."""
     lines = body.strip().splitlines()
     if not lines:
         return False
     first = lines[0].strip()
-    return first == command or (command in WITH_ANSWERS and first.split()[0] == command)
+    return first == command or (command in WITH_WORDS and first.split()[0] == command)
 
 
 def owner_command_pattern() -> re.Pattern[str]:

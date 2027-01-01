@@ -58,14 +58,16 @@ class PipelineClient(IssueClient):
         raise_for(response)
         return response.text
 
-    def create_pull(self, title: str, body: str, head: str, base: str) -> int:
-        """Open a draft pull request (title and body masked like every post)."""
+    def create_pull(
+        self, title: str, body: str, head: str, base: str, *, draft: bool = True
+    ) -> int:
+        """Open a pull request, a draft unless told (title and body masked like every post)."""
         payload = {
             "title": mask(title, known=(self._token,)),
             "body": mask(body, known=(self._token,)),
             "head": head,
             "base": base,
-            "draft": True,
+            "draft": draft,
         }
         return int(self._send("POST", f"/repos/{self.repository}/pulls", payload)["number"])
 
