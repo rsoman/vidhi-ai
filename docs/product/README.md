@@ -48,6 +48,7 @@ These words mean one thing each, in every spec, page and decision record of the 
 | **step result** | What a step must leave on GitHub to be ok, such as its PR or its review comment. | What the team says it did. |
 | **next-step message** | The comment that says what the owner does now, when the team has stopped. | A run record. |
 | **question** | Something only the owner can answer, with a plain number. | A finding, which the team acts on. |
+| **angle** | One of six ways a requirement is looked at while its spec is written: who, input, state, surroundings, dependencies, consequences. | A point of view on a finding. |
 | **harness labels** | The labels the harness sets, or that an approver sets to tell it something. | A project's own labels. |
 | **finished PR** | A PR whose review and QA are clean, so only the merge is left. | A merged PR. |
 | **put off** | The owner decided that a finding is fixed later, in an issue of its own. | A finding the team left open. |
