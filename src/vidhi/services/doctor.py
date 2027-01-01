@@ -13,7 +13,13 @@ from vidhi.config.env import environment
 from vidhi.core.architecture_settings import unused_settings
 from vidhi.core.outcome import Line, Outcome
 from vidhi.core.project import SETTINGS_FILE, Project, ProjectConfigError, load_project
-from vidhi.core.rules import RulesError, resolve_rule, resolve_rules
+from vidhi.core.rules import (
+    RulesError,
+    missing_stack,
+    no_rules_sentence,
+    resolve_rule,
+    resolve_rules,
+)
 from vidhi.core.version_places import HARNESS_REPOSITORY, USES
 from vidhi.services.box_step import fixed_values
 from vidhi.services.github_settings import OLD_CHECK, github_checks, required_on_github
@@ -176,6 +182,20 @@ def _rule_problems(project: Project, rules_dir: Path | None) -> list[str]:
     return sorted(problems)
 
 
+def _rule_notes(root: Path, rules_dir: Path | None) -> list[str]:
+    """Each technology of the project that has no rules, with how to give it some."""
+    if rules_dir is None:
+        return []
+    try:
+        project = load_project(root)
+    except ProjectConfigError:
+        return []
+    return [
+        f"{no_rules_sentence(name)} Check the spelling, or add .harness/rules/stack/{name}.md."
+        for name in missing_stack(rules_dir, project.root, project.stack)
+    ]
+
+
 def _empty_lists(project: Project) -> list[str]:
     """Each kind of test with a list written empty, which would find or accept nothing."""
     return [
@@ -229,7 +249,7 @@ def diagnose(  # noqa: PLR0913
             f"vidhi {project.vidhi_version} everywhere: plugin pin, workflows and settings; rules "
             f"resolve for {len(project.role_writes)} roles."
         )
-    for note in _unused_settings(root) + _container_notes(root):
+    for note in _unused_settings(root) + _container_notes(root) + _rule_notes(root, generic_dir):
         outcome.say(note)
     outcome.lines.extend(_age_warnings(root))
     required: frozenset[str] = frozenset()

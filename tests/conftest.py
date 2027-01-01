@@ -72,6 +72,7 @@ def plan_opening() -> str:
         "What could break it",
         "Reuse",
         "Walkthrough of one case",
+        "Rules applied",
         "Parts",
     )
     first = "".join(f"### {name}\n\nSome words.\n\n" for name in page)
@@ -220,6 +221,7 @@ def pytest_configure(config: pytest.Config) -> None:
             "079",
             "080",
             "081",
+            "082",
         ):
             config.addinivalue_line(
                 "markers", f"spec{spec}_AC{number}: spec {spec} acceptance criterion {number}"

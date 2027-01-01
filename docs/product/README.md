@@ -44,6 +44,9 @@ These words mean one thing each, in every spec, page and decision record of the 
 | **owner's page** | The first part of a plan, written for the owner, of at most 400 words. | The whole plan. |
 | **build sheet** | Everything in a plan after the owner's page, written for whoever builds. | Code. |
 | **costly choice** | A choice that is expensive to change later, or that changes what the owner sees, risks or pays. | Any choice at all. |
+| **design correction** | A comment in which the owner says how something should have been designed, in a way that also applies to later work. | A change that matters only to this ticket. |
+| **design note** | A design point written for the owner to read, which nothing waits for. | A finding. |
+| **rule pull request** | A small pull request that holds only an added rule. | The ticket's pull request. |
 | **plan promise** | One numbered thing a plan says the build will do, change or answer. | A criterion, which the spec holds. |
 | **proof table** | The last section of a spec: for each criterion, how a tester causes the case and what is then seen. | The tests themselves. |
 | **self-check** | The engineer's written check of its own change before pushing it. | The lead engineer's review. |

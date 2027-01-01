@@ -38,6 +38,15 @@ The layers of the architecture rule, as packages under `src/<package>/`:
 - **B** pytest turns warnings into errors (`filterwarnings = ["error"]`): fix the warning, do not
   filter it, unless a comment names the outside library that raises it.
 
+## Design
+
+- **N** Start with a function and a frozen dataclass. Use a class when data and the work on it
+  belong together.
+- **N** Ask for a `Protocol` where a caller needs one; use inheritance only to share real
+  behaviour, and prefer passing an object in.
+- **N** A choice between cases is a `match` or a dictionary of functions before it is a class
+  hierarchy.
+
 ## Code
 
 - **B** Python 3.12 or later, modern syntax: `list[str]`, `X | None`, `match` where it reads
@@ -47,6 +56,11 @@ The layers of the architecture rule, as packages under `src/<package>/`:
 - **B** Every module, class and function has a docstring (the readable-code rule).
 - **B** Data crosses layer boundaries as dataclasses or Pydantic models, never loose dicts.
 - **B** No bare `except`. Raise domain errors; translate them at the edge (HTTP, CLI).
+- **B** Errors are told apart by their class, never by matching the message text.
+- **B** Code that branches on a fixed set of kinds (an `Enum`, a `Literal`, a union) ends with
+  `case _: assert_never(value)`, so the type check fails when a new kind is not handled.
+- **B** A Pydantic model for outside input forbids unknown fields (`extra="forbid"`).
+- **N** Independent async calls run together in an `asyncio.TaskGroup`.
 - **B** `logging` in services, never `print` (a CLI's own output is fine).
 - **N** `async` only for I/O, and nothing blocking inside an `async` function.
 - **N** Prefer plain functions and frozen dataclasses. Modules named for what they do, not

@@ -21,7 +21,7 @@ first. They win over anything here that they contradict.
   covered; assertions on observable behaviour; thin steps; deterministic tests; the contract
   makes sense. Post an AC coverage table (AC, scenarios, verdict). Findings `T1`, `T2`...
 - `vidhi:review`: the review rule, plus an ADR check (breaking one is blocking) and "is there a
-  clearly simpler design" (non-blocking). Findings `R1`, `R2`... Round 2 and later: only the
+  clearly simpler design" (a design note when no rule covers it). Findings `R1`, `R2`... Round 2 and later: only the
   commits since my last review, and whether each fix resolves its finding.
 - On a plan or a design I ask whether each part has one job, whether any logic is repeated, and
   whether it can be extended without rewriting it.

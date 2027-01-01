@@ -9,7 +9,7 @@ EXTRA = ".extra.md"
 
 
 class RulesError(Exception):
-    """The rules cannot be resolved: a conflict or a missing language rule."""
+    """The rules cannot be resolved: a conflict, or a rule that is not there."""
 
 
 @dataclass(frozen=True)
@@ -32,8 +32,25 @@ def resolve_rules(
     names |= {f"roles/{role}.md"} & (
         set(_names(generic_dir, "roles")) | set(_names(project_dir, "roles"))
     )
-    names |= {f"stack/{name}.md" for name in stack}
+    without = set(missing_stack(generic_dir, project_root, stack))
+    names |= {f"stack/{name}.md" for name in stack if name not in without}
     return [_resolve_one(name, generic_dir, project_dir) for name in sorted(names)]
+
+
+def missing_stack(generic_dir: Path, project_root: Path, stack: tuple[str, ...]) -> list[str]:
+    """The technologies that have no rule file at all, neither the harness's nor the project's."""
+    folders = (generic_dir, project_root / PROJECT_RULES)
+    files = ("stack/{}.md", "stack/{}" + EXTRA)
+    return [
+        name
+        for name in stack
+        if not any((folder / file.format(name)).is_file() for folder in folders for file in files)
+    ]
+
+
+def no_rules_sentence(name: str) -> str:
+    """The words that say a technology has no rules."""
+    return f"No rules for {name}."
 
 
 def resolve_rule(name: str, generic_dir: Path, project_root: Path) -> Rule:
@@ -79,9 +96,11 @@ def _read(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
-def render(rules: list[Rule]) -> str:
-    """Each rule under a heading that names where it came from."""
-    return "\n".join(f"## {rule.name} ({rule.source})\n\n{rule.text.rstrip()}\n" for rule in rules)
+def render(rules: list[Rule], without: list[str] | None = None) -> str:
+    """Each rule under a heading that names where it came from, then each technology without."""
+    parts = [f"## {rule.name} ({rule.source})\n\n{rule.text.rstrip()}\n" for rule in rules]
+    parts += [f"{no_rules_sentence(name)}\n" for name in without or []]
+    return "\n".join(parts)
 
 
 def rules_hash(rules: list[Rule]) -> str:

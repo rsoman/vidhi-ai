@@ -268,6 +268,6 @@ def test_a_small_spec_keeps_its_three_parts_beside_a_reviewed_one(git_repo: Path
     (git_repo / "docs" / "plans" / "000-big.md").write_text(big, encoding="utf-8")
     small = PLAN_TEXT
     extra = ("How it works", "Approaches", "Design", "What could break it")
-    for name in (*extra, "Walkthrough of one case", "Parts"):
+    for name in (*extra, "Walkthrough of one case", "Rules applied", "Parts"):
         small = _without(small, name)
     assert _run_plan(git_repo, github, small) == 0, _said(github)

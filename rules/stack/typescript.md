@@ -69,7 +69,8 @@ with a framework rule such as `vue` or `nestjs`. Shared rules are in the core ru
 
 ## Tests
 
-Vitest for every test. Acceptance scenarios are `.feature` files run by Vitest through one Gherkin
+Vitest for every unit and component test; a framework rule may name another tool for end-to-end
+tests. Acceptance scenarios are `.feature` files run by Vitest through one Gherkin
 plugin that the project names in its ADR.
 
 - **B** Step code of the scenarios stays thin and calls the same helpers as the unit tests.

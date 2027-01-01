@@ -74,6 +74,7 @@ list) instead.
 | SAFE-51 | Service images need a digest; on a computer the owner runs the service; the team's own runs reach them inside the team's container (spec 066). | [spec 065 AC8 to AC11](../../specs/065-tests-can-use-a-database.md#acceptance-criteria) | built |
 | SAFE-52 | On GitHub, the team's commands run in a container that holds no key and reaches only the project's listed websites and services; web fetch and search are refused, a guard keeps the file tools to the step's folders, refused websites are named, and setup suggests the package sites to list. | [spec 066 AC1 to AC6, AC12, AC13](../../specs/066-team-commands-run-in-a-box.md#acceptance-criteria) | built |
 | SAFE-53 | The team's GitHub work, tests and harness commands still work, nothing written in the container runs outside it, and a broken way in stops every command, file read and file change. | [spec 066 AC7 to AC11](../../specs/066-team-commands-run-in-a-box.md#acceptance-criteria) | built |
+| SAFE-54 | The harness writes a project rule only from an approver's `/add-rule`, only by adding a line, and only in a pull request the owner merges. | [spec 082 AC10, AC11](../../specs/082-plans-follow-written-design-rules.md#acceptance-criteria) | planned |
 
 ## History
 

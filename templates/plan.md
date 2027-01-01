@@ -66,6 +66,12 @@ the existing one is not used.
 
 One real example and one failure, each followed from start to finish.
 
+## Rules applied
+
+For each technology of the project: which of its rules shaped the design and how, or why none did.
+Name each old breach in the code the change touches. A technology with no rules also gets
+"No rules for <name>." under "Not tried" on the owner's page.
+
 ## Parts
 
 For each part, class and interface the change adds or alters: its one job, what it must not do,
@@ -100,6 +106,8 @@ Optional: numbered checks `C1`, `C2`... that refine an AC, each naming the AC it
 
 - [ ] Lint, format, types, build and tests pass in CI.
 - [ ] At least 80% of changed lines covered.
+
+A technology with no rules is named under "Not tried" in every plan, small ones too.
 
 A small change (a spec that needs no plan review) has the page for the owner, and in the build
 sheet only "The choice", "Reuse", "Promises", "Changes" and "Tests".

@@ -31,6 +31,18 @@ To upgrade a project, run `harness-move`. If the project has its own `docs/plans
 give it the new headings (see the plugin's `templates/plan.md`), or its next plan is refused.
 Plans approved earlier stay approved.
 
+- **Written design rules.** The layer rules now also cover one job per class and function, when a
+  pattern or hierarchy is justified, repeated logic and SOLID, and Python and TypeScript with React
+  have design guidance. A plan says under "Rules applied" how they shaped it. A design blocks a
+  review only for a breach of a blocking rule; other design points are notes.
+- **More shared rules.** Tests, refactoring, speed work, loading, record access, and a new rule for
+  data and outside services, plus points for Python and for React. A React project should now list
+  `typescript` next to `typescript-react` in `[rules] stack`. Some are blocking, so the next
+  review of a change may name them. A project can replace or extend any of them in
+  `.harness/rules/`.
+- **A technology with no rules no longer stops a step.** The rules listing, the health check and
+  the plan say it has none. Check the health check's output for a misspelled name.
+
 ## 0.3.0
 
 A trial release, like 0.2.0. Expect a 0.3.1 with fixes from real use.

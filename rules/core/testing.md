@@ -29,6 +29,18 @@ without behaviour; say so in the PR.
 - Every acceptance criterion has a test, named or tagged so the reader can match it to the spec.
 - At least 80% of changed lines are covered.
 
+## What a test proves (B)
+
+- Tests replace only what is outside the program: outside APIs and systems, time and randomness.
+  The project's own modules run for real; a mock of one of them is a finding. A fake adapter
+  behind one of the project's interfaces is not a mock of a module.
+- A test checks what a caller sees (the return value, the screen, the response), not which
+  internal methods were called or in what order.
+- Expected values come from the spec or a worked example, written as literals, not worked out
+  the way the code works them out.
+- A fake passes the same tests as the real adapter, so both behave the same on "not found",
+  duplicates and errors.
+
 ## General (B)
 
 - Tests are deterministic: no network, no real clock, no randomness without a fixed seed.

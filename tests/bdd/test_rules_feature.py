@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
-from vidhi.core.rules import Rule, RulesError, render, resolve_rules, rules_hash
+from vidhi.core.rules import Rule, RulesError, missing_stack, render, resolve_rules, rules_hash
 
 scenarios("rules.feature")
 
@@ -46,6 +46,13 @@ def project_rule(setup: dict[str, object], name: str, text: str) -> None:
     path.write_text(f"{text}\n", encoding="utf-8")
 
 
+def _places(setup: dict[str, object]) -> tuple[Path, Path, tuple[str, ...]]:
+    """The generic rules, the project and its technologies."""
+    generic, project, stack = setup["generic"], setup["project"], setup["stack"]
+    assert isinstance(generic, Path) and isinstance(project, Path) and isinstance(stack, tuple)
+    return generic, project, stack  # pyright: ignore[reportUnknownVariableType]
+
+
 def _resolve(setup: dict[str, object], role: str) -> list[Rule]:
     generic, project, stack = setup["generic"], setup["project"], setup["stack"]
     assert isinstance(generic, Path) and isinstance(project, Path) and isinstance(stack, tuple)
@@ -62,7 +69,8 @@ def resolved(setup: dict[str, object], role: str) -> None:
 
 @when(parsers.parse('the rules for "{role}" are printed'))
 def printed(setup: dict[str, object], role: str) -> None:
-    setup["output"] = render(_resolve(setup, role))
+    rules = _resolve(setup, role)
+    setup["output"] = render(rules, missing_stack(*_places(setup)))
 
 
 @when(parsers.parse('the rules for "{role}" are resolved twice'))
@@ -121,6 +129,11 @@ def fails(setup: dict[str, object], text: str) -> None:
 @then(parsers.parse('the output has the heading "{heading}"'))
 def heading(setup: dict[str, object], heading: str) -> None:
     assert f"## {heading}" in str(setup["output"]).splitlines()
+
+
+@then(parsers.parse('the output has the line "{line}"'))
+def has_line(setup: dict[str, object], line: str) -> None:
+    assert line in str(setup["output"]).splitlines()
 
 
 @then("the two hashes differ")

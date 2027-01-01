@@ -16,6 +16,15 @@ project adds. If the linter or formatter accepts it, do not argue about it in re
   150. Longer code needs a reason in the PR or a linked follow-up issue. Where the stack rule
   names a check for size or complexity, CI enforces it.
 
+## Change and speed
+
+- **B** A refactoring PR changes structure only: the tests pass without being changed.
+- **N** Refactor in small steps, each with the tests passing. To change an interface other code
+  uses, add the new one, move the callers, then remove the old one.
+- **B** Speed work comes with a measurement: a PR that makes code harder to read to make it faster
+  shows the numbers before and after. Until a measurement shows a problem, the code stays simple.
+- **N** Independent slow calls run together, not one after another.
+
 ## The new-technology gate (B)
 
 Adding a language, framework, database tool, infrastructure tool or test runner needs, in the same

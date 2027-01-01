@@ -164,7 +164,8 @@ upheld one with an unchanged plan, fails the check too. A problem is posted on t
 Each plan the run changed must also have the shape in `vidhi.core.document_parts`
 (`vidhi.services.plan_refusal`): a page "For the owner" of at most 400 words with its five `###`
 headings, then "Build sheet" and its sections, fewer of them when no spec of that plan needs a plan
-review. Each heading has text, and no other section comes before the sheet's "Parts" (before "Reuse"
+review. A full sheet includes "Rules applied", and the page says "No rules for <name>." for each
+technology of the project with no rule file. Each heading has text, and no other section comes before the sheet's "Parts" (before "Reuse"
 in a small plan); the list of accepted risks at the end of the page is allowed and not counted. One
 comment names every missing heading and the word count and asks for `/run-next`. It carries a
 `harness-plan-incomplete` line. While it is newer than the last finished plan run,
@@ -1076,7 +1077,7 @@ into a file with the Write tool and post the file; with team runs posting as the
 comment still never counts.
 
 **Rules.** `rules/always-on.md`; `rules/hand-run.md` for a session run by hand; `core/` writing, readable-code (vidhi-ai `CLAUDE.md` rule 9, for
-every stack), architecture (layers, ADR 0006), code-style, testing, review, delivery, adr-and-design, security; `roles/<role>.md`;
+every stack), architecture (layers, ADR 0006), code-style, testing, review, delivery, adr-and-design, security, data; `roles/<role>.md`;
 `stack/python.md` and `stack/typescript-react.md`, generalised from the Vaikhari conventions;
 `stack/typescript.md`, `stack/vue.md` and `stack/nestjs.md` (issue 213), each loaded on its own, with
 `vue` and `nestjs` listed beside `typescript` in a project's `[rules] stack`. The
@@ -1613,7 +1614,8 @@ list reads the same command lines, so text such as `curl` inside a heredoc is no
 Generic rules in the plugin's `rules/`: `core/*.md` for every role, `roles/<role>.md` for one role,
 `stack/<name>.md` for each language or framework in the project's `[rules] stack`. The project's
 `.harness/rules/` uses the same names: `<name>.md` replaces, `<name>.extra.md` is appended, both
-is an error naming the rule, a stack entry with no rule anywhere is an error. Output is sorted by
+is an error naming the rule. A stack entry with no rule file is left out, and the output and the
+health check say "No rules for <name>."; an extra with nothing to extend is still an error. Output is sorted by
 name, each rule headed `## <name> (<source>)`, followed by `rules-hash: <12 hex>`. The generic
 folder comes from `VIDHI_RULES_DIR`, else `$CLAUDE_PLUGIN_ROOT/rules`, else the copy bundled in
 the package (`vidhi/_rules`, port PR 7), else the repository's `rules/` in a development checkout;

@@ -31,8 +31,11 @@ On GitHub, do every read, search, comment, push, pull request and label with
    misleading.
 4. Finding ids `R1`, `R2`...; file-specific ones also as inline comments
    (`harness-github review-comment <pr> --path <file> --line <n>`). Each has a confidence
-   (`low` never blocks). At most 5 non-blocking. Breaking an accepted ADR is blocking; a clearly
-   simpler design is a non-blocking suggestion.
+   (`low` never blocks). A design blocks only for a breach of a blocking design rule, which the
+   finding names. A breach of a noted design rule, an opinion that no rule covers and an old breach that
+   the change left as it was are each a design note: write it in the summary, starting "Design
+   note:", not as a finding. At most 5 non-blocking. Breaking an accepted ADR is blocking; a clearly
+   simpler design that no rule covers is a design note.
 5. Round 2 and later: only the commits since the previous review, and for each earlier finding
    whether it is resolved.
 6. End the summary with `<!-- harness-review v1 project=<id> blocking=<n> nonblocking=<m> -->`, and
