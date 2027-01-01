@@ -582,3 +582,12 @@ def test_the_part_question_gives_the_recommendation_before_the_problem_and_optio
         )
     ]
     assert places == sorted(places)
+
+
+@pytest.mark.spec080_AC11
+def test_a_part_question_asked_again_keeps_what_accepting_leaves(asked: Pr) -> None:
+    """The owner sees the cost of accepting every time the question is shown."""
+    assert ask(context(asked.project, asked.github), 7, step="plan", text="[]").code == 0
+    again = asked.github.comments(7)[-1].body
+    assert "If you accept, this is left as it is" in again
+    assert "others first" in again
