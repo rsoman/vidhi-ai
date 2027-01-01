@@ -215,6 +215,19 @@ def test_a_second_revision_may_not_drop_tests_still_to_redo(git_repo: Path) -> N
 
 
 @pytest.mark.spec083_AC5
+@pytest.mark.spec083_AC7
+def test_a_plan_nobody_approves_may_not_drop_tests_still_to_redo(git_repo: Path) -> None:
+    git(git_repo, "config", "user.email", "test@example.invalid")
+    git(git_repo, "config", "user.name", "Test")
+    plan = "docs/plans/001-greeting.md"
+    _commit(git_repo, plan, "## Tests to redo\n\n- tests/a.py: change\n")
+    _commit(git_repo, plan, "## Tests to redo\n\nNone.\n")
+    github = plan_pr(PLANNED, TESTED, ASK, (BOT, record("plan")))
+    found = dropped_redo(context(load_project(git_repo), github), 7, git_repo)
+    assert "tests/a.py" in " ".join(found)
+
+
+@pytest.mark.spec083_AC5
 def test_a_revision_may_change_its_own_list_until_it_is_approved(git_repo: Path) -> None:
     github = plan_pr(PLANNED, TESTED, FROZEN, ASK, (BOT, record("plan")))
     assert dropped_redo(context(load_project(git_repo), github), 7, git_repo) == []

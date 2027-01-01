@@ -97,21 +97,22 @@ def dropped_redo(context: PrContext[GitHub], pr: int, repo: Path) -> list[str]:
     if not asked:
         return []
     frozen = [
-        comment.id
+        (comment.id, str(record.fields["freeze"]))
         for comment in comments
         for record in read_run_records([comment], project=project, trusted=trusted)
         if record.fields.get("freeze")
     ]
-    since = max([*frozen[-1:], asked[0]])
-    earlier = [
-        held
-        for held in plan_records(comments, project=project, trusted=trusted)
-        if since < held.approval < asked[-1]
-    ]
+    pins = plan_records(comments, project=project, trusted=trusted)
+    since = max([asked[0], *(comment for comment, _ in frozen[-1:])])
+    earlier = [pin for pin in pins if since < pin.approval < asked[-1]]
+    if pins:
+        versions = [(path, pin.head) for pin in earlier[-1:] for path in pin.files]
+    else:
+        versions = _versions_since(repo, frozen[-1][1] if frozen else "")
     dropped: list[str] = []
-    for path in earlier[-1].files if earlier else ():
+    for path, commit in versions:
         try:
-            old = tests_to_redo(run_git(repo, "show", f"{earlier[-1].head}:{path}"))
+            old = tests_to_redo(run_git(repo, "show", f"{commit}:{path}"))
         except subprocess.CalledProcessError:
             continue
         now = (repo / path).read_text(encoding="utf-8") if (repo / path).is_file() else ""
@@ -120,7 +121,22 @@ def dropped_redo(context: PrContext[GitHub], pr: int, repo: Path) -> list[str]:
             for test in old
             if test not in tests_to_redo(now)
         ]
-    return dropped
+    return list(dict.fromkeys(dropped))
+
+
+def _versions_since(repo: Path, freeze: str) -> list[tuple[str, str]]:
+    """Each plan with each commit that changed it after the tests were last reviewed. Used for
+    plans nobody approves, which have no saved approval to compare with."""
+    span = f"{freeze}..HEAD" if freeze else "HEAD"
+    versions: list[tuple[str, str]] = []
+    try:
+        for file in sorted((repo / PLANS_FOLDER).glob("*.md")):
+            path = f"{PLANS_FOLDER}{file.name}"
+            commits = run_git(repo, "log", "--format=%H", span, "--", path).split()
+            versions += [(path, commit) for commit in commits]
+    except subprocess.CalledProcessError:
+        return []
+    return versions
 
 
 def missing_parts(repo: Path, changed: list[str], *, redo: bool = False) -> list[str]:
