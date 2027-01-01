@@ -10,6 +10,7 @@ from vidhi.core.ledger import Ledger, parse_ruling, save_ledger
 from vidhi.core.outcome import Outcome
 from vidhi.core.owner import is_approver_comment
 from vidhi.core.part_findings import challenge_problems
+from vidhi.core.replan import Redo
 from vidhi.core.risks import mark_security
 from vidhi.core.steps import PLAN_CHALLENGE
 from vidhi.core.team_message import working
@@ -31,6 +32,8 @@ class Before:
     branch: str = ""
     # The merge the update step started.
     merge: Merge | None = None
+    # The redo of tests a revised plan started, when there is one.
+    redo: Redo | None = None
     # Why the step cannot start after all.
     refusal: str = ""
 

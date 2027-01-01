@@ -13,7 +13,7 @@ from vidhi.core.owner import is_approver_comment
 from vidhi.core.run_record import read_run_records
 
 # The steps in which the engineer may find a frozen test wrong.
-RAISING_STEPS = ("implement", "fix", "triage", "update")
+RAISING_STEPS = ("tests", "implement", "fix", "triage", "update")
 FIELDS = ("test", "file", "change")
 
 

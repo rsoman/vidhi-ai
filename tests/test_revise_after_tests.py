@@ -110,8 +110,8 @@ def test_a_revision_before_the_tests_changes_nothing_here() -> None:
 @pytest.mark.spec083_AC5
 def test_the_plan_names_the_tests_to_redo() -> None:
     text = "## Tests to redo\n\n- `tests/test_a.py`: change\n- tests/test_b.py: remove\n"
-    assert listed_in_plan(text) == {"tests/test_a.py", "tests/test_b.py"}
-    assert listed_in_plan("## Tests to redo\n\nNone.\n") == frozenset()
+    assert listed_in_plan(text) == {"tests/test_a.py": "change", "tests/test_b.py": "remove"}
+    assert listed_in_plan("## Tests to redo\n\nNone.\n") == {}
 
 
 @pytest.mark.spec083_AC5

@@ -1,7 +1,8 @@
 """A plan revised after the tests: which build runs no longer count, and which tests to redo."""
 
+import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from vidhi.core.commands import REVISE_PLAN, is_command
 from vidhi.core.github import Comment
@@ -17,7 +18,7 @@ BUILD_STAGES = ("implement", "review", "qa", PAGE_STATUS)
 TEST_STAGES = ("tests", "review-tests")
 # The plan's list of tests to redo, from its heading to the next heading, and one line of it.
 REDO_LIST = re.compile(r"^##\s+Tests to redo\s*$(.*?)(?=^##\s|\Z)", re.MULTILINE | re.DOTALL)
-REDO_LINE = re.compile(r"^\s*[-*]\s+`?([^`:\n]+?)`?\s*:\s*(?:change|remove|add)\b", re.MULTILINE)
+REDO_LINE = re.compile(r"^\s*[-*]\s+`?([^`:\n]+?)`?\s*:\s*(change|remove|add)\b", re.MULTILINE)
 
 
 @dataclass(frozen=True)
@@ -92,7 +93,33 @@ def split_runs(
     return kept, old
 
 
-def tests_to_redo(plan_text: str) -> frozenset[str]:
-    """The test files the plan lists to change, remove or add."""
+def tests_to_redo(plan_text: str) -> dict[str, str]:
+    """The test files the plan lists, each with change, remove or add."""
     found = REDO_LIST.search(plan_text)
-    return frozenset(REDO_LINE.findall(found.group(1))) if found else frozenset()
+    return dict(REDO_LINE.findall(found.group(1))) if found else {}
+
+
+@dataclass(frozen=True)
+class Redo:
+    """A redo of tests under way: the commit they were frozen at and what the plan lists."""
+
+    freeze: str
+    files: dict[str, str] = field(default_factory=dict[str, str])
+    # The default branch's commit, whose own test changes do not count.
+    base: str = ""
+    # The frozen test files that may change with no further permission.
+    allowed: frozenset[str] = frozenset()
+
+    def to_text(self) -> str:
+        """The redo as one line of text, to hand to the step's commands."""
+        data = {"freeze": self.freeze, "base": self.base, "files": self.files}
+        return json.dumps({**data, "allowed": sorted(self.allowed)})
+
+
+def read_redo(text: str) -> Redo | None:
+    """The redo a line of text holds, or None when there is none."""
+    if not text:
+        return None
+    data = json.loads(text)
+    allowed = frozenset[str](data.get("allowed", ()))
+    return Redo(str(data["freeze"]), data.get("files", {}), str(data.get("base", "")), allowed)

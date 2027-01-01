@@ -9,11 +9,14 @@ from pathlib import Path
 
 from vidhi.adapters.git import commit_id, uncommitted_files
 from vidhi.cli.output import fail, finish
+from vidhi.config.env import environment
 from vidhi.config.wiring import MissingTokenError, client_for
+from vidhi.core.constants import REDO_VARIABLE
 from vidhi.core.github import GitHubError
 from vidhi.core.new_tests_report import NotJudged, not_committed, report
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import ProjectConfigError, load_project
+from vidhi.core.replan import read_redo
 from vidhi.services.new_tests import judge_new_tests
 
 NO_BASE = "the base commit {commit} is not in this clone."
@@ -52,7 +55,7 @@ def _check(repo: Path, pr: int) -> tuple[str, int]:
         commit_id(repo, base)
     except ValueError:
         return report(commit, (NotJudged(NO_BASE.format(commit=base[:7])),), (), "")
-    verdict = judge_new_tests(repo, project, base)
+    verdict = judge_new_tests(repo, project, base, read_redo(environment().get(REDO_VARIABLE, "")))
     unjudged = {item.line for item in verdict.red.not_judged}
     problems = tuple(line for line in verdict.red.problems if line not in unjudged)
     coverage = "" if verdict.coverage.passed else verdict.coverage.message

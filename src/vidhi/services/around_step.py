@@ -6,7 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from vidhi.adapters.git import commit_id
-from vidhi.core.constants import APPROVED_PLAN_VARIABLE, CONFLICTS_VARIABLE
+from vidhi.core.constants import CONFLICTS_VARIABLE
 from vidhi.core.gap import BUILD_STEPS
 from vidhi.core.next_step import Stop, for_computer
 from vidhi.core.outcome import Outcome
@@ -44,7 +44,6 @@ from vidhi.services.plan import (
     current_standing,
     mark_revisions_answered,
     pin_approved_plan,
-    plan_review_needed,
     reply_to_early_approvals,
     reply_to_empty_plan_approvals,
     reply_to_refused_revisions,
@@ -54,7 +53,7 @@ from vidhi.services.plan_asking import asked_choices, check_asking, open_for_spe
 from vidhi.services.plan_challenge import Before, close_challenge
 from vidhi.services.plan_refusal import note_half_plan, plan_files_differ
 from vidhi.services.plan_work import ask_for_what_is_needed, note_changed_criteria, nothing_to_plan
-from vidhi.services.replan import hold_ready_pr
+from vidhi.services.replan import hold_ready_pr, lock_for
 from vidhi.services.risks import reply_to_ignored_approvals
 from vidhi.services.self_check import before_code, check_self_check
 from vidhi.services.spec_gate import changing_spec
@@ -129,17 +128,6 @@ def _approve_again(gate: GateInput, changes: str) -> Stop:
     return approve_again(changes, plan_approved=approved)
 
 
-def _lock_plan(gate: GateInput, env: dict[str, str]) -> None:
-    """Name the approved plan for the tests step, so it cannot push a change to it."""
-    context = gate.context
-    if not plan_review_needed(context.github, gate.pr):
-        return
-    comments = context.github.comments(gate.pr)
-    record = current_standing(context, pr=gate.pr, comments=comments).record
-    if record:
-        env[APPROVED_PLAN_VARIABLE] = gate.head
-
-
 def look_before(gate: GateInput, repo: Path | None, env: dict[str, str]) -> Before:
     """Remember what the checks after the step compare with. A bug's first test is shown
     on the PR before it is checked, and the update step's merge is started."""
@@ -148,9 +136,9 @@ def look_before(gate: GateInput, repo: Path | None, env: dict[str, str]) -> Befo
     _show_first_test(gate, repo)
     open_for_spec_change(gate, repo, env)
     last_comment = max((c.id for c in gate.comments), default=0)
+    redo = lock_for(gate.context, gate.pr, step=gate.step, head=gate.head, env=env)
     if gate.step == "tests":
-        _lock_plan(gate, env)
-        return Before(last_comment=last_comment)
+        return Before(last_comment=last_comment, redo=redo)
     if gate.step == PLAN_CHALLENGE and repo and plan_files_differ(gate.context, gate.pr, repo):
         return Before(refusal=CHECKOUT_DIFFERS)
     if gate.step in RESULT_STEPS:
@@ -236,7 +224,7 @@ def _check_step(
     if repo is None:
         return None
     if gate.step == "tests":
-        return check_new_tests(gate.context, gate.pr, repo)
+        return check_new_tests(gate.context, gate.pr, repo, redo=before.redo)
     if gate.step == "triage" and commit_id(repo, "HEAD") != before.commit:
         # Once the code is built, its tests pass and there is no failing output to show.
         if not _is_built(gate):
