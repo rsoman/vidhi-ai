@@ -31,9 +31,10 @@ with a framework rule such as `vue` or `nestjs`. Shared rules are in the core ru
   needs one (a Vue single-file component, a config file).
 - **B** Imports name the file they need. No `index.ts` that re-exports a whole folder: it hides
   which layer an import reaches, causes import cycles and defeats tree shaking.
-- **B** Importing a file runs no code beyond declarations (no top-level calls, listeners or
-  writes), so a bundler can drop what is unused and a module can be loaded later. The one file that
-  starts the app (`main.ts`, with `createApp(App).mount()` or `bootstrap()`) is the exception.
+- **B** Importing a file does no work: no network, file or database call, no task started and no
+  listener attached. Building a value (a schema, a store, a router) is fine, so a bundler can drop
+  what is unused and a module can be loaded later. The one file that starts the app (`main.ts`,
+  with `createApp(App).mount()` or `bootstrap()`) is the exception.
 - **N** Dependencies are ES modules (`lodash-es`, not `lodash`). A new front-end dependency states
   its size in the bundle in the PR.
 
