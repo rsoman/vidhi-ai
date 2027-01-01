@@ -1,6 +1,6 @@
 # 083: The build follows the plan, and blocking findings are counted
 
-- **Status:** draft
+- **Status:** approved (owner, 1 Jan 2027)
 - **Owner:** Claude-generated
 - **Phase:** v0.4.0 (milestone 3 on GitHub, issue #361, part 3 of 3)
 - **Technical plan:** `docs/plans/083-the-build-follows-the-plan-and-blocking-findings-are-counted.md`
