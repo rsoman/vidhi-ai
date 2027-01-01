@@ -55,9 +55,10 @@ The program trades the code for the App's id, name and private key. It keeps onl
 
 ## The choice
 
-A, with C as the fallback. **This flow has not been tried.** The first build task is a trial on your
-computer: does GitHub accept the description with the webhook off, and does the browser return to
-`127.0.0.1`. If it does not, you get C and I come back to you.
+A, with C as the fallback. The owner tried the flow on Windows on 31 Dec 2026, on a personal
+account: GitHub accepted the description with no webhook, returned to `127.0.0.1` with exactly the
+permissions asked, and sent no webhook secret. Not tried: an organization account and the install
+page.
 
 ## Design
 
@@ -73,6 +74,16 @@ computer: does GitHub accept the description with the webhook off, and does the 
   exists and how to make a new key for it.
 - A reused App's permissions are read from its **installation** on the repository, which holds what
   was accepted, not only what was asked.
+
+## Changes since approval (walkthrough with the owner)
+
+- The terminal and the chat call the same operations, `status`, `apply` and `run_command`. In the
+  chat the create command waits up to 8 minutes for the click, and the skill gives it a 10 minute
+  time limit. A computer that cannot open a browser stops at once and says so.
+- The yes is given on a text that names the two repository variables.
+- On Windows the key file relies on the home folder's own permissions.
+- With no App anywhere, setup first asks "create or have", with create as the default, so that an
+  App made by hand can still be given.
 
 ## What could break it
 

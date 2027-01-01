@@ -180,8 +180,8 @@ def planned_changes(  # noqa: PLR0913
     return changes
 
 
-def app_id_change(gh: Gh, repository: str, name: str, value: str) -> Change:
-    """The change for the variable that holds the agent App's ID."""
+def variable_change(gh: Gh, repository: str, name: str, value: str) -> Change:
+    """The change for one repository variable that holds a plain value."""
     return _variable_change(gh, repository, name, value, as_set=False)
 
 

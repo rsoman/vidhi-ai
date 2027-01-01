@@ -4,6 +4,7 @@ private key is read only here and never logged.
 
 import time
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
@@ -23,6 +24,55 @@ LIFE_S = 9 * 60
 
 class AppTokenError(Exception):
     """The token could not be minted; the message says what to fix and never holds the key."""
+
+
+class AppNotInstalled(AppTokenError):
+    """The App is not installed on the repository."""
+
+
+class AppKeyRefused(AppTokenError):
+    """GitHub does not take the key."""
+
+
+@dataclass(frozen=True)
+class AppInfo:
+    """Who an App is: its id, its name in addresses and the account that owns it."""
+
+    id: int
+    slug: str
+    owner: str
+
+
+def app_info(
+    environ: Mapping[str, str],
+    *,
+    transport: httpx.BaseTransport | None = None,
+    now: float | None = None,
+) -> AppInfo:
+    """Sign in with the key and ask GitHub which App it is."""
+    token = _app_jwt_from(environ, now)
+    with _app_client(token, transport) as client:
+        app = _call(client, "GET", "/app", "")
+    owner = cast(dict[str, Any], app.get("owner") or {})
+    return AppInfo(int(app["id"]), str(app["slug"]), str(owner.get("login", "")))
+
+
+def installation_permissions(
+    environ: Mapping[str, str],
+    repository: str,
+    *,
+    transport: httpx.BaseTransport | None = None,
+    now: float | None = None,
+) -> dict[str, str] | None:
+    """What the owner accepted for the App on the repository, or None when it is not there."""
+    token = _app_jwt_from(environ, now)
+    with _app_client(token, transport) as client:
+        try:
+            found = _call(client, "GET", f"/repos/{repository}/installation", repository)
+        except AppNotInstalled:
+            return None
+    granted = cast(dict[str, str], found.get("permissions") or {})
+    return dict(granted)
 
 
 def app_jwt(app_id: str, key_pem: str, *, now: float | None = None) -> str:
@@ -124,9 +174,11 @@ def _call(
     except httpx.HTTPError as error:
         raise AppTokenError(f"Could not reach GitHub for {path}: {type(error).__name__}") from None
     if response.status_code == 404 and path.endswith("/installation"):
-        raise AppTokenError(
+        raise AppNotInstalled(
             f"The agent App ({APP_ID_VARIABLE}) is not installed on {repository}: install it there."
         )
+    if response.status_code == 401:
+        raise AppKeyRefused(f"GitHub refused the App's key ({method} {path}, HTTP 401).")
     if response.status_code >= 400:
         raise AppTokenError(f"GitHub refused {method} {path} with HTTP {response.status_code}.")
     return cast(dict[str, Any], response.json())

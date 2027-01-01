@@ -29,12 +29,14 @@ class Question:
 
 @dataclass(frozen=True)
 class Found:
-    """A step's state, what to show for it, what to ask and a command the owner may run."""
+    """A step's state, what to show for it, what to ask, and a command or page the owner may
+    run or open."""
 
     state: State
     text: str = ""
     questions: tuple[Question, ...] = ()
     command: tuple[str, ...] = ()
+    page: str = ""
 
 
 DONE = Found(State.DONE)

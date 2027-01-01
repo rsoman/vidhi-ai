@@ -7,6 +7,7 @@ import httpx
 
 from vidhi.adapters.app_token import AppTokenError, installed_app_slug, mint_agent_token
 from vidhi.adapters.computer import Computer, this_computer
+from vidhi.adapters.github_apps import GitHubApps, OwnerApps
 from vidhi.adapters.github_cli import AppCheckError, Gh, GhCli
 from vidhi.adapters.github_issues import IssueClient
 from vidhi.adapters.github_pipeline import PipelineClient
@@ -100,3 +101,8 @@ def owner_github() -> Gh:
 def owner_computer() -> Computer:
     """The computer the command runs on."""
     return this_computer()
+
+
+def owner_apps() -> GitHubApps:
+    """GitHub as the guided setup uses it for agent Apps."""
+    return OwnerApps(this_computer())

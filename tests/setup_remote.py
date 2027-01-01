@@ -27,6 +27,8 @@ class RemoteGh(FakeGh):
     folder: Path = field(default_factory=Path)
     # The pull requests opened: number -> branch.
     opened: dict[int, str] = field(default_factory=dict[int, str])
+    # "User" or "Organization": what kind of account owns the repository.
+    owner_type: str = "User"
 
     def bare(self, repository: str) -> Path:
         """Where a repository is kept, whether or not it exists yet."""
@@ -81,7 +83,8 @@ class RemoteGh(FakeGh):
             if not bare.is_dir():
                 return _missing()
             facts = {"default_branch": self.default_branch, "full_name": repository}
-            return _ok({**facts, "private": self.private})
+            owner = {"login": parts[1], "type": self.owner_type}
+            return _ok({**facts, "private": self.private, "owner": owner})
         rest = "/".join(parts[3:])
         if method == "PUT" and rest.startswith("contents/"):
             return self._put(bare, rest.removeprefix("contents/"), body or {})

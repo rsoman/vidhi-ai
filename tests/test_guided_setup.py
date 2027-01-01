@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 
+from tests.fake_apps import FakeApps
 from tests.setup_remote import RemoteGh, git
 from vidhi.adapters.github_cli import AppCheckError
 from vidhi.cli.guided_setup import run
@@ -41,6 +42,22 @@ class FakeComputer:
         self.variables: dict[str, str] = {}
         self.launcher = False
         self.ran: list[tuple[str, ...]] = []
+        self.home = Path("/nowhere")
+        self.opened_pages: list[str] = []
+        self.browser = True
+
+    def key_path(self, app_id: int) -> Path:
+        return self.home / ".vidhi" / f"agent-app-{app_id}.pem"
+
+    def save_key(self, app_id: int, pem: str) -> Path:
+        path = self.key_path(app_id)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(pem, "utf-8")
+        return path
+
+    def open_page(self, url: str) -> bool:
+        self.opened_pages.append(url)
+        return self.browser
 
     def version(self, tool: str) -> str | None:
         return self.tools[tool]
@@ -111,7 +128,8 @@ class World:
         self.key = tmp_path / "team.pem"
         self.key.write_text("-----BEGIN RSA PRIVATE KEY-----\nabc\n", "utf-8")
         self.computer = FakeComputer()
-        self.installed = True
+        self.computer.home = tmp_path / "home"
+        self.apps = FakeApps(lambda: self.gh.repository.split("/")[0])
         self.claude_problem = ""
 
     def commit(self, name: str, text: str) -> None:
@@ -133,6 +151,14 @@ class World:
 
     def git(self, *args: str) -> None:
         subprocess.run(["git", "-C", str(self.root), *args], check=True, capture_output=True)
+
+    @property
+    def installed(self) -> bool:
+        return self.apps.installed
+
+    @installed.setter
+    def installed(self, value: bool) -> None:
+        self.apps.installed = value
 
     def app_slug(self, repository: str, environ: Mapping[str, str]) -> str:
         if not self.installed or not environ.get("VIDHI_AGENT_APP_ID"):
@@ -159,6 +185,7 @@ class World:
             rules_dir=ROOT / "rules",
             claude_problem=lambda: self.claude_problem,
             app_slug=self.app_slug,
+            apps=self.apps,
             images=self.images,
             remote_url=self.remote_url,
         )
@@ -174,6 +201,7 @@ class World:
         do."""
         return {
             "Do this?": "y",
+            "create/have": "have",
             "key file": str(self.key),
             "App ID": "123456",
             "Press Enter when done": "q",
@@ -272,7 +300,7 @@ def test_running_again_skips_what_is_done_and_saves_no_progress(world: World) ->
     before = world.files()
     world.installed = True
     _, out = world.run()
-    assert "Done: agent App key, App ID and approver." in out
+    assert "Done: agent App key." in out
     assert world.files() >= before
     assert not [name for name in world.files() if "progress" in name or "guided" in name]
 
@@ -439,6 +467,8 @@ def test_stopping_says_what_was_done_without_an_error(world: World) -> None:
             if world.computer.launcher:
                 raise KeyboardInterrupt
             return "y"
+        if "create/have" in prompt:
+            return "have"
         return world.answers().get(prompt, str(world.key) if "key file" in prompt else "123456")
 
     code, out = world.run(ask)

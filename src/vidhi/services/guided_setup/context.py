@@ -9,6 +9,7 @@ from typing import Any, cast
 from vidhi.adapters.app_token import AppTokenError, installed_app_slug
 from vidhi.adapters.computer import Computer
 from vidhi.adapters.git_publish import GitFailed, git
+from vidhi.adapters.github_apps import GitHubApps
 from vidhi.adapters.github_cli import AppCheckError, Gh
 from vidhi.core.project import (
     SETTINGS_FILE,
@@ -31,6 +32,24 @@ SETTINGS = SETTINGS_FILE.as_posix()
 NOT_FOUND = 404
 
 
+@dataclass(frozen=True)
+class Account:
+    """The account that owns the repository."""
+
+    login: str
+    organization: bool
+
+    def installations_page(self) -> str:
+        """Where changed permissions of an installed App are accepted."""
+        start = f"organizations/{self.login}/" if self.organization else ""
+        return f"https://github.com/{start}settings/installations"
+
+    def app_page(self, slug: str) -> str:
+        """The page of an App's settings on this account."""
+        start = f"organizations/{self.login}/" if self.organization else ""
+        return f"https://github.com/{start}settings/apps/{slug}"
+
+
 @dataclass
 class Context:
     """The project folder, GitHub, the computer and the harness's own folders."""
@@ -46,6 +65,8 @@ class Context:
     claude_problem: Callable[[], str]
     # The agent App's name, from its key, when it is installed on the repository.
     app_slug: Callable[[str, Mapping[str, str]], str]
+    # Reads and creates agent Apps.
+    apps: GitHubApps
     # Writes the test images into the settings; takes the default image's name or "none".
     images: Callable[[Path, str], str] = name_images
     # The address Git pushes to and copies from for a repository.
@@ -57,6 +78,20 @@ class Context:
     def repository(self) -> str:
         """owner/name of the project on GitHub, or ""."""
         return remote_repository(self.root)
+
+    def account(self) -> Account | None:
+        """Who owns the repository, or None when GitHub cannot be read."""
+        result = self.gh.api("GET", f"repos/{self.repository}")
+        if not result.ok:
+            return None
+        owner = cast(dict[str, Any], cast(dict[str, Any], result.data).get("owner") or {})
+        login = str(owner.get("login") or self.repository.split("/")[0])
+        return Account(login, owner.get("type") == "Organization")
+
+    def login(self) -> str:
+        """Who is signed in to GitHub, or ""."""
+        result = self.gh.api("GET", "user")
+        return str(cast(dict[str, Any], result.data).get("login", "")) if result.ok else ""
 
     def head(self) -> str:
         """The folder's current commit, or "" when there is none."""

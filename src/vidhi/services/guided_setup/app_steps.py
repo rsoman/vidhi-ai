@@ -1,112 +1,52 @@
-"""The steps for the team's own agent App."""
+"""The agent App's steps in order, with the approvers and the check of the installation."""
 
 import re
 from collections.abc import Mapping
-from pathlib import Path
 from typing import Any, cast
 
-from vidhi.adapters.github_cli import AppCheckError
+from vidhi.adapters.app_token import AppTokenError
+from vidhi.core.agent_app import lacking
 from vidhi.core.guided_setup import DONE, Found, Question, State, Step, StepFailed
-from vidhi.services.guided_setup.context import APP_ID, APPROVERS, KEY_FILE, Context
+from vidhi.services.guided_setup.app_step import AgentAppStep
+from vidhi.services.guided_setup.context import APPROVERS, Context
 
 
-class AppValuesStep:
-    """The key file, App ID and approvers, kept on the computer."""
+class ApproversStep:
+    """Who approves the team's work, kept on the computer."""
 
-    id = "app-values"
-    title = "agent App key, App ID and approver"
+    id = "approvers"
+    title = "approvers"
 
     def __init__(self, context: Context) -> None:
         """Keep what the step reads."""
         self.context = context
 
     def look(self, answers: Mapping[str, str]) -> Found:
-        """Done when the computer holds a usable value for each. Else ask, then show them."""
-        saved = self.context.saved()
-        missing = [name for name in (KEY_FILE, APP_ID, APPROVERS) if not self._ok(name, saved)]
-        if not missing:
+        """Done when the computer holds logins. Else ask, then show them."""
+        if _are_logins(self.context.saved().get(APPROVERS, "")):
             return DONE
-        given = {name: _clean(name, answers.get(_KEYS[name], "")) for name in missing}
-        wrong = [name for name in missing if given[name] and not self._ok(name, given)]
-        if wrong or not all(given.values()):
-            return self._ask(missing, wrong)
-        lines = [f"  {name} = {given[name]}" for name in missing]
-        return Found(State.CAN_DO, "Set for your user on this computer:\n" + "\n".join(lines))
-
-    def apply(self, answers: Mapping[str, str]) -> str:
-        """Save each value that was missing."""
-        saved = self.context.saved()
-        for name, key in _KEYS.items():
-            value = _clean(name, answers.get(key, ""))
-            if not self._ok(name, saved) and self._ok(name, {name: value}):
-                try:
-                    self.context.computer.set_variable(name, value)
-                except OSError as error:
-                    raise StepFailed(f"Could not save {name}: {error}") from error
-        return "Saved."
-
-    def _ask(self, missing: list[str], wrong: list[str]) -> Found:
-        """The questions for what is missing, and what was wrong with an answer."""
-        guide = self.context.guide("step-2-create-your-own-agent-app")
-        text = (
-            f"The team works under your own GitHub App. If you have none, create it: {guide}\n"
-            "Keep its key file in a folder outside every repository."
-        )
-        for name in wrong:
-            # The answer is not repeated, in case a key itself was pasted.
-            text += f"\nThat is not a usable value for {name}. {_HINTS[name]}"
+        given = answers.get("approvers", "").strip()
+        if _are_logins(given):
+            return Found(State.CAN_DO, f"Set for your user on this computer: {APPROVERS} = {given}")
         login = self.context.gh.api("GET", "user")
         owner = str(cast(dict[str, Any], login.data).get("login", "")) if login.ok else ""
-        defaults = {APPROVERS: owner or None}
-        questions = tuple(
-            Question(_KEYS[name], _LABELS[name], defaults.get(name)) for name in missing
-        )
-        return Found(State.ASK, text, questions)
+        text = "Who approves the team's work on GitHub?"
+        if given:
+            text += "\nGive GitHub logins, comma-separated."
+        question = Question("approvers", "Approvers (GitHub logins)", owner or None)
+        return Found(State.ASK, text, (question,))
 
-    def _ok(self, name: str, values: Mapping[str, str]) -> bool:
-        """Whether a value can be used."""
-        value = values.get(name, "").strip()
-        if name == APP_ID:
-            return value.isdigit()
-        if name == APPROVERS:
-            return bool(re.fullmatch(r"[A-Za-z0-9-]+(\s*,\s*[A-Za-z0-9-]+)*", value))
-        if not value or "-----" in value:
-            return False
-        path = Path(value)
+    def apply(self, answers: Mapping[str, str]) -> str:
+        """Save the logins."""
         try:
-            inside = path.resolve().is_relative_to(self.context.root.resolve())
-            return not inside and "PRIVATE KEY" in path.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
-            return False
-
-
-def _clean(name: str, value: str) -> str:
-    """The answer as it is saved. A key's path is written in full, without quotes around it."""
-    value = value.strip()
-    if name != KEY_FILE or not value or "-----" in value:
-        return value
-    path = Path(value.strip("\"'"))
-    try:
-        return str(path.expanduser().resolve())
-    except (OSError, RuntimeError):
-        return value
-
-
-_KEYS = {KEY_FILE: "key_file", APP_ID: "app_id", APPROVERS: "approvers"}
-_LABELS = {
-    KEY_FILE: "Full path of the App's key file (.pem)",
-    APP_ID: "App ID",
-    APPROVERS: "Approvers (GitHub logins)",
-}
-_HINTS = {
-    KEY_FILE: "Give the path of the .pem file, outside this folder, not its contents.",
-    APP_ID: "The App ID is a number on the App's page.",
-    APPROVERS: "Give GitHub logins, comma-separated.",
-}
+            self.context.computer.set_variable(APPROVERS, answers.get("approvers", "").strip())
+        except OSError as error:
+            raise StepFailed(f"Could not save {APPROVERS}: {error}") from error
+        return "Saved."
 
 
 class InstalledStep:
-    """The agent App installed on the repository."""
+    """The agent App installed on the repository, with every permission the harness needs."""
 
     id = "app-installed"
     title = "agent App installed"
@@ -117,14 +57,32 @@ class InstalledStep:
 
     def look(self, answers: Mapping[str, str]) -> Found:
         """Sign in with the saved key and ask GitHub."""
+        repository, saved = self.context.repository, self.context.saved()
         try:
-            self.context.app_slug(self.context.repository, self.context.saved())
-        except AppCheckError as error:
-            return Found(
-                State.OWNER,
-                f"{error}\nInstall the App on {self.context.repository} only, from "
-                "https://github.com/settings/apps (Install App).",
+            app = self.context.apps.about(saved)
+            granted = self.context.apps.installation(saved, repository)
+        except (AppTokenError, KeyError) as error:
+            return Found(State.OWNER, f"Could not check the agent App: {error}")
+        if granted is None:
+            page = f"https://github.com/apps/{app.slug}/installations/new"
+            text = f"Agent App {app.slug} is not installed on {repository}. Install it at {page}."
+            return Found(State.OWNER, text, page=page)
+        missing = lacking(granted)
+        if missing:
+            account = self.context.account()
+            start = account.app_page(app.slug) if account else "https://github.com/settings/apps"
+            page = f"{start}/permissions"
+            where = (
+                account.installations_page()
+                if account
+                else "https://github.com/settings/installations"
             )
+            text = (
+                f"Agent App {app.slug} lacks: {', '.join(missing)}. Add it at {page}, accept it at "
+                f"{where}, then say done."
+            )
+            return Found(State.OWNER, text, page=page)
+        self.title = f"agent App {app.slug} installed on {repository}"
         return DONE
 
     def apply(self, answers: Mapping[str, str]) -> str:
@@ -134,4 +92,9 @@ class InstalledStep:
 
 def app_steps(context: Context) -> list[Step]:
     """The agent App's steps in order."""
-    return [AppValuesStep(context), InstalledStep(context)]
+    return [AgentAppStep(context), ApproversStep(context), InstalledStep(context)]
+
+
+def _are_logins(value: str) -> bool:
+    """Whether a value is one or more GitHub logins."""
+    return bool(re.fullmatch(r"[A-Za-z0-9-]+(\s*,\s*[A-Za-z0-9-]+)*", value.strip()))

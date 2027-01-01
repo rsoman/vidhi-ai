@@ -86,7 +86,8 @@ def test_the_settings_on_github_are_shown_together_and_need_one_yes(world: World
     asked = Script(world.answers())
     _, out = world.run(asked)
     shown = out.split("\nGitHub settings\n")[1].split("Set: ")[0]
-    for name in ("HARNESS_OWNER", "VIDHI_AGENT_SLUG", "ruleset", "label"):
+    # The App's variables are set with the App, before this step.
+    for name in ("HARNESS_OWNER", "ruleset", "label"):
         assert name in shown
     assert out.count("\nGitHub settings\n") == 1
     assert world.gh.rulesets and world.gh.variables["VIDHI_AGENT_SLUG"] == "team-app"
@@ -145,7 +146,7 @@ def test_the_terminal_shows_a_step_again_when_it_changed_before_the_yes(world: W
         ready = bool(world.gh.opened)
         if "Do this?" in prompt and ready and not changed:
             changed.append(True)
-            world.gh.variables["VIDHI_AGENT_SLUG"] = "team-app"
+            world.gh.variables["HARNESS_OWNER"] = "ravi"
         return base(prompt)
 
     code, out = world.run(ask)

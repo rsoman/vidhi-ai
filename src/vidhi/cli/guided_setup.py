@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import TextIO
 
 from vidhi.config.env import environment, generic_dir
-from vidhi.config.wiring import owner_computer, owner_github
+from vidhi.config.wiring import owner_apps, owner_computer, owner_github
 from vidhi.core.guided_setup import State
 from vidhi.core.run_record import vidhi_version
 from vidhi.services.guided_setup import (
@@ -115,11 +115,24 @@ class _Terminal:
             if not self._yes("Do this? [y/N]: "):
                 return None
             return apply(self.context, step.id, step.code, self.answers)
-        elif step.command and self._yes(f"Run `{' '.join(step.command)}` now? [y/N]: "):
-            run_command(self.context, step.id, self.answers)
-        elif self.ask("Press Enter when done, or type q to stop: ").strip().lower() == "q":
-            return None
+        else:
+            offered = self._offered(step)
+            if offered:
+                run_command(self.context, step.id, self.answers)
+            # A command has finished by now; a page still needs the owner's clicks.
+            if (not offered or step.page) and self._stops():
+                return None
         return status(self.context, self.answers)
+
+    def _offered(self, step: StepView) -> bool:
+        """Whether the owner wants the step's command run, or its page opened."""
+        if step.command:
+            return self._yes(f"Run `{' '.join(step.command)}` now? [y/N]: ")
+        return bool(step.page) and self._yes(f"Open {step.page} now? [y/N]: ")
+
+    def _stops(self) -> bool:
+        """Wait for the owner to do their part; whether they chose to stop instead."""
+        return self.ask("Press Enter when done, or type q to stop: ").strip().lower() == "q"
 
     def _yes(self, prompt: str) -> bool:
         """Whether the owner types yes."""
@@ -169,6 +182,7 @@ def _as_data(now: Status) -> dict[str, object]:
         "state": step.state.value,
         "text": step.text,
         "command": " ".join(step.command),
+        "page": step.page,
         "questions": [
             {"key": q.key, "label": q.label, "default": q.default} for q in step.questions
         ],
@@ -194,6 +208,7 @@ def main(argv: list[str] | None = None) -> None:
         rules_dir=rules,
         claude_problem=lambda: run_sign_in(environ).problem,
         app_slug=app_slug_on,
+        apps=owner_apps(),
     )
     sys.exit(
         run(sys.argv[1:] if argv is None else argv, context=context, out=sys.stdout, ask=input)
