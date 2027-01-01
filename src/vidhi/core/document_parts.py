@@ -3,6 +3,7 @@
 import re
 
 from vidhi.core.named_parts import Part, part_problems, read_parts
+from vidhi.core.risks import PLAN_LINE
 
 # The first page of a plan, which the owner reads and approves.
 OWNER_PAGE = "For the owner"
@@ -31,9 +32,8 @@ EXPLAINING = (
 )
 SMALL_EXPLAINING = ("The choice", "Reuse")
 BUILDING = ("Promises", "Changes", "Tests")
-# The list of risks sits on the owner's page, up to the next heading.
+# The list of risks sits on the owner's page. Its lines of risks are not counted.
 RISK_LIST = "Accepted risks"
-RISK_SECTION = re.compile(rf"^## {RISK_LIST}\s*$.*?(?=^#{{2,6}}\s|\Z)", re.MULTILINE | re.DOTALL)
 WALKTHROUGH_PARTS = (
     "What you can do now",
     "How it works",
@@ -55,7 +55,7 @@ def plan_problems(text: str, *, small: bool) -> list[str]:
     explaining = SMALL_EXPLAINING if small else EXPLAINING
     needed = (OWNER_PAGE, BUILD_SHEET, *explaining, *BUILDING)
     parts = _parts(text)
-    page = _page_parts(text)
+    page = [part for part in _page(text) if part.level == 3]
     missing = [OWNER_PAGE] if not _filled(parts, OWNER_PAGE) else []
     missing += [name for name in PAGE_PARTS if not _filled(page, name)]
     if not any(part.name == BUILD_SHEET for part in parts):
@@ -71,25 +71,26 @@ def plan_problems(text: str, *, small: bool) -> list[str]:
 
 
 def page_words(text: str) -> int:
-    """The words on the owner's page, headings included. The list of risks is not counted."""
-    page = RISK_SECTION.sub("", _page_text(text))
-    # The hash marks of a heading are layout, not words.
-    return len(re.sub(r"^#+", "", page, flags=re.MULTILINE).split())
+    """The words on the owner's page, headings included. The lines of risks are not counted."""
+    count = 0
+    for part in _page(text):
+        if part.name == RISK_LIST:
+            said = PLAN_LINE.sub("", part.text)
+        else:
+            said = f"{part.name} {part.text}"
+        count += len(said.split())
+    return count
 
 
-def _page_text(text: str) -> str:
-    """Everything from the owner's page heading up to the build sheet."""
-    shown = HIDDEN.sub("", text)
-    start = re.search(rf"^## {OWNER_PAGE}\s*$", shown, re.MULTILINE)
-    if not start:
-        return ""
-    end = re.search(rf"^## {BUILD_SHEET}\s*$", shown[start.start() :], re.MULTILINE)
-    return shown[start.start() : start.start() + end.start() if end else len(shown)]
-
-
-def _page_parts(text: str) -> list[Part]:
-    """The headed parts of the owner's page."""
-    return read_parts(RISK_SECTION.sub("", _page_text(text)), levels=(3,))
+def _page(text: str) -> list[Part]:
+    """The owner's page: its heading and each one after it, up to the build sheet."""
+    parts = read_parts(HIDDEN.sub("", text), levels=(2, 3))
+    names = [part.name if part.level == 2 else "" for part in parts]
+    if OWNER_PAGE not in names:
+        return []
+    start = names.index(OWNER_PAGE)
+    end = names.index(BUILD_SHEET, start) if BUILD_SHEET in names[start:] else len(parts)
+    return parts[start:end]
 
 
 def _filled(parts: list[Part], name: str) -> bool:

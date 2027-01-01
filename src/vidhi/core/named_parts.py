@@ -15,11 +15,14 @@ class Part:
 
     name: str
     text: str
+    # How many hash marks head it.
+    level: int = 2
 
 
 def read_parts(text: str, *, levels: tuple[int, ...]) -> list[Part]:
     """The parts headed at these levels, in order. Code blocks and quotes hold no headings."""
-    return [Part(name, "\n".join(lines).strip()) for name, lines in _split(text, levels)[1]]
+    found = _split(text, levels)[1]
+    return [Part(name, "\n".join(lines).strip(), level) for name, level, lines in found]
 
 
 def text_before_parts(text: str, *, levels: tuple[int, ...]) -> str:
@@ -28,10 +31,12 @@ def text_before_parts(text: str, *, levels: tuple[int, ...]) -> str:
     return re.sub(r"<!--.*?-->", "", intro, flags=re.DOTALL).strip()
 
 
-def _split(text: str, levels: tuple[int, ...]) -> tuple[list[str], list[tuple[str, list[str]]]]:
-    """The lines before the first part, then each part's name and lines."""
+def _split(
+    text: str, levels: tuple[int, ...]
+) -> tuple[list[str], list[tuple[str, int, list[str]]]]:
+    """The lines before the first part, then each part's name, level and lines."""
     intro: list[str] = []
-    parts: list[tuple[str, list[str]]] = []
+    parts: list[tuple[str, int, list[str]]] = []
     fence = ""
     for line in text.splitlines():
         heading = None
@@ -45,9 +50,9 @@ def _split(text: str, levels: tuple[int, ...]) -> tuple[list[str], list[tuple[st
         else:
             heading = HEADING.match(line)
         if heading and len(heading.group(1)) in levels:
-            parts.append((heading.group(2), []))
+            parts.append((heading.group(2), len(heading.group(1)), []))
         else:
-            (parts[-1][1] if parts else intro).append(line)
+            (parts[-1][2] if parts else intro).append(line)
     return intro, parts
 
 

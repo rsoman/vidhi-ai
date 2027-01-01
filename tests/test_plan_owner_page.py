@@ -1,17 +1,18 @@
-"""A plan starts with a page the owner approves from, then a sheet for the builder ."""
+"""A plan starts with a page the owner approves from, then a sheet for the builder."""
 
 import json
 from pathlib import Path
 
 import pytest
 
-from tests.conftest import plan_opening
+from tests.conftest import git, plan_opening
 from tests.fakes import BOT, FakeGitHub
 from tests.test_document_parts import _run_plan, _said, _start, _tests_refusal
 from tests.test_plan_review import (
     APPROVE,
     APPROVERS,
     OWNER,
+    PLAN,
     PLAN_TEXT,
     TRUSTED,
     _challenge,
@@ -146,6 +147,47 @@ def test_every_gap_and_the_length_come_in_one_message(git_repo: Path) -> None:
     assert notice in _said(github)
 
 
+@pytest.mark.spec081_AC3
+def test_an_open_question_is_asked_for_before_the_approval() -> None:
+    state = PrState(
+        spec_approved=True,
+        head="h",
+        plan_posted=True,
+        plan_challenged=True,
+        plan_questions=(2,),
+    )
+    move = next_move(state)
+    assert move is not None and move.stop is not None
+    assert "`/run-next`" in move.stop.actions[0]
+    assert "/approve-plan" not in str(move.stop)
+
+
+@pytest.mark.spec081_AC3
+def test_the_tests_step_names_the_open_question(git_repo: Path) -> None:
+    github = _start(git_repo)
+    assert _run_plan(git_repo, github, PLAN_TEXT) == 0
+    github.create_comment(7, _challenge())
+    _ask(github)
+    refusal = _tests_refusal(git_repo, github)
+    assert refusal is not None and "question 1 is still open" in refusal
+
+
+@pytest.mark.spec081_AC1
+def test_closing_hashes_and_code_blocks_are_read_as_elsewhere() -> None:
+    text = a_plan().replace("## For the owner", "## For the owner ##")
+    text = text.replace("## Build sheet", "## Build sheet ##")
+    assert plan_problems(text, small=False) == []
+    fenced = "```\n## Build sheet\n```\n\n" + "word " * 600
+    long = a_plan(texts={"Not tried": fenced})
+    assert page_words(long) > 600
+
+
+@pytest.mark.spec081_AC2
+def test_only_the_risk_lines_are_left_out_of_the_count() -> None:
+    risks = "\n\n## Accepted risks\n\n- P1: harm\n\n" + "word " * 600
+    assert page_words(page_of(100, extra=risks)) > 600
+
+
 @pytest.mark.spec081_AC10
 def test_run_next_writes_a_refused_plan_again() -> None:
     state = PrState(spec_approved=True, head="h", plan_posted=True, plan_incomplete=True)
@@ -207,17 +249,22 @@ def test_a_question_about_a_part_is_not_counted_twice() -> None:
     github = FakeGitHub()
     body = _ask(github) + "\n<!-- harness-part v1 project=example question=1 finding=P2 -->"
     github.update_comment(github.stored[-1].id, body)
+    # A later ask shows the part's question again, without its mark.
+    _ask(github)
     assert open_plan_questions(github.comments(7), project="example", trusted=TRUSTED) == ()
 
 
 @pytest.mark.spec081_AC13
 def test_an_old_approved_plan_needs_no_new_page(git_repo: Path) -> None:
     github = _start(git_repo)
+    (git_repo / PLAN).parent.mkdir(parents=True, exist_ok=True)
+    (git_repo / PLAN).write_text("# Plan\n\n## The problem\n\nOld shape.\n", encoding="utf-8")
+    git(git_repo, "add", "docs")
+    git(git_repo, "commit", "-qm", "An old plan")
+    github.head_sha = git(git_repo, "rev-parse", "HEAD")
     for body in (_record(), _challenge()):
         github.create_comment(7, body)
     github.post_as(OWNER, APPROVE)
-    context = PrContext(load_project(git_repo), github, APPROVERS, TRUSTED)
-    assert context.project.id == "example"
     assert _tests_refusal(git_repo, github) is None
 
 

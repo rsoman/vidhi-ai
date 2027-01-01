@@ -218,6 +218,7 @@ def read_state(context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest
         plan_unclosed=plan.unclosed,
         plan_risks=plan.risks,
         plan_incomplete=bool(plan.incomplete),
+        plan_questions=plan.open_questions,
         part_asking=tuple(
             f.id for f in holders(findings) if f.part_call and not f.part_call.chosen
         ),

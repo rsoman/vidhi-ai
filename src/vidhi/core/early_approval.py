@@ -14,12 +14,12 @@ def _question_open(ids: tuple[str, ...]) -> str | None:
     return f"This approval does not count while the question on {', '.join(ids)} is open."
 
 
-def _unanswered(numbers: tuple[int, ...]) -> str:
-    """Why no approval counts while questions of the plan step are open."""
+def unanswered(numbers: tuple[int, ...]) -> str:
+    """Which questions of the plan step are open, and what to do."""
     listed = ", ".join(map(str, numbers))
     one = len(numbers) == 1
     return (
-        f"This approval does not count: {'question' if one else 'questions'} {listed} "
+        f"{'question' if one else 'questions'} {listed} "
         f"{'is' if one else 'are'} still open. Answer {'it' if one else 'them'} with "
         f"`{RUN_NEXT.word}`, then approve again."
     )
@@ -32,7 +32,9 @@ def _held_back(standing: PlanStanding) -> str:
         return not_shown(standing.unshown)
     if standing.incomplete:
         return standing.incomplete
-    return _unanswered(standing.open_questions) if standing.open_questions else ""
+    if not standing.open_questions:
+        return ""
+    return f"This approval does not count: {unanswered(standing.open_questions)}"
 
 
 def early_approval(comment: Comment, at_the_time: PlanStanding, now: PlanStanding) -> str | None:
