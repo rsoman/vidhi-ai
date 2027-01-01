@@ -456,7 +456,7 @@ def test_a_plan_revised_by_an_unfinished_run_counts_as_revised_in_the_next(git_r
 
 def _plan(promise: str) -> str:
     """A complete plan with one promise."""
-    tests = f"## Tests\n\n- AC1, Promise 1: {promise.lower()}.\n"
+    tests = f"## Changes\n\nOne change.\n\n## Tests\n\n- AC1, Promise 1: {promise.lower()}.\n"
     return f"{plan_opening()}## Promises\n\n1. {promise}.\n\n{tests}"
 
 

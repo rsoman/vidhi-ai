@@ -48,6 +48,10 @@ PLAN_TEXT = f"""# Plan 001
 
 1. The greeting comes from one function.
 
+## Changes
+
+One function.
+
 ## Tests
 
 - AC1, Promise 1: greets by name.
@@ -396,7 +400,7 @@ def test_each_promise_has_a_planned_test_or_a_reason(
 @pytest.mark.spec046_AC10
 def test_a_promise_without_a_test_fails_the_plan_step(git_repo: Path) -> None:
     def forget(_: PrContext[FakeGitHub]) -> None:
-        text = PLAN_TEXT.replace("\n## Tests", "2. It is quick to read.\n\n## Tests")
+        text = PLAN_TEXT.replace("\n## Changes", "2. It is quick to read.\n\n## Changes")
         (git_repo / PLAN).write_text(text, encoding="utf-8")
         git(git_repo, "commit", "-qam", "Plan")
 

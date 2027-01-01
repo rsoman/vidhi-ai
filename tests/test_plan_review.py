@@ -44,7 +44,8 @@ SPEC_TEXT = """# 001: Greeting
 SMALL = SPEC_TEXT.replace("**Plan review:** needed", "**Plan review:** not needed")
 PLAN_TEXT = (
     "# Plan 001\n\n" + plan_opening() + "## Promises\n\n1. One function greets.\n\n"
-    "## Tests\n\n- AC1, Promise 1: greets by name.\n- AC2: rejects an empty name.\n"
+    "## Changes\n\nOne function.\n\n## Tests\n\n"
+    "- AC1, Promise 1: greets by name.\n- AC2: rejects an empty name.\n"
 )
 
 

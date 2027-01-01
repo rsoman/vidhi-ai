@@ -62,16 +62,21 @@ def walkthrough_text() -> str:
 
 
 def plan_opening() -> str:
-    """The opening every full plan needs, with a few words in each part."""
-    names = (
-        "The problem",
+    """A plan's page for the owner and build sheet, up to its promises, a few words in each part."""
+    page = ("The problem", "How it will work", "What you see, risk and pay", "Choices", "Not tried")
+    sheet = (
         "How it works",
         "Approaches",
         "The choice",
         "Design",
         "What could break it",
+        "Reuse",
+        "Walkthrough of one case",
+        "Parts",
     )
-    return "".join(f"## {name}\n\nSome words.\n\n" for name in names)
+    first = "".join(f"### {name}\n\nSome words.\n\n" for name in page)
+    rest = "".join(f"## {name}\n\nSome words.\n\n" for name in sheet)
+    return f"## For the owner\n\n{first}## Build sheet\n\n{rest}"
 
 
 def issue_body(notes: str) -> str:
@@ -214,6 +219,7 @@ def pytest_configure(config: pytest.Config) -> None:
             "078",
             "079",
             "080",
+            "081",
         ):
             config.addinivalue_line(
                 "markers", f"spec{spec}_AC{number}: spec {spec} acceptance criterion {number}"
