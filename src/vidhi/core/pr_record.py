@@ -26,6 +26,8 @@ class PrRecord:
     # building are counted there).
     issue_number: int | None = None
     issue_comments: tuple[Comment, ...] = ()
+    # The paths the PR changes.
+    files: tuple[str, ...] = ()
 
 
 class MetricsSource(Protocol):

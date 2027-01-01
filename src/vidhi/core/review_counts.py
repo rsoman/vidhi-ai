@@ -16,7 +16,7 @@ REVIEWS = (
     ("review", "blocking_code_review", "code review"),
     ("qa", "blocking_qa", "QA"),
 )
-# The review that must have run before a ticket can be called clean.
+# The review that every merged code change needs before its ticket can be called clean.
 CODE_REVIEW = "review"
 NOT_KNOWN = "Blocking findings: not known."
 
@@ -27,6 +27,8 @@ class ReviewCounts:
 
     blocking: dict[str, int]
     dismissed: int
+    # Whether a code review ran to its end.
+    code_reviewed: bool
 
 
 def findings_of(comments: list[Comment], *, project: str) -> tuple[Finding, ...] | None:
@@ -45,8 +47,8 @@ def findings_of(comments: list[Comment], *, project: str) -> tuple[Finding, ...]
 def count(findings: tuple[Finding, ...], records: list[Marker]) -> ReviewCounts:
     """Count per review. A review ran when it has a finished run or raised a finding. A dismissed
     finding is left out, unless it was accepted as a risk."""
-    ran = {str(r.fields["step"]) for r in records if r.fields.get("outcome") == "ok"}
-    ran |= {finding.step for finding in findings}
+    finished = {str(r.fields["step"]) for r in records if r.fields.get("outcome") == "ok"}
+    ran = finished | {finding.step for finding in findings}
     blocking = {step: 0 for step, _, _ in REVIEWS if step in ran}
     dismissed = 0
     for finding in findings:
@@ -56,7 +58,7 @@ def count(findings: tuple[Finding, ...], records: list[Marker]) -> ReviewCounts:
             dismissed += 1
         else:
             blocking[finding.step] += 1
-    return ReviewCounts(blocking, dismissed)
+    return ReviewCounts(blocking, dismissed, CODE_REVIEW in finished)
 
 
 def sentence(counts: ReviewCounts) -> str:
@@ -70,10 +72,11 @@ def sentence(counts: ReviewCounts) -> str:
     return f"Blocking findings: {listed}.{dismissed}"
 
 
-def verdict(parts: list[ReviewCounts | None]) -> str:
+def verdict(parts: list[ReviewCounts | None], *, reviewed: bool) -> str:
     """Whether a ticket was clean, from the counts of all its pull requests: "unknown" when one
-    cannot be read or no code was reviewed, else "no" when any finding counted, else "yes"."""
+    cannot be read or its code was not all reviewed, else "no" when any finding counted, else
+    "yes"."""
     known = [part for part in parts if part is not None]
-    if len(known) != len(parts) or not any(CODE_REVIEW in part.blocking for part in known):
+    if len(known) != len(parts) or not reviewed:
         return "unknown"
     return "no" if any(any(part.blocking.values()) for part in known) else "yes"

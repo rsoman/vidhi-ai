@@ -28,9 +28,21 @@ def ticket_verdicts(
     verdicts: dict[int, str] = {}
     for members in tickets.values():
         parts = [pr_counts(pr, project=project, trusted=trusted) for pr in members]
-        found = "unknown" if partial else verdict(parts)
+        # Each merged change of code needs its own finished code review.
+        code = [
+            part
+            for pr, part in zip(members, parts, strict=True)
+            if pr.state == "merged" and _changes_code(pr)
+        ]
+        reviewed = bool(code) and all(part is not None and part.code_reviewed for part in code)
+        found = "unknown" if partial else verdict(parts, reviewed=reviewed)
         verdicts.update({pr.number: found for pr in members})
     return verdicts
+
+
+def _changes_code(pr: PrRecord) -> bool:
+    """Whether the PR changes more than specs and documents. One with no known files counts."""
+    return not pr.files or any(not path.startswith(("specs/", "docs/")) for path in pr.files)
 
 
 def count_columns(counts: ReviewCounts | None, clean: str) -> dict[str, str]:

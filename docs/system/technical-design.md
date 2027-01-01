@@ -531,7 +531,8 @@ line of a ticket carries the sentence, over its issue and PRs, updated when a ru
 merged PR the weekly file has one column per review, `blocking_dismissed` and `ticket_clean`, and
 the export a `review_counts` line (`vidhi.services.metrics_counts`). `ticket_clean` is `yes`, `no`
 or `unknown`, judged over every PR of the same issue: `unknown` when a findings list cannot be
-read, no code review is among them, or the run read only part of the history (`--since`). A broken
+read, a merged PR that changes more than `specs/` and `docs/` has no finished code review (or no
+merged PR changes code), or the run read only part of the history (`--since`). A broken
 findings list no longer fails the metrics run: that PR's finding columns stay empty and the run
 says so.
 

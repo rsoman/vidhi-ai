@@ -185,3 +185,36 @@ def test_no_code_review_or_an_unreadable_list_is_unknown(project: Project, tmp_p
 def test_a_run_over_part_of_the_history_never_says_clean(project: Project, tmp_path: Path) -> None:
     rows = _rows(project, tmp_path / "prs.csv", _pr(project, 2, "", "review"), partial=True)
     assert rows["2"]["ticket_clean"] == "unknown"
+
+
+def _clean(project: Project, out: Path, *prs: PrRecord) -> str:
+    """The ticket verdict the weekly file gives the last of these pull requests."""
+    return _rows(project, out, *prs)[str(prs[-1].number)]["ticket_clean"]
+
+
+@pytest.mark.spec083_AC14
+def test_a_code_review_that_did_not_finish_is_not_a_review(
+    project: Project, tmp_path: Path
+) -> None:
+    stuck = run_record(project, step="review", outcome="stuck")
+    ledger = _ledger(_finding("review", blocking=False))
+    pr = _pr(project, 2, "")
+    pr = replace(pr, comments=(Comment(1, stuck, BOT), Comment(2, ledger, BOT)))
+    assert _clean(project, tmp_path / "prs.csv", pr) == "unknown"
+
+
+@pytest.mark.spec083_AC14
+def test_every_merged_code_change_needs_its_own_review(project: Project, tmp_path: Path) -> None:
+    reviewed = _pr(project, 2, "", "review")
+    unreviewed = _pr(project, 3, "")
+    assert _clean(project, tmp_path / "prs.csv", reviewed, unreviewed) == "unknown"
+    abandoned = replace(reviewed, state="closed", merged_at=None)
+    assert _clean(project, tmp_path / "b.csv", abandoned, unreviewed) == "unknown"
+
+
+@pytest.mark.spec083_AC14
+def test_a_spec_or_plan_change_needs_no_code_review(project: Project, tmp_path: Path) -> None:
+    spec = replace(_pr(project, 2, ""), files=("specs/001-a.md", "docs/plans/001-a.md"))
+    code = replace(_pr(project, 3, "", "review"), files=("src/a.py",))
+    assert _clean(project, tmp_path / "prs.csv", code, spec) == "yes"
+    assert _clean(project, tmp_path / "b.csv", spec) == "unknown"
