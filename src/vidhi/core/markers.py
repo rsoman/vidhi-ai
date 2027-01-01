@@ -29,6 +29,8 @@ SCHEMAS: dict[str, dict[str, type]] = {
     "reopen": {"comment": int},
     # The engineer's report that the approved plan is wrong.
     "plan-problem": {"reason": str},
+    # The question about a gap the build found in the plan.
+    "gap": {"costly": str},
     # The frozen tests the engineer asks to change.
     "test-dispute": {"data": str},
     # The commit a spec approval was given for.

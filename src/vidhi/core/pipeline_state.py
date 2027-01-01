@@ -32,6 +32,11 @@ class PrState:
     disputed_tests: tuple[str, ...] = ()
     resume: str = ""
     returned_rounds: int = 0
+    # A gap in the plan: still waiting for the owner, and the step to run once the builder may
+    # decide it.
+    gap_waiting: bool = False
+    gap_costly: bool = False
+    gap_resume: str = ""
     plan_posted: bool = False
     plan_approved: bool = False
     # Whether the plan reads differently from the one that was approved.

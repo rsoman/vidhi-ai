@@ -13,6 +13,7 @@ from vidhi.core.constants import (
 )
 from vidhi.core.context import PrContext
 from vidhi.core.design_gate import design_state
+from vidhi.core.gap import gap_standing
 from vidhi.core.github import Comment, Issue, PipelineGitHub, PullRequest
 from vidhi.core.markers import Marker
 from vidhi.core.next_step import Stop
@@ -198,10 +199,14 @@ def read_state(context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest
     waiting = plan.version is not None and not plan.approved
     screens = screens_check(pr.labels, github.label_events(pr.number), approvers)
     disputes = disputes_of(context, comments)
+    gap = gap_standing(comments, project=project.id, trusted=context.trusted, approvers=approvers)
     return PrState(
         disputed_tests=tuple(f"{t.test} in {t.file}: {t.change}" for t in disputes.waiting),
         resume=disputes.resume,
-        returned_rounds=disputes.returned,
+        returned_rounds=disputes.returned + len(gap.returned_runs),
+        gap_waiting=gap.waiting,
+        gap_costly=gap.costly,
+        gap_resume=gap.resume,
         spec_approved=spec.approved and not spec_owed(context, comments),
         spec_changes=spec.changes,
         head=pr.head_sha,
@@ -246,7 +251,7 @@ def read_state(context: PrContext[PipelineGitHub], issue: Issue, pr: PullRequest
                 project=project.id,
                 trusted=context.trusted,
                 approvers=approvers,
-                returned=disputes.returned_runs,
+                returned=disputes.returned_runs | gap.returned_runs,
             )
         ),
         spec_pr=not bug and is_spec_pr(github.changed_files(pr.number)),

@@ -7,6 +7,7 @@ from vidhi.core.commands import (
     RUN_NEXT,
     WALKTHROUGH,
 )
+from vidhi.core.gap import gap_stop
 from vidhi.core.next_step import Stop, named
 from vidhi.core.pipeline_state import Move, PrState
 from vidhi.core.pipeline_stops import gate, rulings, still_open, stuck
@@ -123,6 +124,13 @@ def _test_dispute(state: PrState, _fresh: bool) -> Move | None:
     return gate(Stop(actions, why, then="itself"))
 
 
+def _gap(state: PrState, _fresh: bool) -> Move | None:
+    """A stop while a gap in the plan waits; once the builder may decide, its step again."""
+    if state.gap_waiting:
+        return gate(gap_stop(state.gap_costly))
+    return Move(state.gap_resume) if state.gap_resume else None
+
+
 def _answer_findings(state: PrState, fresh: bool) -> Move | None:
     """Test findings are triaged as soon as they appear; accepted and upheld ones are fixed."""
     if any(i.startswith("T") for i in state.with_status("open")):
@@ -221,7 +229,7 @@ def explain_first(missing: list[str], *, sent_back: bool, fresh: bool = False) -
 
 
 # The stages in order; the first one with something to say decides.
-STAGES = (_approvals, _test_dispute, plan_first, _answer_findings, _freeze_tests, _build)
+STAGES = (_approvals, _test_dispute, _gap, plan_first, _answer_findings, _freeze_tests, _build)
 
 
 def next_move(state: PrState, fresh: bool = False) -> Move:

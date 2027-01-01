@@ -76,7 +76,7 @@ def section(question: Question) -> str:
     if said:
         lines += ["", *said]
     if question.choices:
-        lines += ["", *(_choice_line(choice) for choice in question.choices)]
+        lines += ["", *(choice_line(choice) for choice in question.choices)]
     for at, option in enumerate(question.options):
         lines += ["", *_option_lines(option, LETTERS[at] if question.lettered else "")]
     if question.note:
@@ -133,7 +133,7 @@ def _example_line(questions: list[Question], step: str) -> str:
     return f"Example: `{RUN_NEXT.word}` {example(questions)}"
 
 
-def _choice_line(choice: dict[str, str]) -> str:
+def choice_line(choice: dict[str, str]) -> str:
     """One answer to pick, with what the owner gets and what it costs."""
     get, cost = _sentence(choice.get("get", "")), _sentence(choice.get("cost", ""))
     return f"- `{choice.get('answer', '')}`. You get: {get} It costs: {cost}"

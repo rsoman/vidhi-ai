@@ -7,6 +7,7 @@ from pathlib import Path
 
 from vidhi.adapters.git import commit_id
 from vidhi.core.constants import APPROVED_PLAN_VARIABLE, CONFLICTS_VARIABLE
+from vidhi.core.gap import BUILD_STEPS
 from vidhi.core.next_step import Stop, for_computer
 from vidhi.core.outcome import Outcome
 from vidhi.core.plan_gate import PLAN_STEP
@@ -32,6 +33,7 @@ from vidhi.services.choices import close_choice_challenge, waiting_choices
 from vidhi.services.design_comments import pin_approved_design, reply_to_empty_approvals
 from vidhi.services.early_spec_approval import answer_early_approvals
 from vidhi.services.explanations import missing_before_review, report_pushed
+from vidhi.services.gap import stopped_to_ask
 from vidhi.services.gates import GateInput, gate_refusal
 from vidhi.services.issue_prs import issue_prs
 from vidhi.services.new_tests import check_new_tests, show_red_output
@@ -50,7 +52,6 @@ from vidhi.services.plan import (
 )
 from vidhi.services.plan_asking import asked_choices, check_asking, open_for_spec_change
 from vidhi.services.plan_challenge import Before, close_challenge
-from vidhi.services.plan_problem import reported_problem
 from vidhi.services.plan_refusal import note_half_plan, plan_files_differ
 from vidhi.services.plan_work import ask_for_what_is_needed, note_changed_criteria, nothing_to_plan
 from vidhi.services.risks import reply_to_ignored_approvals
@@ -155,8 +156,9 @@ def look_before(gate: GateInput, repo: Path | None, env: dict[str, str]) -> Befo
         if gate.step == PLAN_STEP and repo:
             return replace(before, commit=commit_id(repo, "HEAD"))
         return before
-    if gate.step in CODE_STEPS | {"triage"} and repo:
-        return before_code(gate.context, gate.pr, step=gate.step, comments=gate.comments)
+    if gate.step in BUILD_STEPS and repo:
+        before = before_code(gate.context, gate.pr, step=gate.step, comments=gate.comments)
+        return replace(before, last_comment=last_comment)
     if gate.step == "bug":
         return Before(last_comment=max((c.id for c in gate.comments), default=0))
     if gate.step == CHOICE_CHALLENGE:
@@ -191,10 +193,9 @@ def check_after(gate: GateInput, repo: Path | None, before: Before, ended: Ended
     _note_criteria(gate, repo)
     if gate.head:
         note_late_approval(gate.context, pr=gate.pr, before=gate.comments, head=gate.head)
-    if gate.step == "tests":
-        problem = reported_problem(gate.context, gate.pr, since=before.last_comment)
-        if problem:
-            return problem
+    problem = stopped_to_ask(gate.context, gate.pr, step=gate.step, since=before.last_comment)
+    if problem:
+        return problem
     if finished and gate.step in RESULT_STEPS:
         missing = check_result(gate, repo, before, ended)
         if missing:

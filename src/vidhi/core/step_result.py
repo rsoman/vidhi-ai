@@ -29,6 +29,7 @@ HARNESS_KINDS = {
     "design-pin",
     "plan-pin",
     "plan-problem",
+    "gap",
     "reopen",
     "plan-incomplete",
     "spec-pin",
