@@ -177,15 +177,44 @@ def test_a_listed_test_that_is_missing_or_unchanged_fails_the_redo(git_repo: Pat
     assert "test_a.py" in said and "test_n.py" in said
 
 
+def _approved_at(github: FakeGitHub, commit: str) -> None:
+    """Approve the plan as it reads at this commit, and save the approval."""
+    github.post_as(OWNER, "/approve-plan")
+    approval = github.comments(7)[-1].id
+    plan = "docs/plans/001-greeting.md"
+    github.post_as(
+        BOT,
+        f"<!-- harness-plan-pin v1 project=example plan=1 approval={approval} head={commit} "
+        f"files={plan} -->",
+    )
+
+
 @pytest.mark.spec083_AC5
 def test_a_second_revision_may_not_drop_tests_still_to_redo(git_repo: Path) -> None:
     git(git_repo, "config", "user.email", "test@example.invalid")
     git(git_repo, "config", "user.name", "Test")
     plan = "docs/plans/001-greeting.md"
-    before = _commit(git_repo, plan, "## Tests to redo\n\n- tests/a.py: change\n")
+    listed = _commit(git_repo, plan, "## Tests to redo\n\n- tests/a.py: change\n")
     _commit(git_repo, plan, "## Tests to redo\n\nNone.\n")
-    github = plan_pr(PLANNED, TESTED, FROZEN, ASK, (BOT, record("plan")), ASK)
-    said = dropped_redo(context(load_project(git_repo), github), 7, git_repo, before, [plan])
-    assert "tests/a.py" in " ".join(said)
-    github = plan_pr(PLANNED, TESTED, ASK, (BOT, record("plan")), FROZEN, ASK)
-    assert dropped_redo(context(load_project(git_repo), github), 7, git_repo, before, [plan]) == []
+    project = load_project(git_repo)
+
+    def dropped(github: FakeGitHub) -> str:
+        return " ".join(dropped_redo(context(project, github), 7, git_repo))
+
+    # The first revision was approved and its tests are not reviewed again yet.
+    github = plan_pr(PLANNED, TESTED, FROZEN, ASK, (BOT, record("plan")))
+    _approved_at(github, listed)
+    github.post_as(OWNER, "/revise-plan\nagain")
+    assert "tests/a.py" in dropped(github)
+    # Once they are reviewed again, the next revision starts a new list.
+    github = plan_pr(PLANNED, TESTED, ASK, (BOT, record("plan")))
+    _approved_at(github, listed)
+    github.post_as(BOT, record("review-tests", freeze="f2"))
+    github.post_as(OWNER, "/revise-plan\nagain")
+    assert dropped(github) == ""
+
+
+@pytest.mark.spec083_AC5
+def test_a_revision_may_change_its_own_list_until_it_is_approved(git_repo: Path) -> None:
+    github = plan_pr(PLANNED, TESTED, FROZEN, ASK, (BOT, record("plan")))
+    assert dropped_redo(context(load_project(git_repo), github), 7, git_repo) == []

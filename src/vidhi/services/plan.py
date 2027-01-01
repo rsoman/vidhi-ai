@@ -245,7 +245,7 @@ def check_plan(context: PrContext[GitHub], pr: int, repo: Path, *, before: str) 
         gaps = plan_check_gaps(context, pr, findings=findings, standing=standing)
         problems += [gaps] if gaps else []
     # A plan nobody touched keeps the shape it was approved in.
-    missing = missing_for(context, pr, repo, revised, before=before)
+    missing = missing_for(context, pr, repo, revised)
     if not problems and not missing:
         return Outcome()
     return refuse_plan(context, pr, missing, problems)

@@ -76,7 +76,7 @@ def undecided(context: PrContext[GitHub], pr: int, *, step: str, since: int) -> 
     if standing.resume != step or said:
         return None
     why = f'Say what you chose for the gap in a comment under the heading "{DECIDED}".'
-    context.github.create_comment(pr, working(why))
+    post_team(context.github, pr, working(why))
     return _refused(why)
 
 
