@@ -12,6 +12,7 @@ from vidhi.core.commands import (
 )
 from vidhi.core.constants import SCREENS_LABEL
 from vidhi.core.design_gate import design_state
+from vidhi.core.early_approval import unanswered
 from vidhi.core.github import GitHub
 from vidhi.core.ledger import Ledger
 from vidhi.core.next_step import dismiss
@@ -99,6 +100,9 @@ def _plan_approved(gate: GateInput) -> str | None:
         )
     if state.approved or not plan_review_needed(context.github, gate.pr):
         return None
+    if state.open_questions:
+        said = unanswered(state.open_questions)
+        return f"{said[0].upper()}{said[1:]} The tests wait."
     if not state.challenged:
         if state.changed:
             return PLAN_CHANGED

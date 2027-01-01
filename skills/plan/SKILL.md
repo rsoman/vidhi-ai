@@ -19,11 +19,23 @@ On GitHub, do every read, search, comment, push, pull request and label with
    If the PR has a `Design approved` comment, the newest one names the screens to build.
 3. Write or revise `docs/plans/NNN-name.md`, NNN being the spec's number, from
    `docs/plans/_template.md` if the project has one, else
-   `${CLAUDE_PLUGIN_ROOT}/templates/plan.md`. It opens with "The problem", "How it works",
-   "Approaches", "The choice", "Design" and "What could break it", under exactly those headings and
-   in that order, before any list of files. A spec that needs no plan review may open with only
-   "The problem", "How it works" and "The choice". The step fails when a needed part is missing or
-   empty.
+   `${CLAUDE_PLUGIN_ROOT}/templates/plan.md`. A plan has two parts, under exactly these headings
+   and in this order. The step fails when a heading is missing or has nothing under it.
+   - "For the owner", a page of at most 400 words, headings included, that the owner can approve
+     from with nothing else read. Its headings are `###`: "The problem" (with one example), "How it
+     will work", "What you see, risk and pay", "Choices" and "Not tried". One with nothing to say
+     reads "None" with the reason. The list of accepted and proposed risks goes at the end of this
+     page and is not counted.
+   - "Build sheet", then for whoever builds: "How it works" (with a Mermaid diagram),
+     "Approaches", "The choice", "Design", "What could break it", "Reuse", "Walkthrough of one
+     case", "Parts", "Promises", "Changes" and "Tests". A builder who reads it has no design choice
+     left to make.
+
+   A spec that needs no plan review has the page for the owner, and in the build sheet only "The
+   choice", "Reuse", "Promises", "Changes" and "Tests".
+   - A costly choice is one that is expensive to change later, or that changes what the owner sees,
+     risks or pays. Ask a costly choice as a numbered question before the plan is finished (step 5),
+     then state the answer under "Choices". State every other choice there with its reason.
    - "Approaches": what speaks for and against each. Weigh the simplest way that removes the whole
      kind of problem. When there is only one sensible way, say so and why; make no other up.
      Each approach says four things: what you get, what it adds, what can go wrong, and when the
@@ -33,6 +45,17 @@ On GitHub, do every read, search, comment, push, pull request and label with
    - "What could break it": each future change that would make the design fail or need a rewrite,
      what would break, how likely it is, where it is known from, and whether it is handled or why
      the risk is accepted. Build nothing for a requirement that does not exist.
+   - "Reuse": what already exists that the change reuses, and for each new thing that is like an
+     existing one, why the existing one is not used.
+   - "Walkthrough of one case": follow one real example and one failure from start to finish.
+   - "Parts": for each part, class and interface the change adds or alters, its one job, what it
+     must not do, what it passes on, and where differences, such as between operating systems, are
+     handled.
+   - Try what the plan relies on and nobody has proven, when that needs no password, costs nothing
+     and changes nothing elsewhere. Say what you tried and what came out. Write trial code only in a
+     temporary folder outside the repository, so no trial code reaches the PR.
+   - What you did not try: ask it as a numbered question when being wrong about it would mean a
+     costly choice, and otherwise list it under "Not tried" with what happens if it is wrong.
 
    Under `## Promises`, number each thing the plan says the build will do, change or answer
    (`1. ...`). Say what the spec leaves open and do not restate the
@@ -42,7 +65,8 @@ On GitHub, do every read, search, comment, push, pull request and label with
    `- AC1, Promise 3: ...`) with its test, or with the reason why no test is possible. The step
    fails when one is missing.
 4. Write no tests and no code: change nothing outside `docs/plans/`, except the spec and product
-   pages in the case step 8 describes. The step fails if you do.
+   pages in the case step 8 describes. The step fails if you do. Trial code in a temporary folder
+   outside the repository (step 3) is the one exception.
 5. Something only the owner can answer, such as a new architecture decision (ADR)? The harness
    numbers the questions, posts them and labels the PR `ai:needs-human`; never write them in a
    comment yourself.
@@ -77,7 +101,8 @@ On GitHub, do every read, search, comment, push, pull request and label with
    - It is real but not worth handling: offer it as a risk, `... harness-ledger move <pr> <id>
      proposed --harm "..."`, with one line of at most 150 characters that says what goes wrong for
      whom. A security finding cannot be a risk. The owner decides, never you.
-   - The plan lists every proposed and accepted risk under `## Accepted risks`, one line each:
+   - The plan lists every proposed and accepted risk under `## Accepted risks`, at the end of the
+     owner's page, one line each:
      `- P1: <the harm line, word for word>`. The step fails when one is missing or worded
      differently.
    The lead engineer closes them in the next challenge; you do not.

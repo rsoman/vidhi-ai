@@ -6,8 +6,6 @@ import pytest
 
 from vidhi.core.context import PrContext
 from vidhi.core.document_parts import (
-    PLAN_OPENING,
-    SMALL_PLAN_OPENING,
     WALKTHROUGH_PARTS,
     plan_problems,
     walkthrough_problems,
@@ -35,12 +33,7 @@ from .test_plan_review import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-NOTICE = "The plan does not count:"
-
-
-def plan_of(names: tuple[str, ...], **texts: str) -> str:
-    sections = [f"## {name}\n\n{texts.get(name, 'Some words.')}" for name in names]
-    return "# Plan 001\n\n" + "\n\n".join(sections) + "\n"
+NOTICE = "The plan does not count."
 
 
 def walkthrough_of(
@@ -48,27 +41,6 @@ def walkthrough_of(
 ) -> str:
     sections = [f"## {name}\n\n{(texts or {}).get(name, 'Some words.')}" for name in names]
     return "# Walkthrough\n\n" + "\n\n".join(sections) + "\n\n<!-- harness-walkthrough v1 -->\n"
-
-
-@pytest.mark.parametrize("name", PLAN_OPENING)
-def test_each_missing_part_of_a_full_plan_is_named(name: str) -> None:
-    text = plan_of(tuple(n for n in PLAN_OPENING if n != name))
-    assert plan_problems(text, small=False) == [f'"{name}" is missing']
-
-
-def test_parts_must_be_in_order_filled_and_before_the_rest() -> None:
-    names = (PLAN_OPENING[1], PLAN_OPENING[0], *PLAN_OPENING[2:])
-    assert plan_problems(plan_of(names), small=False) == ['"The problem" is out of order']
-    empty = plan_of(PLAN_OPENING, **{"The choice": ""})
-    assert plan_problems(empty, small=False) == ['"The choice" is empty']
-    early = plan_of((PLAN_OPENING[0], "Changes", *PLAN_OPENING[1:]))
-    assert plan_problems(early, small=False) == ['"Changes" comes before the opening parts']
-
-
-def test_a_small_plan_needs_only_three_parts() -> None:
-    assert plan_problems(plan_of(SMALL_PLAN_OPENING), small=True) == []
-    assert plan_problems(plan_of(PLAN_OPENING), small=True) == []
-    assert plan_problems(plan_of(PLAN_OPENING[:2]), small=True) == ['"The choice" is missing']
 
 
 @pytest.mark.parametrize("name", WALKTHROUGH_PARTS)
@@ -155,16 +127,16 @@ def _said(github: FakeGitHub) -> str:
 
 
 def _without(text: str, name: str = "The choice") -> str:
-    return text.replace(f"## {name}\n\nSome words.\n\n", "")
+    return text.replace(f"## {name}\n\nSome words.\n\n", "", 1)
 
 
 def test_a_plan_that_misses_a_part_is_refused_with_every_part_named(git_repo: Path) -> None:
     github = _start(git_repo)
     bad = _without(_without(PLAN_TEXT), "Design")
     assert _run_plan(git_repo, github, bad) == 1
-    notice = f'{NOTICE} "The choice" is missing; "Design" is missing.'
+    notice = f"{NOTICE} Missing: The choice, Design. Fix all and comment `/run-next`."
     assert notice in _said(github)
-    assert "/revise-plan" in _said(github)
+    assert "/run-next" in _said(github)
     assert "outcome=error" in _said(github)
 
 
@@ -192,7 +164,7 @@ def test_an_early_approval_of_a_rejected_plan_gets_the_same_reply(git_repo: Path
     run_step("tests", 7, context, ClaudeRun(_claude(), repo=git_repo))
     replies = [c.body for c in github.stored if "harness-command" in c.body]
     assert len(replies) == 1
-    assert f'{NOTICE} "The choice" is missing.' in replies[0]
+    assert f"{NOTICE} Missing: The choice." in replies[0]
 
 
 def test_a_plan_run_that_did_not_finish_leaves_the_same_notice(git_repo: Path) -> None:
@@ -288,10 +260,14 @@ def test_a_small_spec_keeps_its_three_parts_beside_a_reviewed_one(git_repo: Path
     git(git_repo, "commit", "-qm", "Another spec")
     github.files = ["specs/000-big.md", SPEC]
     github.contents["specs/000-big.md"] = "- **AC1** Big.\n"
-    big = plan_opening() + "## Promises\n\n1. A.\n\n## Tests\n\n- AC1, Promise 1: a.\n"
+    big = (
+        plan_opening()
+        + "## Promises\n\n1. A.\n\n## Changes\n\nOne.\n\n## Tests\n\n- AC1, Promise 1: a.\n"
+    )
     (git_repo / "docs" / "plans").mkdir(parents=True)
     (git_repo / "docs" / "plans" / "000-big.md").write_text(big, encoding="utf-8")
     small = PLAN_TEXT
-    for name in ("Approaches", "Design", "What could break it"):
+    extra = ("How it works", "Approaches", "Design", "What could break it")
+    for name in (*extra, "Walkthrough of one case", "Parts"):
         small = _without(small, name)
     assert _run_plan(git_repo, github, small) == 0, _said(github)

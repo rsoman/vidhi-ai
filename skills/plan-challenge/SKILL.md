@@ -31,6 +31,9 @@ On GitHub, do every read, search, comment, push, pull request and label with
      give each part one job, or does it repeat logic or block being extended? Raise a finding when
      the flow cannot be followed, a trade-off or likely change is missing, or the design repeats
      logic or cannot be extended.
+   - Is a costly choice hidden? A choice is costly when it is expensive to change later, or changes
+     what the owner sees, risks or pays. Raise a blocking finding for a costly choice the plan makes
+     without having asked it, or that the page for the owner does not state.
 4. Post one comment with both answers, also when you have no finding (then say "No findings."):
 
    ### How this can fail

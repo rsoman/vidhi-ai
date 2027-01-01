@@ -9,7 +9,7 @@ from vidhi.core.commands import REVISE_PLAN, RUN_NEXT, is_command
 from vidhi.core.github import Comment
 from vidhi.core.markers import read_markers
 from vidhi.core.owner import is_approver_comment
-from vidhi.core.parts import POINTS
+from vidhi.core.parts import POINTS, asked_questions
 from vidhi.core.question_layout import LETTERS
 from vidhi.core.question_record import open_questions, pack, unpack
 from vidhi.core.questions import Question
@@ -159,6 +159,18 @@ def _asks_for_the_plan(body: str, project: str) -> bool:
     """Whether a comment asks questions of the plan step."""
     markers = read_markers(body, kind="questions", project=project)
     return any(marker.fields["step"] == "plan" for marker in markers)
+
+
+def open_plan_questions(
+    comments: list[Comment], *, project: str, trusted: frozenset[str]
+) -> tuple[int, ...]:
+    """The numbers of the plan step's open questions, those about a part left out."""
+    asked = asked_questions(comments, project=project, trusted=trusted)
+    parts = {question.number for question in asked.values()}
+    bodies = [
+        c.body for c in comments if c.author in trusted and _asks_for_the_plan(c.body, project)
+    ]
+    return tuple(q.number for q in open_questions(bodies) if q.number not in parts)
 
 
 def last_plan_run(

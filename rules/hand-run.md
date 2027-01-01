@@ -15,4 +15,10 @@ Follow these when you write a spec, a plan or a question by hand.
   on and what if that fails), Consequences (what else it affects, what cannot be undone, cost).
 - Check what you rely on, or write "Not tried:" with what happens if it is wrong.
 - Never settle a choice by merging. Ask it before you write the spec.
+- A plan starts with a page "For the owner" of at most 400 words (The problem with an example, How
+  it will work, What you see, risk and pay, Choices, Not tried), then a "Build sheet".
+- Ask a costly choice (expensive to change, or one the owner sees, risks or pays for) before the
+  plan is finished.
+- The build sheet names what is reused (Reuse), follows one example and one failure, says what
+  each part, class and interface does and must not do, and what was tried or is Not tried.
 - Say a criterion, finding or earlier answer in words, never only by its number.

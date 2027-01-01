@@ -49,6 +49,8 @@ class PrState:
     plan_risks: tuple[str, ...] = ()
     # Whether the latest plan misses parts, so it has to be completed first.
     plan_incomplete: bool = False
+    # The plan step's questions with no answer yet.
+    plan_questions: tuple[int, ...] = ()
     # The second problems with no answer yet, and the findings left alone until there is one.
     part_asking: tuple[str, ...] = ()
     part_held: tuple[str, ...] = ()

@@ -35,6 +35,12 @@ def plan_first(state: PrState, _fresh: bool) -> Move | None:
     return _plan_to_approve(state)
 
 
+def _open_question() -> Move:
+    """A stop until the owner answers the plan step's question."""
+    action = f"Answer the question with `{RUN_NEXT.word}`, its number and your answer."
+    return gate(Stop((action,), "A question of the plan waits for your answer.", "itself"))
+
+
 def _choice_question() -> Move:
     """A stop until the owner answers the choice."""
     action = f"Answer the choice with `{RUN_NEXT.word}`, its number and a letter."
@@ -51,7 +57,9 @@ def _answer_challenge(state: PrState) -> Move:
 
 
 def _plan_to_approve(state: PrState) -> Move:
-    """A stop until the owner approves the plan."""
+    """A stop until the owner approves the plan, or first answers its question."""
+    if state.plan_questions:
+        return _open_question()
     action = (
         "Read the plan and the lead engineer's challenge of it, then comment "
         f"`{APPROVE_PLAN.word}` to approve the plan."

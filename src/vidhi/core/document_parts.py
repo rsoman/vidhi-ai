@@ -3,17 +3,37 @@
 import re
 
 from vidhi.core.named_parts import Part, part_problems, read_parts
+from vidhi.core.risks import PLAN_LINE
 
-# The parts a plan opens with, in order. A small change may give only three of them.
-PLAN_OPENING = (
+# The first page of a plan, which the owner reads and approves.
+OWNER_PAGE = "For the owner"
+PAGE_PARTS = (
     "The problem",
+    "How it will work",
+    "What you see, risk and pay",
+    "Choices",
+    "Not tried",
+)
+# The most words the owner's page may have.
+MOST_PAGE_WORDS = 400
+# How the message about a page with too many words starts.
+LONG_PAGE = "The owner's page has"
+# The rest of the plan, for whoever builds it. A small change needs only some of it.
+BUILD_SHEET = "Build sheet"
+EXPLAINING = (
     "How it works",
     "Approaches",
     "The choice",
     "Design",
     "What could break it",
+    "Reuse",
+    "Walkthrough of one case",
+    "Parts",
 )
-SMALL_PLAN_OPENING = ("The problem", "How it works", "The choice")
+SMALL_EXPLAINING = ("The choice", "Reuse")
+BUILDING = ("Promises", "Changes", "Tests")
+# The list of risks sits on the owner's page. Its lines of risks are not counted.
+RISK_LIST = "Accepted risks"
 WALKTHROUGH_PARTS = (
     "What you can do now",
     "How it works",
@@ -31,12 +51,61 @@ HIDDEN = re.compile(r"<!--.*?-->", re.DOTALL)
 
 
 def plan_problems(text: str, *, small: bool) -> list[str]:
-    """What is wrong with the opening of a plan."""
-    needed = SMALL_PLAN_OPENING if small else PLAN_OPENING
+    """What is wrong with a plan: missing headings, their order and a page that is too long."""
+    explaining = SMALL_EXPLAINING if small else EXPLAINING
+    needed = (OWNER_PAGE, BUILD_SHEET, *explaining, *BUILDING)
     parts = _parts(text)
-    opening = [part for part in parts if part.name in needed]
-    problems = part_problems(opening, order=needed)
-    return problems + _early_parts(parts, needed)
+    page = [part for part in _page(text) if part.level == 3]
+    missing = [OWNER_PAGE] if not _filled(parts, OWNER_PAGE) else []
+    missing += [name for name in PAGE_PARTS if not _filled(page, name)]
+    if not any(part.name == BUILD_SHEET for part in parts):
+        missing.append(BUILD_SHEET)
+    missing += [name for name in needed[2:] if not _filled(parts, name)]
+    problems = [f"Missing: {', '.join(missing)}"] if missing else []
+    problems += _out_of_order(page, PAGE_PARTS) + _out_of_order(parts, needed)
+    problems += _early_parts(parts, explaining)
+    words = page_words(text)
+    if words > MOST_PAGE_WORDS:
+        problems.append(f"{LONG_PAGE} {words} words and the limit is {MOST_PAGE_WORDS}")
+    return problems
+
+
+def page_words(text: str) -> int:
+    """The words on the owner's page, headings included. The lines of risks are not counted."""
+    count = 0
+    for part in _page(text):
+        if part.name == RISK_LIST:
+            said = PLAN_LINE.sub("", part.text)
+        else:
+            said = f"{part.name} {part.text}"
+        count += len(said.split())
+    return count
+
+
+def _page(text: str) -> list[Part]:
+    """The owner's page: its heading and each one after it, up to the build sheet."""
+    parts = read_parts(HIDDEN.sub("", text), levels=(2, 3))
+    names = [part.name if part.level == 2 else "" for part in parts]
+    if OWNER_PAGE not in names:
+        return []
+    start = names.index(OWNER_PAGE)
+    end = names.index(BUILD_SHEET, start) if BUILD_SHEET in names[start:] else len(parts)
+    return parts[start:end]
+
+
+def _filled(parts: list[Part], name: str) -> bool:
+    """Whether a part with this name has something under it."""
+    return any(part.name == name and part.text for part in parts)
+
+
+def _out_of_order(parts: list[Part], order: tuple[str, ...]) -> list[str]:
+    """Each known part that comes after one it should come before."""
+    found = [part.name for part in parts if part.name in order]
+    return [
+        f'"{name}" is out of order'
+        for at, name in enumerate(found)
+        if any(order.index(earlier) > order.index(name) for earlier in found[:at])
+    ]
 
 
 def walkthrough_problems(text: str) -> list[str]:
@@ -54,13 +123,14 @@ def _parts(text: str) -> list[Part]:
     return read_parts(HIDDEN.sub("", text), levels=(2,))
 
 
-def _early_parts(parts: list[Part], needed: tuple[str, ...]) -> list[str]:
-    """Each other section that comes before the opening is over."""
-    last = max((n for n, part in enumerate(parts) if part.name in needed), default=0)
+def _early_parts(parts: list[Part], explaining: tuple[str, ...]) -> list[str]:
+    """Each other section that comes before the explaining parts of the build sheet are over."""
+    last = max((n for n, part in enumerate(parts) if part.name in explaining), default=0)
+    known = (OWNER_PAGE, BUILD_SHEET, RISK_LIST, *EXPLAINING)
     return [
-        f'"{part.name}" comes before the opening parts'
+        f'"{part.name}" comes before the build detail is over'
         for part in parts[:last]
-        if part.name not in PLAN_OPENING
+        if part.name not in known
     ]
 
 
