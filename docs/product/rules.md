@@ -26,10 +26,12 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | RULE-9 | A technology with no rules does not stop work: the plan and the health check say it has none. A new technology needs only its rule file and its name in the settings. | [spec 082 AC5, AC6](../../specs/082-plans-follow-written-design-rules.md#acceptance-criteria) | built |
 | RULE-10 | The owner makes a design correction a rule by posting `/add-rule`; the team suggests the line. The harness opens a small pull request that only adds it as a blocking rule, and it counts once merged. | [spec 082 AC9 to AC13](../../specs/082-plans-follow-written-design-rules.md#acceptance-criteria) | planned |
 | RULE-11 | Work run by hand follows the same design rules. | [spec 082 AC14](../../specs/082-plans-follow-written-design-rules.md#acceptance-criteria) | built |
+| RULE-12 | Every project has rules for what a test proves, safe change and speed work, access to records, and data and outside services. Python and TypeScript with React add their own points. | owner's decision (PR 364) | built |
 
 ## History
 
 | Date | Change | Source |
 |---|---|---|
+| 2027-01-01 | New generic rule `core/data.md` (transactions, database checks, paging, indexes, timeouts). Testing, code style, architecture and security gain rules on mocks, refactoring, speed work, loading and record access. Python and React gain points of their own. | owner's decision (PR 364); rule texts only |
 | 2026-12-15 | The review rule gains a check on cost over growing data (time and space judged from the code, the assumed size stated, non-blocking unless the spec has a performance criterion). The Python rule now names the checks CI runs: at most 5 positional arguments, a 300-line file limit with listed exceptions, and warnings as errors. | owner's decision; [plan package-layers](../plans/package-layers.md) |
 | 2026-12-15 | New generic rule `core/architecture.md`: code in layers, one adapter per outside system, the layer direction checked in CI, an architecture page kept current. Python and TypeScript rules say how each stack enforces it; the review rule checks it. The readable-code rule now asks for plain-word explanations and no spec, AC, plan or ADR numbers in comments. | owner's decision; [ADR 0006](../adr/0006-package-layers-and-import-check.md) |

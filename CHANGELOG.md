@@ -30,6 +30,10 @@ Plans approved earlier stay approved.
   pattern or hierarchy is justified, repeated logic and SOLID, and Python and TypeScript with React
   have design guidance. A plan says under "Rules applied" how they shaped it. A design blocks a
   review only for a breach of a blocking rule; other design points are notes.
+- **More shared rules.** Tests, refactoring, speed work, loading, record access, and a new rule for
+  data and outside services, plus points for Python and for React. Some are blocking, so the next
+  review of a change may name them. A project can replace or extend any of them in
+  `.harness/rules/`.
 - **A technology with no rules no longer stops a step.** The rules listing, the health check and
   the plan say it has none. Check the health check's output for a misspelled name.
 
