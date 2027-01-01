@@ -41,6 +41,9 @@ These words mean one thing each, in every spec, page and decision record of the 
 | **four points** | For one option of a choice: what you get, what it adds, what can go wrong, and when the recommendation would be wrong. | The reason for the recommendation. |
 | **scoped check** | The code review and QA after a small fix: they read the fix and what it touches, and sign off again only the criteria it touches. | The full check, which reads the whole PR. |
 | **carried over** | A criterion QA signed off at an earlier commit and does not sign off again, because a small fix did not touch it. | A criterion that was never signed off. |
+| **owner's page** | The first part of a plan, written for the owner, of at most 400 words. | The whole plan. |
+| **build sheet** | Everything in a plan after the owner's page, written for whoever builds. | Code. |
+| **costly choice** | A choice that is expensive to change later, or that changes what the owner sees, risks or pays. | Any choice at all. |
 | **plan promise** | One numbered thing a plan says the build will do, change or answer. | A criterion, which the spec holds. |
 | **proof table** | The last section of a spec: for each criterion, how a tester causes the case and what is then seen. | The tests themselves. |
 | **self-check** | The engineer's written check of its own change before pushing it. | The lead engineer's review. |

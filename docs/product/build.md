@@ -87,6 +87,9 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | BUILD-74 | On a second problem in one part of a plan, the owner is asked to redesign, drop or accept before the engineer changes that part, and may have the other findings fixed first. | [spec 075 AC1 to AC11](../../specs/075-the-owner-chooses-on-a-second-problem.md#acceptance-criteria) | built |
 | BUILD-75 | Every choice the plan step puts to the owner shows the four points of each option, challenged by the lead engineer before the owner chooses. | [spec 076 AC1 to AC4](../../specs/076-a-changed-choice-reaches-the-spec.md#acceptance-criteria) | built |
 | BUILD-76 | A changed choice reaches the spec as well as the plan with no edit by the owner, and both are approved again. | [spec 076 AC5 to AC9](../../specs/076-a-changed-choice-reaches-the-spec.md#acceptance-criteria) | built |
+| BUILD-77 | A plan starts with a page for the owner of at most 400 words, then a build sheet; the owner approves on that page, and the plan challenge blocks a costly choice it leaves out. Changes BUILD-52. | [spec 081 AC1 to AC3](../../specs/081-a-plan-the-owner-approves-from-one-page.md#acceptance-criteria) | planned |
+| BUILD-78 | The build sheet says what is reused, walks an example and a failure, and says what each part, class and interface does. | [spec 081 AC4 to AC7, AC10, AC11](../../specs/081-a-plan-the-owner-approves-from-one-page.md#acceptance-criteria) | planned |
+| BUILD-79 | The plan step asks a costly choice as soon as it meets it, tries what is free and safe to try, and marks the rest "Not tried". | [spec 081 AC8, AC9](../../specs/081-a-plan-the-owner-approves-from-one-page.md#acceptance-criteria) | planned |
 
 ## History
 
