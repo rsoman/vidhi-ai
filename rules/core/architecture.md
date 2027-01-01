@@ -40,7 +40,8 @@ module builds the real adapters and hands them to the entry points.
 - **B** No import against the layer direction, and no import done inside a function to get around
   a cycle. A cycle means the code is in the wrong layer.
 - **B** Loading a file does no work: no network, file or database call, no task started and no
-  listener attached. The file that starts the app is the exception.
+  listener attached. Building a value (a schema, a store, a router) is fine, and the file that starts
+  the app is the exception.
 - **B** Only entry points print, exit or format a response. Lower layers return results or raise
   errors that name what went wrong.
 - **B** Each outside system is called from one adapter module. A second copy of the same call
