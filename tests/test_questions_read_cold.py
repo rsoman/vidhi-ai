@@ -16,7 +16,7 @@ from vidhi.core.context import PrContext
 from vidhi.core.github import Comment
 from vidhi.core.project import load_project
 from vidhi.core.question_counts import question_counts
-from vidhi.core.questions import open_questions
+from vidhi.core.question_record import open_questions
 from vidhi.services import team_github
 from vidhi.services.questions import answered, ask
 
@@ -100,7 +100,7 @@ def test_the_comment_starts_with_the_count_and_says_once_where_the_ticket_stands
     in_order(
         body,
         "3 answers needed. The line at the end takes every recommendation.",
-        "**Where we are:** \"Export reports\". After your answers the team writes the spec",
+        '**Where we are:** "Export reports". After your answers the team writes the spec',
         "1. How many",
         "Example: `/run-next` 1 a, 2 a, 3 a",
     )
@@ -145,9 +145,7 @@ def test_an_open_question_comes_again_whole_under_its_number(context: PrContext[
 
 
 @pytest.mark.spec080_AC11
-def test_a_comment_in_the_old_form_is_still_answered(
-    hub: Hub, context: PrContext[Hub]
-) -> None:
+def test_a_comment_in_the_old_form_is_still_answered(hub: Hub, context: PrContext[Hub]) -> None:
     old = (
         "Your turn.\n\n1. Keep it?\n   Recommended: `yes`\n\n"
         "<!-- harness-questions v1 project=example step=spec count=1 -->"

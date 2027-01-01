@@ -137,7 +137,9 @@ def test_an_option_without_a_point_is_refused(pr: Pr, key: str, asked: str) -> N
 
 
 def test_a_bare_letter_needs_options(pr: Pr) -> None:
-    assert pr.ask(question(recommended="Option b")) == 1
+    asked = question(recommended="b")
+    asked["choices"] = [{"answer": a, "get": "it", "cost": "that"} for a in ("yes", "no")]
+    assert pr.ask(asked) == 1
 
 
 def test_a_yes_or_no_question_is_asked_as_before(pr: Pr) -> None:
@@ -637,7 +639,7 @@ def test_the_challenge_is_handed_the_choices_in_plain_words(kept: Pr) -> None:
 @pytest.mark.spec080_AC6
 def test_a_challenged_choice_shows_the_problem_before_its_options(kept: Pr) -> None:
     assert kept.challenge(views()) == 0
-    body = bodies(kept.github)
+    body = next(c.body for c in kept.github.comments(7) if "a) A file" in c.body)
     places = [
         body.index(words)
         for words in (

@@ -5,6 +5,9 @@ and the test fakes both follow it.
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from vidhi.core.guard_runs import GuardRuns as GuardRuns
+from vidhi.core.guard_runs import WorkflowRun as WorkflowRun
+
 
 class GitHubError(Exception):
     """GitHub refused or failed a request. status is GitHub's error number, or None if it could not
@@ -107,6 +110,10 @@ class GitHub(Protocol):
         """Set a commit status (for example harness/walkthrough) on one commit."""
         ...
 
+    def ticket_title(self, number: int) -> str:
+        """The title of an issue or PR."""
+        ...
+
     def pull_request(self, pr: int) -> PullRequest:
         """The PR's head commit and labels."""
         ...
@@ -189,29 +196,6 @@ class MergeReader(PipelineGitHub, Protocol):
         ...
 
 
-@dataclass(frozen=True)
-class WorkflowRun:
-    """One GitHub Actions workflow run: its id, and whether it is queued, in_progress or
-    completed (a run can be re-run only once it is completed)."""
-
-    id: int
-    status: str
-
-
-class GuardRuns(Protocol):
-    """Finds the test guard run for a commit and asks GitHub to run it again. This needs the
-    workflow's own token, not the agent App's.
-    """
-
-    def latest_run(self, workflow: str, head_sha: str) -> WorkflowRun | None:
-        """The newest run of this workflow file for this commit, or None when there is none."""
-        ...
-
-    def rerun(self, run_id: int) -> None:
-        """Ask GitHub to run this workflow run again."""
-        ...
-
-
 class CommentReader(GitHub, Protocol):
     """GitHub plus reading one comment by its id."""
 
@@ -246,6 +230,10 @@ class TeamGitHub(CommentReader, Protocol):
 
     def edit_pull(self, number: int, body: str) -> None:
         """Replace a pull request's description."""
+        ...
+
+    def issues_in(self, description: str) -> tuple[int, ...]:
+        """Every issue a PR description closes, lowest first."""
         ...
 
     def create_review_comment(self, number: int, path: str, line: int, body: str) -> None:

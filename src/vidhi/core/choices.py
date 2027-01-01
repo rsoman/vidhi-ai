@@ -2,62 +2,36 @@
 records of a plan run that may change the spec.
 """
 
-import base64
-import json
-import re
 from collections.abc import Iterable
-from dataclasses import asdict, dataclass
-from typing import Any, cast
+from dataclasses import dataclass
 
 from vidhi.core.commands import REVISE_PLAN, RUN_NEXT, is_command
 from vidhi.core.github import Comment
 from vidhi.core.markers import read_markers
 from vidhi.core.owner import is_approver_comment
 from vidhi.core.parts import POINTS
-from vidhi.core.questions import Question, open_questions
+from vidhi.core.question_layout import LETTERS
+from vidhi.core.question_record import open_questions, pack, unpack
+from vidhi.core.questions import Question
 from vidhi.core.run_record import read_run_records
 from vidhi.core.spec_approval import counting_approvals
 from vidhi.core.step_approval import first_finished
 
-LETTERS = "abcdefghij"
-# A recommended answer that names an option by its letter.
-LETTER = re.compile(r"(?:option )?[a-j]\)?", re.IGNORECASE)
-
 
 def point_problems(questions: Iterable[Question]) -> list[str]:
     """What the options of these plan questions do not say."""
-    problems: list[str] = []
-    for question in questions:
-        if not question.options:
-            if LETTER.fullmatch(question.recommended):
-                problems.append(
-                    f"Question {question.number} recommends an option by its letter and has no "
-                    "options. Run the step again."
-                )
-            continue
-        problems += [
-            f"Option {letter} does not say {asked}. Run the step again."
-            for letter, option in zip(LETTERS, question.options, strict=False)
-            for key, (_, asked) in POINTS.items()
-            if not option.get(key)
-        ]
-    return problems
-
-
-def shown(question: Question, views: list[str]) -> str:
-    """The numbered line of a choice, the four points of each option and what was said of them."""
-    lines = [question.text()]
-    for letter, option, view in zip(LETTERS, question.options, views, strict=False):
-        lines += ["", f"**{letter}) {option.get('name', '')}**".replace(" **", "**")]
-        lines += [f"- {title}: {option.get(key, '')}" for key, (title, _) in POINTS.items()]
-        lines += [f"- The lead engineer: {view}"]
-    return "\n".join(lines)
+    return [
+        f"Option {letter} does not say {asked}. Run the step again."
+        for question in questions
+        for letter, option in zip(LETTERS, question.options, strict=False)
+        for key, (_, asked) in POINTS.items()
+        if not option.get(key)
+    ]
 
 
 def kept_marker(project: str, questions: list[Question]) -> str:
     """The hidden line that holds choices until they are challenged."""
-    data = json.dumps([asdict(question) for question in questions])
-    packed = base64.urlsafe_b64encode(data.encode()).decode()
+    packed = pack(questions)
     return f"<!-- harness-choices v1 project={project} data={packed} -->"
 
 
@@ -85,7 +59,7 @@ def kept_choices(
         if comment.author not in trusted or comment.id in done:
             continue
         for marker in read_markers(comment.body, kind="choices", project=project):
-            found.append(Kept(comment.id, _unpack(str(marker.fields["data"]))))
+            found.append(Kept(comment.id, unpack(str(marker.fields["data"]))))
     # Before there is a plan, /revise-plan starts nothing.
     planned = first_finished(comments, step="plan", project=project, trusted=trusted) is not None
     asking = [c for c in comments if c.author in trusted and _asks_for_the_plan(c.body, project)]
@@ -105,21 +79,6 @@ def kept_choices(
         default=0,
     )
     return [kept for kept in found if kept.comment > replaced]
-
-
-def _unpack(data: str) -> tuple[Question, ...]:
-    """The questions held in a hidden line."""
-    items = cast(list[dict[str, Any]], json.loads(base64.urlsafe_b64decode(data)))
-    return tuple(
-        Question(
-            item["number"],
-            item["question"],
-            item["recommended"],
-            item["why"],
-            tuple(item["options"]),
-        )
-        for item in items
-    )
 
 
 def _replaces(body: str, *, planned: bool, open_before: bool) -> bool:
@@ -184,7 +143,8 @@ def open_choice(comments: list[Comment], *, project: str, trusted: frozenset[str
     bodies = [
         c.body for c in comments if c.author in trusted and _asks_for_the_plan(c.body, project)
     ]
-    return any(_block(question, bodies) for question in open_questions(bodies))
+    found = open_questions(bodies)
+    return any(q.legacy or (q.options and q.lettered) for q in found)
 
 
 def choice_pending(
@@ -193,25 +153,6 @@ def choice_pending(
     """Whether a choice still waits, for its challenge or for the owner's answer."""
     kept = kept_choices(comments, project=project, trusted=trusted, approvers=approvers)
     return bool(kept) or open_choice(comments, project=project, trusted=trusted)
-
-
-def with_options(body: str, questions: Iterable[Question], bodies: list[str]) -> str:
-    """The comment with each question that is a choice shown with its options again."""
-    for question in questions:
-        block = _block(question, bodies)
-        if block and block not in body:
-            body = body.replace(question.text(), block)
-    return body
-
-
-def _block(question: Question, bodies: list[str]) -> str:
-    """The question as it was first shown with its options, "" when it is no choice."""
-    pattern = re.escape(question.text()) + r"(?:\n\n\*\*[a-j]\).*(?:\n- .*)+)+"
-    for body in bodies:
-        found = re.search(pattern, body.replace("\r\n", "\n"))
-        if found:
-            return found.group(0)
-    return ""
 
 
 def _asks_for_the_plan(body: str, project: str) -> bool:

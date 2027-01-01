@@ -54,7 +54,7 @@ class Hub:
         """Give an issue its title."""
         self.issues[number] = replace(self.issues[number], title=title)
 
-    def title(self, number: int) -> str:
+    def ticket_title(self, number: int) -> str:
         """The title of an issue or PR."""
         found = self.issues.get(number)
         return found.title if found else ""

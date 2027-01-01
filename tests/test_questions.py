@@ -69,10 +69,12 @@ def test_two_questions_are_one_comment_with_numbers_recommendations_and_an_examp
         "Your turn.\n\n2 answers needed. The line at the end takes every recommendation.\n\n"
         "**Where we are:** #1. After your answers the team writes the spec and asks you to "
         "approve it.\n\n"
-        "### 1. Can a lesson be saved twice?\nRecommended: `yes`, It is simpler." + parts
+        "### 1. Can a lesson be saved twice?\nRecommended: `yes`, It is simpler."
+        + parts
         + "- `yes`. You get: one thing. It costs: another.\n"
         "- `no`. You get: one thing. It costs: another.\n\n"
-        "### 2. What is the limit? a) 10 b) 20\nRecommended: `b`" + parts
+        "### 2. What is the limit? a) 10 b) 20\nRecommended: `b`"
+        + parts
         + "- `b`. You get: one thing. It costs: another.\n"
         "- `a`. You get: one thing. It costs: another.\n\n"
         "Example: `/run-next` 1 yes, 2 b\n\n"

@@ -21,13 +21,13 @@ from vidhi.core.parts import (
     answers_in,
     asked_questions,
     line,
-    question_text,
 )
-from vidhi.core.questions import comment as question_comment
-from vidhi.core.questions import next_number, open_questions, strike_out
+from vidhi.core.question_layout import strike_out
+from vidhi.core.question_record import next_number, open_questions
 from vidhi.core.risks import propose
 from vidhi.core.team_message import working, your_turn
 from vidhi.services.ledger_load import load_ledger
+from vidhi.services.part_question import part_body
 from vidhi.services.team_post import post_team
 
 # The hidden lines that record what was done with an answer.
@@ -58,7 +58,8 @@ def ask_parts(context: PrContext[GitHub], pr: int) -> None:
         done.add(part)
         if finding.id not in asked:
             context.github.add_labels(pr, [NEEDS_HUMAN_LABEL])
-            post_team(context.github, pr, your_turn(_body(context, number, finding, findings)))
+            body = part_body(context, pr, number, finding, findings)
+            post_team(context.github, pr, your_turn(body))
             number += 1
 
 
@@ -73,7 +74,7 @@ def apply_answers(context: PrContext[GitHub], pr: int, ledger: Ledger) -> Answer
         if c.author in context.trusted
         for m in read_markers(c.body, kind=ANSWER_KIND, project=project)
     }
-    still_open = {q.number for q in open_questions(c.body for c in comments)}
+    still_open = _still_open(context, comments)
     asked = asked_questions(comments, project=project, trusted=context.trusted)
     for question in asked.values():
         if question.number not in still_open:
@@ -157,7 +158,7 @@ def withdraw_closed(context: PrContext[GitHub], pr: int, findings: Ledger) -> No
     ledger = load_ledger(context.github, context.project, pr)
     comments = context.github.comments(pr)
     asked = asked_questions(comments, project=context.project.id, trusted=context.trusted)
-    still_open = {q.number for q in open_questions(c.body for c in comments)}
+    still_open = _still_open(context, comments)
     closed = [
         a
         for a in asked.values()
@@ -230,7 +231,7 @@ def reopen_questions(context: PrContext[GitHub], pr: int) -> None:
     findings = load_ledger(context.github, context.project, pr).findings
     comments = context.github.comments(pr)
     asked = asked_questions(comments, project=context.project.id, trusted=context.trusted)
-    still_open = {q.number for q in open_questions(c.body for c in comments)}
+    still_open = _still_open(context, comments)
     waiting = {f.id for f in holders(findings)}
     for question in asked.values():
         if question.finding_id in waiting and question.number not in still_open:
@@ -242,21 +243,6 @@ def part_numbers(context: PrContext[GitHub], number: int) -> set[int]:
     comments = context.github.comments(number)
     asked = asked_questions(comments, project=context.project.id, trusted=context.trusted)
     return {a.number for a in asked.values()}
-
-
-def _body(
-    context: PrContext[GitHub], number: int, finding: Finding, findings: tuple[Finding, ...]
-) -> str:
-    """The comment that asks about a second problem."""
-    call = finding.part_call or PartCall(finding.id)
-    by_id = {f.id: f for f in findings}
-    named = [by_id[i] for i in (call.second_of, finding.id) if i in by_id]
-    words = {f.id: (f.plain.in_short if f.plain else "") or f.evidence for f in named}
-    text = question_text(number, finding.id, call, security=finding.security, problems=words)
-    project = context.project.id
-    counted = question_comment([], new=1, step="plan", project=project)
-    marker = f"<!-- harness-part v1 project={project} question={number} finding={finding.id} -->"
-    return f"{text}\n\n{counted}\n{marker}"
 
 
 def _strike(context: PrContext[GitHub], pr: int, numbers: list[int]) -> None:
@@ -275,7 +261,7 @@ def _ask_again(context: PrContext[GitHub], pr: int, number: int, why: str) -> No
     asked = asked_questions(comments, project=context.project.id, trusted=context.trusted)
     question = next(a for a in asked.values() if a.number == number)
     finding = next(f for f in findings if f.id == question.finding_id)
-    body = _body(context, number, finding, findings)
+    body = part_body(context, pr, number, finding, findings)
     marked = f"finding={finding.id} -->"
     for old in comments:
         ours = old.author in context.trusted and f"question={number} {marked}" in old.body
@@ -285,3 +271,9 @@ def _ask_again(context: PrContext[GitHub], pr: int, number: int, why: str) -> No
             context.github.update_comment(old.id, body + notes)
     context.github.add_labels(pr, [NEEDS_HUMAN_LABEL])
     post_team(context.github, pr, your_turn(f"{why}\n\n{body}") if why else working(body))
+
+
+def _still_open(context: PrContext[GitHub], comments: list[Comment]) -> set[int]:
+    """The numbers of the questions the team asked that are not answered."""
+    ours = (c.body for c in comments if c.author in context.trusted)
+    return {question.number for question in open_questions(ours)}

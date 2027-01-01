@@ -107,6 +107,11 @@ class Hub:
     def label_events(self, pr: int) -> list[LabelEvent]:
         return list(self.events.get(pr, []))
 
+    def ticket_title(self, number: int) -> str:
+        """The title of an issue, "" when there is no such issue."""
+        found = self.issues.get(number)
+        return found.title if found else ""
+
     def create_issue(self, title: str, body: str, labels: list[str]) -> int:
         self.next_number += 1
         self.issues[self.next_number] = Issue(

@@ -21,4 +21,7 @@ comments. **B** = blocking, **N** = non-blocking.
 - **B** Words in the project's glossary (the "Words used" table on the index page of the product
   pages) keep the glossary's meaning. A word used with a meaning the glossary says it never has is
   a blocking finding.
+- **B** A question to the owner is understood with nothing else read: it says what is asked and
+  the recommendation, the problem with one example, and what each choice gives and costs. A
+  criterion, finding or earlier answer is said in words, never only by its number.
 - **N** Short sentences. One idea per paragraph. Lists only for real lists.

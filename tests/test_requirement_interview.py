@@ -201,18 +201,19 @@ def test_a_contradiction_stops_the_spec_and_an_overlap_is_pointed_to() -> None:
 
 @pytest.mark.spec005_AC11
 def test_blind_spots_are_listed_as_questions_with_a_recommendation() -> None:
-    """AC11: the named kinds of blind spot are looked for and asked with a recommended answer."""
+    """AC11, as changed by spec 080 AC2: blind spots are looked for from six angles and asked with
+    a recommended answer."""
     _has(
         SPEC_SKILL,
         r"blind spots",
-        r"bad input",
-        r"missing access",
-        r"another user's data",
-        r"failure upstream",
-        r"empty",
-        r"longest",
-        r"repeats",
-        r"boundaries",
+        r"six angles",
+        r"who",
+        r"input",
+        r"state",
+        r"surroundings",
+        r"dependencies",
+        r"consequences",
+        r"question with a recommended answer",
     )
 
 

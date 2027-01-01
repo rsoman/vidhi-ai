@@ -50,14 +50,18 @@ On GitHub, do every read, search, comment, push, pull request and label with
      and below it, such as `1 yes, 3 b`. Strike out each question that is answered: `uvx --from
      "${CLAUDE_PLUGIN_ROOT}" harness-questions answered <pr> <number> <number>`.
    - Ask with `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-questions ask <pr> --step plan <<'EOF'`,
-     followed by a JSON list and `EOF`: `[{"question": "...?", "recommended": "...", "why": "..."}]`.
-     `recommended` is the short answer the owner can type. The ones still open are asked again with
+     followed by a JSON list and `EOF`: `[{"question": "...?", "recommended": "a", "why": "...",
+     "problem": "...", "example": "...", "choices": [{"answer": "a", "get": "...", "cost": "..."},
+     {"answer": "b", "get": "...", "cost": "..."}]}]`. Every field but `why` is needed, and
+     `recommended` is one of the answers, which is what the owner types. Each question is
+     understood with nothing else read. The ones still open are asked again with
      the numbers they had, also when your list is empty. Then stop.
-   - A choice between two or more designs is never written into the question text. Add `"options"`,
+   - A choice between two or more designs is never written into the question text. It has no
+     `choices`; add `"options"`,
      each `{"name": "...", "get": "...", "adds": "...", "risk": "...", "wrong": "..."}` (what the
      owner gets, what it adds, what can go wrong, when the recommendation would be wrong); they are
      lettered a, b, c in order, and `recommended` is the letter. The harness keeps a choice back until the lead engineer has judged
-     each option, so end the run after asking. A yes or no question has no options.
+     each option, so end the run after asking. A plain question has `choices` and no options.
 6. The owner's comments since your last plan are questions or changes, the lines under a
    `/revise-plan` command included. Answer each one in a
    reply, revise the plan where the answer changes it, and say what changed. Round after round,

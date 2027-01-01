@@ -82,7 +82,7 @@ class FakeGitHub:
         default_factory=list[tuple[int, str, str, list[str]]]
     )
 
-    def title(self, number: int) -> str:
+    def ticket_title(self, number: int) -> str:
         """The title of the one PR."""
         return "The example ticket"
 
