@@ -28,7 +28,7 @@ On GitHub, do every read, search, comment, push, pull request and label with
      page and is not counted.
    - "Build sheet", then for whoever builds: "How it works" (with a Mermaid diagram),
      "Approaches", "The choice", "Design", "What could break it", "Reuse", "Walkthrough of one
-     case", "Parts", "Promises", "Changes" and "Tests". A builder who reads it has no design choice
+     case", "Rules applied", "Parts", "Promises", "Changes" and "Tests". A builder who reads it has no design choice
      left to make.
 
    A spec that needs no plan review has the page for the owner, and in the build sheet only "The
@@ -51,6 +51,10 @@ On GitHub, do every read, search, comment, push, pull request and label with
    - "Parts": for each part, class and interface the change adds or alters, its one job, what it
      must not do, what it passes on, and where differences, such as between operating systems, are
      handled.
+   - "Rules applied": for each technology of the project, which of its rules shaped the design and
+     how, or why none did. Name each old breach in the code you touch; it does not have to be
+     fixed. For each technology that `harness-rules show` reports as "No rules for <name>.", write
+     that sentence, word for word, under "Not tried" on the owner's page.
    - Try what the plan relies on and nobody has proven, when that needs no password, costs nothing
      and changes nothing elsewhere. Say what you tried and what came out. Write trial code only in a
      temporary folder outside the repository, so no trial code reaches the PR.

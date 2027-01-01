@@ -6,7 +6,7 @@ from typing import TextIO
 
 from vidhi.config.env import generic_dir, project_dir, run_role, settings_folder
 from vidhi.core.project import ProjectConfigError, load_project
-from vidhi.core.rules import RulesError, render, resolve_rules, rules_hash
+from vidhi.core.rules import RulesError, missing_stack, render, resolve_rules, rules_hash
 
 USAGE = "usage: harness-rules show <role> [--step]\n"
 # The flag each step skill passes: the rules load only inside that step's own role.
@@ -48,7 +48,7 @@ def run_cli(  # noqa: PLR0913
     except (ProjectConfigError, RulesError) as error:
         err.write(f"{error}\n")
         return 1
-    out.write(render(rules))
+    out.write(render(rules, missing_stack(generic_dir, settings, project.stack)))
     out.write(f"\nrules-hash: {rules_hash(rules)}\n")
     return 0
 

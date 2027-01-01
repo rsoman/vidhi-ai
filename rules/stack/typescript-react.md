@@ -20,6 +20,15 @@ Applies to every TypeScript and React folder of the project. Shared rules are in
   lint rule the project names) enforces the direction in CI.
 - **B** Domain code imports nothing from React, the API module or the browser.
 
+## Design
+
+- **N** Start with a plain function. A component renders; a hook holds state and effects; pure
+  rules live outside React.
+- **N** Share behaviour with a hook or a function, not with class inheritance or components that
+  wrap components.
+- **N** Model the cases of a value as a discriminated union, so a missed case is a type error.
+- **N** Add a prop when a second user needs it, not before.
+
 ## Components
 
 - Function components only. One component per file, named after the component.

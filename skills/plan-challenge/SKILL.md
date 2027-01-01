@@ -31,6 +31,10 @@ On GitHub, do every read, search, comment, push, pull request and label with
      give each part one job, or does it repeat logic or block being extended? Raise a finding when
      the flow cannot be followed, a trade-off or likely change is missing, or the design repeats
      logic or cannot be extended.
+   - Does the design follow the design rules? Raise a blocking finding only for a breach of a
+     blocking design rule, and name the rule. A breach of a noted rule, an opinion that no rule
+     covers and an old breach the change leaves as it was are each a design note: write it under
+     "A simpler approach" in your comment, starting "Design note:". It is not a finding.
    - Is a costly choice hidden? A choice is costly when it is expensive to change later, or changes
      what the owner sees, risks or pays. Raise a blocking finding for a costly choice the plan makes
      without having asked it, or that the page for the owner does not state.

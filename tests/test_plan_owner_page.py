@@ -39,6 +39,7 @@ SHEET = (
     "What could break it",
     "Reuse",
     "Walkthrough of one case",
+    "Rules applied",
     "Parts",
     "Promises",
     "Changes",

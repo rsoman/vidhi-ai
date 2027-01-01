@@ -38,10 +38,10 @@ Feature: Generic rules that a project can replace or extend
     Then the rule "stack/go.md" comes from "project"
 
   @spec001_AC6
-  Scenario: A language with no rule anywhere stops with a clear message
+  Scenario: A language with no rule anywhere does not stop a step
     Given the project names the stack "rust"
-    When the rules for "engineer" are resolved
-    Then resolving fails with a message mentioning "stack/rust.md"
+    When the rules for "engineer" are printed
+    Then the output has the line "No rules for rust."
 
   @spec001_AC7
   Scenario: Replacing and extending the same rule stops with a message naming it

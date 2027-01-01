@@ -164,7 +164,8 @@ upheld one with an unchanged plan, fails the check too. A problem is posted on t
 Each plan the run changed must also have the shape in `vidhi.core.document_parts`
 (`vidhi.services.plan_refusal`): a page "For the owner" of at most 400 words with its five `###`
 headings, then "Build sheet" and its sections, fewer of them when no spec of that plan needs a plan
-review. Each heading has text, and no other section comes before the sheet's "Parts" (before "Reuse"
+review. A full sheet includes "Rules applied", and the page says "No rules for <name>." for each
+technology of the project with no rule file. Each heading has text, and no other section comes before the sheet's "Parts" (before "Reuse"
 in a small plan); the list of accepted risks at the end of the page is allowed and not counted. One
 comment names every missing heading and the word count and asks for `/run-next`. It carries a
 `harness-plan-incomplete` line. While it is newer than the last finished plan run,

@@ -38,6 +38,15 @@ The layers of the architecture rule, as packages under `src/<package>/`:
 - **B** pytest turns warnings into errors (`filterwarnings = ["error"]`): fix the warning, do not
   filter it, unless a comment names the outside library that raises it.
 
+## Design
+
+- **N** Start with a function and a frozen dataclass. Use a class when data and the work on it
+  belong together.
+- **N** Ask for a `Protocol` where a caller needs one; use inheritance only to share real
+  behaviour, and prefer passing an object in.
+- **N** A choice between cases is a `match` or a dictionary of functions before it is a class
+  hierarchy.
+
 ## Code
 
 - **B** Python 3.12 or later, modern syntax: `list[str]`, `X | None`, `match` where it reads

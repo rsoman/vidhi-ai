@@ -4,6 +4,7 @@ import re
 
 from vidhi.core.named_parts import Part, part_problems, read_parts
 from vidhi.core.risks import PLAN_LINE
+from vidhi.core.rules import no_rules_sentence
 
 # The first page of a plan, which the owner reads and approves.
 OWNER_PAGE = "For the owner"
@@ -28,6 +29,7 @@ EXPLAINING = (
     "What could break it",
     "Reuse",
     "Walkthrough of one case",
+    "Rules applied",
     "Parts",
 )
 SMALL_EXPLAINING = ("The choice", "Reuse")
@@ -50,8 +52,9 @@ LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s")
 HIDDEN = re.compile(r"<!--.*?-->", re.DOTALL)
 
 
-def plan_problems(text: str, *, small: bool) -> list[str]:
-    """What is wrong with a plan: missing headings, their order and a page that is too long."""
+def plan_problems(text: str, *, small: bool, no_rules: tuple[str, ...] = ()) -> list[str]:
+    """What is wrong with a plan: missing headings, their order, a page that is too long and a
+    technology without rules that the page does not mention."""
     explaining = SMALL_EXPLAINING if small else EXPLAINING
     needed = (OWNER_PAGE, BUILD_SHEET, *explaining, *BUILDING)
     parts = _parts(text)
@@ -64,6 +67,12 @@ def plan_problems(text: str, *, small: bool) -> list[str]:
     problems = [f"Missing: {', '.join(missing)}"] if missing else []
     problems += _out_of_order(page, PAGE_PARTS) + _out_of_order(parts, needed)
     problems += _early_parts(parts, explaining)
+    said = " ".join(part.text for part in _page(text))
+    problems += [
+        f'The owner\'s page does not say "{no_rules_sentence(name)}"'
+        for name in no_rules
+        if no_rules_sentence(name) not in said
+    ]
     words = page_words(text)
     if words > MOST_PAGE_WORDS:
         problems.append(f"{LONG_PAGE} {words} words and the limit is {MOST_PAGE_WORDS}")
