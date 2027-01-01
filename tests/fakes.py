@@ -19,7 +19,6 @@ from vidhi.core.pr_record import PrRecord
 BOT = "acme-team[bot]"
 
 
-@dataclass
 def full(question: str, recommended: str, other: str, *, why: str = "") -> dict[str, object]:
     """A question with every part the owner needs, and two answers."""
     return {
@@ -35,6 +34,7 @@ def full(question: str, recommended: str, other: str, *, why: str = "") -> dict[
     }
 
 
+@dataclass
 class FakeGitHub:
     """An in-memory stand-in for GitHubClient: one PR, its comments and labels, no network."""
 
