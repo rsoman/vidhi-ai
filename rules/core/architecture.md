@@ -50,7 +50,6 @@ module builds the real adapters and hands them to the entry points.
   problem shows up at the earliest point and not halfway through. Every error says what failed,
   where, and what to do about it, and never prints a secret. Several problems found together are
   reported together.
-- **N** The same logic in two places is extracted once it appears a second time.
 - **N** A function reads at one level: a use case reads like a table of contents, with the detail
   one call down.
 - **N** No catch-all `utils` or `helpers` module. Name a module for what it does.
@@ -61,14 +60,15 @@ module builds the real adapters and hands them to the entry points.
 - **B** A class hierarchy, interface or design pattern is used only when the plan names the change
   it makes easier and says what the plain version would look like. The interfaces that the layer
   rules ask for need no such reason.
-- **N** Do not repeat logic: the same rule lives in one place.
+- **N** Do not repeat logic: the same logic in two places is extracted once it appears a second
+  time.
 - **N** SOLID: a part can be extended without rewriting it, a subclass works wherever its parent
   does, an interface asks for no more than its user needs, and higher layers depend on interfaces,
   not on concrete classes.
 - **B** A design blocks a review only for a breach of a design rule marked **B**, which the
-  finding names. A breach of a design rule marked **N** in this section, and a design opinion that
-  no rule covers, are written as design notes in the review comment, not as findings. Every other
-  rule marked **N** is reported as the review rule says.
+  finding names. A breach of a rule marked **N** under any "Design" heading, here or in a
+  stack rule, and a design opinion that no rule covers, are written as design notes in the review
+  comment, not as findings. Every other rule marked **N** is reported as the review rule says.
 - **B** Only what a change adds or alters has to follow these rules. Name each old breach in the
   code you touch; one that the change leaves as it was is a design note.
 
