@@ -67,7 +67,9 @@ def plan_problems(text: str, *, small: bool, no_rules: tuple[str, ...] = ()) -> 
     problems = [f"Missing: {', '.join(missing)}"] if missing else []
     problems += _out_of_order(page, PAGE_PARTS) + _out_of_order(parts, needed)
     problems += _early_parts(parts, explaining)
-    said = " ".join(part.text for part in _page(text))
+    untried = " ".join(part.text for part in page if part.name == "Not tried")
+    # A sentence may be wrapped over two lines.
+    said = " ".join(untried.split())
     problems += [
         f'The owner\'s page does not say "{no_rules_sentence(name)}"'
         for name in no_rules

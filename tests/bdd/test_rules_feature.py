@@ -47,6 +47,7 @@ def project_rule(setup: dict[str, object], name: str, text: str) -> None:
 
 
 def _places(setup: dict[str, object]) -> tuple[Path, Path, tuple[str, ...]]:
+    """The generic rules, the project and its technologies."""
     generic, project, stack = setup["generic"], setup["project"], setup["stack"]
     assert isinstance(generic, Path) and isinstance(project, Path) and isinstance(stack, tuple)
     return generic, project, stack  # pyright: ignore[reportUnknownVariableType]

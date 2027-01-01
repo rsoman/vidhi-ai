@@ -9,7 +9,7 @@ EXTRA = ".extra.md"
 
 
 class RulesError(Exception):
-    """The rules cannot be resolved: a conflict or a missing language rule."""
+    """The rules cannot be resolved: a conflict, or a rule that is not there."""
 
 
 @dataclass(frozen=True)

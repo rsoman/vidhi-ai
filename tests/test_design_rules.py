@@ -35,6 +35,7 @@ def _project(tmp_path: Path, stack: str) -> Path:
 
 @pytest.mark.spec082_AC1
 def test_every_project_has_the_design_rules_marked() -> None:
+    """Every project has the design rules marked."""
     text = _folded("rules/core/architecture.md")
     for words in (
         "## Design",
@@ -48,6 +49,7 @@ def test_every_project_has_the_design_rules_marked() -> None:
 
 @pytest.mark.spec082_AC2
 def test_a_pattern_needs_a_change_it_makes_easier() -> None:
+    """A pattern needs a change it makes easier."""
     text = _folded("rules/core/architecture.md")
     assert "names the change it makes easier and says what the plain version" in text
     assert "interfaces that the layer rules ask for need no such reason" in text
@@ -56,11 +58,13 @@ def test_a_pattern_needs_a_change_it_makes_easier() -> None:
 @pytest.mark.spec082_AC3
 @pytest.mark.parametrize("name", ["python", "typescript-react"])
 def test_each_language_has_design_guidance(name: str) -> None:
+    """Each language has design guidance."""
     assert "## Design" in (RULES / "stack" / f"{name}.md").read_text("utf-8")
 
 
 @pytest.mark.spec082_AC4
 def test_a_full_plan_says_which_rules_it_applied() -> None:
+    """A full plan says which rules it applied."""
     sheet = tuple(n for n in SHEET if n != "Rules applied")
     assert plan_problems(a_plan(sheet=sheet), small=False) == ["Missing: Rules applied"]
     assert plan_problems(a_plan(sheet=SMALL_SHEET), small=True) == []
@@ -68,6 +72,7 @@ def test_a_full_plan_says_which_rules_it_applied() -> None:
 
 @pytest.mark.spec082_AC5
 def test_a_technology_with_no_rules_is_left_out_and_named(tmp_path: Path) -> None:
+    """A technology with no rules is left out and named."""
     project = _project(tmp_path, '"python", "go"')
     assert missing_stack(RULES, project, ("python", "go")) == ["go"]
     names = [rule.name for rule in resolve_rules(RULES, project, ("python", "go"), "engineer")]
@@ -81,6 +86,7 @@ def test_a_technology_with_no_rules_is_left_out_and_named(tmp_path: Path) -> Non
 
 @pytest.mark.spec082_AC5
 def test_an_extra_with_nothing_to_extend_still_stops(tmp_path: Path) -> None:
+    """An extra with nothing to extend still stops."""
     project = _project(tmp_path, '"go"')
     extra = project / ".harness" / "rules" / "stack" / "go.extra.md"
     extra.parent.mkdir(parents=True)
@@ -91,8 +97,14 @@ def test_an_extra_with_nothing_to_extend_still_stops(tmp_path: Path) -> None:
 
 @pytest.mark.spec082_AC5
 def test_the_health_check_warns_and_does_not_fail(tmp_path: Path) -> None:
+    """The health check warns and does not fail."""
     project = _project(tmp_path, '"go"')
-    outcome = diagnose(project, generic_dir=RULES, running_version="0.3.0")
+    before = diagnose(
+        _project(tmp_path / "plain", '"python"'), generic_dir=RULES, running_version="1"
+    )
+    outcome = diagnose(project, generic_dir=RULES, running_version="1")
+    assert outcome.code == before.code
+    assert len([line for line in outcome.lines if "rules" in line.text.lower()]) >= 1
     said = "\n".join(line.text for line in outcome.lines)
     assert "No rules for go. Check the spelling, or add .harness/rules/stack/go.md." in said
     assert "stack/go.md or" not in said
@@ -100,6 +112,7 @@ def test_the_health_check_warns_and_does_not_fail(tmp_path: Path) -> None:
 
 @pytest.mark.spec082_AC5
 def test_a_plan_says_there_are_no_rules_for_a_technology() -> None:
+    """A plan says there are no rules for a technology."""
     assert plan_problems(a_plan(), small=False, no_rules=("go",)) == [
         'The owner\'s page does not say "No rules for go."'
     ]
@@ -109,12 +122,22 @@ def test_a_plan_says_there_are_no_rules_for_a_technology() -> None:
 
 @pytest.mark.spec082_AC5
 def test_the_sentence_must_be_on_the_owners_page() -> None:
-    elsewhere = a_plan(texts={"Rules applied": "No rules for go."})
-    assert len(plan_problems(elsewhere, small=False, no_rules=("go",))) == 1
+    """The sentence must be on the owners page."""
+    for place in ("Rules applied", "Choices"):
+        elsewhere = a_plan(texts={place: "No rules for go."})
+        assert len(plan_problems(elsewhere, small=False, no_rules=("go",))) == 1
+
+
+@pytest.mark.spec082_AC5
+def test_a_wrapped_sentence_still_counts() -> None:
+    """A wrapped sentence still counts."""
+    wrapped = a_plan(texts={"Not tried": "No rules\nfor go."})
+    assert plan_problems(wrapped, small=False, no_rules=("go",)) == []
 
 
 @pytest.mark.spec082_AC5
 def test_a_changed_plan_is_checked_for_the_projects_technologies(tmp_path: Path) -> None:
+    """A changed plan is checked for the projects technologies."""
     _project(tmp_path, '"go"')
     plan = tmp_path / "docs" / "plans" / "001-x.md"
     plan.parent.mkdir(parents=True)
@@ -127,6 +150,7 @@ def test_a_changed_plan_is_checked_for_the_projects_technologies(tmp_path: Path)
 
 @pytest.mark.spec082_AC6
 def test_a_new_technology_needs_only_its_rule_file(tmp_path: Path) -> None:
+    """A new technology needs only its rule file."""
     project = _project(tmp_path, '"go"')
     rule = project / ".harness" / "rules" / "stack" / "go.md"
     rule.parent.mkdir(parents=True)
@@ -162,6 +186,7 @@ def test_a_new_technology_needs_only_its_rule_file(tmp_path: Path) -> None:
     ],
 )
 def test_the_design_rules_are_written_where_they_are_read(path: str, phrases: list[str]) -> None:
+    """The design rules are written where they are read."""
     text = _folded(path)
     for phrase in phrases:
         assert phrase in text

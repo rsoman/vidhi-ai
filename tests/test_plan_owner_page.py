@@ -256,6 +256,7 @@ def test_a_question_about_a_part_is_not_counted_twice() -> None:
 
 
 @pytest.mark.spec081_AC13
+@pytest.mark.spec082_AC15
 def test_an_old_approved_plan_needs_no_new_page(git_repo: Path) -> None:
     github = _start(git_repo)
     (git_repo / PLAN).parent.mkdir(parents=True, exist_ok=True)

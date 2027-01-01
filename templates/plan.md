@@ -107,5 +107,7 @@ Optional: numbered checks `C1`, `C2`... that refine an AC, each naming the AC it
 - [ ] Lint, format, types, build and tests pass in CI.
 - [ ] At least 80% of changed lines covered.
 
+A technology with no rules is named under "Not tried" in every plan, small ones too.
+
 A small change (a spec that needs no plan review) has the page for the owner, and in the build
 sheet only "The choice", "Reuse", "Promises", "Changes" and "Tests".

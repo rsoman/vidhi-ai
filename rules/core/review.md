@@ -8,7 +8,8 @@ Same rules for every PR, the team's and the owner's.
 - **Blocking:** breaks a **B** rule, a spec criterion, an accepted ADR or design record, or is a
   bug or security hole. The PR cannot merge.
 - **Non-blocking:** an **N** rule, a readability suggestion or a nit. It is fixed like any other;
-  only the owner puts one off.
+  only the owner puts one off. Design points are the exception: the architecture rule's "Design"
+  section says which are design notes and not findings.
 
 Every finding names the rule, AC or ADR it comes from, with a confidence (`high` or `low`; `low`
 never blocks). A finding without a source is a nit.
@@ -22,7 +23,7 @@ never blocks). A finding without a source is a nit.
 3. **Technical.** The architecture rule: each new or moved module is in the layer of its job, the
    project's architecture page still describes the code, and no import was moved inside a
    function to dodge a cycle. Consistency with the ADRs, anti-patterns, duplication of logic that
-   already exists elsewhere, and style rules the linters cannot catch. Every function and class
+   already exists elsewhere (a design note), and style rules the linters cannot catch. Every function and class
    explained in plain words (the readable-code rule).
 4. **Cost on growing data.** For a loop, query or data structure whose input grows (PRs,
    comments, files, findings), judge the time and space cost from reading the code: nested loops

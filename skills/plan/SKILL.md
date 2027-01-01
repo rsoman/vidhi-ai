@@ -54,7 +54,7 @@ On GitHub, do every read, search, comment, push, pull request and label with
    - "Rules applied": for each technology of the project, which of its rules shaped the design and
      how, or why none did. Name each old breach in the code you touch; it does not have to be
      fixed. For each technology that `harness-rules show` reports as "No rules for <name>.", write
-     that sentence, word for word, under "Not tried" on the owner's page.
+     that sentence, word for word, under "Not tried" on the owner's page, in a small plan too.
    - Try what the plan relies on and nobody has proven, when that needs no password, costs nothing
      and changes nothing elsewhere. Say what you tried and what came out. Write trial code only in a
      temporary folder outside the repository, so no trial code reaches the PR.

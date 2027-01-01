@@ -28,11 +28,11 @@ On GitHub, do every read, search, comment, push, pull request and label with
      recommendation would be wrong, and does each of those hold? Raise a finding that names the
      missing or wrong one.
    - Can the flow be followed? Is a trade-off or a likely future change missing? Does the design
-     give each part one job, or does it repeat logic or block being extended? Raise a finding when
-     the flow cannot be followed, a trade-off or likely change is missing, or the design repeats
-     logic or cannot be extended.
+     give each part one job? Raise a finding when the flow cannot be followed or a trade-off or
+     likely change is missing. Judge the design itself by the design rules, below: a design that
+     repeats logic, for example, gets a design note.
    - Does the design follow the design rules? Raise a blocking finding only for a breach of a
-     blocking design rule, and name the rule. A breach of a noted rule, an opinion that no rule
+     blocking design rule, and name the rule. A breach of a noted design rule, an opinion that no rule
      covers and an old breach the change leaves as it was are each a design note: write it under
      "A simpler approach" in your comment, starting "Design note:". It is not a finding.
    - Is a costly choice hidden? A choice is costly when it is expensive to change later, or changes
@@ -55,7 +55,7 @@ On GitHub, do every read, search, comment, push, pull request and label with
    no longer meet the case, move it to `resolved`.
 
    The step fails without both headings and an answer under each, and under each `Risk` heading.
-5. Every problem you see is a finding, `P1`, `P2`... (go on from the highest number used), with a
+5. Every problem you see, design notes apart (step 3), is a finding, `P1`, `P2`... (go on from the highest number used), with a
    confidence. `rule` names what it is about, `promise 3` or `AC2`; `file` is the plan. Say what goes
    wrong and what would show it. Only real problems: the engineer has to answer each one, and
    another way to write the same thing is not one. A finding with `harm` and status `dismissed` is

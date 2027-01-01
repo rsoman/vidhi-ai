@@ -65,9 +65,10 @@ module builds the real adapters and hands them to the entry points.
 - **N** SOLID: a part can be extended without rewriting it, a subclass works wherever its parent
   does, an interface asks for no more than its user needs, and higher layers depend on interfaces,
   not on concrete classes.
-- **B** A design blocks a review only for a breach of a rule marked **B**, which the finding names.
-  A breach of a rule marked **N**, and an opinion that no rule covers, are written as design notes
-  in the review comment, not as findings.
+- **B** A design blocks a review only for a breach of a design rule marked **B**, which the
+  finding names. A breach of a design rule marked **N** in this section, and a design opinion that
+  no rule covers, are written as design notes in the review comment, not as findings. Every other
+  rule marked **N** is reported as the review rule says.
 - **B** Only what a change adds or alters has to follow these rules. Name each old breach in the
   code you touch; one that the change leaves as it was is a design note.
 

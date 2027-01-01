@@ -22,10 +22,12 @@ Follow these when you write a spec, a plan or a question by hand.
 - The build sheet names what is reused (Reuse), follows one example and one failure, says what
   each part, class and interface does and must not do, and what was tried or is Not tried.
 - Design rules: one job for each class and function; a class hierarchy, interface or pattern only
-  with the change it makes easier (interfaces between layers excepted); repeated logic and the rest
+  when the plan
+  names the change it makes easier and what the plain version would look like (interfaces between
+  layers excepted); repeated logic and the rest
   of SOLID are noted only.
-- A plan says "Rules applied" for each technology, and "No rules for <name>." on the owner's page
-  where there are none.
+- A plan says "Rules applied" for each technology, and "No rules for <name>." under "Not tried" on
+  the owner's page where there are none.
 - A design opinion with no blocking rule behind it is a design note and holds nothing back. Name
   an old breach in code you touch; it need not be fixed.
 - Say a criterion, finding or earlier answer in words, never only by its number.

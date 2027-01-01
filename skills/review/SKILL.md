@@ -32,7 +32,7 @@ On GitHub, do every read, search, comment, push, pull request and label with
 4. Finding ids `R1`, `R2`...; file-specific ones also as inline comments
    (`harness-github review-comment <pr> --path <file> --line <n>`). Each has a confidence
    (`low` never blocks). A design blocks only for a breach of a blocking design rule, which the
-   finding names. A breach of a noted rule, an opinion that no rule covers and an old breach that
+   finding names. A breach of a noted design rule, an opinion that no rule covers and an old breach that
    the change left as it was are each a design note: write it in the summary, starting "Design
    note:", not as a finding. At most 5 non-blocking. Breaking an accepted ADR is blocking; a clearly
    simpler design that no rule covers is a design note.

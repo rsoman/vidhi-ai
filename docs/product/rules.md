@@ -25,7 +25,7 @@ The project owner, who approves at the gates and merges; later, other approvers 
 | RULE-8 | Every project has written design rules, each blocking or noted, and Python and TypeScript with React add design guidance of their own. | [spec 082 AC1, AC3](../../specs/082-plans-follow-written-design-rules.md#acceptance-criteria) | built |
 | RULE-9 | A technology with no rules does not stop work: the plan and the health check say it has none. A new technology needs only its rule file and its name in the settings. | [spec 082 AC5, AC6](../../specs/082-plans-follow-written-design-rules.md#acceptance-criteria) | built |
 | RULE-10 | The owner makes a design correction a rule by posting `/add-rule`; the team suggests the line. The harness opens a small pull request that only adds it as a blocking rule, and it counts once merged. | [spec 082 AC9 to AC13](../../specs/082-plans-follow-written-design-rules.md#acceptance-criteria) | planned |
-| RULE-11 | Work run by hand follows the same design rules. | [spec 082 AC14](../../specs/082-plans-follow-written-design-rules.md#acceptance-criteria) | planned |
+| RULE-11 | Work run by hand follows the same design rules. | [spec 082 AC14](../../specs/082-plans-follow-written-design-rules.md#acceptance-criteria) | built |
 
 ## History
 
