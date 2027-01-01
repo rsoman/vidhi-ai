@@ -1612,7 +1612,8 @@ list reads the same command lines, so text such as `curl` inside a heredoc is no
 Generic rules in the plugin's `rules/`: `core/*.md` for every role, `roles/<role>.md` for one role,
 `stack/<name>.md` for each language or framework in the project's `[rules] stack`. The project's
 `.harness/rules/` uses the same names: `<name>.md` replaces, `<name>.extra.md` is appended, both
-is an error naming the rule, a stack entry with no rule anywhere is an error. Output is sorted by
+is an error naming the rule. A stack entry with no rule file is left out, and the output and the
+health check say "No rules for <name>."; an extra with nothing to extend is still an error. Output is sorted by
 name, each rule headed `## <name> (<source>)`, followed by `rules-hash: <12 hex>`. The generic
 folder comes from `VIDHI_RULES_DIR`, else `$CLAUDE_PLUGIN_ROOT/rules`, else the copy bundled in
 the package (`vidhi/_rules`, port PR 7), else the repository's `rules/` in a development checkout;
