@@ -7,7 +7,8 @@
   (written by the engineer after the ACs are approved)
 - **Plan review:** needed
 - **Source:** issue #361 and the owner's answers of 1 Jan 2027 in the project thread. Changes
-  spec 012 AC14 and spec 043 AC9, and adds to spec 067.
+  spec 012 AC14, spec 043 AC9 and its "Out of scope" line on revising after the tests, spec 068
+  AC10, and for a revised plan only spec 002 AC12 and AC21. Adds to spec 067.
 
 ## Goal
 
@@ -16,15 +17,18 @@ review still finds something that blocks, to decide later whether a review is st
 
 ## Words this spec adds
 
-- **Building:** the steps that change code after the tests are written: the build itself and each
-  fix round.
+- **Building:** the steps that change code after the tests are written: the build itself, each fix
+  round and the step that answers review findings.
 - **Gap:** something the spec and the approved plan leave open, where the answer would change what
   a part does or passes on, what is stored, what the owner sees, risks or pays, or would add
   something the project then depends on.
 - **Detail:** anything else the plan leaves open, such as a local name, how the inside of one part
   is laid out, or the exact words of a message that the spec does not give.
-- **Blocking finding:** a finding that holds up an approval until it is closed.
-- **Clean ticket:** a ticket whose reviews raised no blocking finding that counts.
+- **Blocking finding:** a finding marked blocking, by the review or by the owner.
+- **Review:** the spec review, the plan challenge, the test review, the bug check, the code review
+  and QA.
+- **Clean ticket:** a ticket whose code was reviewed and whose reviews raised no blocking finding
+  that counts.
 
 ## Out of scope
 
@@ -40,7 +44,8 @@ review still finds something that blocks, to decide later whether a review is st
    with the choices and what it would pick.
 2. The owner comments `/revise-plan` with the answer. The plan is revised, challenged and approved
    again, and the build goes on from what it had.
-3. On any ticket the owner reads how many blocking findings each review raised.
+3. The answer drops a feature. The spec is changed and approved again, then the plan.
+4. On any ticket the owner reads how many blocking findings each review raised.
 
 ## Assumptions
 
@@ -63,52 +68,77 @@ review still finds something that blocks, to decide later whether a review is st
   the builder reports the gap instead. (issue #361, build line 1; changes spec 012 AC14)
 - **AC4** `/revise-plan` from an approver works once the tests are written and while building, on a
   pull request that is not merged. The plan is revised as before it was built, challenged when it
-  changed, and waits for `/approve-plan` again. While it waits, no build or fix step runs. (owner,
-  1 Jan 2027; changes spec 043 AC9)
-- **AC5** When the revised plan changes what a written test expects, or adds a behaviour with no
-  test, the tests are brought in line and reviewed again before the build goes on. Tests the change
-  does not touch stay as they are. A plan revised with no change to its text keeps its approval and
-  the build goes on. (edge case; spec 068 AC6)
-- **AC6** When the owner answers `/run-next` to a reported gap, the plan is not changed: the builder
+  changed, and waits for `/approve-plan` again. While it waits, no build or fix step runs, and a
+  pull request marked ready goes back to draft so it cannot be merged half revised. (owner, 1 Jan
+  2027; changes spec 043 AC9)
+- **AC5** A revised plan names each written test it changes or removes. Approving the plan allows
+  exactly those changes, with no `/allow-test-change`, and they are reviewed again before the build
+  goes on. Any other change to a reviewed test still needs the owner. A plan revised with no change
+  to its text keeps its approval and the build goes on. (owner, 1 Jan 2027; edge case)
+- **AC6** When the answer changes what the spec promises, the spec is changed in the same pull
+  request, the owner approves the spec again and then the plan, and tests and code are brought in
+  line, removing what was dropped. (owner, 1 Jan 2027; edge case)
+- **AC7** A change whose plan the owner never approves stops on a gap in the same way. No plan
+  approval is asked after its plan is revised, and its plan and spec are protected as AC3 says. A
+  changed spec still needs the owner's approval, and a reviewed test still needs
+  `/allow-test-change`, since no approval named it. (owner, 1 Jan 2027; edge case)
+- **AC8** A stop for a gap uses up no round. After a revised plan, the first plan challenge, test
+  review, build and review that apply it use up none either; later rounds count as before.
+  (owner, 1 Jan 2027; edge case)
+- **AC9** When the owner answers `/run-next` to a reported gap, the plan is not changed: the builder
   decides, and names what it chose in the pull request. The report says this is what `/run-next`
-  does. A reply from anyone who is not an approver changes nothing. (edge case; permission)
-- **AC7** Work run by hand with Claude follows AC1 to AC6 as far as it applies: it stops, asks in
+  does. A gap that needs a new technology or a costly choice the owner must make still stops, and its
+  report does not offer `/run-next`. A
+  reply from anyone who is not an approver changes nothing. (edge case; permission)
+- **AC10** Work run by hand with Claude follows AC1 to AC9 as far as it applies: it stops, asks in
   the same form, and changes an approved plan only after the owner agrees. Not testable by a
   scenario: it is wording in the project's rules. (issue #361, all steps, line 3)
-- **AC8** The ticket's status comment shows, beside its totals, the blocking findings each review
-  has raised, over all its rounds: plan challenge, test review, bug check, code review and QA. A
-  review that has not run is not shown as zero. (issue #361, all steps, line 4; edge case)
-- **AC9** A blocking finding that the owner dismisses is not counted, and is shown as a separate
-  number of dismissed findings. A finding the owner makes blocking counts, as does one that was
-  fixed, put off or accepted as a risk. (owner, 1 Jan 2027; edge cases)
-- **AC10** The weekly metrics file and the export give the same counts for each merged pull
-  request, and say which tickets were clean. A ticket with no review, or whose findings cannot be
-  read, is marked unknown and never clean. (issue #361, all steps, line 4; failure case)
-- **AC11** A pull request that was built before this release is shown with the counts its findings
-  allow, and one already approved needs no new approval. (edge case)
+- **AC11** The ticket's status comment shows, beside its totals, the blocking findings each review
+  has raised, over all its rounds. A review that ran and raised none shows 0; one that has not run
+  is not listed. (issue #361, all steps, line 4; edge case)
+- **AC12** A blocking finding that the owner dismisses is not counted, and is shown as a separate
+  number of dismissed findings. A finding accepted as a risk counts, however it was accepted, as
+  does one that was fixed or put off. (owner, 1 Jan 2027; edge cases)
+- **AC13** The weekly metrics file and the export give the same counts for each merged pull
+  request, and say whether its ticket, all its pull requests together, was clean. (issue #361, all
+  steps, line 4)
+- **AC14** A ticket whose code was not reviewed, or whose findings cannot be read, is marked unknown
+  and never clean. (failure case)
+- **AC15** A pull request built before this release is shown with the counts its findings allow,
+  and one already approved needs no new approval. (edge case)
 
 ## Decisions
 
 - Owner, 1 Jan 2027: the builder stops only for a gap, not for details.
 - Owner, 1 Jan 2027: after a stop the plan is revised through `/revise-plan` and approved again.
 - Owner, 1 Jan 2027: a dismissed finding does not count, and is still shown.
+- Owner, 1 Jan 2027: approving a revised plan allows the test changes it names.
+- Owner, 1 Jan 2027: an answer may change the spec, which is then approved again before the plan.
+- Owner, 1 Jan 2027: small changes stop on a gap too, and need no approval.
+- Owner, 1 Jan 2027: gap stops and the rounds after a revised plan are outside the round limits.
 - Proposed with this spec, for the owner to confirm at this gate: the exact words of a message the
-  spec does not give are a detail; `/run-next` means "decide it yourself"; tests are brought in line
-  only where the revised plan touches them; the counts are in the status comment and the weekly
-  file; counting tickets in a row is left to the owner.
+  spec does not give are a detail; `/run-next` means "decide it yourself"; a pull request goes back
+  to draft while its plan is revised; the counts are in the status comment and the weekly file; a
+  clean ticket needs a code review; counting tickets in a row is left to the owner.
+- 15 criteria, more than the usual 12: AC1 to AC10 are one path from a gap back to building, and
+  AC11 to AC15 one count.
 
 ## Proof
 
 | AC | How to cause it | What is seen |
 |---|---|---|
 | AC1 | A reader takes a plan with no word on a failed save, and one with no name for a local value | The build stops for the first and goes on for the second |
-| AC2 | Let the build report a gap | "Your turn." with the answer needed, where the work is, the example and the choices, ending "Comment `/revise-plan` with your answer, or `/run-next` to let the builder decide." The pull request stays as it was marked, and no review starts |
+| AC2 | Let the build report a gap | "Your turn." with the answer needed, where the work is, the example and the choices, ending "Comment `/revise-plan` with your answer, or `/run-next` to let the builder decide." No review starts |
 | AC3 | Change a line of the approved plan during the build and push | "The push is refused: building cannot change the spec or the approved plan. Report the gap instead." |
-| AC4 | Comment `/revise-plan` with an answer after the tests are written | The plan step runs, and then "comment `/approve-plan`". A build started before that says a revision is waiting |
-| AC5 | Approve a revision that changes what one test expects | That test is brought in line and reviewed again before the build; the others are unchanged |
-| AC6 | Comment `/run-next` on a reported gap | The build goes on, the plan is unchanged, and the pull request says what was chosen. From a team member the comment is ignored with the reason |
-| AC7 | A reader opens the rules that hand-run work reads | They say to stop on a gap and ask in this form |
-| AC8 | A ticket with 2 plan challenge findings and 1 code review finding, all blocking | "Blocking findings: plan challenge 2, code review 1." A review that did not run is not listed |
-| AC9 | `/dismiss` one of the three | "Blocking findings: plan challenge 1, code review 1. Dismissed: 1." |
-| AC10 | Merge a ticket with no blocking finding, and one with no review | The first is marked clean; the second is marked unknown |
-| AC11 | Upgrade with a built pull request | Its counts appear at the next run, with no new approval |
+| AC4 | Comment `/revise-plan` with an answer after the tests are written, on a ready pull request | It goes back to draft, the plan step runs, and then "comment `/approve-plan`". A build started before that says a revision is waiting |
+| AC5 | Approve a revision that names one test to change | That test changes with no `/allow-test-change` and is reviewed again; a change to another test fails the test guard |
+| AC6 | Answer a gap with "drop the export" | The spec changes, "comment `/approve-spec`" comes first, then `/approve-plan`, and the export and its test are removed |
+| AC7 | Report a gap on a change marked "Plan review: not needed" | The same question; after `/revise-plan` the build goes on with no approval asked |
+| AC8 | Report a gap on a ticket with one fix round left | The round is still left after the answer |
+| AC9 | Comment `/run-next` on a reported gap | The build goes on, the plan is unchanged, and the pull request says what was chosen. From a team member the comment is ignored with the reason |
+| AC10 | A reader opens the rules that hand-run work reads | They say to stop on a gap and ask in this form |
+| AC11 | A ticket with 2 blocking plan challenge findings, 1 blocking code review finding and a test review with none | "Blocking findings: plan challenge 2, test review 0, code review 1." |
+| AC12 | `/dismiss` one plan finding; accept another as a risk | The dismissed one leaves the count and shows as "Dismissed: 1."; the accepted risk still counts |
+| AC13 | Merge a ticket with two pull requests, one with a blocking finding | Neither is marked clean |
+| AC14 | Merge a ticket with no code review | Marked unknown |
+| AC15 | Upgrade with a built pull request | Its counts appear at the next run, with no new approval |
