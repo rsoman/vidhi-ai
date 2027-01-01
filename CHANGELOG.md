@@ -6,6 +6,11 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ## 0.4.0
 
+- **Rules for TypeScript, Vue and NestJS.** Three new generic rules say how code in these
+  technologies is written, split into modules, changed with little rework, kept fast and tested,
+  with principles for security, sign-in and the data layer. Each loads on its own: list `typescript`
+  with `vue`, `nestjs` or both in `[rules] stack`. If your tests sit next to the code, add their
+  pattern, such as `*.test.ts`, to `tests` so the test guard freezes them.
 - **Guided setup.** `vidhi init` in a terminal, or `/vidhi:init` in Claude Code, walks you through
   setting a project up, and one copied line starts it on a new computer. `harness-init` and the
   steps by hand work as before. It can create the repository from an empty folder or local code,
