@@ -23,18 +23,21 @@ The layers of the architecture rule, in each feature module:
 
 ## Coding guidelines and good practice
 
-- **B** Every input is validated at the edge: a DTO per request body, query and param set, checked
-  by a global `ValidationPipe` with `whitelist`, `forbidNonWhitelisted` and `transform`. A string
-  field has a maximum length, a number a range, a list a maximum size. *(the pipe and limits are
-  my choice; the schema tool is open)*
-- **B** A controller never returns an entity or a repository result. It returns a response DTO
-  built from the domain type, so a new column never leaks to the client. *(my choice)*
-- **B** Services throw domain errors, never `HttpException`. One global exception filter maps each
-  domain error to a status code: `OrderNotFound` becomes 404. *(my choice)*
+- **B** Every input is validated at the edge by one global pipe: `StandardSchemaValidationPipe`
+  with the project's schemas, or `ValidationPipe` with DTO classes. Unknown fields are rejected
+  (a strict object schema, or `whitelist` with `forbidNonWhitelisted`). A string field has a
+  maximum length, a number a range, a list a maximum size. *(my choice: which pipe is open)*
+- **B** A controller returns a response DTO built from the domain type, never an entity or a
+  repository result, so a new column never leaks to the client. *(my choice)*
+- **B** Services throw domain errors, not `HttpException`, so a queue consumer or a second entry
+  point can call them too. One filter registered with `APP_FILTER` maps each domain error to a
+  status code (`OrderNotFound` becomes 404) and any other error to a 500 with no detail.
+  *(my choice)*
 - **B** Auth is a global guard. A public endpoint carries a `@Public()` decorator, so
   `grep @Public` lists every public endpoint. *(my choice)*
-- **B** Settings come from `ConfigModule` with a schema checked at start-up; a missing value stops
-  the app before it listens. Services get typed config by injection. *(my choice)*
+- **B** Settings come from `ConfigModule` with a `validationSchema`, so a missing value stops the
+  app before it listens. Services read typed config (`registerAs` with `ConfigType`, or
+  `getOrThrow`). *(my choice)*
 - **B** Interceptors, middleware and guards do cross-cutting work only (auth, logging, timing). A
   business rule in one of them moves to a service. *(my choice)*
 - **N** Logging through a logger injected into the class (Nest's `Logger` or the project's), so a
@@ -44,13 +47,14 @@ The layers of the architecture rule, in each feature module:
 
 ## SOLID, DRY and design patterns
 
-- **B** Dependencies come through the constructor. No `new` of a service, repository or client
-  inside another provider, and no `ModuleRef.get` to fetch one. *(my choice)*
-- **B** A service depends on a repository interface, declared as an abstract class, and the module
-  binds the real one: `{ provide: OrderRepository, useClass: SqlOrderRepository }`. A test binds a
-  fake the same way. *(my choice)*
-- **B** No `forwardRef`. A cycle between modules or providers means code is in the wrong module;
-  move it or extract a third one. *(my choice)*
+- **B** Dependencies come through the constructor. A provider does not `new` a service,
+  repository or client, and does not fetch one with `ModuleRef.get`. *(my choice)*
+- **B** A service depends on a repository interface declared as an abstract class, which is also
+  its injection token, and the module binds the real one:
+  `{ provide: OrderRepository, useClass: SqlOrderRepository }`. A test binds a fake the same way.
+  *(my choice)*
+- **B** Modules and providers have no cycles, so `forwardRef` is not used. A cycle means code is in
+  the wrong module: move it or extract a third module. *(my choice)*
 - **B** A module exports its services and keeps its repositories private. Another module that
   needs the data calls the owning module's service. *(my choice)*
 - **B** One feature per module and per service. A service method that serves two features is
@@ -58,17 +62,15 @@ The layers of the architecture rule, in each feature module:
 - **N** A repository interface has the methods its services use, not a generic
   `BaseRepository<T>` with every query. No generic CRUD base classes. *(my choice)*
 - **N** A behaviour that will gain variants (a second payment provider, another notification
-  channel) is one provider per variant behind one token, chosen in the module; not a `switch` in
+  channel) is one provider per variant behind one token, chosen in the module, not a `switch` in
   the service. Use it only when the PR names that change. *(my choice)*
 - **N** A client that needs settings to build is a factory provider (`useFactory`) in the module,
   not built inside a service. *(my choice)*
-- **N** A validation or mapping repeated in two DTOs becomes one custom decorator or one mapper
-  function. *(my choice)*
 
 ## Tests
 
-- **B** Services are tested with `Test.createTestingModule` and fake repositories and clients bound
-  to the same tokens. *(my choice)*
+- **B** Services are tested with `Test.createTestingModule`, the real services of the module, and
+  fakes only for repositories and outside clients, bound to the same tokens. *(my choice)*
 - **B** Each controller has HTTP tests against the Nest app (supertest) with adapters faked: the
   status codes, the 400 on bad input, and the 401 and 403 of the security rule. *(my choice)*
 - **B** Repository tests run against a throwaway database started for the test run, in their own
