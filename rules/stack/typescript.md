@@ -30,7 +30,8 @@ with a framework rule such as `vue` or `nestjs`. Shared rules are in the core ru
 - **B** Named exports, so a rename is done by the compiler. A default export only where a tool
   needs one (a Vue single-file component, a config file).
 - **B** Imports name the file they need. No `index.ts` that re-exports a whole folder: it hides
-  which layer an import reaches, causes import cycles and defeats tree shaking.
+  which layer an import reaches, causes import cycles and defeats tree shaking. A shared package in
+  a monorepo may have one public entry file, listed in its `package.json`.
 - **B** Importing a file does no work: no network, file or database call, no task started and no
   listener attached. Building a value (a schema, a store, a router) is fine, so a bundler can drop
   what is unused and a module can be loaded later. The one file that starts the app (`main.ts`,

@@ -60,7 +60,7 @@ The layers of the architecture rule, in each feature module:
 ## Design
 
 - **B** Dependencies come through the constructor. A provider does not `new` a service,
-  repository or client. `ModuleRef.get` only reads from a module loaded by `LazyModuleLoader`.
+  repository or client. Use `ModuleRef.get` only for a module loaded lazily by `LazyModuleLoader`.
 - **B** A service depends on a repository declared as an abstract class, which is also its token.
   The module binds the real one (`useClass: SqlOrderRepository`); a test binds a fake the same way.
 - **B** No cycles between modules or providers, so no `forwardRef`: move code or extract a module.
