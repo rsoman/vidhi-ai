@@ -53,9 +53,16 @@ def question(*options: Any, recommended: str = "A file") -> dict[str, Any]:
         "question": "Where are results stored?",
         "recommended": recommended,
         "why": "it is simple",
+        "problem": "Results are lost today.",
+        "example": "A result is gone after a restart.",
     }
     if options:
         asked["options"] = list(options)
+    else:
+        asked["choices"] = [
+            {"answer": answer, "get": "one thing", "cost": "another"}
+            for answer in dict.fromkeys((recommended, "no"))
+        ]
     return asked
 
 
@@ -625,3 +632,19 @@ def test_the_challenge_is_handed_the_choices_in_plain_words(kept: Pr) -> None:
     for text in ("Choice 1: Where are results stored?", "### Choice 1 option b", "A database"):
         assert text in prompt
     assert "what can go wrong: it grows" in prompt.lower()
+
+
+@pytest.mark.spec080_AC6
+def test_a_challenged_choice_shows_the_problem_before_its_options(kept: Pr) -> None:
+    assert kept.challenge(views()) == 0
+    body = bodies(kept.github)
+    places = [
+        body.index(words)
+        for words in (
+            "Recommended: `A file`",
+            "**The problem:** Results are lost today.",
+            "**a) A file**",
+            "It holds, a.",
+        )
+    ]
+    assert places == sorted(places)

@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from tests.conftest import write_settings
-from tests.fakes import BOT
+from tests.fakes import BOT, full
 from tests.test_pipeline import OWNER, Claude, Hub, ready, step
 from vidhi.cli import questions as cli
 from vidhi.core.context import PrContext
@@ -25,9 +25,9 @@ from vidhi.services.tell_owner import tell_owner
 
 ISSUE, PR = 1, 2
 ROOT = Path(__file__).resolve().parents[1]
-SAVE = {"question": "Can a lesson be saved twice?", "recommended": "yes", "why": "It is simpler."}
-LIMIT = {"question": "What is the limit? a) 10 b) 20", "recommended": "b"}
-NAME = {"question": "What is it called?", "recommended": "Lesson"}
+SAVE = full("Can a lesson be saved twice?", "yes", "no", why="It is simpler.")
+LIMIT = full("What is the limit? a) 10 b) 20", "b", "a")
+NAME = full("What is it called?", "Lesson", "Unit")
 
 
 @pytest.fixture

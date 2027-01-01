@@ -564,3 +564,21 @@ def test_two_bad_answers_are_each_replied_to_once(asked: Pr) -> None:
     asked.says("/run-next 1 perhaps")
     assert asked.says("thanks") == ""
     assert asked.says("thanks again") == ""
+
+
+@pytest.mark.spec080_AC6
+def test_the_part_question_gives_the_recommendation_before_the_problem_and_options(
+    asked: Pr,
+) -> None:
+    [question] = asked.questions()
+    places = [
+        question.index(words)
+        for words in (
+            "1 answer needed.",
+            "Recommended: `drop`",
+            "**The problem:** P2 is a second problem",
+            "**For example:**",
+            "**redesign**",
+        )
+    ]
+    assert places == sorted(places)
