@@ -84,6 +84,8 @@ left to make.
 - Owner, 1 Jan 2027: the owner reads and approves the short part only, and the challenge guards
   against a choice hidden in the rest.
 - Owner, 1 Jan 2027: the team tries only what is free and safe.
+- Owner, 1 Jan 2027: the short part is a new first page of at most 400 words, which the harness
+  enforces; the approaches and the design move below it.
 
 ## Proof
 
