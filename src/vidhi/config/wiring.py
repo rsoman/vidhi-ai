@@ -11,6 +11,7 @@ from vidhi.adapters.github_apps import GitHubApps, OwnerApps
 from vidhi.adapters.github_cli import AppCheckError, Gh, GhCli
 from vidhi.adapters.github_issues import IssueClient
 from vidhi.adapters.github_pipeline import PipelineClient
+from vidhi.adapters.github_rules import RuleClient
 from vidhi.config.env import environment
 from vidhi.core.constants import AGENT_SLUG_VARIABLE, AGENT_TOKEN_VARIABLE, ISOLATE_VARIABLE
 from vidhi.core.context import PrContext
@@ -43,6 +44,13 @@ def team_client(project: Project) -> PipelineClient:
     client_for(project)
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or ""
     return PipelineClient(token=token, repository=project.repository)
+
+
+def rule_client(project: Project) -> RuleClient:
+    """A client that can add a rule, or MissingTokenError if no token is set."""
+    client_for(project)
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or ""
+    return RuleClient(token=token, repository=project.repository)
 
 
 def local_app_slug(repository: str) -> Callable[[], str]:

@@ -159,3 +159,5 @@ on GitHub, and no one is in this session to answer. Step 1 applies as written. T
 - Never create, edit or close an issue in this mode, never post a draft yourself, and never write an
   approver command. The approver's create command is carried out by the harness, not by you. Steps 9
   to 11 are for the terminal only.
+
+A comment that starts with `/add-rule` is a command for the harness, not an answer: pass over it.

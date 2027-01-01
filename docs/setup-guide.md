@@ -719,6 +719,14 @@ API key.
   outside code blocks and comments. A PR that closes several issues belongs to the lowest one.
 - The automatic review leaves the pipeline's PRs alone, since the pipeline reviews them itself.
 
+## Keeping a correction as a rule
+
+Comment `/add-rule python Keep checks in the service.` on any issue or pull request (`all` instead
+of `python` for every file). The harness opens a pull request that only adds that line to your
+rules in `.harness/rules/`. Approve and merge it to make it count. It works with the pipeline off,
+and needs the project's `vidhi-pipeline.yml` workflow. If your default branch requires a check that
+does not report on this pull request, merge it as an admin.
+
 ## The architecture review
 
 A review of the whole codebase, which a review of one PR cannot give you. It needs the file

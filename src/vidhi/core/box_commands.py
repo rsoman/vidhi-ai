@@ -14,7 +14,7 @@ PROGRAMS: dict[str, tuple[str, tuple[str, ...]]] = {
         "vidhi.cli.github",
         (
             *("read", "search", "comment", "edit-comment", "review-comment"),
-            *("push", "open", "describe", "label", "plan-problem"),
+            *("push", "open", "describe", "label", "plan-problem", "suggest-rule"),
         ),
     ),
     "harness-ledger": (
@@ -38,8 +38,10 @@ NEEDS_COMMITS = {
 } | {("harness-ledger", name) for name in ("add", "move", "check")}
 TAKES_INPUT = {
     ("harness-github", name)
-    for name in ("comment", "edit-comment", "review-comment", "open", "describe", "plan-problem")
+    for name in ("comment", "edit-comment", "review-comment", "open", "describe")
 } | {
+    ("harness-github", "plan-problem"),
+    ("harness-github", "suggest-rule"),
     ("harness-ledger", "add"),
     ("harness-issue", "create"),
     ("harness-questions", "ask"),

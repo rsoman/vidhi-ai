@@ -1351,6 +1351,17 @@ only while the variable `VIDHI_PIPELINE` is `on`.
     its run at the ticket's next run. Two runs of one ticket ending together can leave one run out
     until the next.
 - **cleanup**: releases a feature whose run job failed or was cancelled.
+- **add-rule**: on a new comment on an issue or PR that starts with `/add-rule`, by a person, with
+  the pipeline on or off. It runs `harness-add-rule --number N --comment ID` with the agent App's
+  token (contents, pull requests and issues: write) and no Claude. `services.add_rule` checks the
+  approver, reads the line (`core.rule_request`), appends `- **B** <rule>` on the default branch's
+  copy of the rule file, on a branch named `vidhi/add-rule-<hash>`, opens a pull request that is
+  not a draft, and replies. The file is the project's own copy of the rule when it has one, else
+  `<name>.extra.md`, or `<name>.md` for a technology the harness has no rule for; `all` is
+  `core/architecture`. It refuses while another open rule pull request changes the same file, so
+  two never conflict. The review does not start on its own for such a branch that changes only
+  rule files. The team suggests the command with `harness-github suggest-rule`. The interview and
+  onboarding jobs skip the comment.
 - **rerun-guard**: on a new comment on a PR that starts with `/allow-test-change` or
   `/allow-protected-change`, runs `harness-test-guard rerun` (above). It ignores the pipeline
   switch, because it runs no Claude, needs no other job, checks out only the default branch and

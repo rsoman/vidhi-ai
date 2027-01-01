@@ -4,7 +4,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import Enum
 
-from vidhi.core.commands import CREATE
+from vidhi.core.commands import ADD_RULE, CREATE, is_command
 from vidhi.core.constants import PIPELINE_LABEL, QUEUED_LABEL, RUNNING_LABEL
 from vidhi.core.github import Comment, Issue, LabelEvent
 from vidhi.core.interview_draft import DRAFT_KIND, ORIGINAL_KIND
@@ -128,6 +128,9 @@ def next_interview_move(  # noqa: PLR0913 (each argument is one fact the rule ne
     """
     events = list(label_events)
     if not interview_is_on(issue, label_events=events, approvers=approvers):
+        return Move.NOTHING
+    if event.comment is not None and is_command(event.comment.body, ADD_RULE.word):
+        # A command to the harness, not an answer.
         return Move.NOTHING
     if event.comment is not None and not is_approver_comment(event.comment, approvers):
         return Move.NOTHING
