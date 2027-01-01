@@ -11,6 +11,7 @@ uv run harness-github open --title "Spec 7" --label owner:ai < body.md
 uv run harness-github describe 7 < body.md
 uv run harness-github label 7 ai:needs-human [--remove]
 uv run harness-github plan-problem 7 < reason.md
+uv run harness-github plan-gap 7 < gap.json
 uv run harness-github suggest-rule 7 --technology python < rule.txt
 """
 
@@ -25,7 +26,7 @@ from vidhi.core.constants import AGENT_SLUG_VARIABLE
 from vidhi.core.github import GitHubError, TeamGitHub
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import Project, ProjectConfigError, load_project
-from vidhi.services import add_rule, plan_problem, team_github
+from vidhi.services import add_rule, gap, plan_problem, team_github
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -47,6 +48,7 @@ def _parser() -> argparse.ArgumentParser:
     suggesting.add_argument("number", type=int)
     suggesting.add_argument("--technology", required=True)
     commands.add_parser("plan-problem").add_argument("number", type=int)
+    commands.add_parser("plan-gap").add_argument("number", type=int)
     opening = commands.add_parser("open")
     opening.add_argument("--title", required=True)
     opening.add_argument("--label", action="append", default=[])
@@ -81,7 +83,7 @@ def _run(args: argparse.Namespace, github: TeamGitHub, root: Path, project: Proj
             return team_github.review_comment(github, args.number, args.path, args.line, text)
         case "push":
             return team_github.push(github, root)
-        case "plan-problem" | "suggest-rule":
+        case "plan-problem" | "plan-gap" | "suggest-rule":
             return _tell_owner(args, github, project)
         case "open":
             return team_github.open_pull(github, root, args.title, sys.stdin.read(), args.label)
@@ -96,6 +98,8 @@ def _tell_owner(args: argparse.Namespace, github: TeamGitHub, project: Project) 
     text = sys.stdin.read()
     if args.command == "plan-problem":
         return plan_problem.report(github, project.id, args.number, text)
+    if args.command == "plan-gap":
+        return gap.report(github, project.id, args.number, text)
     return add_rule.suggest_rule(project, github, args.number, args.technology, text)
 
 

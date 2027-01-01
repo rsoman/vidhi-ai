@@ -61,6 +61,9 @@ class Hub:
     def remove_label(self, pr: int, label: str) -> None:
         raise AssertionError("the review removes no label")
 
+    def convert_to_draft(self, pr: int) -> None:
+        """Turn the ready PR back into a draft."""
+
     def mark_ready(self, pr: int) -> None:
         raise AssertionError("not used")
 

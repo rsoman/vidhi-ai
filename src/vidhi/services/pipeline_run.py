@@ -22,6 +22,7 @@ from vidhi.core.outcome import Outcome
 from vidhi.core.pipeline import Move
 from vidhi.core.status_comment import stopped_text, waiting_text
 from vidhi.core.team_message import your_turn
+from vidhi.services.gap import gap_asked
 from vidhi.services.pipeline import queue
 from vidhi.services.pipeline_plan import plan_feature
 from vidhi.services.pipeline_refusal import refused_work
@@ -191,7 +192,7 @@ def run_claimed(
         labels = github.issue(number).labels
         if taken.pr:
             labels = (*labels, *github.pull_request(taken.pr).labels)
-        asked = _asks(context, labels, why, taken.pr, number)
+        asked = gap_asked(context, target) or _asks(context, labels, why, taken.pr, number)
         stop = asked or Stop((), f"The {taken.step} step stopped. {why}")
         _stop(context, number, taken.pr, Move(None, stop), dispatch, log=outcome)
         return outcome

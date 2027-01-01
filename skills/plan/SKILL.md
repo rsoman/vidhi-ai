@@ -90,6 +90,11 @@ On GitHub, do every read, search, comment, push, pull request and label with
      owner gets, what it adds, what can go wrong, when the recommendation would be wrong); they are
      lettered a, b, c in order, and `recommended` is the letter. The harness keeps a choice back until the lead engineer has judged
      each option, so end the run after asking. A plain question has `choices` and no options.
+   **A plan revised after the tests** has `## Tests to redo` in the build sheet: one line for each
+   test file, `- path: change`, `- path: add` or `- path: remove` (remove also when only some of
+   its tests go), or "None.". Rewrite it for each revision, and keep every file
+   of an earlier one whose tests are not reviewed again yet: dropping one is refused. When the
+   answer changes what the spec promises, change the spec too (step 8).
 6. The owner's comments since your last plan are questions or changes, the lines under a
    `/revise-plan` command included. Answer each one in a
    reply, revise the plan where the answer changes it, and say what changed. Round after round,

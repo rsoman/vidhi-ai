@@ -11,11 +11,13 @@ from vidhi.core.commands import FIX, is_command
 from vidhi.core.constants import STUCK_LABEL
 from vidhi.core.context import PrContext
 from vidhi.core.fix_proof import after_problem, failed_before
+from vidhi.core.gap import gap_standing
 from vidhi.core.github import Comment, GitHub
 from vidhi.core.ledger import Finding, Ledger
 from vidhi.core.markers import read_markers
 from vidhi.core.owner import is_approver_comment
 from vidhi.core.project import Project, Runner
+from vidhi.core.replan import revision_rounds
 from vidhi.core.round_limit import fix_unused
 from vidhi.core.steps import MAX_FIX_ROUNDS, UNTOLD_STEPS
 from vidhi.core.team_message import working
@@ -267,7 +269,19 @@ def fix_round_refusal(
 ) -> str | None:
     """A fix round past the limit waits for an approver's /fix, and the PR is marked stuck."""
     disputes = disputes_of(context, comments)
-    if round_number - 1 - disputes.returned < MAX_FIX_ROUNDS:
+    gaps = gap_standing(
+        comments,
+        project=context.project.id,
+        trusted=context.trusted,
+        approvers=context.approvers,
+    ).returned_runs
+    asked = revision_rounds(
+        comments,
+        project=context.project.id,
+        trusted=context.trusted,
+        approvers=context.approvers,
+    )
+    if round_number - 1 - disputes.returned - len(gaps) - asked < MAX_FIX_ROUNDS:
         return None
     if fix_unused(
         comments,
@@ -275,7 +289,7 @@ def fix_round_refusal(
         project=context.project.id,
         trusted=context.trusted,
         approvers=context.approvers,
-        returned=disputes.returned_runs,
+        returned=disputes.returned_runs | gaps,
     ):
         return None
     context.github.add_labels(pr, [STUCK_LABEL])

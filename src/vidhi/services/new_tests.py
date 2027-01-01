@@ -10,6 +10,7 @@ from vidhi.core.github import GitHub
 from vidhi.core.outcome import Outcome
 from vidhi.core.project import Project
 from vidhi.core.red_output import red_output
+from vidhi.core.replan import Redo
 from vidhi.core.team_message import working
 from vidhi.services.ac_coverage import check_pr_files
 from vidhi.services.one_comment import keep_comment
@@ -24,18 +25,20 @@ class Verdict:
     red: RedResult
 
 
-def judge_new_tests(repo: Path, project: Project, base: str) -> Verdict:
+def judge_new_tests(repo: Path, project: Project, base: str, redo: Redo | None = None) -> Verdict:
     """Check the criteria have tests and run the new tests. It posts nothing."""
     coverage = check_pr_files(repo, project, base=base, head="HEAD")
-    return Verdict(coverage, red_check(repo, project, base=base))
+    return Verdict(coverage, red_check(repo, project, base=base, redo=redo))
 
 
-def check_new_tests(context: PrContext[GitHub], pr: int, repo: Path) -> Outcome:
+def check_new_tests(
+    context: PrContext[GitHub], pr: int, repo: Path, *, redo: Redo | None = None
+) -> Outcome:
     """Check every criterion has a test and the new tests fail for the right reason, and say on
     the PR what is wrong."""
     github = context.github
     base = github.pull_request(pr).base_sha
-    verdict = judge_new_tests(repo, context.project, base)
+    verdict = judge_new_tests(repo, context.project, base, redo)
     github.create_comment(pr, working(verdict.coverage.message))
     _show_failures(context, pr, verdict.red)
     lines = "\n".join(f"- {problem}" for problem in verdict.red.problems)

@@ -31,3 +31,7 @@ Follow these when you write a spec, a plan or a question by hand.
 - A design opinion with no blocking rule behind it is a design note and holds nothing back. Name
   an old breach in code you touch; it need not be fixed.
 - Say a criterion, finding or earlier answer in words, never only by its number.
+- While building, stop on a gap: a choice the plan leaves open that changes behaviour, stored data,
+  what the owner sees, risks or pays, or a dependency. Ask it in the form above. Smaller details
+  are yours to decide.
+- Change an approved plan or spec only after the owner agrees.

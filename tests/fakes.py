@@ -140,6 +140,10 @@ class FakeGitHub:
         """Mark the draft PR ready for review."""
         self.draft = False
 
+    def convert_to_draft(self, pr: int) -> None:
+        """Turn the ready PR back into a draft."""
+        self.draft = True
+
     def pull_request(self, pr: int) -> PullRequest:
         """The PR with the configured commits, labels, draft and open state, and repositories."""
         return PullRequest(

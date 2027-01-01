@@ -6,6 +6,18 @@ disable-model-invocation: true
 
 Spec 002 AC12, AC13. `harness-step` has already checked that no blocking `T` finding is open.
 
+**A gap in the plan.** While building, a choice the plan and spec leave open is a gap when it
+changes what a part does or passes on, what is stored, what the owner sees, risks or pays, or adds
+a dependency. Do not fill it. Local names, the inside layout of a function and the exact words of a
+message the spec does not give are details: decide them and go on. For a gap, commit and push what
+does not depend on it, then give one JSON object on standard input to `uvx --from
+"${CLAUDE_PLUGIN_ROOT}" harness-github plan-gap <pr>`, and stop. Its fields are "question",
+"recommended" (one of the answers), "why", "problem", "example", "choices" (two or more, each with
+"answer", "get" and "cost") and "costly" (true for a new technology or a choice only the owner can
+make). Never change the spec or the approved plan: the push is refused. When the owner answered a
+gap with `/run-next`, decide it yourself and say what you chose in a comment under the heading
+"### Decided by the builder".
+
 On GitHub, do every read, search, comment, push, pull request and label with
 `uvx --from "${CLAUDE_PLUGIN_ROOT}" harness-github` (`--help` lists its commands), never with `gh` or
 `git push`. Longer text goes on standard input.
@@ -14,8 +26,8 @@ On GitHub, do every read, search, comment, push, pull request and label with
    engineer --step`. If it fails, stop and report its message: this step runs only inside
    `harness-step`, which sets the role and the guard. Then read
    `${CLAUDE_PLUGIN_ROOT}/agents/engineer.md` and act as the engineer.
-2. Read the spec, the approved plan and the frozen tests. Run the failing tests. When the plan
-   must change, update the plan in this PR and say why in the PR body (spec 012 AC14).
+2. Read the spec, the approved plan and the frozen tests. Run the failing tests. A plan that is
+   wrong or silent is a gap, handled as above.
 3. Make one pass with the smallest change; add unit tests for internal logic as you go (new tests
    are fine; frozen ones may not change); refactor while green. Repeat.
    Every Python function, method and class in a file you change has a one-line docstring, tests

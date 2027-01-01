@@ -177,12 +177,11 @@ def test_a_request_before_any_plan_gets_one_reply(project: Project) -> None:
 
 
 @pytest.mark.spec043_AC9
-def test_a_request_after_the_tests_gets_one_reply(project: Project) -> None:
+@pytest.mark.spec083_AC4
+def test_a_request_after_the_tests_is_taken(project: Project) -> None:
     github = _github(*PLANNED, (BOT, _record("tests")), (OWNER, ASK))
-    _run("tests", github, project)
-    _run("tests", github, project)
-    assert _replies(github, "can no longer be revised") == 1
-    assert _refusal("tests", github, project) is None
+    assert "/revise-plan" in str(_refusal("tests", github, project))
+    assert _replies(github, "starts nothing") == 0
 
 
 @pytest.mark.spec043_AC10

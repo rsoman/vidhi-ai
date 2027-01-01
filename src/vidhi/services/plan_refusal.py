@@ -13,8 +13,11 @@ from vidhi.core.document_parts import LONG_PAGE, plan_problems
 from vidhi.core.github import GitHub
 from vidhi.core.outcome import Outcome
 from vidhi.core.plan_gate import INCOMPLETE_KIND, review_needed
+from vidhi.core.plan_record import plan_records
 from vidhi.core.project import ProjectConfigError, load_project
+from vidhi.core.replan import bad_redo_lines, revisions_after_tests, tests_to_redo
 from vidhi.core.rules import missing_stack
+from vidhi.core.run_record import read_run_records
 from vidhi.core.team_message import your_turn
 
 PLANS_FOLDER = "docs/plans/"
@@ -37,7 +40,7 @@ PLAN_FILE = re.compile(r"^docs/plans/(\d+)-[^/]*\.md$")
 def note_half_plan(context: PrContext[GitHub], pr: int, repo: Path, *, before: str) -> None:
     """After a plan run that is not done, say what a plan it left half written misses."""
     changed = run_git(repo, "diff", "--name-only", before, "--", PLANS_FOLDER).split()
-    missing = missing_parts(repo, changed)
+    missing = missing_for(context, pr, repo, changed)
     if missing:
         refuse_plan(context, pr, missing, [])
 
@@ -63,7 +66,80 @@ def refuse_plan(
     return outcome
 
 
-def missing_parts(repo: Path, changed: list[str]) -> list[str]:
+def missing_for(context: PrContext[GitHub], pr: int, repo: Path, changed: list[str]) -> list[str]:
+    """What the changed plans miss, knowing whether the plan was revised after the tests."""
+    asked = revisions_after_tests(
+        context.github.comments(pr),
+        project=context.project.id,
+        trusted=context.trusted,
+        approvers=context.approvers,
+    )
+    missing = missing_parts(repo, changed, redo=bool(asked))
+    if not asked:
+        return missing
+    unread = [
+        f'`## Tests to redo` has a line that cannot be read: "{line}"'
+        for path in changed
+        if (repo / path).is_file()
+        for line in bad_redo_lines((repo / path).read_text(encoding="utf-8"))
+    ]
+    return [*missing, *unread, *dropped_redo(context, pr, repo)]
+
+
+def dropped_redo(context: PrContext[GitHub], pr: int, repo: Path) -> list[str]:
+    """The tests an earlier approved revision listed, not yet redone, that the plan now leaves
+    out."""
+    comments = context.github.comments(pr)
+    project, trusted = context.project.id, context.trusted
+    asked = revisions_after_tests(
+        comments, project=project, trusted=trusted, approvers=context.approvers
+    )
+    if not asked:
+        return []
+    frozen = [
+        (comment.id, str(record.fields["freeze"]))
+        for comment in comments
+        for record in read_run_records([comment], project=project, trusted=trusted)
+        if record.fields.get("freeze")
+    ]
+    pins = plan_records(comments, project=project, trusted=trusted)
+    since = max([asked[0], *(comment for comment, _ in frozen[-1:])])
+    earlier = [pin for pin in pins if since < pin.approval < asked[-1]]
+    if pins:
+        versions = [(path, pin.head) for pin in earlier[-1:] for path in pin.files]
+    else:
+        versions = _versions_since(repo, frozen[-1][1] if frozen else "")
+    dropped: list[str] = []
+    for path, commit in versions:
+        try:
+            old = tests_to_redo(run_git(repo, "show", f"{commit}:{path}"))
+        except subprocess.CalledProcessError:
+            continue
+        now = (repo / path).read_text(encoding="utf-8") if (repo / path).is_file() else ""
+        dropped += [
+            f"`## Tests to redo` leaves out {test}, which is not redone yet"
+            for test in old
+            if test not in tests_to_redo(now)
+        ]
+    return list(dict.fromkeys(dropped))
+
+
+def _versions_since(repo: Path, freeze: str) -> list[tuple[str, str]]:
+    """Each plan with each commit that changed it after the tests were last reviewed. Used for
+    plans nobody approves, which have no saved approval to compare with."""
+    span = f"{freeze}..HEAD" if freeze else "HEAD"
+    versions: list[tuple[str, str]] = []
+    try:
+        for file in sorted((repo / PLANS_FOLDER).glob("*.md")):
+            path = f"{PLANS_FOLDER}{file.name}"
+            commits = run_git(repo, "log", "--format=%H", span, "--", path).split()
+            versions += [(path, commit) for commit in commits]
+    except subprocess.CalledProcessError:
+        return []
+    return versions
+
+
+def missing_parts(repo: Path, changed: list[str], *, redo: bool = False) -> list[str]:
     """What is wrong with the shape of the changed plans. Each is sized by its own spec."""
     found: list[tuple[str, str]] = []
     no_rules = _without_rules(repo)
@@ -74,7 +150,8 @@ def missing_parts(repo: Path, changed: list[str]) -> list[str]:
             small = not review_needed([spec.read_text(encoding="utf-8") for spec in specs])
             text = (repo / path).read_text(encoding="utf-8")
             found += [
-                (path, problem) for problem in plan_problems(text, small=small, no_rules=no_rules)
+                (path, problem)
+                for problem in plan_problems(text, small=small, no_rules=no_rules, redo=redo)
             ]
     # The file is named only when more than one plan has something missing.
     several = len({path for path, _ in found}) > 1

@@ -6,7 +6,8 @@ from dataclasses import replace
 from pathlib import Path
 
 from vidhi.adapters.git import commit_id
-from vidhi.core.constants import APPROVED_PLAN_VARIABLE, CONFLICTS_VARIABLE
+from vidhi.core.constants import CONFLICTS_VARIABLE
+from vidhi.core.gap import BUILD_STEPS
 from vidhi.core.next_step import Stop, for_computer
 from vidhi.core.outcome import Outcome
 from vidhi.core.plan_gate import PLAN_STEP
@@ -32,6 +33,7 @@ from vidhi.services.choices import close_choice_challenge, waiting_choices
 from vidhi.services.design_comments import pin_approved_design, reply_to_empty_approvals
 from vidhi.services.early_spec_approval import answer_early_approvals
 from vidhi.services.explanations import missing_before_review, report_pushed
+from vidhi.services.gap import stopped_to_ask
 from vidhi.services.gates import GateInput, gate_refusal
 from vidhi.services.issue_prs import issue_prs
 from vidhi.services.new_tests import check_new_tests, show_red_output
@@ -42,7 +44,6 @@ from vidhi.services.plan import (
     current_standing,
     mark_revisions_answered,
     pin_approved_plan,
-    plan_review_needed,
     reply_to_early_approvals,
     reply_to_empty_plan_approvals,
     reply_to_refused_revisions,
@@ -50,9 +51,9 @@ from vidhi.services.plan import (
 )
 from vidhi.services.plan_asking import asked_choices, check_asking, open_for_spec_change
 from vidhi.services.plan_challenge import Before, close_challenge
-from vidhi.services.plan_problem import reported_problem
 from vidhi.services.plan_refusal import note_half_plan, plan_files_differ
 from vidhi.services.plan_work import ask_for_what_is_needed, note_changed_criteria, nothing_to_plan
+from vidhi.services.replan import hold_ready_pr, lock_for
 from vidhi.services.risks import reply_to_ignored_approvals
 from vidhi.services.self_check import before_code, check_self_check
 from vidhi.services.spec_gate import changing_spec
@@ -82,6 +83,7 @@ def pass_gates(gate: GateInput) -> str | None:
         reply_to_ignored_approvals(gate.context, pr=gate.pr, comments=comments)
     if gate.step == PLAN_STEP:
         announce_reopening(gate.context, pr=gate.pr)
+        hold_ready_pr(gate.context, gate.pr, gate.context.github.comments(gate.pr))
     if gate.step in ISSUE_STEPS:
         return _shared_refusal(gate) or gate_refusal(gate)
     note_spec_approval(gate.context, pr=gate.pr, comments=gate.comments)
@@ -123,18 +125,7 @@ def _approve_again(gate: GateInput, changes: str) -> Stop:
     )
     tested = finished is not None
     approved = plan.approved or (tested and bool(plan.accepted))
-    return approve_again(changes, plan_approved=approved, tested=tested)
-
-
-def _lock_plan(gate: GateInput, env: dict[str, str]) -> None:
-    """Name the approved plan for the tests step, so it cannot push a change to it."""
-    context = gate.context
-    if not plan_review_needed(context.github, gate.pr):
-        return
-    comments = context.github.comments(gate.pr)
-    record = current_standing(context, pr=gate.pr, comments=comments).record
-    if record:
-        env[APPROVED_PLAN_VARIABLE] = gate.head
+    return approve_again(changes, plan_approved=approved)
 
 
 def look_before(gate: GateInput, repo: Path | None, env: dict[str, str]) -> Before:
@@ -145,9 +136,9 @@ def look_before(gate: GateInput, repo: Path | None, env: dict[str, str]) -> Befo
     _show_first_test(gate, repo)
     open_for_spec_change(gate, repo, env)
     last_comment = max((c.id for c in gate.comments), default=0)
+    redo = lock_for(gate.context, gate.pr, step=gate.step, head=gate.head, env=env)
     if gate.step == "tests":
-        _lock_plan(gate, env)
-        return Before(last_comment=last_comment)
+        return Before(last_comment=last_comment, redo=redo)
     if gate.step == PLAN_CHALLENGE and repo and plan_files_differ(gate.context, gate.pr, repo):
         return Before(refusal=CHECKOUT_DIFFERS)
     if gate.step in RESULT_STEPS:
@@ -155,12 +146,13 @@ def look_before(gate: GateInput, repo: Path | None, env: dict[str, str]) -> Befo
         if gate.step == PLAN_STEP and repo:
             return replace(before, commit=commit_id(repo, "HEAD"))
         return before
-    if gate.step in CODE_STEPS | {"triage"} and repo:
-        return before_code(gate.context, gate.pr, step=gate.step, comments=gate.comments)
-    if gate.step == "bug":
-        return Before(last_comment=max((c.id for c in gate.comments), default=0))
-    if gate.step == CHOICE_CHALLENGE:
-        return Before(last_comment=max((c.id for c in gate.comments), default=0))
+    if gate.step in BUILD_STEPS:
+        if not repo:
+            return Before(last_comment=last_comment)
+        before = before_code(gate.context, gate.pr, step=gate.step, comments=gate.comments)
+        return replace(before, last_comment=last_comment)
+    if gate.step in ("bug", CHOICE_CHALLENGE):
+        return Before(last_comment=last_comment)
     if gate.step == PLAN_CHALLENGE:
         findings = load_ledger(gate.context.github, gate.context.project, gate.pr)
         return Before(findings=findings, last_comment=max(c.id for c in gate.comments))
@@ -191,10 +183,14 @@ def check_after(gate: GateInput, repo: Path | None, before: Before, ended: Ended
     _note_criteria(gate, repo)
     if gate.head:
         note_late_approval(gate.context, pr=gate.pr, before=gate.comments, head=gate.head)
-    if gate.step == "tests":
-        problem = reported_problem(gate.context, gate.pr, since=before.last_comment)
-        if problem:
-            return problem
+    problem = stopped_to_ask(
+        gate.context, gate.pr, step=gate.step, since=before.last_comment, finished=finished
+    )
+    if problem:
+        # What a fix already marked done is still checked.
+        if gate.step in CODE_STEPS and repo:
+            check_self_check(gate.context, gate.pr, repo, before=before, finished=False)
+        return problem
     if finished and gate.step in RESULT_STEPS:
         missing = check_result(gate, repo, before, ended)
         if missing:
@@ -233,7 +229,7 @@ def _check_step(
     if repo is None:
         return None
     if gate.step == "tests":
-        return check_new_tests(gate.context, gate.pr, repo)
+        return check_new_tests(gate.context, gate.pr, repo, redo=before.redo)
     if gate.step == "triage" and commit_id(repo, "HEAD") != before.commit:
         # Once the code is built, its tests pass and there is no failing output to show.
         if not _is_built(gate):

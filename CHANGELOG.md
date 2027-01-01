@@ -6,6 +6,10 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ## 0.4.0
 
+- **Building follows the plan.** A build that meets a choice the plan leaves open now stops and
+  asks, and can no longer change the spec or the approved plan. `/revise-plan` also works after
+  the tests are written: the plan is approved again, and listed tests are written and reviewed
+  again. Nothing to do to upgrade.
 - **Rules for TypeScript, Vue and NestJS.** Three new generic rules say how code in these
   technologies is written, split into modules, changed with little rework, kept fast and tested,
   with principles for security, sign-in and the data layer. Each loads on its own: list `typescript`

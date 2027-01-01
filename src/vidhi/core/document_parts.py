@@ -52,7 +52,9 @@ LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s")
 HIDDEN = re.compile(r"<!--.*?-->", re.DOTALL)
 
 
-def plan_problems(text: str, *, small: bool, no_rules: tuple[str, ...] = ()) -> list[str]:
+def plan_problems(
+    text: str, *, small: bool, no_rules: tuple[str, ...] = (), redo: bool = False
+) -> list[str]:
     """What is wrong with a plan: missing headings, their order, a page that is too long and a
     technology without rules that the page does not mention."""
     explaining = SMALL_EXPLAINING if small else EXPLAINING
@@ -64,6 +66,9 @@ def plan_problems(text: str, *, small: bool, no_rules: tuple[str, ...] = ()) -> 
     if not any(part.name == BUILD_SHEET for part in parts):
         missing.append(BUILD_SHEET)
     missing += [name for name in needed[2:] if not _filled(parts, name)]
+    # A plan revised after the tests says which tests are written again.
+    if redo and not _filled(parts, "Tests to redo"):
+        missing.append("Tests to redo")
     problems = [f"Missing: {', '.join(missing)}"] if missing else []
     problems += _out_of_order(page, PAGE_PARTS) + _out_of_order(parts, needed)
     problems += _early_parts(parts, explaining)

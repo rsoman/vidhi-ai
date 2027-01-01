@@ -13,11 +13,12 @@ from vidhi.core.github import Comment, GitHubError, LabelEvent, PullRequest
 from vidhi.core.secret_scan import mask
 
 PAGE_SIZE = 100
-# The GraphQL mutation that turns a draft PR into one ready for review ($id is the PR's node id).
-READY_MUTATION = (
-    "mutation($id: ID!) { markPullRequestReadyForReview(input: {pullRequestId: $id}) "
-    "{ pullRequest { isDraft } } }"
+# One GraphQL change of a pull request's draft state ($id is the PR's node id).
+_DRAFT_CHANGE = (
+    "mutation($id: ID!) {{ {}(input: {{pullRequestId: $id}}) {{ pullRequest {{ isDraft }} }} }}"
 )
+READY_MUTATION = _DRAFT_CHANGE.format("markPullRequestReadyForReview")
+DRAFT_MUTATION = _DRAFT_CHANGE.format("convertPullRequestToDraft")
 
 
 class GitHubClient:
@@ -116,15 +117,23 @@ class GitHubClient:
 
     def mark_ready(self, pr: int) -> None:
         """Mark a draft PR ready for review."""
+        self._change_draft(pr, READY_MUTATION, "ready")
+
+    def convert_to_draft(self, pr: int) -> None:
+        """Turn a ready PR back into a draft."""
+        self._change_draft(pr, DRAFT_MUTATION, "a draft")
+
+    def _change_draft(self, pr: int, mutation: str, wanted: str) -> None:
+        """Send one change of a PR's draft state."""
         node = self._send("GET", f"/repos/{self._repo}/pulls/{pr}", None).get("node_id")
-        payload = {"query": READY_MUTATION, "variables": {"id": node}}
+        payload = {"query": mutation, "variables": {"id": node}}
         # GitHub can only change a draft through this second interface (GraphQL), and it reports
         # errors inside a successful answer.
         answer = self._send("POST", "/graphql", payload)
         errors = cast(list[dict[str, Any]], answer.get("errors") or [])
         if errors:
             messages = "; ".join(str(error.get("message", "")) for error in errors)
-            raise GitHubError(f"GitHub refused to mark PR {pr} ready: {messages}")
+            raise GitHubError(f"GitHub refused to mark PR {pr} {wanted}: {messages}")
 
     def changed_files(self, pr: int) -> list[str]:
         """The paths the PR changes."""

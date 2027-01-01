@@ -10,7 +10,8 @@ from vidhi.core.steps import CHOICE_CHALLENGE, PLAN_CHALLENGE
 def plan_first(state: PrState, _fresh: bool) -> Move | None:
     """Before the tests, the plan is written and, unless the spec says not, challenged by the lead
     engineer and approved by the owner."""
-    if state.bug or state.frozen() or state.ok_runs("tests"):
+    tested = state.frozen() or state.ok_runs("tests")
+    if state.bug or (tested and not state.replanning):
         return None
     if state.choices_waiting:
         return Move(CHOICE_CHALLENGE)
@@ -20,7 +21,8 @@ def plan_first(state: PrState, _fresh: bool) -> Move | None:
     if _plan_owed(state):
         return Move("plan")
     if not state.plan_review or state.plan_approved:
-        return None
+        # A revision that only asked a question is not settled, whatever approval still stands.
+        return _open_question() if state.replanning and state.plan_questions else None
     if state.plan_to_answer and not state.part_asking:
         return _answer_challenge(state)
     waits = state.part_asking or _only_held(state)

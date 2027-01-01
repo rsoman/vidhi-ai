@@ -9,6 +9,7 @@ from pathlib import Path
 from vidhi.adapters.git import add_worktree, run_git
 from vidhi.core.new_tests_report import NotJudged
 from vidhi.core.project import Project, Runner
+from vidhi.core.replan import Redo
 from vidhi.core.test_files import is_test_name, kind_for, looked_for
 from vidhi.core.test_runs import FileRun
 from vidhi.core.test_verdict import NO_REPORT, RAN_NONE, Case, read_cases, unexpected
@@ -41,7 +42,7 @@ class _Trouble:
     one_file: bool = False
 
 
-def red_check(repo: Path, project: Project, *, base: str) -> RedResult:
+def red_check(repo: Path, project: Project, *, base: str, redo: Redo | None = None) -> RedResult:
     """Run the PR's changed test files and judge each new test. They run with no keys, because an
     agent wrote them.
     """
@@ -49,11 +50,15 @@ def red_check(repo: Path, project: Project, *, base: str) -> RedResult:
         project = settings_for_tests(project)
     except SettingsForTestsError as error:
         return RedResult(False, (str(error),), not_judged=(NotJudged(str(error)),))
-    files = changed_test_files(repo, base, project.runners)
+    left = _not_redone(repo, redo) if redo else []
+    if left:
+        return RedResult(False, tuple(left))
+    files = _redone(repo, redo) if redo else changed_test_files(repo, base, project.runners)
     if not files:
-        return RedResult(False, (_nothing_found(project),))
+        # A redo that only removes tests has nothing that could fail.
+        return RedResult(True, ()) if redo else RedResult(False, (_nothing_found(project),))
     with CheckRun(image=project.test_image) as check:
-        return _judge(check, repo, project, base, files)
+        return _judge(check, repo, project, base, files, redo=redo is not None)
 
 
 def _nothing_found(project: Project) -> str:
@@ -65,8 +70,36 @@ def _nothing_found(project: Project) -> str:
     )
 
 
-def _judge(
-    check: CheckRun, repo: Path, project: Project, base: str, files: list[tuple[str, str]]
+def _not_redone(repo: Path, redo: Redo) -> list[str]:
+    """The test files listed to be added or changed that are missing or as they were."""
+    left: list[str] = []
+    for path, action in sorted(redo.files.items()):
+        if action == "remove":
+            continue
+        if not (repo / path).is_file():
+            left.append(f"{path}: listed to {action}, but it is not there")
+        elif not run_git(repo, "diff", "--name-only", redo.freeze, "HEAD", "--", path).strip():
+            left.append(f"{path}: listed to {action}, but it did not change")
+    return left
+
+
+def _redone(repo: Path, redo: Redo) -> list[tuple[str, str]]:
+    """The listed test files that have to fail again, as added or changed files."""
+    return sorted(
+        (path, "A" if action == "add" else "M")
+        for path, action in redo.files.items()
+        if action != "remove" and (repo / path).is_file()
+    )
+
+
+def _judge(  # noqa: PLR0913
+    check: CheckRun,
+    repo: Path,
+    project: Project,
+    base: str,
+    files: list[tuple[str, str]],
+    *,
+    redo: bool,
 ) -> RedResult:
     """Run each changed test file and collect what is wrong with its new tests."""
     problems: list[str] = []
@@ -82,23 +115,41 @@ def _judge(
             problems.append(f"{path}: no runner with a JUnit report in the project settings")
             not_judged.append(NotJudged(problems[-1]))
             continue
-        found, trouble = _new_cases(check, repo, runner, path, base if status == "M" else "")
+        # In a redo the code exists, so a changed file is judged as a whole.
+        changed = redo and status == "M"
+        since = base if status == "M" and not redo else ""
+        found, trouble = _new_cases(check, repo, runner, path, since)
         if trouble:
             problems.append(trouble.text)
             if not trouble.judged:
                 not_judged.append(NotJudged(trouble.text, trouble.one_file))
             continue
         judged += len(found)
-        for case in found:
-            shown = _shown(path, case.name)
-            reason = unexpected(case, runner)
-            if reason:
-                problems.append(f"{path}::{shown}: {reason}")
-            if case.outcome in ("failed", "error"):
-                failures.append((f"{path}::{shown}", case.text or case.message))
+        bad, failed = _verdicts(path, runner, found, changed)
+        problems += bad
+        failures += failed
     if not problems and not judged:
         problems.append(_nothing_found(project))
     return RedResult(not problems, tuple(problems), tuple(failures), tuple(not_judged))
+
+
+def _verdicts(
+    path: str, runner: Runner, found: list[Case], changed: bool
+) -> tuple[list[str], list[tuple[str, str]]]:
+    """What is wrong with a file's new tests, and how each failed. In a changed file of a redo,
+    a test that passes may be an unchanged one, so only one of them has to fail."""
+    problems: list[str] = []
+    failures: list[tuple[str, str]] = []
+    if changed and all(case.outcome == "passed" for case in found):
+        problems.append(f"{path}: no test in this file fails, so it shows no change")
+    for case in found:
+        shown = _shown(path, case.name)
+        reason = None if changed and case.outcome == "passed" else unexpected(case, runner)
+        if reason:
+            problems.append(f"{path}::{shown}: {reason}")
+        if case.outcome in ("failed", "error"):
+            failures.append((f"{path}::{shown}", case.text or case.message))
+    return problems, failures
 
 
 def _shown(path: str, name: str) -> str:

@@ -63,3 +63,7 @@ SETTINGS_VARIABLE = "VIDHI_SETTINGS_ROOT"
 STEP_BRANCH_VARIABLE = "VIDHI_STEP_BRANCH"
 # The commit a tests step on an approved plan started on, so its pushes leave the plan as it was.
 APPROVED_PLAN_VARIABLE = "VIDHI_APPROVED_PLAN"
+# Set while building, so pushes leave the spec as it was too.
+LOCKED_SPECS_VARIABLE = "VIDHI_LOCKED_SPECS"
+# Set while tests are redone for a revised plan: where they were frozen and what may change.
+REDO_VARIABLE = "VIDHI_REDO"

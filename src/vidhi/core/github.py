@@ -106,6 +106,10 @@ class GitHub(Protocol):
         """Mark a draft PR ready for review."""
         ...
 
+    def convert_to_draft(self, pr: int) -> None:
+        """Turn a ready PR back into a draft."""
+        ...
+
     def create_status(self, sha: str, *, state: str, context: str, description: str) -> None:
         """Set a commit status (for example harness/walkthrough) on one commit."""
         ...

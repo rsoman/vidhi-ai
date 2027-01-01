@@ -32,7 +32,7 @@ from vidhi.services.design_comments import unanswered_approvals
 from vidhi.services.owner_commands import load_ledger
 from vidhi.services.part_plan import files_opened_for_the_spec, part_problems
 from vidhi.services.plan_files import plan_paths, same_as_now
-from vidhi.services.plan_refusal import PLANS_FOLDER, missing_parts, plan_of, refuse_plan
+from vidhi.services.plan_refusal import PLANS_FOLDER, missing_for, plan_of, refuse_plan
 from vidhi.services.plan_work import revision_reply
 from vidhi.services.risks import accept_listed, before_approval, risk_problems
 from vidhi.services.self_check import plan_check_gaps
@@ -245,7 +245,7 @@ def check_plan(context: PrContext[GitHub], pr: int, repo: Path, *, before: str) 
         gaps = plan_check_gaps(context, pr, findings=findings, standing=standing)
         problems += [gaps] if gaps else []
     # A plan nobody touched keeps the shape it was approved in.
-    missing = missing_parts(repo, revised)
+    missing = missing_for(context, pr, repo, revised)
     if not problems and not missing:
         return Outcome()
     return refuse_plan(context, pr, missing, problems)

@@ -390,8 +390,11 @@ def test_the_review_compares_the_code_with_the_plan() -> None:
 
 
 @pytest.mark.spec012_AC14
-def test_the_build_updates_a_plan_that_must_change() -> None:
-    assert "update the plan" in _words("skills", "implement", "SKILL.md")
+@pytest.mark.spec083_AC3
+def test_the_build_never_changes_the_approved_plan() -> None:
+    text = _words("skills", "implement", "SKILL.md")
+    assert "never change the spec or the approved plan" in text
+    assert "update the plan" not in text
 
 
 @pytest.mark.spec012_AC15

@@ -113,12 +113,10 @@ def _change(name: str, before: str | None, now: str | None) -> str:
     return f"{name} changed after your approval.\n- Before: {before}\n- Now: {now}"
 
 
-def approve_again(changes: str, *, plan_approved: bool = False, tested: bool = False) -> Stop:
+def approve_again(changes: str, *, plan_approved: bool = False) -> Stop:
     """The stop when criteria changed after the approval; says when an approved plan stays."""
     action = f"Comment `{APPROVE_SPEC.word}` to approve the criteria as they are now."
     why = changes
     if plan_approved:
-        why += "\n\nThe approved plan stays."
-        if not tested:
-            why += f" Comment `{REVISE_PLAN.word}` if it has to change."
+        why += f"\n\nThe approved plan stays. Comment `{REVISE_PLAN.word}` if it has to change."
     return Stop((action,), why, then="itself")
