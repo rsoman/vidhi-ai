@@ -146,13 +146,13 @@ def look_before(gate: GateInput, repo: Path | None, env: dict[str, str]) -> Befo
         if gate.step == PLAN_STEP and repo:
             return replace(before, commit=commit_id(repo, "HEAD"))
         return before
-    if gate.step in BUILD_STEPS and repo:
+    if gate.step in BUILD_STEPS:
+        if not repo:
+            return Before(last_comment=last_comment)
         before = before_code(gate.context, gate.pr, step=gate.step, comments=gate.comments)
         return replace(before, last_comment=last_comment)
-    if gate.step == "bug":
-        return Before(last_comment=max((c.id for c in gate.comments), default=0))
-    if gate.step == CHOICE_CHALLENGE:
-        return Before(last_comment=max((c.id for c in gate.comments), default=0))
+    if gate.step in ("bug", CHOICE_CHALLENGE):
+        return Before(last_comment=last_comment)
     if gate.step == PLAN_CHALLENGE:
         findings = load_ledger(gate.context.github, gate.context.project, gate.pr)
         return Before(findings=findings, last_comment=max(c.id for c in gate.comments))
@@ -183,8 +183,13 @@ def check_after(gate: GateInput, repo: Path | None, before: Before, ended: Ended
     _note_criteria(gate, repo)
     if gate.head:
         note_late_approval(gate.context, pr=gate.pr, before=gate.comments, head=gate.head)
-    problem = stopped_to_ask(gate.context, gate.pr, step=gate.step, since=before.last_comment)
+    problem = stopped_to_ask(
+        gate.context, gate.pr, step=gate.step, since=before.last_comment, finished=finished
+    )
     if problem:
+        # What a fix already marked done is still checked.
+        if gate.step in CODE_STEPS and repo:
+            check_self_check(gate.context, gate.pr, repo, before=before, finished=False)
         return problem
     if finished and gate.step in RESULT_STEPS:
         missing = check_result(gate, repo, before, ended)

@@ -50,6 +50,9 @@ def red_check(repo: Path, project: Project, *, base: str, redo: Redo | None = No
         project = settings_for_tests(project)
     except SettingsForTestsError as error:
         return RedResult(False, (str(error),), not_judged=(NotJudged(str(error)),))
+    left = _not_redone(repo, redo) if redo else []
+    if left:
+        return RedResult(False, tuple(left))
     files = _redone(repo, redo) if redo else changed_test_files(repo, base, project.runners)
     if not files:
         # A redo that only removes tests has nothing that could fail.
@@ -65,6 +68,19 @@ def _nothing_found(project: Project) -> str:
         names=", ".join(looked_for(project.runners)),
         folders=", ".join(folders) or "a test folder of the project settings",
     )
+
+
+def _not_redone(repo: Path, redo: Redo) -> list[str]:
+    """The test files listed to be added or changed that are missing or as they were."""
+    left: list[str] = []
+    for path, action in sorted(redo.files.items()):
+        if action == "remove":
+            continue
+        if not (repo / path).is_file():
+            left.append(f"{path}: listed to {action}, but it is not there")
+        elif not run_git(repo, "diff", "--name-only", redo.freeze, "HEAD", "--", path).strip():
+            left.append(f"{path}: listed to {action}, but it did not change")
+    return left
 
 
 def _redone(repo: Path, redo: Redo) -> list[tuple[str, str]]:

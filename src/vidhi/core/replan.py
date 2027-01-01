@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 
 from vidhi.core.commands import REVISE_PLAN, is_command
 from vidhi.core.github import Comment
-from vidhi.core.markers import Marker
+from vidhi.core.markers import Marker, read_markers
 from vidhi.core.owner import is_approver_comment
 from vidhi.core.run_record import read_run_records
 from vidhi.core.step_approval import first_finished, step_runs
@@ -36,17 +36,34 @@ class Replan:
 def revisions_after_tests(
     comments: list[Comment], *, project: str, trusted: frozenset[str], approvers: frozenset[str]
 ) -> list[int]:
-    """The ids of the /revise-plan comments an approver wrote after the tests were written."""
+    """The ids of an approver's /revise-plan comments that the build has to follow: those still
+    unanswered, or answered, after the tests were written."""
     tested = first_finished(comments, step="tests", project=project, trusted=trusted)
     if tested is None:
         return []
+    answered = {
+        int(marker.fields["comment"]): comment.id
+        for comment in comments
+        if comment.author in trusted
+        for marker in read_markers(comment.body, kind="command", project=project)
+    }
     return [
         comment.id
         for comment in comments
-        if comment.id > tested
-        and is_command(comment.body, REVISE_PLAN.word)
+        if is_command(comment.body, REVISE_PLAN.word)
         and is_approver_comment(comment, approvers)
+        and (comment.id > tested or answered.get(comment.id, tested + 1) > tested)
     ]
+
+
+def revision_rounds(
+    comments: list[Comment], *, project: str, trusted: frozenset[str], approvers: frozenset[str]
+) -> int:
+    """How many revisions that is: requests answered by the same plan run count once."""
+    asked = revisions_after_tests(comments, project=project, trusted=trusted, approvers=approvers)
+    runs = step_runs(comments, step="plan", project=project, trusted=trusted)
+    done = [c.id for c, end in runs if end == "ok"]
+    return len({next((run for run in done if run > request), 0) for request in asked})
 
 
 # Exempt from the argument limit: each is a separate fact about the PR or who counts on it.
@@ -65,8 +82,9 @@ def replan(  # noqa: PLR0913
     asked = revisions_after_tests(comments, project=project, trusted=trusted, approvers=approvers)
     if not asked:
         return Replan()
+    rounds = revision_rounds(comments, project=project, trusted=trusted, approvers=approvers)
     if waiting or (plan_review and approval is None):
-        return Replan(len(asked), replanning=True)
+        return Replan(rounds, replanning=True)
     if plan_review:
         # An unchanged plan keeps its old approval, so nothing is out of date.
         cut = approval.id if approval and approval.id > asked[0] else 0
@@ -74,7 +92,7 @@ def replan(  # noqa: PLR0913
         runs = step_runs(comments, step="plan", project=project, trusted=trusted)
         done = [c.id for c, end in runs if end == "ok" and c.id > asked[0]]
         cut = done[-1] if done else 0
-    return Replan(len(asked), cut=cut)
+    return Replan(rounds, cut=cut)
 
 
 def split_runs(
@@ -97,6 +115,13 @@ def tests_to_redo(plan_text: str) -> dict[str, str]:
     """The test files the plan lists, each with change, remove or add."""
     found = REDO_LIST.search(plan_text)
     return dict(REDO_LINE.findall(found.group(1))) if found else {}
+
+
+def bad_redo_lines(plan_text: str) -> list[str]:
+    """The lines of the list of tests to redo that cannot be read."""
+    found = REDO_LIST.search(plan_text)
+    lines = [line.strip() for line in found.group(1).splitlines()] if found else []
+    return [line for line in lines if line and line != "None." and not REDO_LINE.match(line)]
 
 
 @dataclass(frozen=True)

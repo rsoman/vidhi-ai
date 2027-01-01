@@ -112,11 +112,10 @@ def gap_standing(
 def _answer(gaps: list[_Reported], body: str) -> None:
     """Give an approver's comment to each gap it answers."""
     for gap in gaps:
-        if gap.answer:
-            continue
+        # A revision wins, also after the builder was first told to decide.
         if is_command(body, REVISE_PLAN.word):
             gap.answer = "revise"
-        elif is_command(body, RUN_NEXT.word) and not gap.costly:
+        elif not gap.answer and is_command(body, RUN_NEXT.word) and not gap.costly:
             gap.answer = "decide"
 
 

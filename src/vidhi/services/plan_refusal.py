@@ -14,8 +14,10 @@ from vidhi.core.github import GitHub
 from vidhi.core.outcome import Outcome
 from vidhi.core.plan_gate import INCOMPLETE_KIND, review_needed
 from vidhi.core.project import ProjectConfigError, load_project
-from vidhi.core.replan import revisions_after_tests
+from vidhi.core.replan import bad_redo_lines, revisions_after_tests, tests_to_redo
 from vidhi.core.rules import missing_stack
+from vidhi.core.run_record import read_run_records
+from vidhi.core.step_approval import step_runs
 from vidhi.core.team_message import your_turn
 
 PLANS_FOLDER = "docs/plans/"
@@ -38,7 +40,7 @@ PLAN_FILE = re.compile(r"^docs/plans/(\d+)-[^/]*\.md$")
 def note_half_plan(context: PrContext[GitHub], pr: int, repo: Path, *, before: str) -> None:
     """After a plan run that is not done, say what a plan it left half written misses."""
     changed = run_git(repo, "diff", "--name-only", before, "--", PLANS_FOLDER).split()
-    missing = missing_for(context, pr, repo, changed)
+    missing = missing_for(context, pr, repo, changed, before=before)
     if missing:
         refuse_plan(context, pr, missing, [])
 
@@ -64,7 +66,9 @@ def refuse_plan(
     return outcome
 
 
-def missing_for(context: PrContext[GitHub], pr: int, repo: Path, changed: list[str]) -> list[str]:
+def missing_for(
+    context: PrContext[GitHub], pr: int, repo: Path, changed: list[str], *, before: str
+) -> list[str]:
     """What the changed plans miss, knowing whether the plan was revised after the tests."""
     asked = revisions_after_tests(
         context.github.comments(pr),
@@ -72,7 +76,52 @@ def missing_for(context: PrContext[GitHub], pr: int, repo: Path, changed: list[s
         trusted=context.trusted,
         approvers=context.approvers,
     )
-    return missing_parts(repo, changed, redo=bool(asked))
+    missing = missing_parts(repo, changed, redo=bool(asked))
+    if not asked:
+        return missing
+    unread = [
+        f'`## Tests to redo` has a line that cannot be read: "{line}"'
+        for path in changed
+        if (repo / path).is_file()
+        for line in bad_redo_lines((repo / path).read_text(encoding="utf-8"))
+    ]
+    return [*missing, *unread, *dropped_redo(context, pr, repo, before, changed)]
+
+
+def dropped_redo(
+    context: PrContext[GitHub], pr: int, repo: Path, before: str, changed: list[str]
+) -> list[str]:
+    """The tests an earlier revision listed, not yet redone, that this one leaves out."""
+    comments = context.github.comments(pr)
+    project, trusted = context.project.id, context.trusted
+    asked = revisions_after_tests(
+        comments, project=project, trusted=trusted, approvers=context.approvers
+    )
+    frozen = [
+        comment.id
+        for comment in comments
+        for record in read_run_records([comment], project=project, trusted=trusted)
+        if record.fields.get("freeze")
+    ]
+    runs = step_runs(comments, step="plan", project=project, trusted=trusted)
+    since = max([*frozen[-1:], *asked[:1]], default=0)
+    if not asked or not any(end == "ok" and comment.id > since for comment, end in runs):
+        return []
+    dropped: list[str] = []
+    for path in changed:
+        if not (repo / path).is_file():
+            continue
+        try:
+            old = tests_to_redo(run_git(repo, "show", f"{before}:{path}"))
+        except subprocess.CalledProcessError:
+            continue
+        new = tests_to_redo((repo / path).read_text(encoding="utf-8"))
+        dropped += [
+            f"`## Tests to redo` leaves out {test}, which is not redone yet"
+            for test in old
+            if test not in new
+        ]
+    return dropped
 
 
 def missing_parts(repo: Path, changed: list[str], *, redo: bool = False) -> list[str]:

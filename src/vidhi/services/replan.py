@@ -3,12 +3,11 @@
 from vidhi.core.constants import APPROVED_PLAN_VARIABLE, LOCKED_SPECS_VARIABLE, REDO_VARIABLE
 from vidhi.core.context import PrContext
 from vidhi.core.gap import BUILD_STEPS
-from vidhi.core.github import Comment, GitHub, GitHubError
+from vidhi.core.github import Comment, GitHub
 from vidhi.core.replan import Redo, Replan, replan, split_runs, tests_to_redo
-from vidhi.core.team_message import working
+from vidhi.services.gap import hold_draft
 from vidhi.services.plan import current_standing, plan_review_needed, waiting_revisions
 from vidhi.services.plan_refusal import PLANS_FOLDER
-from vidhi.services.team_post import post_team
 from vidhi.services.test_dispute import disputes_of
 
 
@@ -22,7 +21,7 @@ def replan_of(context: PrContext[GitHub], pr: int, comments: list[Comment]) -> R
         approvers=context.approvers,
         approval=standing.approval if standing.approved else None,
         plan_review=plan_review_needed(context.github, pr),
-        waiting=bool(waiting_revisions(context, comments).waiting),
+        waiting=bool(waiting_revisions(context, comments).waiting or standing.open_questions),
     )
 
 
@@ -84,10 +83,5 @@ def lock_for(
 def hold_ready_pr(context: PrContext[GitHub], pr: int, comments: list[Comment]) -> None:
     """Turn a ready pull request back to draft while its plan is revised, so it is not merged
     half done."""
-    if not replan_of(context, pr, comments).replanning or context.github.pull_request(pr).draft:
-        return
-    try:
-        context.github.convert_to_draft(pr)
-    except GitHubError as error:
-        note = f"The pull request could not be turned back to draft: {error}. Do not merge it yet."
-        post_team(context.github, pr, working(note))
+    if replan_of(context, pr, comments).replanning:
+        hold_draft(context, pr)

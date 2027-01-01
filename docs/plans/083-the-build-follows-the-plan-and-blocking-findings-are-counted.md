@@ -141,8 +141,8 @@ First build:
   `gap_standing(comments, ...) -> Gap(waiting, resume, returned_runs)` (`core/gap.py`). `costly`
   means a new technology or a choice the owner must make: then no `/run-next`.
 - `harness-github plan-gap <pr>` (`cli/github.py`, `services/gap.py`, `core/box_commands.py`,
-  `core/markers.py`): posts the question with a hidden line `harness-gap`, labels
-  `ai:needs-human`, turns a ready pull request back to draft. `services/around_step.py` then ends
+  `core/markers.py`): posts the question with a hidden line `harness-gap`. The
+  harness turns a ready pull request back to draft when the run ends. `services/around_step.py` then ends
   the run as not finished, as it does for `plan-problem`.
 - `core/replan.py`: `cut(standing, comments) -> Cut(after, count, replanning)`. With a plan review,
   the cut is the approval that counts now, when it is newer than the first `/revise-plan` given

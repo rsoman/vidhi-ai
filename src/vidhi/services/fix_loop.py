@@ -17,7 +17,7 @@ from vidhi.core.ledger import Finding, Ledger
 from vidhi.core.markers import read_markers
 from vidhi.core.owner import is_approver_comment
 from vidhi.core.project import Project, Runner
-from vidhi.core.replan import revisions_after_tests
+from vidhi.core.replan import revision_rounds
 from vidhi.core.round_limit import fix_unused
 from vidhi.core.steps import MAX_FIX_ROUNDS, UNTOLD_STEPS
 from vidhi.core.team_message import working
@@ -275,13 +275,13 @@ def fix_round_refusal(
         trusted=context.trusted,
         approvers=context.approvers,
     ).returned_runs
-    asked = revisions_after_tests(
+    asked = revision_rounds(
         comments,
         project=context.project.id,
         trusted=context.trusted,
         approvers=context.approvers,
     )
-    if round_number - 1 - disputes.returned - len(gaps) - len(asked) < MAX_FIX_ROUNDS:
+    if round_number - 1 - disputes.returned - len(gaps) - asked < MAX_FIX_ROUNDS:
         return None
     if fix_unused(
         comments,

@@ -2,14 +2,18 @@
 
 from vidhi.core.context import PrContext
 from vidhi.core.gap import BUILD_STEPS, gap_comment, gap_standing, gap_stop, read_gap
-from vidhi.core.github import GitHub, TeamGitHub
+from vidhi.core.github import GitHub, GitHubError, TeamGitHub
 from vidhi.core.markers import read_markers
 from vidhi.core.next_step import Stop
 from vidhi.core.outcome import Outcome
 from vidhi.core.questions import QuestionError
 from vidhi.core.team_github import text_refusal
+from vidhi.core.team_message import working
 from vidhi.services.plan_problem import reported_problem
 from vidhi.services.team_post import post_team
+
+# The heading under which a builder told to decide a gap says what it chose.
+DECIDED = "### Decided by the builder"
 
 
 def report(github: TeamGitHub, project: str, pr: int, text: str) -> Outcome:
@@ -41,17 +45,54 @@ def reported_gap(context: PrContext[GitHub], pr: int, *, since: int) -> Outcome 
         if comment.id <= since or comment.author not in context.trusted:
             continue
         if read_markers(comment.body, kind="gap", project=context.project.id):
-            outcome = Outcome(code=1)
-            outcome.warn("The step did not finish: there is a gap in the plan. See the question.")
-            return outcome
+            hold_draft(context, pr)
+            return _refused(
+                "The step did not finish: there is a gap in the plan. See the question."
+            )
     return None
 
 
-def stopped_to_ask(context: PrContext[GitHub], pr: int, *, step: str, since: int) -> Outcome | None:
-    """Why the step is not finished, when the engineer stopped to ask the owner."""
+def hold_draft(context: PrContext[GitHub], pr: int) -> None:
+    """Turn a ready pull request back to draft, so it is not merged half done."""
+    if context.github.pull_request(pr).draft:
+        return
+    try:
+        context.github.convert_to_draft(pr)
+    except GitHubError as error:
+        note = f"The pull request could not be turned back to draft: {error}. Do not merge it yet."
+        post_team(context.github, pr, working(note))
+
+
+def undecided(context: PrContext[GitHub], pr: int, *, step: str, since: int) -> Outcome | None:
+    """Why a build told to decide a gap did not finish: it has to say what it chose."""
+    comments = context.github.comments(pr)
+    standing = gap_standing(
+        comments,
+        project=context.project.id,
+        trusted=context.trusted,
+        approvers=context.approvers,
+    )
+    said = any(DECIDED in c.body for c in comments if c.id > since and c.author in context.trusted)
+    if standing.resume != step or said:
+        return None
+    why = f'Say what you chose for the gap in a comment under the heading "{DECIDED}".'
+    context.github.create_comment(pr, working(why))
+    return _refused(why)
+
+
+def stopped_to_ask(
+    context: PrContext[GitHub], pr: int, *, step: str, since: int, finished: bool
+) -> Outcome | None:
+    """Why the step is not finished, when the engineer stopped to ask the owner, or was told to
+    decide and did not say what."""
     if step == "tests":
         return reported_problem(context, pr, since=since)
-    return reported_gap(context, pr, since=since) if step in BUILD_STEPS else None
+    if step not in BUILD_STEPS:
+        return None
+    gap = reported_gap(context, pr, since=since)
+    if gap or not finished:
+        return gap
+    return undecided(context, pr, step=step, since=since)
 
 
 def gap_asked(context: PrContext[GitHub], pr: int) -> Stop | None:

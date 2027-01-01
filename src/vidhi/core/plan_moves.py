@@ -21,7 +21,8 @@ def plan_first(state: PrState, _fresh: bool) -> Move | None:
     if _plan_owed(state):
         return Move("plan")
     if not state.plan_review or state.plan_approved:
-        return None
+        # A revision that only asked a question is not settled, whatever approval still stands.
+        return _open_question() if state.replanning and state.plan_questions else None
     if state.plan_to_answer and not state.part_asking:
         return _answer_challenge(state)
     waits = state.part_asking or _only_held(state)
