@@ -53,8 +53,8 @@ the owner makes once is not needed a second time.
 ## Acceptance criteria
 
 - **AC1** Every project has written design rules, each in plain words. Blocking: the rules that
-  block today, one job for each class and function, and a class hierarchy or design pattern only as
-  AC2 allows. Noted only: repeated logic and the rest of SOLID. (issue #361, plan line 6; owner,
+  block today, one job for each class and function, and a class hierarchy, interface or design
+  pattern only as AC2 allows. Noted only: repeated logic and the rest of SOLID. (issue #361, plan line 6; owner,
   1 Jan 2027)
 - **AC2** A class hierarchy, interface or design pattern is used only when the plan names the change
   it makes easier and says what the plain version would look like. The interfaces that the layer
@@ -85,23 +85,24 @@ the owner makes once is not needed a second time.
   breach in the code it touches, and one that the change leaves as it was is a design note. Not
   testable by a scenario: only a reader knows what already broke a rule. (owner, 1 Jan 2027; edge
   case)
-- **AC9** When a step reads a design correction from the owner, the team's reply holds a ready
-  line, `/add-rule <technology or all> <the rule>`, for the owner to post. Not testable by a
-  scenario: recognising a correction is judgement. (owner, 1 Jan 2027)
-- **AC10** When an approver posts `/add-rule` on an issue or a pull request, at any stage, the
-  harness opens a rule pull request that adds exactly that line to the project's own rules and
+- **AC9** When a step reads a design correction from the owner, the team names the technology and
+  words the rule, and the harness replies with a ready line, `/add-rule <technology or all> <the
+  rule>`, for the owner to post. The suggestion is never itself taken as the command. Not testable
+  by a scenario: recognising a correction is judgement. (owner, 1 Jan 2027)
+- **AC10** When an approver posts `/add-rule` on an issue or a pull request, at any stage and also
+  in a project that has not turned the pipeline on, the harness opens a rule pull request that adds exactly that line to the project's own rules and
   links it in a reply. It only adds: nothing already in a rule is changed or replaced, and a rule
-  for all technologies goes with the layer rules. A team member cannot post the command or change
-  any rule. (owner, 1 Jan 2027; keeps spec 002 AC29)
-- **AC11** The harness refuses, in one reply that says why, an empty rule, one over 300 characters
-  or with hidden characters, a technology the project does not list, and a rule that is already
-  there or already waits in a rule pull request. A command from anyone but an approver does
-  nothing, as other commands do. (failure case; edge cases)
+  for all technologies goes with the layer rules. An added rule is blocking. The command is not read
+  as an answer to an interview. A team member cannot post it or change any rule. (owner, 1 Jan 2027; keeps spec 002 AC29)
+- **AC11** The harness refuses, in one reply that says why, an empty rule, one over 300 characters,
+  over more than one line or with hidden characters, a technology the project does not list, and a
+  rule that is already there or already waits in a rule pull request. A command from anyone but an
+  approver is ignored with the reply other commands give. (failure case; edge cases)
 - **AC12** When the harness cannot open the rule pull request, it says why and shows the file and
   the line for the owner to add by hand. (failure case)
-- **AC13** An added rule counts once its rule pull request is merged. Posting the command changes
-  nothing else: no step starts, no approval lapses and the ticket's pull request is not touched.
-  (edge case)
+- **AC13** An added rule counts once its rule pull request is merged, and the owner only has to
+  approve and merge that pull request: no team step runs on it. Posting the command changes nothing
+  else: no approval lapses and the ticket's pull request is not touched. (edge case)
 - **AC14** The rules that work run by hand with Claude reads hold the design rules of AC1 in short
   form and say what AC2, AC4, AC5, AC7, AC8 and AC9 ask. Not testable by a scenario: it is wording
   in the project's rules. (issue #361, all steps, line 3)
@@ -118,6 +119,7 @@ the owner makes once is not needed a second time.
   text that was approved.
 - Owner, 1 Jan 2027: what blocks today stays, plus one job and a pattern with no named change.
   Repeated logic and the rest of SOLID are noted only.
+- An added rule is blocking: one that only noted would not hold anything to the correction.
 - Design notes are not findings, because every finding has to be closed before an approval counts.
 - 15 criteria: kept whole. AC1 to AC8 are one set of rules and AC9 to AC13 one path into it.
 
