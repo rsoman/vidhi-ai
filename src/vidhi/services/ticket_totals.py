@@ -3,8 +3,9 @@
 from vidhi.adapters.app_token import AppTokenError
 from vidhi.config.wiring import MissingTokenError, app_context
 from vidhi.core.context import PrContext
-from vidhi.core.github import GitHub, GitHubError
+from vidhi.core.github import Comment, GitHub, GitHubError
 from vidhi.core.outcome import Outcome
+from vidhi.core.review_counts import NOT_KNOWN, count, findings_of, sentence
 from vidhi.core.run_record import read_run_records
 from vidhi.core.ticket_totals import add_up, totals_line
 from vidhi.services.status_comment import set_totals
@@ -31,21 +32,33 @@ def update_totals(context: PrContext[GitHub], number: int, log: Outcome) -> None
     """Read every run record of the ticket and write its totals line in each place."""
     try:
         places = _places(context.github, number)
-        records = [
-            record
-            for place in places
-            for record in read_run_records(
-                context.github.comments(place),
-                project=context.project.id,
-                trusted=context.trusted,
-            )
-        ]
+        comments = [context.github.comments(place) for place in places]
     except GitHubError as error:
         _not_updated(log, error)
         return
-    line = totals_line(add_up(records))
+    line = _line(context, comments)
     for place in places:
         set_totals(context, place, line, log)
+
+
+def _line(context: PrContext[GitHub], places: list[list[Comment]]) -> str:
+    """The totals line of a ticket, with its blocking findings once a review ran."""
+    project, trusted = context.project.id, context.trusted
+    records = [
+        record
+        for comments in places
+        for record in read_run_records(comments, project=project, trusted=trusted)
+    ]
+    line = totals_line(add_up(records))
+    lists = [
+        findings_of([c for c in comments if c.author in trusted], project=project)
+        for comments in places
+    ]
+    readable = [found for found in lists if found is not None]
+    if len(readable) != len(lists):
+        return f"{line}. {NOT_KNOWN}"
+    found = sentence(count(tuple(f for one in readable for f in one), records))
+    return f"{line}. {found}" if found else line
 
 
 def _writer(context: PrContext[GitHub], number: int, posted: int) -> PrContext[GitHub]:

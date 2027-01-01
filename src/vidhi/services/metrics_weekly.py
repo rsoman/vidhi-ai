@@ -41,6 +41,8 @@ class Delivery:
     publish: str | None
     summary: Path | None
     today: date
+    # Whether only part of the history is read, so no ticket can be called clean.
+    partial: bool = False
 
 
 def run_weekly(
@@ -63,6 +65,7 @@ def run_weekly(
         approvers=approvers,
         trusted=trusted,
         out=files["prs.csv"],
+        partial=delivery.partial,
     )
     if outcome.code == 0:
         exported = run_export(
@@ -71,6 +74,7 @@ def run_weekly(
             approvers=approvers,
             trusted=trusted,
             out=files["export.jsonl"],
+            partial=delivery.partial,
         )
         outcome.include(exported)
         outcome.code = exported.code

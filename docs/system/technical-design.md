@@ -524,6 +524,17 @@ and each other record says `usage_on=<issue>`. `harness-metrics` adds the interv
 `issue`, no `usage_on`, from the terminal or GitHub) on the issue a merged PR closes to that PR's
 row, once, without their time (`vidhi.services.metrics_interview`).
 
+**Blocking findings per review (spec 083).** `vidhi.core.review_counts` counts, per review step,
+the blocking findings in a PR's findings list. A review is listed when it has a finished run or
+raised a finding. A dismissed finding is counted apart unless it was accepted as a risk. The totals
+line of a ticket carries the sentence, over its issue and PRs, updated when a run ends. For each
+merged PR the weekly file has one column per review, `blocking_dismissed` and `ticket_clean`, and
+the export a `review_counts` line (`vidhi.services.metrics_counts`). `ticket_clean` is `yes`, `no`
+or `unknown`, judged over every PR of the same issue: `unknown` when a findings list cannot be
+read, no code review is among them, or the run read only part of the history (`--since`). A broken
+findings list no longer fails the metrics run: that PR's finding columns stay empty and the run
+says so.
+
 `harness-metrics` reads every PR through the GitHub API and writes `.harness/metrics/prs.csv` in
 the project, one row per PR: lead time, review and QA results, findings judged valid or invalid,
 fix rounds, tokens per role and per step, rework tokens, escaped defects. The file is replaced only

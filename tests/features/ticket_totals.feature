@@ -21,7 +21,7 @@ Feature: The status comment shows a ticket's total runs, time, turns and estimat
     And PR 12 has a failed run, a stopped run and a repeated review
     And a record is quoted in a comment on 12 and copied by an outside account
     When a run of 60 seconds, 10 turns and a cost of 0.10 ends on 13
-    Then 13 shows "5 runs, 5 min 0 s, 40 turns, estimated cost $0.50 (turns not known for 1 run)"
+    Then 13 shows "5 runs, 5 min 0 s, 40 turns, estimated cost $0.50 (turns not known for 1 run). Blocking findings: code review 0."
 
   @AC3
   Scenario: The issue and every PR show the same line
@@ -59,13 +59,13 @@ Feature: The status comment shows a ticket's total runs, time, turns and estimat
   Scenario Outline: A place outside any feature or bug shows its own runs
     Given PR 22 closes no issue
     When the "<step>" step's run ends on <place>
-    Then <place> shows "1 run, 1 min 0 s, 10 turns, estimated cost $0.10"
+    Then <place> shows "1 run, 1 min 0 s, 10 turns, estimated cost $0.10<counts>"
 
     Examples:
-      | step                | place |
-      | architecture-review | 20    |
-      | onboard             | 21    |
-      | review              | 22    |
+      | step                | place | counts                              |
+      | architecture-review | 20    |                                     |
+      | onboard             | 21    |                                     |
+      | review              | 22    | . Blocking findings: code review 0. |
 
   @AC6
   Scenario: Each run that ends is added, whether it succeeded, failed or was stopped

@@ -96,8 +96,22 @@ def main() -> None:
     )
     if not (options.export or options.publish or options.summary):
         out = project.root / ".harness" / "metrics" / "prs.csv"
-        finish(run_metrics(source, project=project, approvers=owners, trusted=trusted, out=out))
-    delivery = Delivery(options.publish, options.summary, datetime.now(UTC).date())
+        finish(
+            run_metrics(
+                source,
+                project=project,
+                approvers=owners,
+                trusted=trusted,
+                out=out,
+                partial=options.since is not None,
+            )
+        )
+    delivery = Delivery(
+        options.publish,
+        options.summary,
+        datetime.now(UTC).date(),
+        partial=options.since is not None,
+    )
     finish(
         run_weekly(source, project=project, approvers=owners, trusted=trusted, delivery=delivery)
     )
