@@ -45,6 +45,12 @@ with a framework rule such as `vue` or `nestjs`. Shared rules are in the core ru
 - **N** Shared types and helpers live in a module named for what they do (`money.ts`), never
   `utils.ts` or `common.ts`.
 
+## Performance
+
+- **B** Speed work comes with a measurement: a PR that makes code harder to read to make it faster
+  shows the numbers before and after. Until a measurement shows a problem, the code stays simple.
+- **N** Independent async calls run together (`await Promise.all([...])`), not one after another.
+
 ## Change and refactoring
 
 - **B** A refactoring PR changes structure only: the tests pass without being changed.
