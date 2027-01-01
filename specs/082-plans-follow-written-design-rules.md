@@ -7,7 +7,7 @@
   after the ACs are approved)
 - **Plan review:** needed
 - **Source:** issue #361 and the owner's answers of 1 Jan 2027 in the project thread. Changes
-  spec 081 AC1 and adds to spec 001 AC6 and spec 046 AC1 to AC3.
+  spec 001 AC6, spec 046 AC3 and spec 081 AC1, and adds to spec 046 AC1 and AC2.
 
 ## Goal
 
@@ -21,6 +21,9 @@ the owner makes once is not needed a second time.
 - **Technology:** a language or framework that a project lists in its settings.
 - **Design correction:** a comment in which the owner says how something should have been
   designed, in a way that also applies to later work.
+- **Design note:** a design point the team writes for the owner to read. It is not a finding, and
+  nothing waits for it.
+- **Rule pull request:** a small pull request that holds only an added rule.
 
 ## Out of scope
 
@@ -29,7 +32,7 @@ the owner makes once is not needed a second time.
 - Writing rules for further technologies (#213).
 - Making old code follow the rules.
 - Removing any review.
-- Corrections made on an issue before it has a pull request.
+- Changing or removing an added rule by command: the owner edits the file.
 - Changing the harness's own rules from another project.
 
 ## Journeys
@@ -37,86 +40,103 @@ the owner makes once is not needed a second time.
 1. The owner reads the design rules, and changes or adds to them for the project.
 2. The plan step designs by them and says in the build sheet how they shaped the design. The
    challenge blocks a breach and names the rule.
-3. The owner comments "keep this check in the service". The team shows the rule it would add and
-   asks. The owner says yes, and merging the pull request makes it a rule of the project.
+3. The owner comments "keep this check in the service". The team suggests a line that adds it as a
+   rule. The owner posts that line, and merges the rule pull request it leads to.
 
 ## Assumptions
 
-- The team can tell a design correction from a change that matters only to this ticket. When it is
-  wrong, the owner answers no, or comments again.
+- The team can tell a design correction from a change that matters only to this ticket. When it
+  misses one, the owner posts the line unprompted.
 - Longer rules make each run cost a little more. Not measured.
+- Not tried: a rule pull request on a real repository whose branch asks for checks and approval.
 
 ## Acceptance criteria
 
-- **AC1** Every project has written design rules for layering, SOLID, no repeated logic, and when a
-  class hierarchy, an interface or a design pattern is justified, each said in plain words and
-  marked blocking or not. (issue #361, plan line 6)
+- **AC1** Every project has written design rules, each in plain words. Blocking: the rules that
+  block today, one job for each class and function, and a class hierarchy or design pattern only as
+  AC2 allows. Noted only: repeated logic and the rest of SOLID. (issue #361, plan line 6; owner,
+  1 Jan 2027)
 - **AC2** A class hierarchy, interface or design pattern is used only when the plan names the change
-  it makes easier and says what the plain version would look like. (issue #361, plan line 8)
+  it makes easier and says what the plain version would look like. The interfaces that the layer
+  rules ask for need no such reason. Not testable by a scenario: whether a reason holds is
+  judgement. (issue #361, plan line 8)
 - **AC3** The Python rules and the TypeScript with React rules each hold design guidance in that
   language's own style. Not testable by a scenario: a reader judges the wording. (issue #361, plan
   line 10)
 - **AC4** The build sheet of a plan for a change that needs a plan review has "Rules applied": for
-  each technology of the project, which of its rules shaped the design and how. A plan without it
-  does not count, as in spec 081 AC10. (issue #361, plan line 9; changes spec 081 AC1)
-- **AC5** A technology with no rules does not stop any step. The step works by the general rules,
-  the owner's page of the plan names each such technology under "Not tried", and a plan that does
-  not name it does not count. The health check names it too, so a misspelled name is seen. (owner,
-  1 Jan 2027, answer 1; failure case)
+  each technology of the project, which of its rules shaped the design and how, or why none did. A
+  plan without it does not count, as in spec 081 AC10. A small change has no such heading and no
+  challenge, so its design is checked at code review. (issue #361, plan line 9; changes spec 081
+  AC1)
+- **AC5** A listed technology with no rules no longer stops a step. The step works by the general
+  rules, the owner's page of every plan says "No rules for <name>." under "Not tried", and a plan
+  without that sentence does not count. The health check warns and names the technology, so a
+  misspelled name is seen. (owner, 1 Jan 2027; failure case; changes spec 001 AC6)
 - **AC6** A new technology needs only its rule file and its name in the project's settings. The
-  spec, plan, challenge, build and review steps then use its rules with no other change. (issue
-  #361, all steps, line 2)
-- **AC7** The plan challenge blocks on a design only for a breach of a written rule, and names the
-  rule. Any other design opinion is recorded and does not block. Failures, security problems and a
-  costly choice that was not asked block as before. Not testable by a scenario: telling a breach
-  from an opinion is judgement. (owner, 1 Jan 2027, answer 2; issue #361, plan line 11)
+  spec, plan, challenge, build and review steps then follow its rules with no other change.
+  (issue #361, all steps, line 2)
+- **AC7** The plan challenge and the code review block on a design only for a breach of a blocking
+  design rule, and name the rule. A breach of a noted rule, and an opinion that no rule covers, are
+  design notes. Failures, security problems, a costly choice that was not asked, a broken
+  architecture decision, a missed criterion and a promise without a fitting test block as before.
+  Not testable by a scenario: telling a breach from an opinion is judgement. (owner, 1 Jan 2027;
+  issue #361, plan line 11; changes spec 046 AC3)
 - **AC8** Only what a change adds or alters has to follow the design rules. The plan names each old
-  breach in the code it touches, and neither the challenge nor the code review blocks on one the
-  change leaves as it was. Not testable by a scenario: only a reader knows what already broke a
-  rule. (owner, 1 Jan 2027, answer 3; edge case)
-- **AC9** When the owner makes a design correction on a pull request, the team asks one numbered
-  question that shows the exact text of the rule, whether it is for every technology or one, and
-  says when it would suit other projects too. Nothing is added while it is unanswered. Not testable
-  by a scenario: recognising a correction is judgement. (owner, 1 Jan 2027, answer 4 and the
-  earlier choice of project rules after asking)
-- **AC10** When an approver answers yes, the harness adds exactly the text shown to the project's
-  own rules in that pull request, once, however often the step runs. It takes the yes from the
-  approver's own comment, not from the team's account of it. No other answer adds anything, and a
-  team member still cannot change any rule. (owner, 1 Jan 2027, answer 4; keeps spec 002 AC29)
-- **AC11** When the harness cannot add the rule, for example because the pull request has a
-  conflict, it says why, shows the text for the owner to add by hand, and the step goes on.
-  (failure case)
-- **AC12** An added rule counts for later work once its pull request is merged. Until then the team
-  still follows the owner's comment on that ticket. (edge case)
-- **AC13** The rules that work run by hand with Claude reads say what AC2, AC4, AC8 and AC9 ask.
-  Not testable by a scenario: it is wording in the project's rules. (issue #361, all steps, line 3)
-- **AC14** A plan approved before this release stays approved. A plan revised after it follows this
+  breach in the code it touches, and one that the change leaves as it was is a design note. Not
+  testable by a scenario: only a reader knows what already broke a rule. (owner, 1 Jan 2027; edge
+  case)
+- **AC9** When a step reads a design correction from the owner, the team's reply holds a ready
+  line, `/add-rule <technology or all> <the rule>`, for the owner to post. Not testable by a
+  scenario: recognising a correction is judgement. (owner, 1 Jan 2027)
+- **AC10** When an approver posts `/add-rule` on an issue or a pull request, at any stage, the
+  harness opens a rule pull request that adds exactly that line to the project's own rules and
+  links it in a reply. It only adds: nothing already in a rule is changed or replaced, and a rule
+  for all technologies goes with the layer rules. A team member cannot post the command or change
+  any rule. (owner, 1 Jan 2027; keeps spec 002 AC29)
+- **AC11** The harness refuses, in one reply that says why, an empty rule, one over 300 characters
+  or with hidden characters, a technology the project does not list, and a rule that is already
+  there or already waits in a rule pull request. A command from anyone but an approver does
+  nothing, as other commands do. (failure case; edge cases)
+- **AC12** When the harness cannot open the rule pull request, it says why and shows the file and
+  the line for the owner to add by hand. (failure case)
+- **AC13** An added rule counts once its rule pull request is merged. Posting the command changes
+  nothing else: no step starts, no approval lapses and the ticket's pull request is not touched.
+  (edge case)
+- **AC14** The rules that work run by hand with Claude reads hold the design rules of AC1 in short
+  form and say what AC2, AC4, AC5, AC7, AC8 and AC9 ask. Not testable by a scenario: it is wording
+  in the project's rules. (issue #361, all steps, line 3)
+- **AC15** A plan approved before this release stays approved. A plan revised after it follows this
   spec. (failure case)
 
 ## Decisions
 
 - Owner, 1 Jan 2027: a technology with no rules does not stop work, and the plan says so.
-- Owner, 1 Jan 2027: the challenge blocks a design only for a breach of a written rule.
 - Owner, 1 Jan 2027: old code that breaks a rule is named, not fixed.
-- Owner, 1 Jan 2027: a correction becomes a project rule only after asking, and the harness writes
-  it into the pull request.
-- 14 criteria: kept whole. They share one set of rules, and AC9 to AC12 are one path.
+- Owner, 1 Jan 2027: a correction becomes a rule through a command the owner posts and a separate
+  rule pull request. This replaces the earlier answer of a yes that writes into the ticket's pull
+  request: that made a spec pull request a code pull request, and the team could have altered the
+  text that was approved.
+- Owner, 1 Jan 2027: what blocks today stays, plus one job and a pattern with no named change.
+  Repeated logic and the rest of SOLID are noted only.
+- Design notes are not findings, because every finding has to be closed before an approval counts.
+- 15 criteria: kept whole. AC1 to AC8 are one set of rules and AC9 to AC13 one path into it.
 
 ## Proof
 
 | AC | How to cause it | What is seen |
 |---|---|---|
-| AC1 | A reader lists the rules the engineer follows in a new project | Rules for layering, SOLID, repeated logic and patterns, each marked |
-| AC2 | Post a plan that adds an interface with one user and no named change | The challenge holds a blocking finding that names this rule |
+| AC1 | Run `harness-rules show engineer` in a new project | Design rules, each marked blocking or noted |
+| AC2 | A reader takes a plan that adds a class hierarchy with no named change | The challenge holds a blocking finding that names this rule |
 | AC3 | A reader opens the Python and TypeScript rules | Each has a design section in its language's terms |
 | AC4 | Post a plan for a Python project without "Rules applied" | "The plan does not count. Missing: Rules applied. Fix all and comment `/run-next`." |
-| AC5 | List `go` as a technology with no Go rules, run the plan step and the health check | The step runs. The owner's page says under "Not tried" that there are no rules for go. The health check says: "No rules for go. Check the spelling, or add .harness/rules/stack/go.md." A plan that leaves go out is refused: "The plan does not count. The owner's page does not say that there are no rules for go. Fix all and comment `/run-next`." |
-| AC6 | Add a rule file for `go` and list it | The next plan and review list the Go rules among those they follow |
-| AC7 | A reader takes a plan that splits a class in a way no rule speaks of | The challenge notes it and does not block on it |
-| AC8 | Change one option in a file that already holds rules in the wrong layer | The plan names the old breach; no blocking finding is about it |
-| AC9 | Comment "keep this check in the service" on a plan | A numbered question showing the rule text and "Recommended: yes" |
-| AC10 | Answer that question yes, then run the step again | The PR holds the text once in the project's rules. A no, or a team run that tries to write the file, changes nothing |
-| AC11 | Answer yes on a PR with a conflict | "The rule was not added: the pull request has a conflict. Add this text to <file> yourself:" followed by the text |
-| AC12 | List a team member's rules before and after the merge | The new rule is listed only after it |
-| AC13 | A reader opens the rules that hand-run work reads | They hold these four points |
-| AC14 | Upgrade a project with an approved plan | The tests step runs with no new approval |
+| AC5 | List `go` as a technology with no Go rules, run the health check, then post a plan without the sentence | The health check says "No rules for go. Check the spelling, or add .harness/rules/stack/go.md." The plan is refused: "The plan does not count. The owner's page does not say \"No rules for go.\" Fix all and comment `/run-next`." With the sentence it counts |
+| AC6 | Add a rule file for `go`, list it and run `harness-rules show engineer` | The Go rules are in the list |
+| AC7 | A reader takes a plan with repeated logic and a split that no rule speaks of | Both appear as design notes, and neither blocks the approval |
+| AC8 | A reader takes a change of one option in a file that holds rules in the wrong layer | The plan names the old breach; no finding is about it |
+| AC9 | Comment "keep this check in the service" on a plan and let the step run | The reply holds `/add-rule all Keep this check in the service.` or a line close to it |
+| AC10 | Post `/add-rule python Keep checks in the service.` on a PR | "Rule added in #12. Merge it to make it count." PR 12 changes only the project's Python rules, by that one line added. The same command from a team member is blocked |
+| AC11 | Post `/add-rule golang X` in a project that lists `go` | "The rule was not added: `golang` is not a technology of this project. Use one of: go, all." |
+| AC12 | Post the command where the harness may not open pull requests | "The rule was not added: <reason>. Add this line to <file> yourself:" followed by the line |
+| AC13 | Post the command on a ticket whose plan is approved, then run `harness-rules show` on the default branch before and after the merge | The approval stands; the line is listed only after the merge |
+| AC14 | A reader opens the rules that hand-run work reads | They hold these points |
+| AC15 | Upgrade a project with an approved plan | The tests step runs with no new approval |
