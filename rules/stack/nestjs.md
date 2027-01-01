@@ -65,8 +65,9 @@ The product picks its sign-in method and roles; the code that applies them follo
 - **B** No cycles between modules or providers, so no `forwardRef`: move code or extract a module.
 - **B** A module exports its services and keeps its repositories private to itself.
 - **B** One feature per module and per service. A service method that serves two features is split.
-- **N** A feature module is self-contained (no global state, nothing run on import), so a job or a
-  serverless function can load it with `LazyModuleLoader` when start-up time matters.
+- **N** A feature module is self-contained (no global state, nothing run on import), so it can be
+  lazy-loaded later without a rewrite.
+- **B** Loading a module with `LazyModuleLoader` is the owner's choice: the team asks first.
 - **N** A repository has the methods its services use; no generic `BaseRepository<T>`.
 - **N** A behaviour that will gain variants is one provider per variant behind one token.
 
