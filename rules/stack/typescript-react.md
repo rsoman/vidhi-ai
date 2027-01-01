@@ -1,6 +1,7 @@
 # TypeScript with React
 
-Applies to every TypeScript and React folder of the project. Shared rules are in the core rules.
+Applies to every TypeScript and React folder of the project. List `typescript` in the stack too, for
+`stack/typescript.md`. Shared rules are in the core rules.
 **B** = blocking, **N** = non-blocking.
 
 ## TypeScript

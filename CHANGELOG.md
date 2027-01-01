@@ -6,6 +6,11 @@ upgrade; `release.yml` publishes it as the GitHub release notes.
 
 ## 0.4.0
 
+- **Rules for TypeScript, Vue and NestJS.** Three new generic rules say how code in these
+  technologies is written, split into modules, changed with little rework, kept fast and tested,
+  with principles for security, sign-in and the data layer. Each loads on its own: list `typescript`
+  with `vue`, `nestjs` or both in `[rules] stack`. If your tests sit next to the code, add their
+  pattern, such as `*.test.ts`, to `tests` so the test guard freezes them.
 - **Guided setup.** `vidhi init` in a terminal, or `/vidhi:init` in Claude Code, walks you through
   setting a project up, and one copied line starts it on a new computer. `harness-init` and the
   steps by hand work as before. It can create the repository from an empty folder or local code,
@@ -31,7 +36,8 @@ Plans approved earlier stay approved.
   have design guidance. A plan says under "Rules applied" how they shaped it. A design blocks a
   review only for a breach of a blocking rule; other design points are notes.
 - **More shared rules.** Tests, refactoring, speed work, loading, record access, and a new rule for
-  data and outside services, plus points for Python and for React. Some are blocking, so the next
+  data and outside services, plus points for Python and for React. A React project should now list
+  `typescript` next to `typescript-react` in `[rules] stack`. Some are blocking, so the next
   review of a change may name them. A project can replace or extend any of them in
   `.harness/rules/`.
 - **A technology with no rules no longer stops a step.** The rules listing, the health check and

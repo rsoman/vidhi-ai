@@ -18,7 +18,8 @@ Applies to code that keeps data in a database or calls an outside service. **B**
 
 - **B** A response is built from domain types, never a database record, so a new column never
   leaks to the client.
-- **B** A list endpoint pages its results and caps the page size.
+- **B** A list that can grow without a known limit pages its results and caps the page size. A small
+  list returned whole needs the owner's yes, and the code states the limit.
 - **B** Related data loads in one query or one batch, never one query per row in a loop.
 - **B** A column used to filter, join or sort gets an index in the same migration.
 - **B** Every call to an outside service has a timeout.

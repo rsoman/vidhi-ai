@@ -1078,7 +1078,9 @@ comment still never counts.
 
 **Rules.** `rules/always-on.md`; `rules/hand-run.md` for a session run by hand; `core/` writing, readable-code (vidhi-ai `CLAUDE.md` rule 9, for
 every stack), architecture (layers, ADR 0006), code-style, testing, review, delivery, adr-and-design, security, data; `roles/<role>.md`;
-`stack/python.md` and `stack/typescript-react.md`, generalised from the Vaikhari conventions. The
+`stack/python.md` and `stack/typescript-react.md`, generalised from the Vaikhari conventions;
+`stack/typescript.md`, `stack/vue.md` and `stack/nestjs.md` (issue 213), each loaded on its own, with
+`vue` and `nestjs` listed beside `typescript` in a project's `[rules] stack`. The
 wheel bundles `rules/` as `vidhi/_rules`, so `harness-rules` finds them in a skill's Bash call,
 where `CLAUDE_PLUGIN_ROOT` may be unset.
 
